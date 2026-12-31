@@ -9,6 +9,7 @@ use attn_protocol::{
     FsChangedMessage, FsEntry, FsExistsManyMessage, FsExistsManyResultMessage, FsExistsMessage,
     FsExistsResult, FsExistsResultMessage, FsListMessage, FsListResultMessage, FsReadMessage,
     FsReadResult, FsReadResultMessage, FsWriteMessage, FsWriteResult, FsWriteResultMessage,
+    ProfileID,
 };
 use attn_rt::files::Fs;
 use attn_rt::golang::filepath;
@@ -100,7 +101,11 @@ impl Daemon {
     ) -> Result<fsdoc::Store, String> {
         let trusted = from.client.is_trusted();
         let raw = msg.root.as_deref().unwrap_or_default();
-        let made_in = msg.profile_id.as_deref().filter(|made| !made.is_empty());
+        let made_in = msg
+            .profile_id
+            .as_ref()
+            .map(ProfileID::as_str)
+            .filter(|made| !made.is_empty());
         let profile = made_in.unwrap_or(&from.profile);
         if profile != from.profile && !trusted {
             return Err(SAVE_FOR_ANOTHER_PROFILE.to_owned());

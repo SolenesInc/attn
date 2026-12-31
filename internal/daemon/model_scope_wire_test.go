@@ -23,7 +23,7 @@ func agentCatalog(app *testworld.Peer, msg protocol.AgentCatalogMessage) protoco
 func TestEachProfileDiscoversItsOwnModelsAndAForgedOrUnscopedReadFilesUnderItsCaller(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	first := w.App()
-	second := w.AppOn(createProfile(first, "Second").ID)
+	second := w.AppOn(string(createProfile(first, "Second").ID))
 	discovered := func(step string, want int, read func()) {
 		t.Helper()
 		before := w.ModelDiscoveries()
@@ -43,7 +43,7 @@ func TestEachProfileDiscoversItsOwnModelsAndAForgedOrUnscopedReadFilesUnderItsCa
 	discovered("the first profile's first read", 1, read(first, false))
 	discovered("the first profile's second read", 0, read(first, false))
 	discovered("another profile's read naming the first profile", 1, func() {
-		r := agentCatalog(second, protocol.AgentCatalogMessage{ModelsFor: protocol.Ptr("claude"), ProfileID: protocol.Ptr(first.SelectedProfile())})
+		r := agentCatalog(second, protocol.AgentCatalogMessage{ModelsFor: protocol.Ptr("claude"), ProfileID: protocol.Ptr(protocol.ProfileID(first.SelectedProfile()))})
 		if !r.Success || r.Catalog == nil || len(r.Catalog.Models) != len(fakeagent.ClaudeExactModels()) {
 			t.Fatalf("agent catalog = %+v", r)
 		}
@@ -101,12 +101,12 @@ func TestAnOutpostListsModelsForTheProfileOfTheAppThatAskedNotOneTheAppNames(t *
 			<-o.catalogs
 		}
 		other := createProfile(app, "Second")
-		for _, named := range []*string{nil, protocol.Ptr(other.ID)} {
+		for _, named := range []*protocol.ProfileID{nil, protocol.Ptr(other.ID)} {
 			if r := agentCatalog(app, protocol.AgentCatalogMessage{Host: o.id, ModelsFor: protocol.Ptr("claude"), ProfileID: named}); !r.Success {
 				t.Fatalf("agent catalog of the outpost = %+v", r)
 			}
 			asked := <-o.catalogs
-			if got := protocol.Deref(asked.ProfileID); got != app.SelectedProfile() || protocol.Deref(asked.ModelsFor) != "claude" {
+			if got := protocol.Deref(asked.ProfileID); string(got) != app.SelectedProfile() || protocol.Deref(asked.ModelsFor) != "claude" {
 				t.Errorf("the app naming profile %q asked the outpost for %q models of profile %q, want the app's profile %q", protocol.Deref(named), protocol.Deref(asked.ModelsFor), got, app.SelectedProfile())
 			}
 		}
@@ -116,7 +116,7 @@ func TestAnOutpostListsModelsForTheProfileOfTheAppThatAskedNotOneTheAppNames(t *
 func TestASettingEveryProfileSharesPicksFromTheCatalogItsSaveChecks(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	first := w.App()
-	second := w.AppOn(createProfile(first, "Second").ID)
+	second := w.AppOn(string(createProfile(first, "Second").ID))
 	discovered := func(step string, want int, read func()) {
 		t.Helper()
 		before := w.ModelDiscoveries()
@@ -154,7 +154,7 @@ func TestModelRefreshInvalidatesAcrossMachineAndProfileScopesForBuiltInAndPlugin
 	t.Setenv(fakeagent.PlugModelsEnv, `{"models":[{"harness":"plug","id":"plug-fast","name":"Plug Fast","effort_support":"unsupported","access":"supported"}],"detail":"Plug models"}`)
 	w := newWorld(t, fakeagent.Claude, fakeagent.Codex, fakeagent.Plug)
 	first := w.App()
-	second := w.AppOn(createProfile(first, "Second").ID)
+	second := w.AppOn(string(createProfile(first, "Second").ID))
 	awaitAgentAvailable(first, string(fakeagent.Plug))
 
 	machine := func(app *testworld.Peer, harness string, refresh bool) protocol.HarnessModelsResultMessage {

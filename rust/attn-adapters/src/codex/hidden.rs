@@ -392,9 +392,9 @@ impl CodexShared {
             let (profile, dir) = (&shown.profile_id, shown.directory.as_unverified_str());
             let cap = info.context_cap;
             let tools = self
-                .load_config(ctx, &mut config, cap, profile, dir)
+                .load_config(ctx, &mut config, cap, profile.as_str(), dir)
                 .await?;
-            self.instruct(ctx, &mut resume, session, &tools, profile, dir)
+            self.instruct(ctx, &mut resume, session, &tools, profile.as_str(), dir)
                 .await?;
         }
         set(&mut resume, "config", &config);
@@ -520,7 +520,7 @@ impl CodexShared {
         let sessions = self.host.sessions();
         let mut hidden = Vec::new();
         for session in sessions.list().await {
-            if session.profile_id == profile
+            if session.profile_id.as_str() == profile
                 && self.launched_shared(session.id.as_str()).await
                 && sessions.hidden(session.id.as_str()).await
             {
@@ -634,7 +634,7 @@ impl CodexShared {
         let Some(shown) = shown.filter(|_| !conversation.is_empty()) else {
             return;
         };
-        let Some(link) = self.servers.get(&shown.profile_id) else {
+        let Some(link) = self.servers.get(shown.profile_id.as_str()) else {
             return;
         };
         let (shared, renamed, label) = (self.clone(), link.clone(), label.to_string());
@@ -663,7 +663,7 @@ impl CodexShared {
             return true;
         }
         for session in self.host.sessions().list().await {
-            if session.profile_id == profile
+            if session.profile_id.as_str() == profile
                 && session.agent == CODEX_ID
                 && self.launched_shared(session.id.as_str()).await
             {

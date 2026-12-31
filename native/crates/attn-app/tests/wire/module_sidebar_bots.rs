@@ -3,7 +3,7 @@
 
 use attn_protocol::{
     Ask, AsksUpdatedMessage, AutomationState, AutomationStatesMessage, BotsUpdatedMessage,
-    InitialStateMessage, Session, SessionRegisteredMessage, SessionStateChangedMessage,
+    InitialStateMessage, ProfileID, Session, SessionRegisteredMessage, SessionStateChangedMessage,
     SettingsUpdatedMessage,
 };
 use attn_testkit::tree::row;
@@ -163,7 +163,7 @@ fn a_name_card_shows_that_it_is_busy_and_why_a_name_was_refused_then_closes_on_t
             ..SessionRegisteredMessage::new()
         });
         world.daemon.emit(BotsUpdatedMessage {
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             bots: vec![bot("atlas2", "Atlas2", "s-atlas2")],
             ..BotsUpdatedMessage::new()
         });
@@ -357,7 +357,7 @@ fn a_bot_whose_agent_did_not_start_opens_on_why_and_its_row_waits_for_the_user_u
             ..SessionRegisteredMessage::new()
         });
         world.daemon.emit(BotsUpdatedMessage {
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             bots: vec![bot("quill", "Quill", "s-quill")],
             ..BotsUpdatedMessage::new()
         });
@@ -510,7 +510,7 @@ fn bots_stand_in_attns_order_and_the_arrows_and_enter_open_one() {
         moved.reverse();
         moved[0].last_line = Some("Rent is paid".into());
         world.daemon.emit(BotsUpdatedMessage {
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             bots: moved,
             ..BotsUpdatedMessage::new()
         });
@@ -545,7 +545,7 @@ fn a_bots_row_says_whether_it_or_a_worker_works_and_what_waits_for_the_person() 
         };
         let asked = |world: &mut World, asks: Vec<Ask>| {
             world.daemon.emit(AsksUpdatedMessage {
-                profile_id: "work".into(),
+                profile_id: ProfileID::new("work"),
                 asks,
                 ..AsksUpdatedMessage::new()
             });
@@ -555,7 +555,7 @@ fn a_bots_row_says_whether_it_or_a_worker_works_and_what_waits_for_the_person() 
             let mut told = bots().bots.unwrap_or_default();
             told[1].unread = count;
             world.daemon.emit(BotsUpdatedMessage {
-                profile_id: "work".into(),
+                profile_id: ProfileID::new("work"),
                 bots: told,
                 ..BotsUpdatedMessage::new()
             });
@@ -607,7 +607,7 @@ fn a_bots_row_has_a_question_until_every_ask_it_brought_is_answered() {
     in_each_sidebar(with_workers, |world, place| {
         let shows = |world: &mut World, asks: Vec<Ask>| {
             world.daemon.emit(AsksUpdatedMessage {
-                profile_id: "work".into(),
+                profile_id: ProfileID::new("work"),
                 asks,
                 ..AsksUpdatedMessage::new()
             });
@@ -647,7 +647,7 @@ fn a_bots_row_has_the_question_of_a_routine_that_the_app_hears_of_last() {
     }
     in_each_sidebar(asked_by_a_routine, |world, place| {
         world.daemon.emit(AutomationStatesMessage {
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             automations: vec![AutomationState {
                 id: 7,
                 name: "Rent check".into(),

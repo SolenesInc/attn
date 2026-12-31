@@ -8,7 +8,7 @@ use attn_git::git::{Client, canonicalize_path};
 use attn_git::git_executor::{GitTask, GitTaskKind};
 use attn_protocol::{
     BrowseDirectoryMessage, BrowseDirectoryResultMessage, DirectoryEntry, InspectPathMessage,
-    InspectPathResultMessage, PathInspection,
+    InspectPathResultMessage, PathInspection, ProfileID,
 };
 use attn_rt::files::Fs;
 use attn_rt::golang::filepath;
@@ -176,7 +176,7 @@ impl Daemon {
         let listed = if lists_files && !from.client.is_trusted() {
             Err("listing files requires the authenticated attn app client".to_owned())
         } else {
-            msg.profile_id = Some(from.profile.clone());
+            msg.profile_id = Some(ProfileID::new(&from.profile));
             let called = self.call(&CancelCtx::background(), msg).await;
             called.map_err(|err| err.to_string())
         };
@@ -216,7 +216,7 @@ impl Daemon {
         }
         answer.directory.clone_from(&directory);
         let profile = msg.profile_id.unwrap_or_default();
-        let others = self.notebooks_of_others(&profile).await;
+        let others = self.notebooks_of_others(profile.as_str()).await;
         let extensions = msg.extensions.unwrap_or_default();
         let look = move |fs: &Fs| {
             others.refuse(fs, &directory).map_err(|err| (err, true))?;
@@ -234,7 +234,7 @@ impl Daemon {
     }
 
     async fn inspect_path(self: Arc<Self>, from: From<Self>, mut msg: InspectPathMessage) {
-        msg.profile_id = Some(from.profile.clone());
+        msg.profile_id = Some(ProfileID::new(&from.profile));
         let (request_id, input_path) = (msg.request_id.clone(), msg.path.clone());
         let inspected = self.call(&CancelCtx::background(), msg).await;
         let mut answer = inspected.unwrap_or_else(|err: PartError| InspectPathResultMessage {
@@ -256,7 +256,10 @@ impl Daemon {
     ) -> Result<InspectPathResultMessage, PartError> {
         let asked = expand_picker_path(&msg.path)?.path;
         let profile = msg.profile_id.unwrap_or_default();
-        if let Err(err) = self.refuse_other_profiles_notebook(&profile, &asked).await {
+        if let Err(err) = self
+            .refuse_other_profiles_notebook(profile.as_str(), &asked)
+            .await
+        {
             return Ok(InspectPathResultMessage {
                 error: Some(err),
                 refused: Some(true),

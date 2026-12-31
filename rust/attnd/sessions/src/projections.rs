@@ -216,7 +216,7 @@ impl Daemon {
             .await;
         sessions.retain(|session| {
             machine_wide
-                || session.profile_id == profile
+                || session.profile_id.as_str() == profile
                 || self.terminals.has_move_check_session(session.id.as_str())
         });
         sessions
@@ -277,8 +277,8 @@ impl Daemon {
         });
         for session in sessions {
             let id = &session.id;
-            let leads =
-                !session.profile_id.is_empty() && chiefs.get(&session.profile_id) == Some(id);
+            let leads = !session.profile_id.is_empty()
+                && chiefs.get(session.profile_id.as_str()) == Some(id);
             session.chief_of_staff = leads.then_some(true);
             let member = members.get(id);
             session.crew_member = member.map(|member| member.id.clone());
@@ -398,7 +398,7 @@ impl Daemon {
                 clippy::disallowed_methods,
                 reason = "the projections of this file send through it"
             )]
-            Ok(owner) => self.publish_session_message(&owner, session, message),
+            Ok(owner) => self.publish_session_message(owner.as_str(), session, message),
             Err(err) => self.logf(&format!("the profile of session {session}: {err}")),
         }
     }
@@ -427,7 +427,7 @@ impl Daemon {
                 reason = "it is a projection: the fact came first"
             )]
             self.publish_session_message(
-                &session.profile_id,
+                session.profile_id.as_str(),
                 session.id.as_str(),
                 &json!({"event": STATE_CHANGED, "session": session}),
             );
@@ -447,7 +447,7 @@ impl Daemon {
                 reason = "its callers are held to projections"
             )]
             self.publish_session_message(
-                &session.profile_id,
+                session.profile_id.as_str(),
                 session.id.as_str(),
                 &json!({"event": event, "session": session}),
             );

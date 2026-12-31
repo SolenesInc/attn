@@ -5,7 +5,7 @@ use std::time::Duration;
 use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{
     AutomationProvenance, CommandUsage, Desktop, DesktopPane, GetCommandUsageResultMessage,
-    InitialStateMessage, Profile, RecordCommandUsageResultMessage, Session,
+    InitialStateMessage, Profile, ProfileID, RecordCommandUsageResultMessage, Session,
     SessionUnregisteredMessage,
 };
 use attn_testkit::{Daemon, Request, Target, World, key_event, message};
@@ -16,7 +16,7 @@ use super::queue::ago;
 
 fn profile(id: &str, name: &str, current: &str) -> Profile {
     Profile {
-        id: id.into(),
+        id: ProfileID::new(id),
         name: name.into(),
         current_desktop_id: current.into(),
         ..Profile::default()
@@ -31,7 +31,7 @@ fn desktop(id: &str, profile: &str, slot: i64, panes: Vec<DesktopPane>) -> Deskt
         shortcut_slot: Some(slot),
         active_pane_id: panes.first().map(|p| p.pane_id.clone()).unwrap_or_default(),
         panes,
-        profile_id: profile.into(),
+        profile_id: ProfileID::new(profile),
         ..Desktop::default()
     }
 }
@@ -53,14 +53,14 @@ fn session(id: &str) -> Session {
         label: id.into(),
         agent: "claude".into(),
         state: attn_protocol::SessionState::Idle,
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         ..Session::default()
     }
 }
 
 fn initial(desktops: Vec<Desktop>, sessions: Vec<Session>) -> InitialStateMessage {
     InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![
             profile("work", "Work", "d1"),
             profile("side", "Side", "s1"),
@@ -91,7 +91,7 @@ fn used(command: &str, score: f64, at: &str) -> CommandUsage {
 pub(super) fn history(request: &Request, entries: Vec<CommandUsage>) -> Value {
     message(GetCommandUsageResultMessage {
         request_id: request["request_id"].as_str().unwrap().into(),
-        profile_id: request["profile_id"].as_str().unwrap().into(),
+        profile_id: ProfileID::new(request["profile_id"].as_str().unwrap()),
         success: true,
         entries,
         ..GetCommandUsageResultMessage::new()
@@ -311,7 +311,7 @@ fn an_agent_picked_in_a_palette_opened_from_a_focused_button_takes_the_keys() {
         "Work",
         vec![super::sidebar::pane("d1", "p0", "api")],
     );
-    work.profile_id = "work".into();
+    work.profile_id = ProfileID::new("work");
     work.panes[0].runtime_id = attn_protocol::TerminalID::new("rt-api");
     work.active_pane_id = "p0".into();
     let mut world = World::start(daemon(
@@ -448,7 +448,7 @@ fn a_late_answer_is_dropped_and_failed_reads_and_writes_say_so_without_blocking_
         &current,
         message(GetCommandUsageResultMessage {
             request_id: current["request_id"].as_str().unwrap().into(),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             success: false,
             error: Some("History unavailable".into()),
             ..GetCommandUsageResultMessage::new()

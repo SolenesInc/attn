@@ -259,9 +259,9 @@ impl Daemon {
             if self.enrollment_status().is_outpost() && unnamed {
                 return Ok(String::new());
             }
-            return Ok(self.requested_profile(requested).await?.id);
+            return Ok(self.requested_profile(requested).await?.id.into_inner());
         }
-        if !unnamed && self.requested_profile(requested).await?.id != own {
+        if !unnamed && self.requested_profile(requested).await?.id.as_str() != own {
             let message = format!(
                 "your session belongs to another profile than {}",
                 requested.as_str().trim()
@@ -277,7 +277,7 @@ impl Daemon {
             return from.profile.clone();
         }
         let own = self.store.session_profile_id(&from.session).await;
-        own.unwrap_or_default()
+        own.unwrap_or_default().into_inner()
     }
 
     async fn answer_worktree_restore(self: Arc<Self>, from: From<Self>, m: WorktreeRestoreMessage) {

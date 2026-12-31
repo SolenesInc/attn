@@ -380,6 +380,7 @@ impl Daemon {
             true => {
                 let of = self.store.session_profile_id(&caller.session).await;
                 of.map_err(|err| CommandError::internal("review reply", err))?
+                    .into_inner()
             }
         };
         let answered =

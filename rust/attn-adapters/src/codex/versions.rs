@@ -8,7 +8,7 @@ use attn_foundation::setting::CODEX_TERMINAL_EXECUTABLE;
 use attn_harness::harness::{Kind, PLUGIN_CONFIG_CHANGED_KEY, ProfileSnapshot, TerminalID};
 use attn_harness::{Error, RawJson};
 use attn_network::json::Raw;
-use attn_protocol::{SharedCodexChangedMessage, SharedCodexRestart, SharedCodexState};
+use attn_protocol::{ProfileID, SharedCodexChangedMessage, SharedCodexRestart, SharedCodexState};
 use attn_rt::golang::filepath::eval_symlinks;
 use attn_rt::golang::{self, quote, rfc3339_nano, tolerant_text};
 use attn_rt::{CancelCtx, files, gojson, pausepoint};
@@ -82,7 +82,7 @@ impl CodexShared {
                 Box::pin(async move {
                     let message = SharedCodexChangedMessage {
                         shared_codex: shared.wire_state(&profile).await,
-                        profile_id: profile,
+                        profile_id: ProfileID::new(profile),
                         ..SharedCodexChangedMessage::default()
                     };
                     RawJson::new(golang::json(&message).unwrap_or_default())

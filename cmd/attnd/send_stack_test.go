@@ -185,7 +185,7 @@ func TestSendDeliversFilesToLocalAndOutpostSessions(t *testing.T) {
 	if !created.Success {
 		t.Fatalf("create Side: %+v", created)
 	}
-	side := home.Spawn(home.AppOn(created.Profile.ID), fakeagent.Claude, home.Path("side"))
+	side := home.Spawn(home.AppOn(string(created.Profile.ID)), fakeagent.Claude, home.Path("side"))
 	home.Launched(side)
 	shell := home.Spawn(pair.App, fakeagent.Harness(protocol.AgentShellValue), home.Path("shell"))
 	pair.App.Send(protocol.TerminalFocusMessage{Cmd: protocol.CmdTerminalFocus, ID: protocol.TerminalID(home.Terminal(shell))})
@@ -228,7 +228,7 @@ func TestSendDeliversFilesToLocalAndOutpostSessions(t *testing.T) {
 	}
 
 	elsewhere := home.Run(testworld.Invocation{Args: []string{"send", side, "--token-stdin", "-m", "wrong profile"}, Stdin: token + "\n"})
-	if elsewhere.Code == 0 || !strings.Contains(elsewhere.Stderr, `"Capture"`) || !strings.Contains(elsewhere.Stderr, created.Profile.ID) || !strings.Contains(elsewhere.Stderr, pair.App.SelectedProfile()) {
+	if elsewhere.Code == 0 || !strings.Contains(elsewhere.Stderr, `"Capture"`) || !strings.Contains(elsewhere.Stderr, string(created.Profile.ID)) || !strings.Contains(elsewhere.Stderr, pair.App.SelectedProfile()) {
 		t.Fatalf("send from a sender of profile %s to a session of profile %s: %+v", pair.App.SelectedProfile(), created.Profile.ID, elsewhere)
 	}
 

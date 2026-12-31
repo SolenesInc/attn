@@ -16,8 +16,8 @@ use attn_links::bridge::{
 };
 use attn_protocol::{
     AttachResultMessage, AttachSessionMessage, GetScreenSnapshotMessage, OutpostsUpdatedMessage,
-    RoutingResultMessage, RunCommandMessage, SeedPlantResult, Session, SessionExitedMessage,
-    SetMachineGroupsMessage,
+    ProfileID, RoutingResultMessage, RunCommandMessage, SeedPlantResult, Session,
+    SessionExitedMessage, SetMachineGroupsMessage,
 };
 use attn_rt::{Clock, Lifetime};
 use attn_testworld::{App, CLAUDE, CODEX, World, queried_session, settle_turn};
@@ -870,7 +870,7 @@ fn home_caller_naming_outpost_session_without_folder_refuses_ask_instead_of_read
         agent: "claude".into(),
         state: attn_protocol::SessionState::Idle,
         host: Some(paired.id.clone()),
-        profile_id,
+        profile_id: ProfileID::new(profile_id),
         ..Session::default()
     });
 
@@ -911,7 +911,7 @@ fn home_caller_naming_outpost_session_without_folder_routes_caller_paths_to_outp
         agent: "claude".into(),
         state: attn_protocol::SessionState::Idle,
         host: Some(paired.id.clone()),
-        profile_id,
+        profile_id: ProfileID::new(profile_id),
         ..Session::default()
     });
     let planted: SeedPlantResult = cli.run(

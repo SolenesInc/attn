@@ -344,7 +344,7 @@ func TestAChatSendInFlightWhenTheClientSwitchesProfileStillReachesTheChat(t *tes
 		Text:      "finish after switch",
 	})
 	delivering.Await()
-	selectProfile(app, side.ID)
+	selectProfile(app, string(side.ID))
 	delivering.Release()
 	<-handed
 	turnEnded(observer, session, sending)

@@ -104,7 +104,7 @@ func listeningPhone(t *testing.T, phone *testworld.Phone, qr testworld.PhoneQR, 
 func beginPhonePairing(app *testworld.Peer, profileID string) protocol.PhonePairBeginResultMessage {
 	app.T.Helper()
 	requestID := uuid.NewString()
-	return testworld.Request(app, protocol.PhonePairBeginMessage{Cmd: protocol.CmdPhonePairBegin, RequestID: requestID, ProfileID: profileID},
+	return testworld.Request(app, protocol.PhonePairBeginMessage{Cmd: protocol.CmdPhonePairBegin, RequestID: requestID, ProfileID: protocol.ProfileID(profileID)},
 		protocol.EventPhonePairBeginResult, func(m protocol.PhonePairBeginResultMessage) bool { return m.RequestID == requestID })
 }
 
@@ -328,7 +328,7 @@ func TestHomeGatewayServesOnlyThePairedProfilesSessionsAndKeepsThemCurrent(t *te
 	setSetting(t, app, "phone_access_enabled", "true")
 	personal := app.SelectedProfile()
 	work := createProfile(app, "Work")
-	for _, s := range []struct{ id, profile string }{{"mine", personal}, {"theirs", work.ID}} {
+	for _, s := range []struct{ id, profile string }{{"mine", personal}, {"theirs", string(work.ID)}} {
 		if err := w.InjectSession(s.id, s.id+" label", w.Path(s.id), "claude", s.profile); err != nil {
 			t.Fatal(err)
 		}
@@ -357,7 +357,7 @@ func TestHomeGatewayServesOnlyThePairedProfilesSessionsAndKeepsThemCurrent(t *te
 		t.Fatalf("sessions after mine asked for approval = %+v, want mine alone, needs_approval, with waiting_since", waiting)
 	}
 
-	if err := w.InjectSession("theirs-too", "theirs too", w.Path("theirs-too"), "claude", work.ID); err != nil {
+	if err := w.InjectSession("theirs-too", "theirs too", w.Path("theirs-too"), "claude", string(work.ID)); err != nil {
 		t.Fatal(err)
 	}
 	if err := w.InjectSession("mine-too", "mine too", w.Path("mine-too"), "codex", personal); err != nil {
@@ -367,10 +367,10 @@ func TestHomeGatewayServesOnlyThePairedProfilesSessionsAndKeepsThemCurrent(t *te
 		t.Fatalf("sessions after both profiles gained one = %v, want mine and mine-too", ids)
 	}
 
-	other := connectPhone(t, w, "phone-b", work.ID)
+	other := connectPhone(t, w, "phone-b", string(work.ID))
 	other.hello(homegateway.APIVersion)
 	other.next("welcome", &welcome)
-	if welcome.API != homegateway.APIVersion || welcome.Profile.ID != work.ID || welcome.Profile.Name != "Work" {
+	if welcome.API != homegateway.APIVersion || welcome.Profile.ID != string(work.ID) || welcome.Profile.Name != "Work" {
 		t.Fatalf("welcome for the work pairing = %+v", welcome)
 	}
 	if ids := homeGatewaySessionIDs(other.sessions()); len(ids) != 2 || ids[0] != "theirs" || ids[1] != "theirs-too" {
@@ -422,7 +422,7 @@ func TestHomeGatewayRefusesPhonesItCannotServe(t *testing.T) {
 	tooOld.refusedWith(fmt.Sprintf("this phone speaks api 0 and this home serves api %d to %d; update the attn phone app", homegateway.OldestAPIVersion, homegateway.APIVersion))
 
 	side := createProfile(app, "Side")
-	gone := connectPhone(t, w, "side-phone", side.ID)
+	gone := connectPhone(t, w, "side-phone", string(side.ID))
 	gone.welcomed()
 	release := w.cloud.HoldAllowlists()
 	deleted := uuid.NewString()
@@ -582,7 +582,7 @@ func TestHomeGatewayShowsThePairedProfilesAsksAndAnswersThemAsTheDesktopDoes(t *
 	side := createProfile(app, "Side")
 	asker := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
 	agent := w.Launched(asker)
-	sideAsker := w.Spawn(w.AppOn(side.ID), fakeagent.Claude, w.Path("side"))
+	sideAsker := w.Spawn(w.AppOn(string(side.ID)), fakeagent.Claude, w.Path("side"))
 	w.Launched(sideAsker)
 	sideAsk, err := cli.AskOpen(protocol.SessionID(sideAsker), "", cacheAsk, "", w.Path("side"))
 	if err != nil {
@@ -829,7 +829,7 @@ func TestHomeGatewaySendsAnAsksImageInChunksAndSaysWhyOneCannotBeRead(t *testing
 		}
 	}
 
-	stranger := connectPhone(t, w, "stranger", side.ID)
+	stranger := connectPhone(t, w, "stranger", string(side.ID))
 	stranger.welcomed()
 	stranger.askList()
 	for _, src := range []string{"shots/board.png", "notes.txt"} {

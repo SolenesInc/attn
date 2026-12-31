@@ -191,7 +191,7 @@ impl Daemon {
             return Ok(false);
         }
         let (seed, _) = self.read_seed(crown).await?;
-        Ok(seed.profile_id != self.store.session_profile_id(session).await?)
+        Ok(seed.profile_id != self.store.session_profile_id(session).await?.as_str())
     }
 
     async fn record_execution(&self, observed: &Observation) -> Result<Execution> {
@@ -339,7 +339,7 @@ impl Daemon {
         }
         let (seed, _) = self.read_seed(crown).await.ok()?;
         let profile = self.store.session_profile_id(id).await.ok()?;
-        (seed.profile_id == profile).then(|| crown.into())
+        (seed.profile_id == profile.as_str()).then(|| crown.into())
     }
 
     /// Changes a session's dispatch record. `update` answers with None to leave it.

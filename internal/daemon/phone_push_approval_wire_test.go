@@ -133,7 +133,7 @@ func TestAPhoneCannotAnswerACallOfAnotherProfilesChat(t *testing.T) {
 	call := awaitHeld(t, w, app, fake, screen, session, "git status")
 	note := pushed.nextApprovalPush(session)
 
-	elsewhere, _ := welcomedPhone(t, w, createProfile(app, "Elsewhere").ID)
+	elsewhere, _ := welcomedPhone(t, w, string(createProfile(app, "Elsewhere").ID))
 	if r := approveFromPhone(t, elsewhere, session, note, homegateway.HomeGatewayChatApprovalChoiceNow, nil, ""); r.Error == nil {
 		t.Fatal("a phone of another profile allowed the call, want it refused")
 	}

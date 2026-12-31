@@ -164,7 +164,7 @@ impl Daemon {
                 ..Wake::of(WakeKind::Snooze)
             });
         }
-        let seeds = self.attention_garden(&session.profile_id).await;
+        let seeds = self.attention_garden(session.profile_id.as_str()).await;
         if let Some(dispatch) = self.garden_dispatch(id).await {
             facts.launch = Launch::ByDelegation;
             let stake = self.dispatch_crown(id).await.unwrap_or_default();

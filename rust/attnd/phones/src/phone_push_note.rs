@@ -459,7 +459,7 @@ impl Daemon {
             nothing_waits: said.nothing_waits,
             wire: PushNote {
                 id: format!("s:{}", session.id),
-                profile_id: session.profile_id.clone(),
+                profile_id: session.profile_id.to_string(),
                 session_id: session.id.as_str().into(),
                 title: self.phone_session_title(session).trim().into(),
                 kind: kind.into(),
@@ -549,7 +549,7 @@ impl Daemon {
     async fn session_takes_inline_reply(&self, session: &Session) -> bool {
         if self
             .store
-            .for_profile(&session.profile_id)
+            .for_profile(session.profile_id.as_str())
             .session_exit(session.id.as_str())
             .await
             .is_some()

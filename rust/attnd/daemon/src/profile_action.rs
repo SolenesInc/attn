@@ -168,7 +168,7 @@ impl Daemon {
 
     pub fn desktop_changed(self: &Arc<Self>, desktop: Desktop) -> ProfileActionOutcome {
         ProfileActionOutcome {
-            publish: self.publishing_arrangement(&desktop.profile_id, Vec::new()),
+            publish: self.publishing_arrangement(desktop.profile_id.as_str(), Vec::new()),
             desktops: vec![desktop],
             arranges: true,
             ..ProfileActionOutcome::default()

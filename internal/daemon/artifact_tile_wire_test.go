@@ -57,7 +57,7 @@ func TestAnArtifactTileOpensAnArtifactOfItsProfileAndComesBackAfterARestart(t *t
 		t.Fatalf("after a restart the desktop holds tile %+v, want an artifact tile at %s", got, again)
 	}
 
-	side := w.AppOn(createProfile(app, "Side").ID)
+	side := w.AppOn(string(createProfile(app, "Side").ID))
 	_, sideDesktop, _ := w.RequestSpawn(side, shellHarness, w.Path("side"))
 	for _, tc := range []struct {
 		name   string

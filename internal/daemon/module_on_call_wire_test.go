@@ -102,7 +102,7 @@ func TestAProgramThatStartsOnACallRunsOneProcessOnlyWhileACallIsOpen(t *testing.
 		t.Fatalf("after the first push module programs lists %+v, want it waiting for a call with no process", pushed)
 	}
 	asPerson[protocol.ModuleProgramsResult](t, cli, "module stop", command.ModuleStopArgs{Module: "desk", Program: "adapter"})
-	if stopped := runReply(app, profile, "r-stopped", "hello"); stopped.Success || !strings.Contains(protocol.Deref(stopped.Error), "is not running") {
+	if stopped := runReply(app, string(profile), "r-stopped", "hello"); stopped.Success || !strings.Contains(protocol.Deref(stopped.Error), "is not running") {
 		t.Fatalf("a call while the adapter is stopped = %+v, want it refused as not running", stopped)
 	}
 	started := asPerson[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "desk", Program: "adapter"}).Programs
@@ -114,7 +114,7 @@ func TestAProgramThatStartsOnACallRunsOneProcessOnlyWhileACallIsOpen(t *testing.
 	}
 
 	ended := w.PassesOf(pausepoint.ModuleProgramEnded)
-	ranAs(t, runReply(app, profile, "r-1", "hello"), protocol.ModuleCommandOutcomeOk, "")
+	ranAs(t, runReply(app, string(profile), "r-1", "hello"), protocol.ModuleCommandOutcomeOk, "")
 	<-ended
 	first := callPIDs(t, ctl)
 	if len(first) != 1 || procreap.ProcessAlive(first[0]) {
@@ -132,7 +132,7 @@ func TestAProgramThatStartsOnACallRunsOneProcessOnlyWhileACallIsOpen(t *testing.
 		t.Fatal(err)
 	}
 	mark = len(app.Log())
-	ranAs(t, runReply(app, profile, "r-2", "hello"), protocol.ModuleCommandOutcomeOk, "")
+	ranAs(t, runReply(app, string(profile), "r-2", "hello"), protocol.ModuleCommandOutcomeOk, "")
 	ending := testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
 		return m.Module == "desk" && len(m.Changes) == 1 && strings.Join(m.Changes[0].Path, "/") == "inbox/ending" && pidOf(app, m.Changes[0].Value) != first[0]
 	})
@@ -173,7 +173,7 @@ func TestAProgramThatStartsOnACallRunsOneProcessOnlyWhileACallIsOpen(t *testing.
 		t.Fatal(err)
 	}
 	mark = len(app.Log())
-	ranAs(t, runReply(app, profile, "r-4", "hello"), protocol.ModuleCommandOutcomeOk, "")
+	ranAs(t, runReply(app, string(profile), "r-4", "hello"), protocol.ModuleCommandOutcomeOk, "")
 	testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
 		return m.Module == "desk" && len(m.Changes) == 1 && strings.Join(m.Changes[0].Path, "/") == "inbox/ending" && pidOf(app, m.Changes[0].Value) != all[2]
 	})

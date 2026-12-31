@@ -141,7 +141,7 @@ pub(super) fn forget_closed(state: &mut State) {
         .aside
         .retain(|((profile, desktop), tile), _| {
             if *profile != facts.profiles.selected {
-                return facts.profiles.all.iter().any(|p| p.id == *profile);
+                return facts.profiles.all.iter().any(|p| p.id.as_str() == *profile);
             }
             (facts.desktops.iter())
                 .filter(|d| d.id == *desktop)

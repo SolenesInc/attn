@@ -261,7 +261,7 @@ impl Daemon {
             .across_profiles("the next line drops a session that the caller does not see")
             .session(&found.id)
             .await;
-        let session = session.filter(|session| caller.sees(&session.profile_id));
+        let session = session.filter(|session| caller.sees(session.profile_id.as_str()));
         session.ok_or_else(unknown)
     }
 

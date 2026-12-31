@@ -56,7 +56,7 @@ impl Daemon {
         self.store.list_home_desktop(self.on(&MODULES_ENABLED));
         self.settle_hidden_home_desktops().await;
         let profiles = self.profiles_with_home().await.into_iter();
-        let profiles: Vec<String> = profiles.map(|profile| profile.id).collect();
+        let profiles: Vec<String> = profiles.map(|profile| profile.id.into_inner()).collect();
         self.publish_arrangements_changed(&profiles).await;
     }
 
@@ -82,7 +82,7 @@ impl Daemon {
     }
 
     async fn leave_hidden_home(&self, profile: &Profile) -> Result<(), StoreError> {
-        let store = self.store.for_profile(&profile.id);
+        let store = self.store.for_profile(profile.id.as_str());
         let home = store.home_desktop().await?;
         let work = home_work(&home.tree);
         let shows_home = profile.current_desktop_id == home.id;
@@ -90,7 +90,7 @@ impl Daemon {
             return Ok(());
         }
         let target = match shows_home {
-            true => self.first_ordinary_desktop(&profile.id).await?,
+            true => self.first_ordinary_desktop(profile.id.as_str()).await?,
             false => profile.current_desktop_id.clone(),
         };
         for leaf_id in work {

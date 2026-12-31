@@ -212,7 +212,7 @@ func TestAHiddenOutpostCodexStaysLiveWhileOfflineAndCanBeShownAgain(t *testing.T
 	outpostReachSince(app, mark, "outpost", protocol.OutpostReachReachable)
 	stopRetries()
 	reported.Await()
-	spawned := testworld.Request(app, protocol.SpawnSessionMessage{Cmd: protocol.CmdSpawnSession, ID: "show-hidden", Agent: "codex", Cwd: outpost.Path("agent"), Host: protocol.Ptr(pair.Host), ProfileID: app.SelectedProfile(), ResumeSessionID: protocol.Ptr(original), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30}, protocol.EventSpawnResult, func(r protocol.SpawnResultMessage) bool { return string(r.ID) == id || r.ID == "show-hidden" })
+	spawned := testworld.Request(app, protocol.SpawnSessionMessage{Cmd: protocol.CmdSpawnSession, ID: "show-hidden", Agent: "codex", Cwd: outpost.Path("agent"), Host: protocol.Ptr(pair.Host), ProfileID: protocol.ProfileID(app.SelectedProfile()), ResumeSessionID: protocol.Ptr(original), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30}, protocol.EventSpawnResult, func(r protocol.SpawnResultMessage) bool { return string(r.ID) == id || r.ID == "show-hidden" })
 	if !spawned.Success || string(spawned.ID) != id {
 		t.Fatalf("show hidden: %+v, error: %s", spawned, protocol.Deref(spawned.Error))
 	}
@@ -574,7 +574,7 @@ func TestOneOfTwoRemoteCodexTerminalsCanExitWhileItsConversationKeepsRunning(t *
 			first.Reply("Ready. <!-- attn:state=waiting_input -->")
 			testworld.AwaitSession(app, id, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) })
 			nextLaunch := outpost.NextLaunch()
-			spawned := testworld.Request(app, protocol.SpawnSessionMessage{Cmd: protocol.CmdSpawnSession, ID: "second-terminal", Agent: "codex", Cwd: outpost.Path("agent"), Host: protocol.Ptr(pair.Host), ProfileID: app.SelectedProfile(), ResumeSessionID: protocol.Ptr(first.ConversationID), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30}, protocol.EventSpawnResult, func(r protocol.SpawnResultMessage) bool { return string(r.ID) == id || r.ID == "second-terminal" })
+			spawned := testworld.Request(app, protocol.SpawnSessionMessage{Cmd: protocol.CmdSpawnSession, ID: "second-terminal", Agent: "codex", Cwd: outpost.Path("agent"), Host: protocol.Ptr(pair.Host), ProfileID: protocol.ProfileID(app.SelectedProfile()), ResumeSessionID: protocol.Ptr(first.ConversationID), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30}, protocol.EventSpawnResult, func(r protocol.SpawnResultMessage) bool { return string(r.ID) == id || r.ID == "second-terminal" })
 			if !spawned.Success || string(spawned.ID) != id {
 				t.Fatalf("second terminal: %+v", spawned)
 			}

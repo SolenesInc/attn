@@ -195,7 +195,7 @@ func TestGardenPushAfterAProfileSwitchSendsOnlyWhatChangedInTheNewProfile(t *tes
 	original := app.SelectedProfile()
 	side := createProfile(app, "Side")
 	home := cli.WithGardenProfile(original, "")
-	away := cli.WithGardenProfile(side.ID, "")
+	away := cli.WithGardenProfile(string(side.ID), "")
 	homeSeed := plantSeedAs(t, home, "", "home seed")
 	awayFirst := plantSeedAs(t, away, "", "away first")
 	awaySecond := plantSeedAs(t, away, "", "away second")
@@ -206,13 +206,13 @@ func TestGardenPushAfterAProfileSwitchSendsOnlyWhatChangedInTheNewProfile(t *tes
 		moved   string
 		window  []string
 	}{
-		{side.ID, away, awayFirst, []string{awaySecond, awayFirst}},
+		{string(side.ID), away, awayFirst, []string{awaySecond, awayFirst}},
 		{original, home, homeSeed, []string{homeSeed}},
 	} {
 		selectProfile(app, step.profile)
-		testworld.Await(app, protocol.EventGardenSeedsUpdated, func(m protocol.GardenSeedsUpdatedMessage) bool { return m.ProfileID == step.profile })
+		testworld.Await(app, protocol.EventGardenSeedsUpdated, func(m protocol.GardenSeedsUpdatedMessage) bool { return string(m.ProfileID) == step.profile })
 		lifeMove(t, step.seeds, "", step.moved, "park", "hold", "")
-		changed := testworld.Await(app, protocol.EventGardenSeedsChanged, func(m protocol.GardenSeedsChangedMessage) bool { return m.ProfileID == step.profile })
+		changed := testworld.Await(app, protocol.EventGardenSeedsChanged, func(m protocol.GardenSeedsChangedMessage) bool { return string(m.ProfileID) == step.profile })
 		if !slices.Equal(changed.Order, step.window) {
 			t.Errorf("after switching to %s, the change orders %v, want %v", step.profile, changed.Order, step.window)
 		}
@@ -226,7 +226,7 @@ func TestGardenPushDuringAProfileSwitchSendsNoDeltaAgainstTheProfileLeft(t *test
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	side := createProfile(app, "Side")
-	away := cli.WithGardenProfile(side.ID, "")
+	away := cli.WithGardenProfile(string(side.ID), "")
 	first := plantSeedAs(t, away, "", "away first")
 	second := plantSeedAs(t, away, "", "away second")
 
@@ -253,13 +253,13 @@ func TestGardenPushUnchangedDuringAProfileSwitchDoesNotLeakTheProfileLeft(t *tes
 	original := app.SelectedProfile()
 	side := createProfile(app, "Side")
 	home := cli.WithGardenProfile(original, "")
-	away := cli.WithGardenProfile(side.ID, "")
+	away := cli.WithGardenProfile(string(side.ID), "")
 	homeSeed := plantSeedAs(t, home, "", "home seed")
 	_ = plantSeedAs(t, away, "", "away seed")
 
 	otherOnHome := w.AppOn(original)
 	testworld.Await(app, protocol.EventGardenSeedsChanged, func(m protocol.GardenSeedsChangedMessage) bool {
-		return m.ProfileID == original && slices.Contains(m.Order, homeSeed)
+		return string(m.ProfileID) == original && slices.Contains(m.Order, homeSeed)
 	})
 
 	switched := w.PauseAt(pausepoint.ProfileActionRan)
@@ -277,7 +277,7 @@ func TestGardenPushUnchangedDuringAProfileSwitchDoesNotLeakTheProfileLeft(t *tes
 		t.Fatal(err)
 	}
 	testworld.AwaitSince(otherOnHome, beforeOther, protocol.EventGardenSeedsChanged, func(m protocol.GardenSeedsChangedMessage) bool {
-		return m.ProfileID == original && len(m.Seeds) == 0 && slices.Contains(m.Order, homeSeed)
+		return string(m.ProfileID) == original && len(m.Seeds) == 0 && slices.Contains(m.Order, homeSeed)
 	})
 
 	switched.Release()
@@ -289,7 +289,7 @@ func TestGardenPushUnchangedDuringAProfileSwitchDoesNotLeakTheProfileLeft(t *tes
 		if json.Unmarshal(raw, &changed) != nil || changed.Event != protocol.EventGardenSeedsChanged {
 			continue
 		}
-		if changed.ProfileID == original {
+		if string(changed.ProfileID) == original {
 			t.Fatalf("leaked garden_seeds_changed for old profile %s during switch to %s: %+v", original, side.ID, changed)
 		}
 	}

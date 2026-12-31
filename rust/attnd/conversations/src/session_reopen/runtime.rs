@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use attn_git::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use attn_protocol::{
-    ReopenWorktreeMessage, ReopenWorktreeResult, Response, SessionID, SessionReopenAction,
-    SessionReopenMessage, SessionReopenResult, SessionReopenResultMessage,
+    ProfileID, ReopenWorktreeMessage, ReopenWorktreeResult, Response, SessionID,
+    SessionReopenAction, SessionReopenMessage, SessionReopenResult, SessionReopenResultMessage,
 };
 use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
@@ -225,7 +225,7 @@ impl Daemon {
         beside: Option<LaunchPlacement>,
     ) -> Result<Outcome> {
         let id = verdict.session_id.as_str();
-        let profile = self.live_launch_profile(&verdict.profile_id).await;
+        let profile = self.live_launch_profile(verdict.profile_id.as_str()).await;
         profile.map_err(|err| failed(&format!("reopen {id}"), err))?;
         let ctx = protection.ctx();
         let target = verdict.machine_target();
@@ -269,7 +269,7 @@ impl Daemon {
             session: id.into(),
             start,
             label: String::new(),
-            profile: verdict.profile_id.clone(),
+            profile: verdict.profile_id.to_string(),
             starts_launching: false,
             item: LaunchPlacement::default(),
             beside,
@@ -278,7 +278,7 @@ impl Daemon {
         Ok(Outcome {
             result: SessionReopenResult {
                 session_id: SessionID::new(reopened.session),
-                profile_id: reopened.profile,
+                profile_id: ProfileID::new(reopened.profile),
                 directory,
                 action: action.clone(),
                 already_running: reopened.already_running.then_some(true),
@@ -326,7 +326,7 @@ impl Daemon {
             if self.session_live(id).await {
                 return Ok(Reopened {
                     session: id.into(),
-                    profile: prior.profile_id.clone(),
+                    profile: prior.profile_id.to_string(),
                     already_running: true,
                     placed: None,
                 });
@@ -341,9 +341,9 @@ impl Daemon {
         }
         let profile = match plan.profile.trim() {
             "" => self.store.session_profile_id(id).await?,
-            profile => profile.into(),
+            profile => ProfileID::new(profile),
         };
-        let live = self.live_launch_profile(&profile).await;
+        let live = self.live_launch_profile(profile.as_str()).await;
         live.map_err(|err| failed(&format!("reopen {id}"), err))?;
 
         let beside = match &plan.beside {
@@ -401,7 +401,13 @@ impl Daemon {
             .run_spawn_pipeline_locked(protection, spawn, policy, Some(run))
             .await
             .map_err(|err| failed("spawn reopened session", err))?;
-        if self.store.for_profile(&profile).session(id).await.is_none() {
+        if self
+            .store
+            .for_profile(profile.as_str())
+            .session(id)
+            .await
+            .is_none()
+        {
             return Err("reopened session was not persisted".into());
         }
         self.logf(&format!(
@@ -409,7 +415,7 @@ impl Daemon {
         ));
         Ok(Reopened {
             session: id.into(),
-            profile,
+            profile: profile.into_inner(),
             already_running: false,
             placed: Some(placed),
         })
@@ -454,7 +460,7 @@ impl Daemon {
         self.store
             .add_checked_unless_teardown(session.clone(), "")
             .await?;
-        let profile_store = self.store.for_profile(&session.profile_id);
+        let profile_store = self.store.for_profile(session.profile_id.as_str());
         if !plan.label.is_empty() {
             let label = profile_store.update_session_label(id, &plan.label, Vec::new());
             label.await?;

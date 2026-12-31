@@ -19,8 +19,8 @@ use attn_harness::harness::{
     SessionFacts, TerminalEvent,
 };
 use attn_harness::{RawJson, cause};
-use attn_protocol::Session;
 use attn_protocol::go_values::{STATE_IDLE, STATE_WORKING};
+use attn_protocol::{ProfileID, Session};
 use attn_rt::{CancelCtx, CtxError};
 use attn_test_programs::write_program;
 use attn_transcript::transcript::PageOptions;
@@ -191,7 +191,7 @@ struct Stage {
 fn session(id: &str, profile: &str, state: &str) -> Session {
     Session {
         id: attn_harness::harness::SessionID::new(id),
-        profile_id: profile.into(),
+        profile_id: ProfileID::new(profile),
         agent: ID.into(),
         state: attn_protocol::SessionState::from_wire(state),
         directory: "/work".into(),

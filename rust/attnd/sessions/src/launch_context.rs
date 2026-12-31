@@ -122,11 +122,11 @@ impl Daemon {
         };
         let profile = self.store.session_profile_id(session).await;
         if let Some(profile) = profile.ok().filter(|profile| !profile.is_empty()) {
-            let beds = self.beds_in_profile(&profile).await;
+            let beds = self.beds_in_profile(profile.as_str()).await;
             let beds = beds.map(|beds| beds.beds.clone()).unwrap_or_default();
             let names: Vec<_> = beds.iter().map(|bed| &*bed.name).collect();
             snapshot.garden_beds = names.join(", ");
-            snapshot.profile_instructions = self.profile_instructions(&profile).await;
+            snapshot.profile_instructions = self.profile_instructions(profile.as_str()).await;
         }
         snapshot
     }

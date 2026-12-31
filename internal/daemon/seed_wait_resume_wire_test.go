@@ -772,7 +772,7 @@ func TestAClosedTenderHoldsOnlyItsWaitingSeed(t *testing.T) {
 	if _, err := cli.SeedTransition("sender", seed, "tend", "", false, client.SeedTransitionOptions{}); err == nil || !strings.Contains(err.Error(), tender) {
 		t.Fatalf("an unrelated session tending %s got %v, want a refusal naming its tender %s", seed, err, tender)
 	}
-	if _, err := cli.WithGardenProfile(protocol.Deref(delegated.ProfileID), "sender").
+	if _, err := cli.WithGardenProfile(string(protocol.Deref(delegated.ProfileID)), "sender").
 		SeedWait(seed, client.SeedWaitOptions{Clear: true}); err == nil {
 		t.Fatalf("an unrelated session cleared the wait of %s", seed)
 	}

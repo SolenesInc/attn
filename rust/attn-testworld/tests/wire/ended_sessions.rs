@@ -1,4 +1,6 @@
-use attn_protocol::{CrewStartResult, SessionExitedMessage, SessionPlacement, SpawnSessionMessage};
+use attn_protocol::{
+    CrewStartResult, ProfileID, SessionExitedMessage, SessionPlacement, SpawnSessionMessage,
+};
 use attn_testworld::{App, CLAUDE, World, git_repository, queried_session};
 use serde_json::json;
 use uuid::Uuid;
@@ -95,7 +97,7 @@ fn spawn_shell(w: &World, app: &App) -> String {
         id: attn_protocol::SessionID::new(Uuid::new_v4().to_string()),
         agent: SHELL.into(),
         cwd: git_repository(w, "shop").to_str().unwrap().into(),
-        profile_id: app.selected_profile(),
+        profile_id: ProfileID::new(app.selected_profile()),
         placement: Some(SessionPlacement::default()),
         cols: 100,
         rows: 30,

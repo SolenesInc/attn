@@ -4,7 +4,7 @@ use attn_app::{Action, Binding, Keymap};
 use attn_protocol::GardenSeedsUpdatedMessage;
 use attn_protocol::{
     Desktop, DesktopPane, DesktopTileContentMessage, InitialStateMessage, Profile,
-    ProfileArrangementChangedMessage, Seed, SeedEdge, Session,
+    ProfileArrangementChangedMessage, ProfileID, Seed, SeedEdge, Session,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Request, Target, World, key_event};
@@ -34,7 +34,7 @@ fn document_tile() -> serde_json::Value {
 fn desktop(id: &str, slot: i64, active: &str) -> Desktop {
     Desktop {
         id: id.into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         name: format!("Desktop {slot}"),
         shortcut_slot: Some(slot),
         order_key: slot.to_string(),
@@ -55,7 +55,7 @@ fn desktop(id: &str, slot: i64, active: &str) -> Desktop {
 
 fn profile(current: &str) -> Profile {
     Profile {
-        id: "work".into(),
+        id: ProfileID::new("work"),
         name: "Work".into(),
         current_desktop_id: current.into(),
         ..Profile::default()
@@ -66,13 +66,13 @@ fn start(vim: bool, active: &str) -> World {
     let daemon = super::palette::daemon(
         InitialStateMessage {
             settings: Some([("vim_mode_enabled".to_owned(), vim.to_string())].into()),
-            selected_profile_id: Some("work".into()),
+            selected_profile_id: Some(ProfileID::new("work")),
             profiles: Some(vec![profile(DESKTOP)]),
             sessions: Some(vec![Session {
                 id: attn_protocol::SessionID::new("s-a"),
                 label: "Agent a".into(),
                 directory: "/work/a".into(),
-                profile_id: "work".into(),
+                profile_id: ProfileID::new("work"),
                 ..Session::default()
             }]),
             desktops: Some(vec![desktop(DESKTOP, 1, active)]),
@@ -507,7 +507,7 @@ fn start_garden(vim: bool, size: (f32, f32), tiles: serde_json::Value, active: &
     settings.insert("vim_mode_enabled".into(), vim.to_string());
     let daemon = Daemon::scripted().state(InitialStateMessage {
         settings: Some(settings),
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![profile(DESKTOP)]),
         desktops: Some(vec![Desktop {
             tree_json: tiles.to_string(),
@@ -518,7 +518,7 @@ fn start_garden(vim: bool, size: (f32, f32), tiles: serde_json::Value, active: &
             id: attn_protocol::SessionID::new("s-a"),
             label: "Agent a".into(),
             directory: "/work/a".into(),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             ..Session::default()
         }]),
         seeds_total: Some(seeds.len() as i64),
@@ -784,7 +784,7 @@ fn escape_in_the_reader_of_a_seed_whose_row_left_the_list_goes_to_the_garden() {
     let mut seeds = garden();
     seeds[2].status = "harvested".into();
     world.daemon.emit(GardenSeedsUpdatedMessage {
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         total: seeds.len() as i64,
         seeds,
         ..GardenSeedsUpdatedMessage::new()

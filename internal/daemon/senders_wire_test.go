@@ -132,7 +132,7 @@ func TestASessionMailboxNamesOneRunningSessionOfTheProfile(t *testing.T) {
 	w := newWorld(t)
 	app := w.TrustedApp()
 	other := createProfile(w.App(), "Other senders").ID
-	if err := w.InjectSession("elsewhere", "elsewhere", w.Path("elsewhere"), "claude", other); err != nil {
+	if err := w.InjectSession("elsewhere", "elsewhere", w.Path("elsewhere"), "claude", string(other)); err != nil {
 		t.Fatal(err)
 	}
 	registerSessions(t, w, w.Client(), "here")
@@ -178,7 +178,7 @@ func TestAPairedSenderBelongsToTheProfileTheAppShowed(t *testing.T) {
 	homeSender := pairSenderInApp(t, cli, app, "Capture")
 
 	side := createProfile(app, "Side")
-	selectProfile(app, side.ID)
+	selectProfile(app, string(side.ID))
 	onSide := app.EventCount()
 	app.Send(protocol.SendersGetMessage{Cmd: protocol.CmdSendersGet})
 	if shown := testworld.AwaitSince(app, onSide, protocol.EventSendersUpdated, func(protocol.SendersUpdatedMessage) bool { return true }); len(shown.Senders) != 0 {
@@ -186,7 +186,7 @@ func TestAPairedSenderBelongsToTheProfileTheAppShowed(t *testing.T) {
 	}
 	sideSender := pairSenderInApp(t, cli, app, "Capture")
 
-	for profile, want := range map[string]string{home: homeSender.Sender.ID, side.ID: sideSender.Sender.ID} {
+	for profile, want := range map[string]string{home: homeSender.Sender.ID, string(side.ID): sideSender.Sender.ID} {
 		if listed, err := cli.PairedSenders(profile); err != nil || len(listed) != 1 || listed[0].ID != want {
 			t.Fatalf("senders of profile %s = %+v %v, want only %s", profile, listed, err, want)
 		}
@@ -196,7 +196,7 @@ func TestAPairedSenderBelongsToTheProfileTheAppShowed(t *testing.T) {
 			t.Fatalf("Side's sender authoring %T in Home: %v", msg, err)
 		}
 	}
-	if err := cli.UnpairSender(side.ID, homeSender.Sender.ID); err == nil {
+	if err := cli.UnpairSender(string(side.ID), homeSender.Sender.ID); err == nil {
 		t.Fatal("Side unpaired Home's sender")
 	}
 
@@ -205,7 +205,7 @@ func TestAPairedSenderBelongsToTheProfileTheAppShowed(t *testing.T) {
 	if !deleted.Success {
 		t.Fatalf("delete Side: %+v", deleted)
 	}
-	for _, msg := range authoringAs(&sideSender.Token, side.ID) {
+	for _, msg := range authoringAs(&sideSender.Token, string(side.ID)) {
 		if err := author(cli, msg); err == nil || !strings.Contains(err.Error(), "no paired sender") {
 			t.Fatalf("a deleted profile's sender authoring %T: %v", msg, err)
 		}

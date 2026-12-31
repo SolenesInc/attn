@@ -93,7 +93,7 @@ func newMailWorld(t *testing.T, manifest string) *mailWorld {
 	writeModuleFiles(t, m.folder, map[string]string{"module.toml": manifest, "adapter": fmt.Sprintf(mailAdapter, ctl)})
 	mark := len(m.app.Log())
 	runFolder(t, m.cli, "mail")
-	m.profile = awaitModuleSource(m.app, mark, "mail", 1).ProfileID
+	m.profile = string(awaitModuleSource(m.app, mark, "mail", 1).ProfileID)
 	m.agent = agentToolsCaller{w: w, bearer: terminalCredential(t, w, m.app.Terminal(w.Spawn(m.app, fakeagent.Claude, w.Path("shop"))))}
 	return m
 }

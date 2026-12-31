@@ -8,7 +8,7 @@ use attn_app::{State, UpdateIf};
 use attn_automation::{Host, Inspection, Server};
 use attn_client::{Clock, LinkConfig, Performance, Pulse, Store, Subscription};
 use attn_protocol::{
-    Desktop, DesktopPane, InitialStateMessage, Profile, ProfileArrangementChangedMessage,
+    Desktop, DesktopPane, InitialStateMessage, Profile, ProfileArrangementChangedMessage, ProfileID,
 };
 use attn_testkit::{CLIENT_TOKEN, Daemon, INSTANCE, WALL_START_MS};
 use rune::Env;
@@ -165,14 +165,14 @@ fn desktop(panes: Vec<DesktopPane>) -> Desktop {
         name: "d1".into(),
         active_pane_id: "t1".into(),
         panes,
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         ..Desktop::default()
     }
 }
 
 fn profile() -> Profile {
     Profile {
-        id: "work".into(),
+        id: ProfileID::new("work"),
         name: "Work".into(),
         current_desktop_id: "d1".into(),
         ..Profile::default()
@@ -182,7 +182,7 @@ fn profile() -> Profile {
 #[test]
 fn a_wait_on_a_covered_window_returns_when_the_daemon_s_change_arrives() {
     let daemon = Daemon::scripted().state(InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![profile()]),
         desktops: Some(vec![desktop(vec![pane("t1")])]),
         ..InitialStateMessage::new()

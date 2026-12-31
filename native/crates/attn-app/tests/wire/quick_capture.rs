@@ -5,7 +5,7 @@ use attn_app::Action;
 use attn_app::quick_capture::DEFAULT_SHORTCUT;
 use attn_protocol::{
     AttachmentResult, AttachmentResultMessage, CrewMember, DraftsUpdatedMessage,
-    InitialStateMessage, Profile, ProfileArrangementChangedMessage, QuickCaptureDraft,
+    InitialStateMessage, Profile, ProfileArrangementChangedMessage, ProfileID, QuickCaptureDraft,
     QuickCaptureListResult, QuickCaptureReadMessage, QuickCaptureRecord, QuickCaptureResult,
     QuickCaptureResultMessage, QuickCaptureUnreadMessage, SettingsUpdatedMessage,
 };
@@ -23,7 +23,7 @@ fn member(id: &str, name: &str, profile: &str, chief: bool) -> CrewMember {
     CrewMember {
         id: id.into(),
         name: name.into(),
-        profile_id: profile.into(),
+        profile_id: ProfileID::new(profile),
         chief: chief.then_some(true),
         ..CrewMember::default()
     }
@@ -39,15 +39,15 @@ fn crew() -> Vec<CrewMember> {
 
 fn state(selected: &str) -> InitialStateMessage {
     InitialStateMessage {
-        selected_profile_id: Some(selected.into()),
+        selected_profile_id: Some(ProfileID::new(selected)),
         profiles: Some(vec![
             Profile {
-                id: PROFILE.into(),
+                id: ProfileID::new(PROFILE),
                 name: "Work".into(),
                 ..Default::default()
             },
             Profile {
-                id: OTHER.into(),
+                id: ProfileID::new(OTHER),
                 name: "Home".into(),
                 ..Default::default()
             },
@@ -78,7 +78,7 @@ type Kept = Arc<Mutex<Captures>>;
 
 fn answer(result: QuickCaptureResult) -> Value {
     message(QuickCaptureResultMessage {
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         success: true,
         result: Some(result),
         ..QuickCaptureResultMessage::new()
@@ -87,7 +87,7 @@ fn answer(result: QuickCaptureResult) -> Value {
 
 fn refusal(code: &str, error: &str) -> Value {
     message(QuickCaptureResultMessage {
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         success: false,
         error: Some(error.into()),
         error_code: Some(code.into()),
@@ -97,7 +97,7 @@ fn refusal(code: &str, error: &str) -> Value {
 
 fn attachment_answer(result: AttachmentResult) -> Value {
     message(AttachmentResultMessage {
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         success: true,
         result: Some(result),
         ..AttachmentResultMessage::new()
@@ -106,7 +106,7 @@ fn attachment_answer(result: AttachmentResult) -> Value {
 
 fn attachment_refusal(error: &str) -> Value {
     message(AttachmentResultMessage {
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         success: false,
         error: Some(error.into()),
         error_code: Some("internal".into()),
@@ -863,7 +863,7 @@ fn recent_shows_sent_and_read_history_and_follows_read_receipts() {
     assert!(status(&world).starts_with("Sent "));
 
     world.daemon.emit(message(QuickCaptureReadMessage {
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         capture_id: first.clone(),
         read_at: "2026-11-12T09:30:00Z".into(),
         ..QuickCaptureReadMessage::new()
@@ -871,7 +871,7 @@ fn recent_shows_sent_and_read_history_and_follows_read_receipts() {
     world.settle();
     assert!(status(&world).starts_with("Read "));
     world.daemon.emit(message(QuickCaptureUnreadMessage {
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         capture_id: first.clone(),
         ..QuickCaptureUnreadMessage::new()
     }));
@@ -919,7 +919,7 @@ fn switch_to(world: &mut World, kept: &Kept, id: &str) {
     let name = if id == PROFILE { "Work" } else { "Home" };
     world.daemon.emit(message(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: id.into(),
+            id: ProfileID::new(id),
             name: name.into(),
             ..Default::default()
         },
@@ -928,7 +928,7 @@ fn switch_to(world: &mut World, kept: &Kept, id: &str) {
     let mut drafts = kept.lock().unwrap().drafts.all();
     drafts.retain(|draft| draft.owner.id == id);
     world.daemon.emit(message(DraftsUpdatedMessage {
-        profile_id: id.into(),
+        profile_id: ProfileID::new(id),
         drafts,
         ..DraftsUpdatedMessage::new()
     }));
@@ -1558,7 +1558,7 @@ fn a_read_receipt_that_lands_while_a_page_loads_still_shows() {
         .unwrap()
         .clone();
     world.daemon.emit(message(QuickCaptureReadMessage {
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         capture_id: first.clone(),
         read_at: "2026-11-12T09:30:00Z".into(),
         ..QuickCaptureReadMessage::new()

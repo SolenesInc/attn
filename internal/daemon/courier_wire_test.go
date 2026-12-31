@@ -487,7 +487,7 @@ func TestAChatOfAnotherProfileAnswersAsIfItDidNotExist(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
 	side := createProfile(app, "Side")
-	sideApp := w.AppOn(side.ID)
+	sideApp := w.AppOn(string(side.ID))
 	session := idleChat(t, w, sideApp)
 	watchChat(t, sideApp, session, "side-screen", nil).next()
 	missing := uuid.NewString()
@@ -497,12 +497,12 @@ func TestAChatOfAnotherProfileAnswersAsIfItDidNotExist(t *testing.T) {
 	absent := courierEnded(app, "missing-screen")
 	watchChat(t, app, session, "foreign-screen", nil)
 	foreign := courierEnded(app, "foreign-screen")
-	if foreign.Reason != asIfMissing(absent.Reason) || strings.Contains(foreign.Reason, side.ID) {
+	if foreign.Reason != asIfMissing(absent.Reason) || strings.Contains(foreign.Reason, string(side.ID)) {
 		t.Errorf("chat_watch of profile %s's chat from another profile ended with %q, want what a missing session gets, %q", side.ID, foreign.Reason, asIfMissing(absent.Reason))
 	}
 
 	absentRows, foreignRows := chatRowsFailure(app, missing), chatRowsFailure(app, session)
-	if foreignRows == "" || foreignRows != asIfMissing(absentRows) || strings.Contains(foreignRows, side.ID) {
+	if foreignRows == "" || foreignRows != asIfMissing(absentRows) || strings.Contains(foreignRows, string(side.ID)) {
 		t.Errorf("chat_rows of profile %s's chat from another profile failed with %q, want what a missing session gets, %q", side.ID, foreignRows, absentRows)
 	}
 	if failure := chatRowsFailure(sideApp, session); failure != "" {
@@ -527,7 +527,7 @@ func TestSwitchingProfileEndsTheCouriersOfChatsOutsideItAtOnce(t *testing.T) {
 		screen.awaitRow(func(r chatRow) bool { return r.Text == "you said: still in its profile" })
 	}
 
-	selectProfile(app, side.ID)
+	selectProfile(app, string(side.ID))
 	for _, id := range []string{"screen-1", "screen-2"} {
 		if ended := courierEnded(app, id); strings.Contains(ended.Reason, home) {
 			t.Errorf("courier %s ended with %q, which names the profile it left", id, ended.Reason)
@@ -541,12 +541,12 @@ func TestAChatRowsReplyInFlightWhenTheClientLeavesTheChatsProfileIsNotSent(t *te
 	app := w.App()
 	side := createProfile(app, "Side")
 	session := idleChat(t, w, app)
-	sideSession := idleChat(t, w, w.AppOn(side.ID))
+	sideSession := idleChat(t, w, w.AppOn(string(side.ID)))
 
 	held := "held-read"
 	app.Send(protocol.ChatRowsMessage{Cmd: protocol.CmdChatRows, SessionID: protocol.SessionID(session), RequestID: &held})
 	read.Await()
-	selectProfile(app, side.ID)
+	selectProfile(app, string(side.ID))
 	read.Release()
 	if failure := chatRowsFailure(app, sideSession); failure != "" {
 		t.Fatalf("chat_rows of the chat in the profile the client switched to failed: %s", failure)
@@ -580,7 +580,7 @@ func TestAClientThatSwitchesProfileWhileACourierOpensGetsNothingMoreOfThatChat(t
 			carried.Await()
 			screen.next()
 
-			selectProfile(app, side.ID)
+			selectProfile(app, string(side.ID))
 			if after.back {
 				selectProfile(app, home)
 			}

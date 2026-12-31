@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use attn_protocol::{
     Desktop, Harness, PluginInfo, PluginsUpdatedMessage, Profile, ProfileArrangementChangedMessage,
-    SettingsUpdatedMessage,
+    ProfileID, SettingsUpdatedMessage,
 };
 use attn_testkit::{Target, World, message};
 use rune::Key;
@@ -275,7 +275,7 @@ fn another_profile_shows_its_own_discovered_models_not_the_last_profile_s() {
     });
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "second".into(),
+            id: ProfileID::new("second"),
             name: "Second".into(),
             current_desktop_id: "second-d1".into(),
             revision: 1,
@@ -283,7 +283,7 @@ fn another_profile_shows_its_own_discovered_models_not_the_last_profile_s() {
         },
         desktops: vec![Desktop {
             id: "second-d1".into(),
-            profile_id: "second".into(),
+            profile_id: ProfileID::new("second"),
             order_key: "k1".into(),
             ..Desktop::default()
         }],

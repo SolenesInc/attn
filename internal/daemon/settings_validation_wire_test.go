@@ -14,11 +14,11 @@ func TestBrowserFavoritesStayInTheirProfile(t *testing.T) {
 	home := protocol.Deref(app.Initial.SelectedProfileID)
 	setSetting(t, app, "browser.favorites", starred)
 	other := createProfile(app, "Other").ID
-	for _, want := range []struct{ profile, favorites string }{{other, ""}, {home, starred}} {
+	for _, want := range []struct{ profile, favorites string }{{string(other), ""}, {string(home), starred}} {
 		mark := len(app.Log())
 		selectProfile(app, want.profile)
 		got := testworld.AwaitSince(app, mark, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
-			return protocol.Deref(m.ProfileID) == want.profile
+			return string(protocol.Deref(m.ProfileID)) == want.profile
 		}).Settings["browser.favorites"]
 		if got != want.favorites {
 			t.Errorf("profile %s has favorites %v, want %q", want.profile, got, want.favorites)

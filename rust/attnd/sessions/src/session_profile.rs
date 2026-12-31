@@ -161,7 +161,7 @@ impl Daemon {
             Err(err) if err.is(StoreKind::AskNotOpen) => return Err(not_open()),
             stored => stored?,
         };
-        match self.read_ask(stored).await?.shown_in(&profile.id) {
+        match self.read_ask(stored).await?.shown_in(profile.id.as_str()) {
             true => Ok(()),
             false => Err(not_open()),
         }
@@ -188,7 +188,11 @@ impl Daemon {
             return Ok(());
         }
         let desktop = &*placement.desktop_id;
-        match self.store.launch_desktop(&profile.id, desktop).await {
+        match self
+            .store
+            .launch_desktop(profile.id.as_str(), desktop)
+            .await
+        {
             Err(err) if !desktop.is_empty() && profile_not_found(&err) => Ok(()),
             found => Ok(found.map(drop)?),
         }
@@ -311,7 +315,7 @@ impl Daemon {
             pane_id,
             ..Placed::default()
         };
-        Ok((placed, Some(desktop.profile_id)))
+        Ok((placed, Some(desktop.profile_id.into_inner())))
     }
 
     /// The desktop of the profile that a digit, an id or a name means. One of another profile is refused by its name.
@@ -320,7 +324,11 @@ impl Daemon {
         profile: &Profile,
         named: &str,
     ) -> Result<Desktop, StoreError> {
-        let arrangement = self.store.for_profile(&profile.id).arrangement().await;
+        let arrangement = self
+            .store
+            .for_profile(profile.id.as_str())
+            .arrangement()
+            .await;
         let name = quote(&profile.name);
         let (_, desktops) = arrangement
             .map_err(|err| err.context(format!("read the desktops of profile {name}")))?;
@@ -339,7 +347,7 @@ impl Daemon {
         if elsewhere.profile_id == profile.id {
             return Err(unknown.into());
         }
-        let Ok(owner) = self.store.get_profile(&elsewhere.profile_id).await else {
+        let Ok(owner) = self.store.get_profile(elsewhere.profile_id.as_str()).await else {
             return Err(unknown.into());
         };
         let crossed = format!(
@@ -360,7 +368,7 @@ impl Daemon {
         match self.resolve_desktop_ref(profile, named).await {
             Ok(desktop) => Ok(desktop.id),
             Err(err) if profile_not_found(&err) => {
-                profiles::numbered_desktop_ref(&profile.id, named).ok_or(err)
+                profiles::numbered_desktop_ref(profile.id.as_str(), named).ok_or(err)
             }
             Err(err) => Err(err),
         }

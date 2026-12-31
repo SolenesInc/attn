@@ -1,7 +1,7 @@
 use attn_protocol::{
     Ask, GardenBed, GardenBedDeleteResultMessage, GardenBedSaveResultMessage,
-    GardenBedsUpdatedMessage, InitialStateMessage, PartyView, Seed, SeedBedSetResultMessage,
-    SeedPlotProgress, Session,
+    GardenBedsUpdatedMessage, InitialStateMessage, PartyView, ProfileID, Seed,
+    SeedBedSetResultMessage, SeedPlotProgress, Session,
 };
 use attn_testkit::{Daemon, Request, Target, message};
 use rune::{Key, KeyEvent, Mods};
@@ -11,7 +11,7 @@ use super::*;
 fn bed(id: &str, name: &str, repos: &[&str]) -> GardenBed {
     GardenBed {
         id: id.into(),
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         name: name.into(),
         slug: name.to_lowercase().replace(' ', "-"),
         note: None,
@@ -62,7 +62,7 @@ fn fullscreen_list_separates_automations_filters_beds_and_lenses_and_shows_pulse
         agent: "claude".into(),
         state: attn_protocol::SessionState::WaitingInput,
         turn_owed: Some(true),
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         ..Session::default()
     };
     let working_session = Session {
@@ -70,7 +70,7 @@ fn fullscreen_list_separates_automations_filters_beds_and_lenses_and_shows_pulse
         label: "checkout-worker".into(),
         agent: "codex".into(),
         state: attn_protocol::SessionState::Working,
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         ..Session::default()
     };
 
@@ -238,7 +238,7 @@ fn inline_bed_form_creates_edits_and_deletes_beds_over_ws() {
             success: true,
             bed: Some(GardenBed {
                 id,
-                profile_id: PROFILE.into(),
+                profile_id: ProfileID::new(PROFILE),
                 name: name.clone(),
                 slug: name.to_lowercase(),
                 note: r["note"].as_str().map(str::to_owned),
@@ -301,7 +301,7 @@ fn inline_bed_form_creates_edits_and_deletes_beds_over_ws() {
     );
 
     world.daemon.emit(GardenBedsUpdatedMessage {
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         beds: vec![
             existing.clone(),
             bed("b-new001", "Relay", &["cloud-relay", "/work/payments,eu"]),
@@ -635,7 +635,7 @@ fn virtualizes_large_gardens_and_rebuilds_only_one_changed_row_and_card() {
 
     let before_change = attn_app::garden::rows_built();
     world.daemon.emit(GardenSeedsChangedMessage {
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         order: seeds.iter().map(|s| s.id.clone()).collect(),
         seeds: vec![with(seeds[2].clone(), |s| {
             s.pulse = Some("Updated pulse".into());
@@ -649,7 +649,7 @@ fn virtualizes_large_gardens_and_rebuilds_only_one_changed_row_and_card() {
     click(&mut world, "board");
     let before_board = attn_app::garden::rows_built();
     world.daemon.emit(GardenSeedsChangedMessage {
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         order: seeds.iter().map(|s| s.id.clone()).collect(),
         seeds: vec![with(seeds[1].clone(), |s| {
             s.pulse = Some("Board pulse".into());
@@ -797,7 +797,7 @@ fn bed_search_autocomplete_pulse_session_jump() {
         id: attn_protocol::SessionID::new("sess-1"),
         label: "auth-agent".into(),
         state: attn_protocol::SessionState::WaitingInput,
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         ..Session::default()
     };
 

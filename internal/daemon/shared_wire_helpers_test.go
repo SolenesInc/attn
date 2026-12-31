@@ -480,7 +480,7 @@ func pickerAppOn(w *world, profileID string) *testworld.Peer {
 		BrowserHostToken: protocol.Ptr(config.BrowserHostToken()),
 	}
 	if profileID != "" {
-		hello.ProfileID = protocol.Ptr(profileID)
+		hello.ProfileID = protocol.Ptr(protocol.ProfileID(profileID))
 	}
 	p := w.Connect(hello, nil)
 	p.Initial = testworld.Await[protocol.InitialStateMessage](p, protocol.EventInitialState, nil)

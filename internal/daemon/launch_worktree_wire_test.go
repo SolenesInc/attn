@@ -19,7 +19,7 @@ func sendWorktreeSpawn(app *testworld.Peer, agent, repo string, worktree protoco
 	id := uuid.NewString()
 	msg := protocol.SpawnSessionMessage{
 		Cmd: protocol.CmdSpawnSession, ID: protocol.SessionID(id), Agent: agent, Cwd: repo,
-		ProfileID: app.SelectedProfile(), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30, Worktree: &worktree,
+		ProfileID: protocol.ProfileID(app.SelectedProfile()), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30, Worktree: &worktree,
 	}
 	for _, opt := range opts {
 		opt(&msg)

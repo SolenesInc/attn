@@ -23,7 +23,7 @@ use attn_foundation::machinename::Machine;
 use attn_foundation::setting::Setting;
 use attn_harness::harness::*;
 use attn_harness::{Error, RawJson};
-use attn_protocol::{BackgroundTask, InboxRingRecord, PeerTurn, Response, Session};
+use attn_protocol::{BackgroundTask, InboxRingRecord, PeerTurn, ProfileID, Response, Session};
 use attn_rt::golang::duration_string;
 use attn_rt::{CancelCtx, Clock, Lifetime as Life, files};
 use attn_test_programs::write_program;
@@ -333,7 +333,7 @@ impl Known {
         Session {
             id: self.id.clone(),
             agent: CODEX_ID.into(),
-            profile_id: self.profile.clone(),
+            profile_id: ProfileID::new(&self.profile),
             directory: self.dir.clone().into(),
             state: attn_protocol::SessionState::from_wire(self.state.clone()),
             ..Session::default()
@@ -831,7 +831,7 @@ impl HostProfiles for SharedHost {
             match requested.as_str() {
                 "nobody" => Err("no profile is called nobody".into()),
                 _ => Ok(NamedProfile {
-                    id: "p".into(),
+                    id: ProfileID::new("p"),
                     name: "Personal".into(),
                 }),
             }

@@ -1096,7 +1096,7 @@ func TestTypingSentAfterAProfileSwitchReachesTheDocumentItWasTypedIn(t *testing.
 	editor := liveOpen(t, app, "draft.md")
 	editor.send("before", insertAt(5, " one"))
 
-	selectProfile(app, side.ID)
+	selectProfile(app, string(side.ID))
 	editor.confirm("before")
 	editor.send("after", insertAt(9, " two"))
 	editor.confirm("after")

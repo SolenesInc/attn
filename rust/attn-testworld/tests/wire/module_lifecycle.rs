@@ -21,7 +21,7 @@ use attn_protocol::{
     ModuleNewResult, ModuleOpenResult, ModuleProgramsResult, ModuleRefreshMessage,
     ModuleRefreshResultEvent, ModuleRemoveResult, ModuleShowResult, ModuleSourceEvent,
     ModuleSourcesEvent, ModuleUndoResult, PluginActionResultMessage, ProfileActionResultMessage,
-    ProfileCreateMessage, ProfileSelectMessage, SurfaceShotResult, TileRequestMessage,
+    ProfileCreateMessage, ProfileID, ProfileSelectMessage, SurfaceShotResult, TileRequestMessage,
     TileResultMessage,
 };
 use attn_test_programs::write_program;
@@ -266,7 +266,7 @@ fn current_desktop(w: &mut World) -> Desktop {
         .as_deref()
         .unwrap()
         .iter()
-        .find(|p| p.id == probe.selected_profile())
+        .find(|p| p.id.as_str() == probe.selected_profile())
         .unwrap()
         .current_desktop_id
         .clone();
@@ -475,7 +475,7 @@ place = "tile"
     let theirs = profile_act(
         &app,
         &DesktopCreateMessage {
-            profile_id: attn_protocol::ProfileRef::new(other_id),
+            profile_id: attn_protocol::ProfileRef::new(other_id.as_str()),
             request_id: "other-desk".into(),
             ..DesktopCreateMessage::default()
         },
@@ -487,7 +487,7 @@ place = "tile"
     profile_act(
         &app,
         &ProfileSelectMessage {
-            profile_id,
+            profile_id: ProfileID::new(profile_id),
             request_id: "sel-home".into(),
             ..ProfileSelectMessage::new()
         },

@@ -115,7 +115,7 @@ func TestAShellThatCannotStartShowsWhenAndWhyAndLeavesNoTraceWhenClosed(t *testi
 	id := uuid.NewString()
 	app.Send(protocol.SpawnSessionMessage{
 		Cmd: protocol.CmdSpawnSession, ID: protocol.SessionID(id), Agent: string(shellHarness), Cwd: w.Path("missing"),
-		ProfileID: app.SelectedProfile(), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30,
+		ProfileID: protocol.ProfileID(app.SelectedProfile()), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30,
 	})
 	if result := awaitSpawnResult(app, id); result.Success {
 		t.Fatalf("spawn_result = %+v, want the missing-directory failure", result)

@@ -1,7 +1,9 @@
 use std::collections::HashMap;
 
 use attn_client::layout::LeafKind;
-use attn_protocol::{FsIndexMessage, FsIndexResultMessage, FsWriteMessage, FsWriteResultMessage};
+use attn_protocol::{
+    FsIndexMessage, FsIndexResultMessage, FsWriteMessage, FsWriteResultMessage, ProfileID,
+};
 use rune::Tx;
 
 use super::other::{self, Aim, Kept, Thing, Words, note_mut};
@@ -274,7 +276,7 @@ pub(crate) fn create(state: &mut State, which: Which, title: String, tx: &mut Tx
         move |request_id| FsWriteMessage {
             path: written,
             content,
-            profile_id: Some(profile),
+            profile_id: Some(ProfileID::new(profile)),
             request_id: Some(request_id),
             ..FsWriteMessage::new()
         },

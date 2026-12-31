@@ -6,7 +6,7 @@ use attn_foundation::who::{MemberKey, Party};
 use attn_garden::crew;
 use attn_garden::crew::{CHIEF_ALIAS, COLLECTION_MEMBERS, HOMES_DIR_NAME, Member, NAMESPACE};
 use attn_protocol::go_values::{CREW_KEY_REF_PREFIX, DOC_MAX_LIMIT, REFUSAL_NOT_FOUND};
-use attn_protocol::{CrewMember, SessionID, session_id};
+use attn_protocol::{CrewMember, ProfileID, SessionID, session_id};
 use attn_rt::bus::Event;
 use attn_rt::docstore::{CREATED_AT, Change, EXPECT_ABSENT, Query, Sort, Write};
 use attn_rt::files;
@@ -187,7 +187,7 @@ impl Daemon {
             }
         };
         for Member { id, .. } in members.iter().filter(|member| member.profile_id.is_empty()) {
-            match self.store.ensure_crew_member(id, &profile.id).await {
+            match self.store.ensure_crew_member(id, profile.id.as_str()).await {
                 Ok(CrewIdentity {
                     name, profile_id, ..
                 }) => {
@@ -297,7 +297,7 @@ impl Daemon {
         asker: &CrewAsker,
     ) -> Result<String, RosterError> {
         let profile = self.resolve_garden_profile(&asker.session, &asker.profile, "");
-        Ok(profile.await?.id)
+        Ok(profile.await?.id.into_inner())
     }
 
     pub(super) async fn crew_asked_member(
@@ -650,7 +650,7 @@ impl Daemon {
             id: member.id.clone(),
             name: member.name.clone(),
             retired: member.retired,
-            profile_id: member.profile_id.clone(),
+            profile_id: ProfileID::new(&member.profile_id),
             revision,
             charter_path: member.charter_path(&data_root),
             home_dir: member.home_dir(&data_root),

@@ -408,7 +408,8 @@ impl Ids {
             changed |= self.take_closed(entry.clone());
         }
         self.seen_closes = closes.seq;
-        let of_profile = |s: &&attn_protocol::Session| s.profile_id == facts.profiles.selected;
+        let of_profile =
+            |s: &&attn_protocol::Session| s.profile_id.as_str() == facts.profiles.selected;
         let live = || facts.sessions.iter().filter(of_profile);
         let held = &self.known.index.live;
         let known = |s: &attn_protocol::Session| held.get(s.id.as_str()) == Some(&role_sprite(s));
@@ -430,7 +431,7 @@ impl Ids {
     }
 
     fn take_closed(&mut self, entry: SessionLedgerEntry) -> bool {
-        let here = entry.profile_id == self.profile;
+        let here = entry.profile_id.as_str() == self.profile;
         if here {
             self.closed.insert(entry.id.as_str().to_owned(), entry);
         }

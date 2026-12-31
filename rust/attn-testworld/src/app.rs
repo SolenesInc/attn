@@ -320,8 +320,8 @@ impl App {
         let selected = self.initial.selected_profile_id.clone().unwrap_or_default();
         let mut profiles = self.initial.profiles.iter().flatten();
         match profiles.next() {
-            Some(first) if selected.is_empty() => first.id.clone(),
-            _ => selected,
+            Some(first) if selected.is_empty() => first.id.to_string(),
+            _ => selected.into_inner(),
         }
     }
 

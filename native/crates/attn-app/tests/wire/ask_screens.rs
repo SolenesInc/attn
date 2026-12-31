@@ -2,7 +2,9 @@
 
 use std::collections::BTreeMap;
 
-use attn_protocol::{AskReference, ModuleScreen, ModuleSourceEvent, TilePoint, TileRequestMessage};
+use attn_protocol::{
+    AskReference, ModuleScreen, ModuleSourceEvent, ProfileID, TilePoint, TileRequestMessage,
+};
 use attn_testkit::{Target, World};
 use serde_json::{Value, json};
 
@@ -63,7 +65,7 @@ fn grid() -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "tables".into(),
         title: "Tables".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         version: 1,
         files: BTreeMap::from([("grid.luau".to_owned(), GRID.to_owned())]),
         screens: vec![ModuleScreen {

@@ -17,7 +17,7 @@ use attn_harness::harness::{
     ToolUse, TurnEvent,
 };
 use attn_protocol::{
-    AgentCatalogMessage, AttachSessionMessage, ConversationReadinessResult, LaunchStep,
+    AgentCatalogMessage, AttachSessionMessage, ConversationReadinessResult, LaunchStep, ProfileID,
     QueryMessage, Session, SessionLedgerEntry, SpawnSessionMessage, StopMessage,
     TerminalShellResult,
 };
@@ -131,7 +131,7 @@ pub trait SessionsInterface {
     async fn placement_beside_bot(&self, worker: &str) -> Option<Placement>;
     async fn decorate_ledger_entry_hidden(&self, entry: &mut SessionLedgerEntry);
     async fn harness_checking(&self, agent: &str) -> Option<bool>;
-    async fn caller_profile(&self, session: &str) -> Result<String, String>;
+    async fn caller_profile(&self, session: &str) -> Result<ProfileID, String>;
     async fn may_act_on_session(&self, caller: &str, target: &Session) -> bool;
     async fn require_act_on_session(
         &self,

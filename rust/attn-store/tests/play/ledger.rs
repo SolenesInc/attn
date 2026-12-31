@@ -1,4 +1,5 @@
 use attn_foundation::who::{Actor, Address, or_nobody};
+use attn_protocol::ProfileID;
 use attn_store::{
     Result, SessionClose, SessionDirectoryUse, SessionLedgerPage, SessionLedgerQuery,
     SessionLedgerScope, SessionPullRequestRecord, SessionPullRequestStatus, Store,
@@ -41,7 +42,7 @@ pub fn given_query(given: &Value) -> SessionLedgerQuery {
         },
         limit: number(given, "Limit"),
         before: part(given, "Before"),
-        profile_id: part(given, "ProfileID"),
+        profile_id: ProfileID::new(part(given, "ProfileID")),
         repository: part(given, "Repository"),
         since: at("Since"),
         until: at("Until"),

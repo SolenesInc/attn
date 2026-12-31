@@ -1,4 +1,4 @@
-use attn_protocol::{ModuleScreen, ModuleSourceEvent};
+use attn_protocol::{ModuleScreen, ModuleSourceEvent, ProfileID};
 use attn_testkit::{Target, World};
 use serde_json::json;
 
@@ -16,7 +16,7 @@ fn tables() -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "tables".into(),
         title: "Tables".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         version: 1,
         screens: vec![screen("chart", "Chart"), screen("grid", "Grid")],
         ..ModuleSourceEvent::new()

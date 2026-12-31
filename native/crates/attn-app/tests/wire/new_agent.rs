@@ -6,8 +6,8 @@ use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{
     BrowseDirectoryResultMessage, Desktop, DesktopPane, DirectoryEntry, GetRepoInfoResultMessage,
     Harness, InitialStateMessage, InspectPathResultMessage, LaunchStep, PathInspection, Profile,
-    ProfileArrangementChangedMessage, RecentLocation, RecentLocationsResultMessage, RepoInfo,
-    Session, SessionLaunch, SessionRegisteredMessage, SessionStateChangedMessage,
+    ProfileArrangementChangedMessage, ProfileID, RecentLocation, RecentLocationsResultMessage,
+    RepoInfo, Session, SessionLaunch, SessionRegisteredMessage, SessionStateChangedMessage,
     SettingsUpdatedMessage, SpawnResultMessage, Worktree,
 };
 use attn_testkit::{Daemon, Node, Request, Target, World, key_event, message};
@@ -33,7 +33,7 @@ fn desktop(id: &str, name: &str, panes: Vec<DesktopPane>) -> Desktop {
         name: name.into(),
         active_pane_id: panes.first().map(|p| p.pane_id.clone()).unwrap_or_default(),
         panes,
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         ..Desktop::default()
     }
 }
@@ -51,9 +51,9 @@ fn initial(desktops: Vec<Desktop>, settings: &[(&str, &str)]) -> InitialStateMes
 
 fn never_picked(desktops: Vec<Desktop>, settings: &[(&str, &str)]) -> InitialStateMessage {
     InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: desktops[0].id.clone(),
             ..Profile::default()
@@ -954,7 +954,7 @@ fn in_repo(request: &Request) -> Value {
 fn arrangement(current: &str, desktops: Vec<Desktop>) -> ProfileArrangementChangedMessage {
     ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: current.into(),
             ..Profile::default()
@@ -1122,7 +1122,7 @@ fn an_agent_started_from_home_comes_forward_when_its_tile_is_placed_and_a_failed
         agent: "claude".into(),
         directory: "/tmp/plain".into(),
         state: attn_protocol::SessionState::Launching,
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         launch: Some(SessionLaunch {
             steps: vec![LaunchStep {
                 kind: attn_protocol::LaunchStepKind::Harness,

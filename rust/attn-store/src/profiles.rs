@@ -14,7 +14,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::SystemTime;
 
 use attn_garden::profiles::{self, Desktop, FIRST_SHORTCUT_SLOT, Profile};
-use attn_protocol::{LeafMoved, ProfileErrorCode};
+use attn_protocol::{LeafMoved, ProfileErrorCode, ProfileID};
 use attn_rt::bus::Event;
 use attn_rt::golang::{self, quote};
 use parking_lot::Mutex;
@@ -126,7 +126,7 @@ impl ProfilesMemory {
 
     fn moved(&self, done: &LeafMove) {
         let mut changes = self.changes.lock();
-        let Some(tail) = changes.tails.get_mut(&done.source.profile_id) else {
+        let Some(tail) = changes.tails.get_mut(done.source.profile_id.as_str()) else {
             return;
         };
         let next = Arc::<MoveBatch>::default();
@@ -288,24 +288,24 @@ impl Store {
             let name = profiles::validate_name("profile", &name)?;
             ensure_live_profile_name_free(tx, name, "")?;
             let mut profile = Profile {
-                id: new_profile_entity_id("profile"),
+                id: ProfileID::new(new_profile_entity_id("profile")),
                 name: name.into(),
                 revision: 1,
                 ..Profile::default()
             };
-            let desktop = insert_desktop(tx, now, &profile.id, "", FIRST_SHORTCUT_SLOT)?;
-            insert_home_desktop(tx, now, &profile.id)?;
+            let desktop = insert_desktop(tx, now, profile.id.as_str(), "", FIRST_SHORTCUT_SLOT)?;
+            insert_home_desktop(tx, now, profile.id.as_str())?;
             profile.current_desktop_id = match at.store.profiles.home_listed() {
-                true => profiles::home_desktop_id(&profile.id),
+                true => profiles::home_desktop_id(profile.id.as_str()),
                 false => desktop.id.clone(),
             };
             tx.exec(
                 "INSERT INTO profiles (id, name, current_desktop_id, last_used_at, revision, created_at, deleted_at)
 			VALUES (?, ?, ?, '', 1, ?, '')",
-                params![profile.id, profile.name, profile.current_desktop_id, now],
+                params![profile.id.as_str(), profile.name, profile.current_desktop_id, now],
             )?;
             if !created_fact.is_empty() {
-                let created = Event::new(&created_fact, &profile.id);
+                let created = Event::new(&created_fact, profile.id.as_str());
                 bus::append(tx, &[created], at.store.clock.wall())?;
             }
             Ok((profile, desktop))
@@ -426,7 +426,7 @@ fn touch_profile_use(at: &Arranging, profile: &mut Profile) -> Result<()> {
     profile.last_used_at = at.now.into();
     at.tx.exec(
         "UPDATE profiles SET last_used_at = ? WHERE id = ?",
-        [at.now, &profile.id],
+        [at.now, profile.id.as_str()],
     )?;
     Ok(())
 }

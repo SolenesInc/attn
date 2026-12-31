@@ -829,7 +829,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
         chats.talks.retain(|talking, talk| {
             let open = sessions.iter().any(|s| {
                 s.id.as_str() == talking.as_str()
-                    && (s.profile_id.is_empty() || s.profile_id == *selected)
+                    && (s.profile_id.is_empty() || s.profile_id.as_str() == *selected)
             });
             if open {
                 return true;

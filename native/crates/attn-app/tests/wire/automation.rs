@@ -1,4 +1,4 @@
-use attn_protocol::{Desktop, DesktopPane, InitialStateMessage, Profile};
+use attn_protocol::{Desktop, DesktopPane, InitialStateMessage, Profile, ProfileID};
 use attn_testkit::{Daemon, World, tree};
 use serde_json::json;
 
@@ -19,9 +19,9 @@ fn pane(id: &str) -> DesktopPane {
 fn two_tiles() -> World {
     let mut world = World::start_sized(
         Daemon::scripted().state(InitialStateMessage {
-            selected_profile_id: Some("work".into()),
+            selected_profile_id: Some(ProfileID::new("work")),
             profiles: Some(vec![Profile {
-                id: "work".into(),
+                id: ProfileID::new("work"),
                 name: "Work".into(),
                 current_desktop_id: "d1".into(),
                 ..Profile::default()
@@ -32,7 +32,7 @@ fn two_tiles() -> World {
                 active_pane_id: "t1".into(),
                 tree_json: tree::panes_in_a_row(&["t1", "t2"]),
                 panes: vec![pane("t1"), pane("t2")],
-                profile_id: "work".into(),
+                profile_id: ProfileID::new("work"),
                 ..Desktop::default()
             }]),
             ..InitialStateMessage::new()

@@ -362,7 +362,7 @@ pub(crate) struct LiveSession {
 pub(crate) fn is_profile_session_here(state: &State, s: &attn_protocol::Session) -> bool {
     s.host == state.window.profile.worktrees.machine
         && (state.facts.profiles.selected.is_empty()
-            || s.profile_id == state.facts.profiles.selected)
+            || s.profile_id.as_str() == state.facts.profiles.selected)
 }
 
 pub(crate) fn live_sessions(state: &State, path: &str) -> Vec<LiveSession> {

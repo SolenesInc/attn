@@ -910,7 +910,7 @@ impl Runtime {
 
     /// Whether the session's conversation lives in this machine's server of the profile.
     pub async fn runs_here(&self, session: &Session, profile: &str) -> bool {
-        session.profile_id == profile
+        session.profile_id.as_str() == profile
             && self.launched(session.id.as_str()).await
             && !self.host.sessions().remote(session.id.as_str()).await
     }

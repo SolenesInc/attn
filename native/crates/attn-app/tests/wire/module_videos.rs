@@ -3,7 +3,9 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use attn_protocol::{ModuleScreen, ModuleSourceEvent, SettingsUpdatedMessage, TileRequestMessage};
+use attn_protocol::{
+    ModuleScreen, ModuleSourceEvent, ProfileID, SettingsUpdatedMessage, TileRequestMessage,
+};
 use attn_testkit::{Target, World};
 
 use super::module_agent_presses::middle_in;
@@ -56,7 +58,7 @@ fn clips(version: i64) -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "clips".into(),
         title: "Clips".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         version,
         files: BTreeMap::from([("player.luau".to_owned(), format!("{CLIP}-- {version}\n"))]),
         screens: vec![ModuleScreen {
@@ -365,7 +367,7 @@ mod on_the_mac {
         second.panes = vec![];
         world.daemon.emit(ProfileArrangementChangedMessage {
             profile: Profile {
-                id: "work".into(),
+                id: ProfileID::new("work"),
                 name: "Work".into(),
                 current_desktop_id: second.id.clone(),
                 ..Profile::default()

@@ -8,7 +8,7 @@ use attn_foundation::protocol::RefusedError;
 use attn_foundation::who::Actor;
 use attn_harness::Error;
 use attn_protocol::go_values::REFUSAL_WRONG_STATE;
-use attn_protocol::{ConnectOutpostInTerminalMessage, SessionID, SpawnSessionMessage};
+use attn_protocol::{ConnectOutpostInTerminalMessage, ProfileID, SessionID, SpawnSessionMessage};
 use attn_rt::files;
 use attn_rt::golang::quote;
 use attn_rt::receive::{Beside, From, Recovery, Rules, everyone};
@@ -102,7 +102,7 @@ impl Daemon {
         }
         let message = SpawnSessionMessage {
             id: SessionID::new(Uuid::new_v4().to_string()),
-            profile_id: client.selected_profile(),
+            profile_id: ProfileID::new(client.selected_profile()),
             agent: SHELL.into(),
             label: Some(format!("Connect to {}", target.row.name)),
             cwd: "~".into(),

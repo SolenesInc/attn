@@ -1,4 +1,5 @@
 use attn_app::Action;
+use attn_protocol::ProfileID;
 use attn_protocol::{
     CalloutAnchorsRequestMessage, CalloutShowRequestMessage, CalloutStep, InitialStateMessage,
 };
@@ -58,7 +59,7 @@ fn agent(session: &str, text: &str) -> CalloutStep {
 fn request(id: &str, profile: &str, steps: Vec<CalloutStep>) -> CalloutShowRequestMessage {
     CalloutShowRequestMessage {
         request_id: id.into(),
-        profile_id: profile.into(),
+        profile_id: ProfileID::new(profile),
         from: "Fern".into(),
         steps,
         ..CalloutShowRequestMessage::new()
@@ -82,7 +83,7 @@ fn show(world: &mut World, id: &str, steps: Vec<CalloutStep>) -> Value {
 fn anchors(world: &mut World, id: &str, profile: &str) -> Value {
     world.daemon.emit(CalloutAnchorsRequestMessage {
         request_id: id.into(),
-        profile_id: profile.into(),
+        profile_id: ProfileID::new(profile),
         ..CalloutAnchorsRequestMessage::new()
     });
     world.settle();

@@ -1,6 +1,6 @@
 use attn_protocol::{
-    MarkdownAnnotation, MarkdownAnnotationAnchor, ReviewEditMessage, ReviewEditResultMessage,
-    ReviewRow,
+    MarkdownAnnotation, MarkdownAnnotationAnchor, ProfileID, ReviewEditMessage,
+    ReviewEditResultMessage, ReviewRow,
 };
 use attn_ui::Tokens;
 use attn_ui::blocks::{Actions, Block, Popover};
@@ -434,7 +434,7 @@ fn save(state: &mut State, tx: &mut Tx) {
         |id| ReviewEditMessage {
             host,
             document,
-            profile_id,
+            profile_id: ProfileID::new(profile_id),
             path: asked_path,
             base_hash: hash,
             from: from as i64 + 1,
@@ -607,7 +607,7 @@ pub(crate) fn undo(
                 |rid| ReviewEditMessage {
                     host,
                     document,
-                    profile_id,
+                    profile_id: ProfileID::new(profile_id),
                     path: asked_path,
                     base_hash: m.hash.clone().unwrap_or_default(),
                     from: at,

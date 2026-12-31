@@ -248,12 +248,12 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Vec<El> {
 }
 
 fn has_paired_phone(state: &State, profile_id: &str) -> bool {
-    state
-        .facts
-        .phones
-        .as_ref()
-        .as_ref()
-        .is_some_and(|phones| phones.pairings.iter().any(|p| p.profile_id == profile_id))
+    state.facts.phones.as_ref().as_ref().is_some_and(|phones| {
+        phones
+            .pairings
+            .iter()
+            .any(|p| p.profile_id.as_str() == profile_id)
+    })
 }
 
 fn active_bell(session: &Session, now_ms: i64) -> Option<&SessionPushBell> {
@@ -558,7 +558,7 @@ fn actions(state: &State, menu: &Menu, t: &Tokens) -> Vec<El> {
     }
     if let Some(session) = session {
         let bell = active_bell(session, state.window.now_ms);
-        if has_paired_phone(state, &session.profile_id) || bell.is_some() {
+        if has_paired_phone(state, session.profile_id.as_str()) || bell.is_some() {
             let glyph: attn_ui::Glyph =
                 if bell.is_some_and(|b| b.level == attn_protocol::PhonePushLevel::None) {
                     attn_ui::glyph::BELL_SLASH.into()

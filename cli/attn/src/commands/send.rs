@@ -257,13 +257,13 @@ impl Capture<'_> {
         for path in &self.files {
             let id = new_uuid();
             attachment_ids.push(id.clone());
-            if let Err(cause) = self.upload(run, &profile_id, &capture_id, &id, path) {
-                self.discard(&profile_id, &attachment_ids);
+            if let Err(cause) = self.upload(run, profile_id.as_str(), &capture_id, &id, path) {
+                self.discard(profile_id.as_str(), &attachment_ids);
                 return Err(format!("{path}: {cause}"));
             }
         }
         let mut message = QuickCaptureSendMessage::new();
-        message.profile_id = Some(attn_protocol::ProfileRef::new(&profile_id));
+        message.profile_id = Some(attn_protocol::ProfileRef::new(profile_id.as_str()));
         message.sender_token = Some(self.token.clone());
         message.capture_id.clone_from(&capture_id);
         message.mailbox = QuickCaptureMailbox {
@@ -275,7 +275,7 @@ impl Capture<'_> {
         message.attachment_ids.clone_from(&attachment_ids);
         self.call_daemon(run, &message, CAPTURE_RECEIPT)
             .inspect_err(|_| {
-                self.discard(&profile_id, &attachment_ids);
+                self.discard(profile_id.as_str(), &attachment_ids);
             })
     }
 

@@ -582,7 +582,7 @@ impl Daemon {
     ) -> Result<LaunchModel, Error> {
         let target = LaunchTarget {
             host: self.session_host(session.id.as_str()).await,
-            profile: session.profile_id.clone(),
+            profile: session.profile_id.to_string(),
             harness: session.agent.clone(),
             kind: Kind::from_wire(&session.kind).unwrap_or_default(),
         };
@@ -621,7 +621,15 @@ impl Daemon {
         let kind = Kind::from_wire(&session.kind).unwrap_or_default();
         let profile = &session.profile_id;
         let readiness = self
-            .placed_conversation_readiness(id, &host, agent, kind, profile, &conversation, true)
+            .placed_conversation_readiness(
+                id,
+                &host,
+                agent,
+                kind,
+                profile.as_str(),
+                &conversation,
+                true,
+            )
             .await?;
         if readiness.ready {
             return Ok(conversation);
@@ -644,7 +652,7 @@ impl Daemon {
         options: &SpawnOptions,
         lifetime: Lifetime,
     ) -> Result<AgentLaunch, Error> {
-        let (id, profile) = (session.id.as_str(), &*session.profile_id);
+        let (id, profile) = (session.id.as_str(), session.profile_id.as_str());
         let kind = Kind::from_wire(&session.kind).unwrap_or_default();
         let context = self.agent_launch_context(id, &options.agent, kind).await?;
         Ok(AgentLaunch {

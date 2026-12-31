@@ -598,7 +598,7 @@ impl Daemon {
             };
             if self
                 .store
-                .for_profile(&owner)
+                .for_profile(owner.as_str())
                 .session(session)
                 .await
                 .is_none()

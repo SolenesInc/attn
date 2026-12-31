@@ -4,7 +4,7 @@ use std::time::Duration;
 use attn_app::{Action, Binding, EditorLaunch, Keymap};
 use attn_protocol::{
     CommandUsage, Desktop, DesktopPane, FsIndexResultMessage, GetCommandUsageResultMessage,
-    InitialStateMessage, OutpostInfo, Profile, RecentFilesResultMessage,
+    InitialStateMessage, OutpostInfo, Profile, ProfileID, RecentFilesResultMessage,
     RecordCommandUsageResultMessage, Session,
 };
 use attn_testkit::tree::{pane, row};
@@ -33,9 +33,9 @@ fn start_on(
     settings.insert("notebook.root.effective".to_owned(), NOTEBOOK.to_owned());
     settings.insert("editor_executable".to_owned(), "zed".to_owned());
     let daemon = daemon.state(InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: DESKTOP.into(),
             ..Profile::default()
@@ -53,13 +53,13 @@ fn start_on(
             label: "s1".into(),
             agent: "shell".into(),
             directory: directory.into(),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             host: remote.then(|| "studio".into()),
             ..Session::default()
         }]),
         desktops: Some(vec![Desktop {
             id: DESKTOP.into(),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             name: "Desktop 1".into(),
             shortcut_slot: Some(1),
             order_key: "1".into(),
@@ -96,7 +96,7 @@ fn start_on(
     daemon.on("get_command_usage", |r| {
         message(GetCommandUsageResultMessage {
             request_id: r["request_id"].as_str().unwrap().into(),
-            profile_id: r["profile_id"].as_str().unwrap().into(),
+            profile_id: ProfileID::new(r["profile_id"].as_str().unwrap()),
             success: true,
             entries: Vec::<CommandUsage>::new(),
             ..GetCommandUsageResultMessage::new()

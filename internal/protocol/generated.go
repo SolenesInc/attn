@@ -74,7 +74,7 @@ type AgentCatalogMessage struct {
 	ModelsKind *SessionKind `json:"models_kind,omitempty,omitzero"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID *string `json:"profile_id,omitempty,omitzero"`
+	ProfileID *ProfileID `json:"profile_id,omitempty,omitzero"`
 
 	// RefreshModels corresponds to the JSON schema field "refresh_models".
 	RefreshModels *bool `json:"refresh_models,omitempty,omitzero"`
@@ -233,7 +233,7 @@ type AgentLaunchCloseMessage struct {
 	Phase interface{} `json:"phase"`
 
 	// Profile corresponds to the JSON schema field "profile".
-	Profile *string `json:"profile,omitempty,omitzero"`
+	Profile *ProfileID `json:"profile,omitempty,omitzero"`
 
 	// SessionID corresponds to the JSON schema field "session_id".
 	SessionID SessionID `json:"session_id"`
@@ -1371,7 +1371,7 @@ type AsksUpdatedMessage struct {
 	Event string `json:"event"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 }
 
 type AttachBlock struct {
@@ -1638,7 +1638,7 @@ type AttachmentResultMessage struct {
 	Event string `json:"event"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
@@ -1879,7 +1879,7 @@ type AutomationDefinitionSummary struct {
 	NextRunAt *string `json:"next_run_at,omitempty,omitzero"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// ProfileName corresponds to the JSON schema field "profile_name".
 	ProfileName *string `json:"profile_name,omitempty,omitzero"`
@@ -2422,7 +2422,7 @@ type AutomationStatesMessage struct {
 	Event string `json:"event"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 }
 
 type AutomationValidateMessage struct {
@@ -2580,7 +2580,7 @@ type Bot struct {
 	Name string `json:"name"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// SessionID corresponds to the JSON schema field "session_id".
 	SessionID SessionID `json:"session_id"`
@@ -3210,7 +3210,7 @@ type BotsUpdatedMessage struct {
 	Event string `json:"event"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 }
 
 type BroutApplyMessage struct {
@@ -3310,7 +3310,7 @@ type BrowseDirectoryMessage struct {
 	InputPath string `json:"input_path"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID *string `json:"profile_id,omitempty,omitzero"`
+	ProfileID *ProfileID `json:"profile_id,omitempty,omitzero"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`
@@ -3683,7 +3683,7 @@ type CalloutAnchorsRequestMessage struct {
 	Event string `json:"event"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
@@ -3719,7 +3719,7 @@ type CalloutShowRequestMessage struct {
 	From string `json:"from"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
@@ -5644,7 +5644,7 @@ type ClientHelloMessage struct {
 	Cmd string `json:"cmd"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID *string `json:"profile_id,omitempty,omitzero"`
+	ProfileID *ProfileID `json:"profile_id,omitempty,omitzero"`
 
 	// Version corresponds to the JSON schema field "version".
 	Version string `json:"version"`
@@ -5781,7 +5781,7 @@ type CodeNavMessage struct {
 	Path string `json:"path"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`
@@ -5923,7 +5923,7 @@ type CodexMachineMessage struct {
 	Host string `json:"host"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// ProfileName corresponds to the JSON schema field "profile_name".
 	ProfileName string `json:"profile_name"`
@@ -5982,7 +5982,7 @@ type CodexStatusResult struct {
 	Executable string `json:"executable"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// ProfileName corresponds to the JSON schema field "profile_name".
 	ProfileName string `json:"profile_name"`
@@ -6184,7 +6184,7 @@ type ConversationReadinessMessage struct {
 	Lifetime ConversationLifetime `json:"lifetime"`
 
 	// Profile corresponds to the JSON schema field "profile".
-	Profile string `json:"profile"`
+	Profile ProfileID `json:"profile"`
 
 	// Restore corresponds to the JSON schema field "restore".
 	Restore bool `json:"restore"`
@@ -6749,7 +6749,7 @@ type CrewMember struct {
 	Name string `json:"name"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// ProfileName corresponds to the JSON schema field "profile_name".
 	ProfileName *string `json:"profile_name,omitempty,omitzero"`
@@ -7006,7 +7006,7 @@ type CrewStartResult struct {
 	Name string `json:"name"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// ReleasedSessionID corresponds to the JSON schema field "released_session_id".
 	ReleasedSessionID *SessionID `json:"released_session_id,omitempty,omitzero"`
@@ -7029,7 +7029,7 @@ type CrewStartResultMessage struct {
 	Member *string `json:"member,omitempty,omitzero"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID *string `json:"profile_id,omitempty,omitzero"`
+	ProfileID *ProfileID `json:"profile_id,omitempty,omitzero"`
 
 	// ReleasedSessionID corresponds to the JSON schema field "released_session_id".
 	ReleasedSessionID *SessionID `json:"released_session_id,omitempty,omitzero"`
@@ -7240,7 +7240,7 @@ type DelegateResult struct {
 	PredecessorSessionID *SessionID `json:"predecessor_session_id,omitempty,omitzero"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID *string `json:"profile_id,omitempty,omitzero"`
+	ProfileID *ProfileID `json:"profile_id,omitempty,omitzero"`
 
 	// Repository corresponds to the JSON schema field "repository".
 	Repository *RepositoryPlacement `json:"repository,omitempty,omitzero"`
@@ -7750,7 +7750,7 @@ type Desktop struct {
 	Panes []DesktopPane `json:"panes"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// Revision corresponds to the JSON schema field "revision".
 	Revision int `json:"revision"`
@@ -9246,7 +9246,7 @@ type DraftUpdatedMessage struct {
 	Event string `json:"event"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 }
 
 type DraftsUpdatedMessage struct {
@@ -9257,7 +9257,7 @@ type DraftsUpdatedMessage struct {
 	Event string `json:"event"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 }
 
 type DropOutpostCopyMessage struct {
@@ -9820,7 +9820,7 @@ type FsWriteMessage struct {
 	Path string `json:"path"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID *string `json:"profile_id,omitempty,omitzero"`
+	ProfileID *ProfileID `json:"profile_id,omitempty,omitzero"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`
@@ -9874,7 +9874,7 @@ type GardenBed struct {
 	Note *string `json:"note,omitempty,omitzero"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// Repos corresponds to the JSON schema field "repos".
 	Repos []string `json:"repos"`
@@ -9970,7 +9970,7 @@ type GardenBedsUpdatedMessage struct {
 	Event string `json:"event"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 }
 
 type GardenClosedCounts struct {
@@ -10153,7 +10153,7 @@ type GardenSeedsChangedMessage struct {
 	Order []string `json:"order"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// Seeds corresponds to the JSON schema field "seeds".
 	Seeds []Seed `json:"seeds"`
@@ -10268,7 +10268,7 @@ type GardenSeedsUpdatedMessage struct {
 	Event string `json:"event"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// Seeds corresponds to the JSON schema field "seeds".
 	Seeds []Seed `json:"seeds"`
@@ -10325,7 +10325,7 @@ type GetCommandUsageMessage struct {
 	Cmd string `json:"cmd"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
@@ -10342,7 +10342,7 @@ type GetCommandUsageResultMessage struct {
 	Event string `json:"event"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
@@ -11290,7 +11290,7 @@ type InboxRingRecord struct {
 	Notified bool `json:"notified"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// SessionID corresponds to the JSON schema field "session_id".
 	SessionID *SessionID `json:"session_id,omitempty,omitzero"`
@@ -11394,7 +11394,7 @@ type InitialStateMessage struct {
 	SeedsTotal *int `json:"seeds_total,omitempty,omitzero"`
 
 	// SelectedProfileID corresponds to the JSON schema field "selected_profile_id".
-	SelectedProfileID *string `json:"selected_profile_id,omitempty,omitzero"`
+	SelectedProfileID *ProfileID `json:"selected_profile_id,omitempty,omitzero"`
 
 	// Sessions corresponds to the JSON schema field "sessions".
 	Sessions []Session `json:"sessions,omitempty,omitzero"`
@@ -11496,7 +11496,7 @@ type InspectFolderMessage struct {
 	Path string `json:"path"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 }
 
 type InspectFolderResult struct {
@@ -11518,7 +11518,7 @@ type InspectPathMessage struct {
 	Path string `json:"path"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID *string `json:"profile_id,omitempty,omitzero"`
+	ProfileID *ProfileID `json:"profile_id,omitempty,omitzero"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`
@@ -11569,7 +11569,7 @@ type InstallCodexUpdateResultMessage struct {
 	Event string `json:"event"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`
@@ -11930,7 +11930,7 @@ type LaunchCommittedMessage struct {
 	Committed bool `json:"committed"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// RunID corresponds to the JSON schema field "run_id".
 	RunID *string `json:"run_id,omitempty,omitzero"`
@@ -11967,7 +11967,7 @@ type LaunchDesktopItem struct {
 	Name string `json:"name"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// Setting corresponds to the JSON schema field "setting".
 	Setting LaunchDesktopSetting `json:"setting"`
@@ -12315,7 +12315,7 @@ type ListedSession struct {
 	Priority *bool `json:"priority,omitempty,omitzero"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// PullRequests corresponds to the JSON schema field "pull_requests".
 	PullRequests []SessionPullRequest `json:"pull_requests,omitempty,omitzero"`
@@ -12430,7 +12430,7 @@ type LiveDocCollab struct {
 	Policy *string `json:"policy,omitempty,omitzero"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID *string `json:"profile_id,omitempty,omitzero"`
+	ProfileID *ProfileID `json:"profile_id,omitempty,omitzero"`
 }
 
 type LiveDocEdit struct {
@@ -13650,7 +13650,7 @@ type ModelCallReportMessage struct {
 	ID string `json:"id"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 }
 
 type ModelCallUsdSource string
@@ -13840,7 +13840,7 @@ type ModuleDataChangedEvent struct {
 	Module string `json:"module"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 }
 
 type ModuleDataResult struct {
@@ -14166,7 +14166,7 @@ type ModuleProblemsEvent struct {
 	Problems []ModuleProblem `json:"problems"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 }
 
 type ModuleProgram struct {
@@ -14298,7 +14298,7 @@ type ModuleProgramsEvent struct {
 	Module string `json:"module"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// Programs corresponds to the JSON schema field "programs".
 	Programs []ModuleScreenProgram `json:"programs"`
@@ -14359,7 +14359,7 @@ type ModuleRemovedEvent struct {
 	Module string `json:"module"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 }
 
 type ModuleRunTile struct {
@@ -14537,7 +14537,7 @@ type ModuleSourceEvent struct {
 	Origin *ModuleOrigin `json:"origin,omitempty,omitzero"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// Screens corresponds to the JSON schema field "screens".
 	Screens []ModuleScreen `json:"screens"`
@@ -14557,7 +14557,7 @@ type ModuleSourcesEvent struct {
 	Modules []ModuleLoaded `json:"modules"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 }
 
 type ModuleUndoResult struct {
@@ -14811,10 +14811,10 @@ type NotebookSyncFolder struct {
 	Name string `json:"name"`
 
 	// OwnInstructions corresponds to the JSON schema field "own_instructions".
-	OwnInstructions []string `json:"own_instructions,omitempty,omitzero"`
+	OwnInstructions []ProfileID `json:"own_instructions,omitempty,omitzero"`
 
 	// Profiles corresponds to the JSON schema field "profiles".
-	Profiles []string `json:"profiles"`
+	Profiles []ProfileID `json:"profiles"`
 }
 
 type NotebookSyncReportMessage struct {
@@ -14878,7 +14878,7 @@ type NoticeRunReportMessage struct {
 	ID string `json:"id"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// Run corresponds to the JSON schema field "run".
 	Run NoticeRun `json:"run"`
@@ -15544,7 +15544,7 @@ type PhonePairBeginMessage struct {
 	Cmd string `json:"cmd"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
@@ -15572,7 +15572,7 @@ type PhonePairCancelMessage struct {
 	Cmd string `json:"cmd"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
@@ -15612,7 +15612,7 @@ type PhonePairing struct {
 	OldPhoneApp *bool `json:"old_phone_app,omitempty,omitzero"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// PushDefault corresponds to the JSON schema field "push_default".
 	PushDefault *PhonePushLevel `json:"push_default,omitempty,omitzero"`
@@ -15632,7 +15632,7 @@ type PhonePairingCode struct {
 	OldPhoneApp *bool `json:"old_phone_app,omitempty,omitzero"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// Qr corresponds to the JSON schema field "qr".
 	Qr string `json:"qr"`
@@ -15655,7 +15655,7 @@ type PhonePairingPushPrefsSetMessage struct {
 	PausedUntil *string `json:"paused_until,omitempty,omitzero"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
@@ -15683,7 +15683,7 @@ type PhonePairingRevokeMessage struct {
 	DeviceID string `json:"device_id"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
@@ -15873,7 +15873,7 @@ type Profile struct {
 	CurrentDesktopID string `json:"current_desktop_id"`
 
 	// ID corresponds to the JSON schema field "id".
-	ID string `json:"id"`
+	ID ProfileID `json:"id"`
 
 	// LastUsedAt corresponds to the JSON schema field "last_used_at".
 	LastUsedAt *string `json:"last_used_at,omitempty,omitzero"`
@@ -15953,7 +15953,7 @@ type ProfileDeleteMessage struct {
 	ExpectedRevision int `json:"expected_revision"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
@@ -15975,6 +15975,8 @@ const ProfileErrorCodeSlotTaken ProfileErrorCode = "slot_taken"
 const ProfileErrorCodeStaleRevision ProfileErrorCode = "stale_revision"
 const ProfileErrorCodeUnavailable ProfileErrorCode = "unavailable"
 
+type ProfileID string
+
 type ProfileRef string
 
 type ProfileRenameMessage struct {
@@ -15988,7 +15990,7 @@ type ProfileRenameMessage struct {
 	Name string `json:"name"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
@@ -15999,7 +16001,7 @@ type ProfileSelectMessage struct {
 	Cmd string `json:"cmd"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
@@ -16333,7 +16335,7 @@ type QuickCaptureReadMessage struct {
 	Event string `json:"event"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// ReadAt corresponds to the JSON schema field "read_at".
 	ReadAt string `json:"read_at"`
@@ -16381,7 +16383,7 @@ type QuickCaptureResultMessage struct {
 	Event string `json:"event"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
@@ -16430,7 +16432,7 @@ type QuickCaptureUnreadMessage struct {
 	Event string `json:"event"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 }
 
 type RateLimitedMessage struct {
@@ -16551,7 +16553,7 @@ type RecordCommandUsageMessage struct {
 	CommandID string `json:"command_id"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
@@ -17362,7 +17364,7 @@ type RestartSharedCodexMessage struct {
 	Now bool `json:"now"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`
@@ -17376,7 +17378,7 @@ type RestartSharedCodexResultMessage struct {
 	Event string `json:"event"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`
@@ -17483,7 +17485,7 @@ type ReviewEditMessage struct {
 	Path string `json:"path"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`
@@ -17552,7 +17554,7 @@ type ReviewFileMessage struct {
 	Path string `json:"path"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`
@@ -17778,7 +17780,7 @@ type ReviewSearchMessage struct {
 	Host *string `json:"host,omitempty,omitzero"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// Query corresponds to the JSON schema field "query".
 	Query string `json:"query"`
@@ -17821,7 +17823,7 @@ type ReviewSentMessage struct {
 	Host *string `json:"host,omitempty,omitzero"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 }
 
 type ReviewStartResult struct {
@@ -18272,7 +18274,7 @@ type Seed struct {
 	PlotProgress *SeedPlotProgress `json:"plot_progress,omitempty,omitzero"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// Pulse corresponds to the JSON schema field "pulse".
 	Pulse *string `json:"pulse,omitempty,omitzero"`
@@ -18535,7 +18537,7 @@ type SeedBedSummary struct {
 	OpenCount int `json:"open_count"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// Repos corresponds to the JSON schema field "repos".
 	Repos []string `json:"repos"`
@@ -19383,7 +19385,7 @@ type SeedPlantResult struct {
 	PlotProgress *SeedPlotProgress `json:"plot_progress,omitempty,omitzero"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// Pulse corresponds to the JSON schema field "pulse".
 	Pulse *string `json:"pulse,omitempty,omitzero"`
@@ -19556,7 +19558,7 @@ type SeedResumeResultMessage struct {
 	Event string `json:"event"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID *string `json:"profile_id,omitempty,omitzero"`
+	ProfileID *ProfileID `json:"profile_id,omitempty,omitzero"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
@@ -19629,7 +19631,7 @@ type SeedRow struct {
 	PlotProgress *SeedPlotProgress `json:"plot_progress,omitempty,omitzero"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// Pulse corresponds to the JSON schema field "pulse".
 	Pulse *string `json:"pulse,omitempty,omitzero"`
@@ -20171,7 +20173,7 @@ type SenderPairDecideMessage struct {
 	Cmd string `json:"cmd"`
 
 	// ExpectedProfileID corresponds to the JSON schema field "expected_profile_id".
-	ExpectedProfileID *string `json:"expected_profile_id,omitempty,omitzero"`
+	ExpectedProfileID *ProfileID `json:"expected_profile_id,omitempty,omitzero"`
 
 	// PairingID corresponds to the JSON schema field "pairing_id".
 	PairingID string `json:"pairing_id"`
@@ -20436,7 +20438,7 @@ type Session struct {
 	Priority *bool `json:"priority,omitempty,omitzero"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// PullRequests corresponds to the JSON schema field "pull_requests".
 	PullRequests []SessionPullRequest `json:"pull_requests,omitempty,omitzero"`
@@ -20798,7 +20800,7 @@ type SessionLedgerEntry struct {
 	ProfileDeleted *bool `json:"profile_deleted,omitempty,omitzero"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// ProfileName corresponds to the JSON schema field "profile_name".
 	ProfileName string `json:"profile_name"`
@@ -20846,7 +20848,7 @@ type SessionLedgerProfileFacet struct {
 	Name string `json:"name"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 }
 
 type SessionListMessage struct {
@@ -21329,7 +21331,7 @@ type SessionReopen struct {
 	ProfileDeleted bool `json:"profile_deleted"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// Reason corresponds to the JSON schema field "reason".
 	Reason *string `json:"reason,omitempty,omitzero"`
@@ -21380,7 +21382,7 @@ type SessionReopenResult struct {
 	Directory string `json:"directory"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// SessionID corresponds to the JSON schema field "session_id".
 	SessionID SessionID `json:"session_id"`
@@ -21531,7 +21533,7 @@ type SessionTranscriptResult struct {
 
 type SessionTreeProfile struct {
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// ProfileName corresponds to the JSON schema field "profile_name".
 	ProfileName string `json:"profile_name"`
@@ -21990,7 +21992,7 @@ type SettingsUpdatedMessage struct {
 	Notice *string `json:"notice,omitempty,omitzero"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID *string `json:"profile_id,omitempty,omitzero"`
+	ProfileID *ProfileID `json:"profile_id,omitempty,omitzero"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`
@@ -22033,7 +22035,7 @@ type SharedCodexChangedMessage struct {
 	Event string `json:"event"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// SharedCodex corresponds to the JSON schema field "shared_codex".
 	SharedCodex *SharedCodexState `json:"shared_codex,omitempty,omitzero"`
@@ -22164,7 +22166,7 @@ type SpawnSessionMessage struct {
 	Priority *bool `json:"priority,omitempty,omitzero"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// Repository corresponds to the JSON schema field "repository".
 	Repository *string `json:"repository,omitempty,omitzero"`
@@ -22553,7 +22555,7 @@ type SurfaceActionMessage struct {
 	NodeID string `json:"node_id"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`
@@ -23397,7 +23399,7 @@ type TileDocumentReadMessage struct {
 	Path string `json:"path"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`
@@ -23456,7 +23458,7 @@ type TileDocumentWriteMessage struct {
 	Path string `json:"path"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`
@@ -24080,7 +24082,7 @@ type VentsUpdatedMessage struct {
 	Event string `json:"event"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 
 	// Vents corresponds to the JSON schema field "vents".
 	Vents []Vent `json:"vents"`
@@ -24885,7 +24887,7 @@ type WorktreeSessionUse struct {
 	LastAt *string `json:"last_at,omitempty,omitzero"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
-	ProfileID string `json:"profile_id"`
+	ProfileID ProfileID `json:"profile_id"`
 }
 
 type WorktreeStateChangedEvent struct {

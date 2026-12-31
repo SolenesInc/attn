@@ -266,7 +266,7 @@ impl Daemon {
         if request.cwd_base.is_none() && !c.session.is_empty() {
             if profile.is_empty() {
                 let owner = self.store.session_profile_id(&c.session).await;
-                profile = owner.unwrap_or_default();
+                profile = owner.unwrap_or_default().into_inner();
             }
             let caller = self.store.for_profile(&profile).session(&c.session).await;
             let base = caller.map(|caller| caller.directory.into_unverified_string());
@@ -430,18 +430,18 @@ impl Daemon {
         let profile = self
             .resolve_garden_profile(source, requested, &from.profile)
             .await?;
-        if profile.id != from.profile {
+        if profile.id.as_str() != from.profile {
             let refused = self.source_of_another_profile(&profile.name, &from.profile);
             return Err(WaitEnded::Refused(refused.await));
         }
-        m.profile_id = Some(ProfileRef::new(&profile.id));
+        m.profile_id = Some(ProfileRef::new(profile.id.as_str()));
         let by = Some(attn_foundation::who::Actor::USER);
         let ctx = CancelCtx::background();
         let operation = self
             .start_delegation_for_wait(&ctx, m, by, from.client.gone.cancelled())
             .await?;
         let gone = from.client.gone.cancelled();
-        self.await_delegation_settled(&profile.id, &operation.operation_id, gone)
+        self.await_delegation_settled(profile.id.as_str(), &operation.operation_id, gone)
             .await
     }
 }

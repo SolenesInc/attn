@@ -122,7 +122,7 @@ impl Daemon {
             _ => profile.id.clone(),
         };
         Seen {
-            values: self.settings_snapshot(&notebook_profile).await,
+            values: self.settings_snapshot(notebook_profile.as_str()).await,
             profile,
             unresolved,
         }
@@ -145,7 +145,7 @@ impl Daemon {
             return Err(RefusedError::new(REFUSAL_WRONG_STATE, format!("{key} is saved at the home for each profile; read it there with {{attn settings get {key}}}, or read {NOTEBOOK_ROOT_EFFECTIVE} for this machine's copy")).into());
         }
         let value = self
-            .setting_value(spec, key, Some(&seen.values), &seen.profile.id)
+            .setting_value(spec, key, Some(&seen.values), seen.profile.id.as_str())
             .await;
         Ok(self.setting_entry(spec, key, value))
     }
@@ -174,7 +174,7 @@ impl Daemon {
             });
             for key in std::iter::once(&*spec.key).chain(of_family.map(String::as_str)) {
                 let value = self
-                    .setting_value(spec, key, Some(&values), &profile.id)
+                    .setting_value(spec, key, Some(&values), profile.id.as_str())
                     .await;
                 entries.push(self.setting_entry(spec, key, value));
             }

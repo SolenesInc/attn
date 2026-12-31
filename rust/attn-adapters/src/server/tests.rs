@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use attn_harness::Error;
 use attn_harness::harness::{Exited, TerminalView};
+use attn_protocol::ProfileID;
 use attn_rt::files::Fs;
 use attn_rt::{CancelCtx, CtxError, process};
 use parking_lot::Mutex;
@@ -791,7 +792,7 @@ async fn servers_and_views_of_an_earlier_daemon_are_taken_up_or_removed() {
     *host.profiles.lock() = vec!["a".into(), "b".into()];
     let session = |id: &str, profile: &str| attn_protocol::Session {
         id: attn_harness::harness::SessionID::new(id),
-        profile_id: profile.into(),
+        profile_id: ProfileID::new(profile),
         ..attn_protocol::Session::default()
     };
     *host.sessions.all.lock() = vec![session("mine", "gone"), session("other", "else")];

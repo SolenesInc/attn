@@ -101,7 +101,7 @@ func TestACopyAnswersOnlyItsOwnAskInItsOwnProfileAndOnlyForAFileThatIsGone(t *te
 	if opensCopy(t, app, other, report) {
 		t.Error("an ask opened the copy of another ask's file")
 	}
-	if opensCopy(t, w.TrustedApp(createProfile(app, "Other").ID), linking, report) {
+	if opensCopy(t, w.TrustedApp(string(createProfile(app, "Other").ID)), linking, report) {
 		t.Error("another profile opened the copy")
 	}
 	if err := os.Mkdir(report, 0o755); err != nil {

@@ -3,8 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use attn_protocol::{
     BotsUpdatedMessage, CrewMember, CrewUpdatedMessage, GardenSeedsUpdatedMessage,
     HarnessCatalogMessage, InitialStateMessage, ModuleScreen, ModuleSourceEvent, PR,
-    PRsUpdatedMessage, Session, SessionsUpdatedMessage, SettingsUpdatedMessage, TilePoint,
-    TileRequestMessage,
+    PRsUpdatedMessage, ProfileID, Session, SessionsUpdatedMessage, SettingsUpdatedMessage,
+    TilePoint, TileRequestMessage,
 };
 use attn_testkit::tree::{below, pane, row, tile};
 use attn_testkit::{Daemon, Target, World, built_in_harnesses};
@@ -96,7 +96,7 @@ fn beside_the_view_of(far: String) -> World {
     let module = ModuleSourceEvent {
         module: "board".into(),
         title: "Board".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         files: BTreeMap::from([
             ("far.luau".to_owned(), far),
             ("near.luau".to_owned(), NEAR.to_owned()),
@@ -489,7 +489,7 @@ pub(super) fn a_crew_member() -> CrewUpdatedMessage {
         members: vec![CrewMember {
             id: "scout".into(),
             name: "Scout".into(),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             ..CrewMember::default()
         }],
         ..CrewUpdatedMessage::new()
@@ -509,13 +509,13 @@ fn a_command_that_confirms_is_refused_out_of_view_and_asks_the_person_who_sees_i
         let mut world = beside_the_view_of(ASKS_ATTN.replace("COMMAND", command));
         world.daemon.emit(a_pull_request());
         world.daemon.emit(GardenSeedsUpdatedMessage {
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             total: 1,
             seeds: vec![waiting("s-later", "Ship", "Land", 240)],
             ..GardenSeedsUpdatedMessage::new()
         });
         world.daemon.emit(BotsUpdatedMessage {
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             bots: vec![bot("ledger", "Ledger", "chat-1")],
             ..BotsUpdatedMessage::new()
         });
@@ -566,19 +566,19 @@ fn over_a_chat(command: &str) -> World {
     world.daemon.emit(a_pull_request());
     world.daemon.emit(a_crew_member());
     world.daemon.emit(GardenSeedsUpdatedMessage {
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         total: 1,
         seeds: vec![waiting("s-later", "Ship", "Land", 240)],
         ..GardenSeedsUpdatedMessage::new()
     });
     world.daemon.emit(BotsUpdatedMessage {
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         bots: vec![bot("ledger", "Ledger", ELSEWHERE)],
         ..BotsUpdatedMessage::new()
     });
     world.daemon.emit(ModuleSourceEvent {
         module: "board".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         files: BTreeMap::from([("far.luau".to_owned(), ASKS_ATTN.replace("COMMAND", command))]),
         screens: vec![ModuleScreen {
             name: "far".into(),
@@ -883,7 +883,7 @@ fn a_menu_of_a_card_goes_with_its_chat_out_of_view_and_stays_out_of_an_agents_pi
     world.open_desktop();
     world.daemon.emit(ModuleSourceEvent {
         module: "notes".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         files: BTreeMap::from([(
             "card.luau".to_owned(),
             FAR.replace("PART", OVER_THE_WINDOW[0].0),

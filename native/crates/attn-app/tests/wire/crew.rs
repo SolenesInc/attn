@@ -12,8 +12,8 @@ use attn_protocol::{
     CrewHandoffGetResultMessage, CrewHandoffSummary, CrewHandoffsGetResultMessage, CrewMember,
     CrewRenameResult, CrewRenameResultMessage, CrewSetResultMessage, CrewStartResultMessage,
     CrewUpdatedMessage, Desktop, DesktopPane, InitialStateMessage, LaunchDesktopResultMessage,
-    LaunchDesktopSetting, OpenSeedResultMessage, Profile, ProfileArrangementChangedMessage, Seed,
-    Session, SettingsUpdatedMessage,
+    LaunchDesktopSetting, OpenSeedResultMessage, Profile, ProfileArrangementChangedMessage,
+    ProfileID, Seed, Session, SettingsUpdatedMessage,
 };
 use attn_testkit::{Answer, Daemon, Request, Target, World, message, tree};
 use rune::{Key, KeyEvent, Mods};
@@ -33,7 +33,7 @@ fn member(id: &str, revision: i64) -> CrewMember {
     CrewMember {
         id: id.into(),
         name,
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         revision,
         agent: Some("claude".into()),
         resolved_agent: "claude".into(),
@@ -60,16 +60,16 @@ fn session(id: &str, agent: &str) -> Session {
         label: id.into(),
         agent: agent.into(),
         state: attn_protocol::SessionState::Idle,
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         ..Session::default()
     }
 }
 
 fn initial(crew: Vec<CrewMember>, sessions: Vec<Session>, seeds: Vec<Seed>) -> InitialStateMessage {
     InitialStateMessage {
-        selected_profile_id: Some(PROFILE.into()),
+        selected_profile_id: Some(ProfileID::new(PROFILE)),
         profiles: Some(vec![Profile {
-            id: PROFILE.into(),
+            id: ProfileID::new(PROFILE),
             name: "Work".into(),
             ..Profile::default()
         }]),
@@ -1167,7 +1167,7 @@ fn planted_by(seed: Seed, member: &str) -> Seed {
 
 fn seed(id: &str, title: &str) -> Seed {
     let mut seed = super::garden::seed(id, title);
-    seed.profile_id = PROFILE.into();
+    seed.profile_id = ProfileID::new(PROFILE);
     seed
 }
 
@@ -1194,7 +1194,7 @@ fn desktop(tiles: Vec<Value>) -> Desktop {
     };
     Desktop {
         id: DESKTOP.into(),
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         name: "Desktop 1".into(),
         shortcut_slot: Some(1),
         order_key: "1".into(),
@@ -1215,7 +1215,7 @@ fn desktop(tiles: Vec<Value>) -> Desktop {
 
 fn on_desktop() -> Profile {
     Profile {
-        id: PROFILE.into(),
+        id: ProfileID::new(PROFILE),
         name: "Work".into(),
         current_desktop_id: DESKTOP.into(),
         ..Profile::default()
@@ -1363,20 +1363,20 @@ fn with_launch_desktops(d: &Daemon) {
             desktops: Some(vec![
                 Desktop {
                     id: "d-work".into(),
-                    profile_id: PROFILE.into(),
+                    profile_id: ProfileID::new(PROFILE),
                     name: "Work".into(),
                     shortcut_slot: Some(1),
                     ..Desktop::default()
                 },
                 Desktop {
                     id: "d-review-a".into(),
-                    profile_id: PROFILE.into(),
+                    profile_id: ProfileID::new(PROFILE),
                     name: "Review".into(),
                     ..Desktop::default()
                 },
                 Desktop {
                     id: "d-review-b".into(),
-                    profile_id: PROFILE.into(),
+                    profile_id: ProfileID::new(PROFILE),
                     name: "Review".into(),
                     ..Desktop::default()
                 },
@@ -1743,7 +1743,7 @@ fn loaded_planted_history_refreshes_old_rows_and_ignores_unrelated_pulses() {
     });
     let mut world = World::start(d);
     world.daemon.emit(attn_protocol::GardenSeedsUpdatedMessage {
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         seeds: vec![live_other.clone()],
         total: 261,
         ..attn_protocol::GardenSeedsUpdatedMessage::new()
@@ -1778,7 +1778,7 @@ fn loaded_planted_history_refreshes_old_rows_and_ignores_unrelated_pulses() {
     );
 
     world.daemon.emit(attn_protocol::GardenSeedsChangedMessage {
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         order: vec![live_other.id.clone()],
         seeds: vec![Seed {
             pulse: Some("Alder working".into()),
@@ -1796,7 +1796,7 @@ fn loaded_planted_history_refreshes_old_rows_and_ignores_unrelated_pulses() {
 
     rows.lock().unwrap()[249] = reopened.clone();
     world.daemon.emit(attn_protocol::GardenSeedsChangedMessage {
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         order: vec![reopened.id.clone(), live_other.id.clone()],
         seeds: vec![reopened.clone()],
         total: 261,
@@ -1828,7 +1828,7 @@ fn loaded_planted_history_refreshes_old_rows_and_ignores_unrelated_pulses() {
         ..reopened
     };
     world.daemon.emit(attn_protocol::GardenSeedsChangedMessage {
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         order: vec![live_other.id.clone()],
         total: 261,
         ..attn_protocol::GardenSeedsChangedMessage::new()
@@ -1842,7 +1842,7 @@ fn loaded_planted_history_refreshes_old_rows_and_ignores_unrelated_pulses() {
     let new_head = planted_by(seed("s-pmnew1", "Brand new planted"), "keel");
     rows.lock().unwrap().insert(0, new_head.clone());
     world.daemon.emit(attn_protocol::GardenSeedsChangedMessage {
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         order: vec![new_head.id.clone(), live_other.id],
         seeds: vec![new_head],
         total: 262,

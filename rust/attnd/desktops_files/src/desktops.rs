@@ -279,7 +279,7 @@ impl Daemon {
                 }
             }
             self.close_desktop_surfaces(&desktop).await;
-            self.publish_arrangement_changed(&profile.id).await;
+            self.publish_arrangement_changed(profile.id.as_str()).await;
             Ok::<_, StoreError>((profile.id, remote, failures))
         };
         let (profile_id, remote, mut failures) = self.snapshots.coalesce(closing).await?;
@@ -316,7 +316,7 @@ impl Daemon {
                 return Err(refused(ProfileErrorCode::Invalid, reason));
             }
             Ok(ProfileActionOutcome {
-                profile: Some(d.store.get_profile(&profile_id).await?),
+                profile: Some(d.store.get_profile(profile_id.as_str()).await?),
                 arranges: true,
                 ..ProfileActionOutcome::default()
             })
@@ -395,7 +395,7 @@ impl Daemon {
             let store = self.client_store(client);
             let profile = store.set_current_desktop(&m.desktop_id).await?;
             Ok(ProfileActionOutcome {
-                publish: self.publishing_arrangement(&profile.id, Vec::new()),
+                publish: self.publishing_arrangement(profile.id.as_str(), Vec::new()),
                 profile: Some(profile),
                 arranges: true,
                 ..ProfileActionOutcome::default()
@@ -426,7 +426,7 @@ impl Daemon {
         client: &Arc<WsClient>,
         (profile, desktop, leaf_id): (Profile, Desktop, String),
     ) -> ProfileActionOutcome {
-        self.select_profile(client, profile.id.clone()).await;
+        self.select_profile(client, profile.id.to_string()).await;
         ProfileActionOutcome {
             profile: Some(profile),
             pane_id: leaf_id,
@@ -552,7 +552,8 @@ impl Daemon {
             let store = self.client_store(client);
             let moved = store.move_tile_group(request, dispatchers).await?;
             self.surface_tiles_moved(&moved.moved);
-            let publish = self.publishing_arrangement(&moved.source.profile_id, moved.moved);
+            let publish =
+                self.publishing_arrangement(moved.source.profile_id.as_str(), moved.moved);
             let mut desktops = vec![moved.source];
             if moved.target.id != desktops[0].id {
                 desktops.push(moved.target);
@@ -584,7 +585,11 @@ impl Daemon {
         profile: &Profile,
         named: &str,
     ) -> Result<Desktop, StoreError> {
-        let read = self.store.for_profile(&profile.id).arrangement().await;
+        let read = self
+            .store
+            .for_profile(profile.id.as_str())
+            .arrangement()
+            .await;
         let (_, desktops) = read.map_err(|err| {
             let name = quote(&profile.name);
             err.context(format!("read the desktops of profile {name}"))
@@ -604,7 +609,7 @@ impl Daemon {
         if elsewhere.profile_id == profile.id {
             return Err(refused.into());
         }
-        let Ok(owner) = self.store.get_profile(&elsewhere.profile_id).await else {
+        let Ok(owner) = self.store.get_profile(elsewhere.profile_id.as_str()).await else {
             return Err(refused.into());
         };
         let reason = format!(

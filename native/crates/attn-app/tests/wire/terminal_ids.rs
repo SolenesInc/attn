@@ -2,10 +2,10 @@ use std::time::Duration;
 
 use attn_protocol::{
     Ask, Desktop, DesktopPane, GardenSeedsChangedMessage, OpenSeedResultMessage, Profile,
-    ProfileArrangementChangedMessage, ProfilesChangedMessage, ResolveSessionsResultMessage,
-    ResolvedSession, Seed, Session, SessionClosedMessage, SessionDelegationRole,
-    SessionLedgerEntry, SessionReopen, SessionReopenResult, SessionReopenResultMessage,
-    SessionStateChangedMessage, SessionUnregisteredMessage,
+    ProfileArrangementChangedMessage, ProfileID, ProfilesChangedMessage,
+    ResolveSessionsResultMessage, ResolvedSession, Seed, Session, SessionClosedMessage,
+    SessionDelegationRole, SessionLedgerEntry, SessionReopen, SessionReopenResult,
+    SessionReopenResultMessage, SessionStateChangedMessage, SessionUnregisteredMessage,
 };
 use attn_testkit::{Driver, Node, Request, Target, World, message, tree};
 use rune::{Cursor, Key, KeyEvent, Mods, PhysicalInput};
@@ -31,7 +31,7 @@ pub(super) fn agent(id: &str, label: &str) -> Session {
         label: label.into(),
         agent: "claude".into(),
         state: attn_protocol::SessionState::Working,
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         ..Session::default()
     }
 }
@@ -55,7 +55,7 @@ pub(super) fn mapper() -> SessionLedgerEntry {
 
 pub(super) fn mapped() -> Seed {
     Seed {
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         id: SEED.into(),
         title: "Map the uploader".into(),
         status: "harvested".into(),
@@ -328,7 +328,7 @@ fn marks_every_form_of_a_live_sessions_id_as_a_whole_word_on_every_row_it_wraps_
 #[test]
 fn follows_the_sessions_of_the_profile_as_they_start_and_close_and_marks_no_other_profiles() {
     let stranger = Session {
-        profile_id: "side".into(),
+        profile_id: ProfileID::new("side"),
         ..agent(STRANGER, "Elsewhere")
     };
     let mut world = start(vec![stranger], vec![], vec![]);
@@ -436,7 +436,7 @@ fn asks_again_about_an_id_no_answer_came_for_once_the_text_changes_and_one_reque
 #[test]
 fn a_profile_switch_asks_again_and_marks_only_what_the_new_profile_holds() {
     let stranger = Session {
-        profile_id: "side".into(),
+        profile_id: ProfileID::new("side"),
         ..agent(STRANGER, "Elsewhere")
     };
     let mut world = start(vec![builder(), stranger], vec![], vec![mapper()]);
@@ -446,7 +446,7 @@ fn a_profile_switch_asks_again_and_marks_only_what_the_new_profile_holds() {
 
     world.daemon.on("resolve_sessions", |r| answer(r, vec![]));
     let side = Profile {
-        id: "side".into(),
+        id: ProfileID::new("side"),
         name: "Side".into(),
         current_desktop_id: "d2".into(),
         ..Profile::default()
@@ -459,7 +459,7 @@ fn a_profile_switch_asks_again_and_marks_only_what_the_new_profile_holds() {
         profile: side,
         desktops: vec![Desktop {
             id: "d2".into(),
-            profile_id: "side".into(),
+            profile_id: ProfileID::new("side"),
             ..desktop(vec![DesktopPane {
                 desktop_id: "d2".into(),
                 ..pane("t2", "r2")
@@ -671,7 +671,7 @@ fn a_terminal_slug_tracks_the_newest_seed_when_only_an_older_seed_is_pushed() {
 
     looks_up(&world, vec![older.clone(), newer]);
     world.daemon.emit(GardenSeedsChangedMessage {
-        profile_id: older.profile_id,
+        profile_id: older.profile_id.clone(),
         order,
         total: 3,
         ..GardenSeedsChangedMessage::new()
@@ -814,7 +814,7 @@ fn a_refused_resume_says_the_ledgers_reason_on_the_card_and_offers_what_the_sess
         Some(SessionReopen {
             reason: Some("the worktree /private/tmp/a/b/wt is gone".into()),
             actions: vec![attn_protocol::SessionReopenAction::RecreateWorktreeAndReopen],
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             ..SessionReopen::default()
         }),
         "the worktree is gone",
@@ -847,7 +847,7 @@ fn a_refused_resume_says_the_ledgers_reason_on_the_card_and_offers_what_the_sess
         &world,
         Some(SessionReopen {
             reason: Some("its repository is gone".into()),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             ..SessionReopen::default()
         }),
         "its repository is gone",

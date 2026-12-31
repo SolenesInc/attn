@@ -1,6 +1,6 @@
 use std::sync::LazyLock;
 
-use attn_protocol::ProfileRef;
+use attn_protocol::{ProfileID, ProfileRef};
 use attn_rt::golang::quote;
 use attn_rt::receive::Denied;
 
@@ -12,8 +12,8 @@ pub fn profile_asked(named: &Option<ProfileRef>) -> &ProfileRef {
     named.as_ref().unwrap_or(&NONE)
 }
 
-pub fn profile_named_by_home(named: &ProfileRef) -> String {
-    named.as_str().to_owned()
+pub fn profile_named_by_home(named: &ProfileRef) -> ProfileID {
+    ProfileID::new(named.as_str())
 }
 
 #[methods]
@@ -21,9 +21,9 @@ impl Daemon {
     pub async fn require_client_profile_id(
         &self,
         selected: &str,
-        requested: &str,
+        requested: &ProfileID,
     ) -> Result<(), Denied> {
-        self.require_client_profile(selected, &ProfileRef::new(requested))
+        self.require_client_profile(selected, &ProfileRef::new(requested.as_str()))
             .await
     }
 
@@ -38,7 +38,8 @@ impl Daemon {
         }
         let profiles = self.store.list_profiles(false).await.unwrap_or_default();
         if profiles.iter().any(|profile| {
-            profile.id == selected && profile.name.to_lowercase() == requested.to_lowercase()
+            profile.id.as_str() == selected
+                && profile.name.to_lowercase() == requested.to_lowercase()
         }) {
             return Ok(());
         }

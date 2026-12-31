@@ -7,8 +7,8 @@ use attn_foundation::command::{
 };
 use attn_protocol::go_values::REFUSAL_INVALID_INPUT;
 use attn_protocol::{
-    ProfileRef, ResolveSessionsMessage, ResolveSessionsResultMessage, ResolvedSession, Response,
-    SessionLedgerEntry, SessionListMessage, SessionListResult, SessionListResultMessage,
+    ProfileID, ProfileRef, ResolveSessionsMessage, ResolveSessionsResultMessage, ResolvedSession,
+    Response, SessionLedgerEntry, SessionListMessage, SessionListResult, SessionListResultMessage,
     SessionReopen, SessionReopenEntry, SessionShowMessage, SessionShowResult,
     SessionShowResultMessage,
 };
@@ -99,7 +99,7 @@ fn text(value: &Option<String>) -> &str {
 }
 
 pub enum LedgerProfile {
-    Only(String),
+    Only(ProfileID),
     All,
     Empty,
 }
@@ -151,7 +151,7 @@ fn ledger_instant(name: &str, raw: &Option<String>) -> Result<Option<SystemTime>
 
 fn ledger_query(
     msg: &SessionListMessage,
-    profile: String,
+    profile: ProfileID,
     want_facets: bool,
 ) -> Result<SessionLedgerQuery, String> {
     let before = text(&msg.before).trim().to_string();
@@ -187,14 +187,14 @@ impl Daemon {
     async fn match_ledger_profile(
         &self,
         requested: &str,
-    ) -> Result<(Option<String>, Vec<String>), LedgerRefusal> {
+    ) -> Result<(Option<ProfileID>, Vec<String>), LedgerRefusal> {
         let profiles = self.store.list_profiles(true).await.map_err(|err| {
             self.logf(&format!("session ledger profile lookup failed: {err}"));
             LedgerRefusal::Other(UNAVAILABLE.into())
         })?;
         let found = profiles
             .iter()
-            .find(|profile| profile.id == requested)
+            .find(|profile| profile.id.as_str() == requested)
             .or_else(|| {
                 profiles
                     .iter()
@@ -223,11 +223,11 @@ impl Daemon {
         let requested = requested.as_str().trim();
         if !own.is_empty() {
             if requested.is_empty() || requested == own {
-                return Ok(LedgerProfile::Only(own.into()));
+                return Ok(LedgerProfile::Only(ProfileID::new(own)));
             }
             let (found, _) = self.match_ledger_profile(requested).await?;
             return Ok(match found {
-                Some(id) if id == own => LedgerProfile::Only(id),
+                Some(id) if id.as_str() == own => LedgerProfile::Only(id),
                 _ => LedgerProfile::Empty,
             });
         }
@@ -278,7 +278,11 @@ impl Daemon {
             LedgerProfile::All => unreachable!("default_all is false"),
         };
         let query = ledger_query(&msg, profile.clone(), want_facets)?;
-        let page = self.store.for_profile(&profile).session_ledger(query).await;
+        let page = self
+            .store
+            .for_profile(profile.as_str())
+            .session_ledger(query)
+            .await;
         let mut page = page.map_err(|err| match err.kind() {
             Kind::UnknownLedgerCursor => LedgerRefusal::UnknownCursor(err.to_string()),
             Kind::LedgerLimitTooLarge => LedgerRefusal::Other(err.to_string()),

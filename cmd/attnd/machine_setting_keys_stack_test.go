@@ -56,7 +56,7 @@ func TestAnOutpostThatLeavesKeepsItsOwnLocalSettingsAcrossARestart(t *testing.T)
 		if err := os.MkdirAll(outpost.Path("work"), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		spawned := testworld.Request(own, protocol.SpawnSessionMessage{Cmd: protocol.CmdSpawnSession, ID: protocol.SessionID(id), Agent: protocol.AgentShellValue, Cwd: outpost.Path("work"), ProfileID: own.SelectedProfile(), Placement: &protocol.SessionPlacement{}, Cols: 80, Rows: 24}, protocol.EventSpawnResult, func(r protocol.SpawnResultMessage) bool { return string(r.ID) == id })
+		spawned := testworld.Request(own, protocol.SpawnSessionMessage{Cmd: protocol.CmdSpawnSession, ID: protocol.SessionID(id), Agent: protocol.AgentShellValue, Cwd: outpost.Path("work"), ProfileID: protocol.ProfileID(own.SelectedProfile()), Placement: &protocol.SessionPlacement{}, Cols: 80, Rows: 24}, protocol.EventSpawnResult, func(r protocol.SpawnResultMessage) bool { return string(r.ID) == id })
 		if !spawned.Success {
 			t.Fatalf("spawn %s: %s", id, protocol.Deref(spawned.Error))
 		}

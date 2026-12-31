@@ -129,7 +129,7 @@ impl Daemon {
         let rules = self
             .store
             .keep_approval_rules(
-                &session.profile_id,
+                session.profile_id.as_str(),
                 &m.session_id,
                 &scope,
                 &m.tool,

@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 use attn_protocol::{
     Ask, AskCommand, AskCommandRun, AskReference, AttachBlock, AttachResultMessage, AttachSnapshot,
     InitialStateMessage, ModuleScreen, ModuleSourceEvent, OutpostInfo,
-    ProfileArrangementChangedMessage, Session, SessionRegisteredMessage, TerminalBinding,
-    TerminalBindingsUpdatedMessage,
+    ProfileArrangementChangedMessage, ProfileID, Session, SessionRegisteredMessage,
+    TerminalBinding, TerminalBindingsUpdatedMessage,
 };
 use attn_term::{FONT_SIZE, Metrics, SNAPSHOT_FORMAT, Vt};
 use attn_testkit::tree::{pane, row, tile};
@@ -119,7 +119,7 @@ fn shell(id: &str, directory: &str) -> Session {
         state: attn_protocol::SessionState::Idle,
         directory: directory.into(),
         host: Some("host-1".into()),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         ..Session::default()
     }
 }
@@ -1003,7 +1003,7 @@ pub(super) fn draw_the_ask(world: &mut World) {
     world.daemon.emit(ModuleSourceEvent {
         module: "helper".into(),
         title: "Choice".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         version: 1,
         files: BTreeMap::from([("choice.luau".to_owned(), DRAWS_THE_ASK.to_owned())]),
         screens: vec![ModuleScreen {

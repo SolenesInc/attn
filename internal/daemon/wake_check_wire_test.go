@@ -46,7 +46,7 @@ func TestATendersRemovedWorktreeThatCannotComeBackRefusesAWaitUntilItIsBack(t *t
 	if err := os.RemoveAll(delegated.Directory); err != nil {
 		t.Fatal(err)
 	}
-	asTender := cli.WithGardenProfile(protocol.Deref(delegated.ProfileID), delegated.SessionID)
+	asTender := cli.WithGardenProfile(string(protocol.Deref(delegated.ProfileID)), delegated.SessionID)
 	if _, err := asTender.SeedWait(delegated.SeedID, client.SeedWaitOptions{Note: waitNote, In: "6h"}); err == nil || !strings.Contains(err.Error(), reason) {
 		t.Fatalf("a tender whose worktree is gone closing itself into a wait = %v, want a refusal naming %q", err, reason)
 	}
@@ -66,7 +66,7 @@ func TestATendersRemovedWorktreeThatCannotComeBackRefusesAWaitUntilItIsBack(t *t
 	if err := os.RemoveAll(delegated.Directory); err != nil {
 		t.Fatal(err)
 	}
-	asUser := cli.WithGardenProfile(protocol.Deref(delegated.ProfileID), "")
+	asUser := cli.WithGardenProfile(string(protocol.Deref(delegated.ProfileID)), "")
 	_, err := asUser.SeedWait(delegated.SeedID, client.SeedWaitOptions{Note: "Look again tomorrow.", In: "24h"})
 	if err == nil || !strings.Contains(err.Error(), reason) || !strings.Contains(err.Error(), "--handover") {
 		t.Fatalf("a new wait on %s while its tender's worktree is gone = %v, want a refusal naming %q and the handover", delegated.SeedID, err, reason)
@@ -91,7 +91,7 @@ func TestAPullRequestWaitWithNoWatchForItsSeedIsAtRiskUntilTheSeedWatchesItAgain
 	delegated := seedResumeDelegate(t, w, fakeagent.Codex, "pull-request-wait")
 	session, seed := delegated.SessionID, delegated.SeedID
 	w.Launched(string(session)).Prompted()
-	asTender := cli.WithGardenProfile(protocol.Deref(delegated.ProfileID), session)
+	asTender := cli.WithGardenProfile(string(protocol.Deref(delegated.ProfileID)), session)
 	if _, err := asTender.SeedWait(seed, client.SeedWaitOptions{Note: waitNote, In: "6h", PullRequests: []string{watchedPullRequestURL}, Stay: true}); err != nil {
 		t.Fatalf("seed wait --pr: %v", err)
 	}
@@ -124,7 +124,7 @@ func TestATenderWaitingOnItsPullRequestWithItsSessionClosedIsResumedWhenTheCheck
 		t.Fatalf("the tender watches its pull request: %v", err)
 	}
 
-	waiting, err := cli.WithGardenProfile(protocol.Deref(delegated.ProfileID), session).
+	waiting, err := cli.WithGardenProfile(string(protocol.Deref(delegated.ProfileID)), session).
 		SeedWait(seed, client.SeedWaitOptions{Note: waitNote, In: "6h", PullRequests: []string{watchedPullRequestURL}})
 	if err != nil {
 		t.Fatalf("seed wait --pr: %v", err)
@@ -173,7 +173,7 @@ func TestPullRequestFeedbackPostedBeforeAWaitMovesTheWatchToTheSeedStillReachesT
 			"author": map[string]any{"__typename": "User", "login": "reviewer"},
 		})
 	})
-	if _, err := cli.WithGardenProfile(protocol.Deref(delegated.ProfileID), session).
+	if _, err := cli.WithGardenProfile(string(protocol.Deref(delegated.ProfileID)), session).
 		SeedWait(seed, client.SeedWaitOptions{Note: waitNote, In: "6h", PullRequests: []string{watchedPullRequestURL}, Stay: true}); err != nil {
 		t.Fatalf("seed wait --pr: %v", err)
 	}
@@ -256,7 +256,7 @@ func TestSeedWaitWithPRRefusesToCloseWhenTheSessionHoldsAnUnreadPRWatchNotice(t 
 		return err == nil && len(prs) == 1 && protocol.Deref(prs[0].ReadinessState) == "ready"
 	})
 
-	asTender := cli.WithGardenProfile(protocol.Deref(delegated.ProfileID), session)
+	asTender := cli.WithGardenProfile(string(protocol.Deref(delegated.ProfileID)), session)
 	_, err := asTender.SeedWait(seed, client.SeedWaitOptions{Note: waitNote, In: "6h", PullRequests: []string{watchedPullRequestURL}})
 	if err == nil || !strings.Contains(err.Error(), "unread item(s)") {
 		t.Fatalf("seed wait --pr with an unread PR notice on the session = %v, want unread wake refusal", err)

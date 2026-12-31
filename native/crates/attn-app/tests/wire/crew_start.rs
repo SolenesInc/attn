@@ -4,7 +4,7 @@
 use attn_protocol::CrewCloseResultMessage;
 use std::time::Duration;
 
-use attn_protocol::{CrewMember, CrewStartResultMessage, InitialStateMessage, Session};
+use attn_protocol::{CrewMember, CrewStartResultMessage, InitialStateMessage, ProfileID, Session};
 use attn_testkit::{Daemon, Request, Target, World, message};
 use rune::{Key, KeyEvent, Mods, Pixels};
 use serde_json::{Value, json};
@@ -18,7 +18,7 @@ fn member(id: &str) -> CrewMember {
     CrewMember {
         id: id.into(),
         name,
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         revision: 1,
         resolved_agent: "claude".into(),
         ..CrewMember::default()

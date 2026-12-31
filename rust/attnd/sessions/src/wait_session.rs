@@ -56,7 +56,9 @@ impl Daemon {
     ) -> Result<(), Error> {
         let unknown = || format!("unknown live session {id}");
         let profile = self.store.session_profile_id(id).await;
-        let store = self.store.for_profile(&profile.map_err(|_| unknown())?);
+        let store = self
+            .store
+            .for_profile(profile.map_err(|_| unknown())?.as_str());
         store.session(id).await.ok_or_else(unknown)?;
         let until = parse_rfc3339(&asked.until)
             .ok_or_else(|| format!("{} is no time to wait until", quote(&asked.until)))?;

@@ -514,5 +514,5 @@ pub(crate) fn short_age(iso: &str, now_ms: i64) -> String {
 pub(crate) fn has_chief(sessions: &[Session], profile: &str) -> bool {
     sessions
         .iter()
-        .any(|s| s.chief_of_staff == Some(true) && s.profile_id == profile)
+        .any(|s| s.chief_of_staff == Some(true) && s.profile_id.as_str() == profile)
 }

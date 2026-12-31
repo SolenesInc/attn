@@ -209,7 +209,7 @@ pub(crate) fn pump(state: &mut State, member: &str, tx: &mut Tx) {
             model: Some(selection.model),
             effort: Some(selection.effort),
             launch_desktop_setting: selection.launch_desktop,
-            profile_id: profile_id.map(attn_protocol::ProfileRef::new),
+            profile_id: profile_id.map(|id| attn_protocol::ProfileRef::new(id.into_inner())),
             request_id: Some(request_id),
             ..CrewSetMessage::new()
         },

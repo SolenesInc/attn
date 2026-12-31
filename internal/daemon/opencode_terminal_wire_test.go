@@ -259,7 +259,7 @@ func TestEachProfileRunsItsOwnOpenCodeServerOnlyWhileOpenCodeTerminalsAreOn(t *t
 		t.Fatalf("the OpenCode catalog = %+v, want the server's models as provider/model with their efforts", models)
 	}
 
-	side := w.AppOn(createProfile(app, "Side").ID)
+	side := w.AppOn(string(createProfile(app, "Side").ID))
 	elsewhere := spawnOpenCode(w, side, shop)
 	terminal := side.Terminal(elsewhere)
 	side.AwaitTerminalScreen(terminal, "opencode session ses_attn")
@@ -319,7 +319,7 @@ func TestEachProfileRunsItsOwnOpenCodeServerOnlyWhileOpenCodeTerminalsAreOn(t *t
 		t.Fatal(err)
 	}
 	for _, s := range listed {
-		if s.ProfileID == side.SelectedProfile() && s.ID != protocol.SessionID(elsewhere) && s.ID != protocol.SessionID(forked) {
+		if string(s.ProfileID) == side.SelectedProfile() && s.ID != protocol.SessionID(elsewhere) && s.ID != protocol.SessionID(forked) {
 			t.Errorf("the side profile holds session %s besides its own and its fork, after its terminal named another profile's conversation", s.ID)
 		}
 	}
@@ -547,7 +547,7 @@ func TestOpenCodeConfigChangesReloadLiveServerAndInvalidateCachedCatalogs(t *tes
 
 	w := newWorld(t, fakeagent.OpenCode)
 	app := w.App()
-	side := w.AppOn(createProfile(app, "Side").ID)
+	side := w.AppOn(string(createProfile(app, "Side").ID))
 	setSetting(t, app, "opencode_terminal_enabled", "true")
 
 	session := spawnOpenCode(w, app, w.Path("shop"))

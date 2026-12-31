@@ -41,7 +41,7 @@ fn follow(state: &mut State, link: &Link, tx: &mut Tx) -> bool {
         .iter()
         .find(|s| {
             s.directory.as_unverified_str() == link.cwd
-                && &s.profile_id == profile
+                && s.profile_id.as_str() == profile
                 && machines.on_app_machine(s.host.as_deref())
         })
         .map(|s| s.id.clone());

@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex};
 
 use attn_protocol::{
     Bot, BotFact, BotFactVersion, BotMemoryMessage, BotQuote, BotVersionsMessage,
-    BotsUpdatedMessage, InitialStateMessage, Profile,
+    BotsUpdatedMessage, InitialStateMessage, Profile, ProfileID,
 };
 use attn_testkit::{Daemon, Target, World, message, push};
 use serde_json::{Value, json};
@@ -132,7 +132,7 @@ impl Home {
                 held.changes += 1;
                 vec![
                     push(message(BotsUpdatedMessage {
-                        profile_id: "work".into(),
+                        profile_id: ProfileID::new("work"),
                         bots: vec![iris(held.changes)],
                         ..BotsUpdatedMessage::new()
                     })),
@@ -149,9 +149,9 @@ fn start(home: &Home, cards: &Value) -> World {
     let page = json!({"type": "tile", "tile_id": "page-tile", "tile_kind": "module", "tile_params": params});
     let initial = with_bots(
         InitialStateMessage {
-            selected_profile_id: Some("work".into()),
+            selected_profile_id: Some(ProfileID::new("work")),
             profiles: Some(vec![Profile {
-                id: "work".into(),
+                id: ProfileID::new("work"),
                 name: "Work".into(),
                 current_desktop_id: "work/desktop_1".into(),
                 ..Profile::default()

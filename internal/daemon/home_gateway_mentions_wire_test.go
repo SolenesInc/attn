@@ -85,7 +85,7 @@ func TestAPhoneLooksUpMentionedSeedsAndClosedSessionsOfItsProfileOnly(t *testing
 	setSetting(t, app, "phone_access_enabled", "true")
 	personal := app.SelectedProfile()
 	work := createProfile(app, "Work")
-	for _, s := range []struct{ id, profile string }{{"mine", personal}, {"mine-closed", personal}, {"theirs-closed", work.ID}} {
+	for _, s := range []struct{ id, profile string }{{"mine", personal}, {"mine-closed", personal}, {"theirs-closed", string(work.ID)}} {
 		if err := w.InjectSession(s.id, s.id+" label", w.Path(s.id), "claude", s.profile); err != nil {
 			t.Fatal(err)
 		}
@@ -113,7 +113,7 @@ func TestAPhoneLooksUpMentionedSeedsAndClosedSessionsOfItsProfileOnly(t *testing
 		t.Errorf("the closed sessions are %v, want mine-closed alone", closed)
 	}
 
-	other := connectPhone(t, w, "work-phone", work.ID)
+	other := connectPhone(t, w, "work-phone", string(work.ID))
 	other.welcomed()
 	if closed := other.closedAmong("mine", "mine-closed", "theirs-closed"); !slices.Equal(closed, []string{"theirs-closed"}) {
 		t.Errorf("the work phone's closed sessions are %v, want theirs-closed alone", closed)
@@ -126,7 +126,7 @@ func TestAPhoneLooksUpTheNewestSeedOfEachSlug(t *testing.T) {
 	setSetting(t, app, "phone_access_enabled", "true")
 	personal := app.SelectedProfile()
 	work := createProfile(app, "Work")
-	for _, s := range []struct{ id, profile string }{{"mine", personal}, {"theirs", work.ID}} {
+	for _, s := range []struct{ id, profile string }{{"mine", personal}, {"theirs", string(work.ID)}} {
 		if err := w.InjectSession(s.id, s.id+" label", w.Path(s.id), "claude", s.profile); err != nil {
 			t.Fatal(err)
 		}

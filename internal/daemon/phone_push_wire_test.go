@@ -133,7 +133,7 @@ func phonePushWorldRunning(t *testing.T, queue, quiet bool, pair phonePairing, a
 func phonePairingQR(t *testing.T, app *testworld.Peer) testworld.PhoneQR {
 	t.Helper()
 	requestID := fmt.Sprintf("pair-%d", time.Now().UnixNano())
-	pairingCode := testworld.Request(app, protocol.PhonePairBeginMessage{Cmd: protocol.CmdPhonePairBegin, RequestID: requestID, ProfileID: app.SelectedProfile()},
+	pairingCode := testworld.Request(app, protocol.PhonePairBeginMessage{Cmd: protocol.CmdPhonePairBegin, RequestID: requestID, ProfileID: protocol.ProfileID(app.SelectedProfile())},
 		protocol.EventPhonePairBeginResult, func(m protocol.PhonePairBeginResultMessage) bool { return m.RequestID == requestID })
 	if !pairingCode.Success {
 		t.Fatalf("phone_pair_begin: %s", protocol.Deref(pairingCode.Error))
@@ -814,7 +814,7 @@ func awaitEarlierPushesHandled(t *testing.T, w *world, app *testworld.Peer, cli 
 	t.Helper()
 	<-handled
 	unpaired := createProfile(app, "Unpaired")
-	if err := w.InjectSession("unpaired", "unpaired", w.Path("unpaired"), "claude", unpaired.ID); err != nil {
+	if err := w.InjectSession("unpaired", "unpaired", w.Path("unpaired"), "claude", string(unpaired.ID)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := cli.AskOpen("unpaired", "", ":::question\nHandled?\n- [ ] Yes\n:::\n", "", w.Path("unpaired")); err != nil {
@@ -1010,7 +1010,7 @@ func TestPhonePushBellPrecedenceProfileIsolationAndHomeGatewayAPI(t *testing.T) 
 	settled := settleFromApp(app, owed)
 
 	// Cross-profile isolation: create a second profile and confirm phoneA cannot set/clear its session bell.
-	workApp := w.AppOn(createProfile(app, "Work").ID)
+	workApp := w.AppOn(string(createProfile(app, "Work").ID))
 	workSession := w.Spawn(workApp, fakeagent.Claude, w.Path("work-repo"))
 	w.Launched(workSession)
 
@@ -1041,7 +1041,7 @@ func TestPhonePushBellPrecedenceProfileIsolationAndHomeGatewayAPI(t *testing.T) 
 	noneLevel := protocol.PhonePushLevelNone
 	prefsBRes := testworld.Request(app, protocol.PhonePairingPushPrefsSetMessage{
 		Cmd: protocol.CmdPhonePairingPushPrefsSet, RequestID: "prefs-b",
-		DeviceID: phoneB.phone.PhoneID(), ProfileID: profileID, DefaultLevel: &noneLevel,
+		DeviceID: phoneB.phone.PhoneID(), ProfileID: protocol.ProfileID(profileID), DefaultLevel: &noneLevel,
 	}, protocol.EventPhonePairingPushPrefsSetResult, func(m protocol.PhonePairingPushPrefsSetResultMessage) bool { return m.RequestID == "prefs-b" })
 	if !prefsBRes.Success {
 		t.Fatalf("phone_pairing_push_prefs_set B: %s", protocol.Deref(prefsBRes.Error))
@@ -1054,7 +1054,7 @@ func TestPhonePushBellPrecedenceProfileIsolationAndHomeGatewayAPI(t *testing.T) 
 	// and verify api 15 phone gets neither push_prefs event nor push_bell field on sessions.
 	oldPrefsRes := testworld.Request(app, protocol.PhonePairingPushPrefsSetMessage{
 		Cmd: protocol.CmdPhonePairingPushPrefsSet, RequestID: "prefs-old",
-		DeviceID: oldPhone.PhoneID(), ProfileID: profileID, DefaultLevel: &noneLevel,
+		DeviceID: oldPhone.PhoneID(), ProfileID: protocol.ProfileID(profileID), DefaultLevel: &noneLevel,
 	}, protocol.EventPhonePairingPushPrefsSetResult, func(m protocol.PhonePairingPushPrefsSetResultMessage) bool { return m.RequestID == "prefs-old" })
 	if !oldPrefsRes.Success {
 		t.Fatalf("phone_pairing_push_prefs_set old: %s", protocol.Deref(oldPrefsRes.Error))
@@ -1104,7 +1104,7 @@ func TestPhonePushBellPrecedenceProfileIsolationAndHomeGatewayAPI(t *testing.T) 
 	// Revoke oldPhone so subsequent pushes only target phoneA and phoneB.
 	revokeOld := testworld.Request(app, protocol.PhonePairingRevokeMessage{
 		Cmd: protocol.CmdPhonePairingRevoke, RequestID: "rev-old",
-		DeviceID: oldPhone.PhoneID(), ProfileID: profileID,
+		DeviceID: oldPhone.PhoneID(), ProfileID: protocol.ProfileID(profileID),
 	}, protocol.EventPhonePairingRevokeResult, func(m protocol.PhonePairingRevokeResultMessage) bool { return m.RequestID == "rev-old" })
 	if !revokeOld.Success {
 		t.Fatalf("revoke oldPhone: %s", protocol.Deref(revokeOld.Error))

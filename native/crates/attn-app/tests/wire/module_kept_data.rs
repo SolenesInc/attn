@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use attn_protocol::{
     LeafMoved, ModuleDataChange, ModuleDataChangedEvent, ModuleLoaded, ModuleScreen,
-    ModuleSourceEvent, ModuleSourcesEvent, Profile, ProfileArrangementChangedMessage,
+    ModuleSourceEvent, ModuleSourcesEvent, Profile, ProfileArrangementChangedMessage, ProfileID,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Target, World, push};
@@ -27,7 +27,7 @@ pub(super) fn every_module_of(
     modules: impl IntoIterator<Item = (ModuleSourceEvent, Value)>,
 ) -> ModuleSourcesEvent {
     ModuleSourcesEvent {
-        profile_id: profile.into(),
+        profile_id: ProfileID::new(profile),
         modules: (modules.into_iter())
             .map(|(module, data)| ModuleLoaded {
                 commands: module.commands,
@@ -83,7 +83,7 @@ pub(super) fn data_changed(
 ) -> ModuleDataChangedEvent {
     ModuleDataChangedEvent {
         module: module.into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         changes: vec![ModuleDataChange { path, value }],
         ..ModuleDataChangedEvent::new()
     }
@@ -110,7 +110,7 @@ fn pressed_module(name: &str, version: i64) -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: name.into(),
         title: name.into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         version,
         files: BTreeMap::from([(
             "panel.luau".to_owned(),
@@ -249,7 +249,7 @@ fn arrange(world: &mut World, tiles: Vec<Value>) {
     desktop.active_pane_id = "p0".into();
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: desktop.id.clone(),
             ..Profile::default()
@@ -325,7 +325,7 @@ fn a_popped_out_tile_moved_to_another_desktop_keeps_its_screen() {
         to.active_pane_id = "tile-popped".into();
         world.daemon.emit(ProfileArrangementChangedMessage {
             profile: Profile {
-                id: "work".into(),
+                id: ProfileID::new("work"),
                 name: "Work".into(),
                 current_desktop_id: left.id.clone(),
                 ..Profile::default()

@@ -1,4 +1,6 @@
-use attn_protocol::{SessionLedgerEntry, SessionReopenResult, SessionReopenResultMessage};
+use attn_protocol::{
+    ProfileID, SessionLedgerEntry, SessionReopenResult, SessionReopenResultMessage,
+};
 use attn_testkit::World;
 
 use super::{close_event, closed, entry, has, hold, name, shown_session, world};
@@ -57,7 +59,7 @@ fn a_close_the_supervisor_made_offers_reopen_which_brings_the_agent_back_to_a_de
 fn a_close_the_supervisor_made_in_another_profile_offers_nothing_here() {
     let mut world = world();
     let mut row = closed_by_supervisor("it had finished and its turn was settled");
-    row.profile_id = "home".into();
+    row.profile_id = ProfileID::new("home");
     close_event(&mut world, row);
     assert_eq!(offer(&world), None);
 }

@@ -321,7 +321,7 @@ impl Runtime {
             .sessions()
             .get(conversation.session.as_str())
             .await;
-        session.map_or(String::new(), |session| session.profile_id)
+        session.map_or(String::new(), |session| session.profile_id.into_inner())
     }
 }
 
@@ -472,7 +472,7 @@ impl OpenCode {
         }
         let sessions = self.0.host.sessions();
         for session in sessions.list().await {
-            if session.profile_id != conversation.profile
+            if session.profile_id.as_str() != conversation.profile
                 && session.agent == ID
                 && sessions.conversation(session.id.as_str()).await == conversation.id
             {

@@ -10,7 +10,7 @@ use attn_foundation::command::{
     SessionSnoozeArgs, SessionUnsnoozeArgs, Then, refuse, usage,
 };
 use attn_protocol::{
-    ProfileRef, SessionID, SessionLedgerEntry, SessionListMessage, SessionListResult,
+    ProfileID, ProfileRef, SessionID, SessionLedgerEntry, SessionListMessage, SessionListResult,
     SessionReopenAction, SessionShowResult, SessionSnoozeOutcome, SessionSnoozeResult, session_id,
 };
 use attn_rt::CancelCtx;
@@ -89,7 +89,7 @@ impl Daemon {
         let store = self.store.for_profile(&found.profile);
         let entry = store.session_ledger_entry(&found.id).await;
         entry
-            .filter(|entry| caller.sees(&entry.profile_id))
+            .filter(|entry| caller.sees(entry.profile_id.as_str()))
             .ok_or_else(|| not_found.into())
     }
 
@@ -150,7 +150,7 @@ impl Daemon {
         };
         let mut before = args.before.trim().to_string();
         if !before.is_empty() {
-            match self.resolve_session(&before, &profile).await {
+            match self.resolve_session(&before, profile.as_str()).await {
                 Ok(found) => before = found.id,
                 Err(NotOneSession::NotFound) => {}
                 Err(err) => return Err(session_refusal(&before, err, "")),
@@ -162,7 +162,7 @@ impl Daemon {
             all: args.all.then_some(true),
             limit: args.limit.filter(|limit| *limit > 0),
             before: wanted(&before),
-            profile_id: wanted(&profile).map(ProfileRef::new),
+            profile_id: wanted(profile.as_str()).map(ProfileRef::new),
             repository: wanted(&args.repository),
             reopen: args.reopen.then_some(true),
             since,
@@ -294,15 +294,16 @@ impl Daemon {
         let id = self.live_session_in_scope(&caller, &args.target).await?;
         let scope = match caller.profile.as_str() {
             "" => self.store.session_profile_id(&id).await.unwrap_or_default(),
-            own => own.to_string(),
+            own => ProfileID::new(own),
         };
-        let store = self.store.for_profile(&scope);
+        let store = self.store.for_profile(scope.as_str());
         let Some(session) = store.session(&id).await else {
             return Err(format!("unknown live session {id}").into());
         };
         let (profile, short) = (&session.profile_id, session_id::short(&id));
         if args.clear {
-            self.clear_session_push_bell(profile, "", &id).await?;
+            self.clear_session_push_bell(profile.as_str(), "", &id)
+                .await?;
             return Then::answer(&format!("{short} bell cleared"));
         }
         if level.is_empty() {
@@ -322,13 +323,13 @@ impl Daemon {
             raw => Some(session_snooze_instant(raw, self.clock.now())?),
         };
         let bell = PhonePushBell {
-            profile_id: profile.clone(),
+            profile_id: profile.to_string(),
             device_id: String::new(),
             session_id: id.to_string(),
             level: level.into(),
             until,
         };
-        self.set_session_push_bell(profile, bell).await?;
+        self.set_session_push_bell(profile.as_str(), bell).await?;
         Then::answer(&shown_bell(&short, level, until))
     }
 

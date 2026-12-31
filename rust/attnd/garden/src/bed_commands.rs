@@ -35,7 +35,7 @@ impl Daemon {
         _: SeedBedLsArgs,
     ) -> Answer {
         let scope = self.command_scope(&caller, Scope::default()).await?;
-        let listed = self.list_beds(&scope.profile).await;
+        let listed = self.list_beds(scope.profile.as_str()).await;
         Then::answer(&listed.map_err(failure("bed ls"))?)
     }
 
@@ -47,7 +47,13 @@ impl Daemon {
     ) -> Answer {
         let scope = self.command_scope(&caller, Scope::default()).await?;
         let asker = asker(&caller, self.origin_host(&ctx));
-        let adding = self.add_bed(&asker, &scope.profile, &args.name, &args.note, &args.repos);
+        let adding = self.add_bed(
+            &asker,
+            scope.profile.as_str(),
+            &args.name,
+            &args.note,
+            &args.repos,
+        );
         Then::answer(&adding.await.map_err(failure("bed add"))?)
     }
 
@@ -81,7 +87,7 @@ impl Daemon {
         }
         let scope = self.command_scope(&caller, Scope::default()).await?;
         let asker = asker(&caller, self.origin_host(&ctx));
-        let setting = self.set_bed(&asker, &scope.profile, &args.bed, patch);
+        let setting = self.set_bed(&asker, scope.profile.as_str(), &args.bed, patch);
         Then::answer(&setting.await.map_err(failure("bed set"))?)
     }
 
@@ -92,7 +98,7 @@ impl Daemon {
         args: SeedBedRmArgs,
     ) -> Answer {
         let scope = self.command_scope(&caller, Scope::default()).await?;
-        let removed = self.remove_bed(&scope.profile, &args.bed).await;
+        let removed = self.remove_bed(scope.profile.as_str(), &args.bed).await;
         Then::answer(&removed.map_err(failure("bed rm"))?)
     }
 
@@ -117,7 +123,7 @@ impl Daemon {
         let by = self.caller_actor(&caller).await;
         let bed = (!args.clear).then_some(bed);
         let assigning = self.assign_bed(
-            &scope.profile,
+            scope.profile.as_str(),
             &scope.seed,
             bed,
             by.as_ref(),

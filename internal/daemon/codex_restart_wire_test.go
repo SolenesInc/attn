@@ -20,7 +20,7 @@ import (
 func restartSharedCodex(t *testing.T, app *testworld.Peer, now bool) protocol.RestartSharedCodexResultMessage {
 	t.Helper()
 	requestID := uuid.NewString()
-	return testworld.Request(app, protocol.RestartSharedCodexMessage{Cmd: protocol.CmdRestartSharedCodex, ProfileID: app.SelectedProfile(), Now: now, RequestID: protocol.Ptr(requestID)},
+	return testworld.Request(app, protocol.RestartSharedCodexMessage{Cmd: protocol.CmdRestartSharedCodex, ProfileID: protocol.ProfileID(app.SelectedProfile()), Now: now, RequestID: protocol.Ptr(requestID)},
 		protocol.EventRestartSharedCodexResult, func(m protocol.RestartSharedCodexResultMessage) bool { return protocol.Deref(m.RequestID) == requestID })
 }
 
@@ -519,7 +519,7 @@ func TestAnAppThatChangesProfileIsShownThatProfilesSharedCodex(t *testing.T) {
 	selectProfile(app, home)
 
 	mark := len(app.Log())
-	selectProfile(app, other.ID)
+	selectProfile(app, string(other.ID))
 	testworld.AwaitSince(app, mark, protocol.EventSharedCodexChanged, func(m protocol.SharedCodexChangedMessage) bool { return m.ProfileID == other.ID })
 }
 

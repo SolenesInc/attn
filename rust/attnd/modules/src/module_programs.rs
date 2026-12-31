@@ -31,6 +31,7 @@ use attn_modules::modules::{
 use attn_protocol::{
     ModuleFilesResult, ModuleProgramListing, ModuleProgramSetMessage, ModuleProgramSetResultEvent,
     ModuleProgramsEvent, ModuleProgramsResult, ModuleScreenProgram, NotificationSeverity,
+    ProfileID,
 };
 use attn_rt::files::Fs;
 use attn_rt::gojson::Raw;
@@ -1450,12 +1451,14 @@ impl Daemon {
         let of = profile.clone();
         let read = self.modules.on_disk(move |store, fs| {
             let sources = match a.module.is_empty() {
-                true => store.sources(fs, &of),
-                false => store.running(fs, &of, &a.module).map(|source| vec![source]),
+                true => store.sources(fs, of.as_str()),
+                false => store
+                    .running(fs, of.as_str(), &a.module)
+                    .map(|source| vec![source]),
             };
             let sources = sources.map_err(refused_module)?.into_iter();
             let with_starts = sources.map(|source| {
-                let starts = store.starts(fs, &of, &source.name)?;
+                let starts = store.starts(fs, of.as_str(), &source.name)?;
                 Ok::<_, HandlerError>((source, starts))
             });
             with_starts.collect::<Result<Vec<_>, _>>()
@@ -1465,9 +1468,9 @@ impl Daemon {
             for program in &source.manifest.programs {
                 let start = starts.get(&program.name);
                 let at_home = self
-                    .program_listing(&profile, &source, program, start)
+                    .program_listing(profile.as_str(), &source, program, start)
                     .await;
-                let on_outposts = self.listings_on_outposts(&profile, &at_home).await;
+                let on_outposts = self.listings_on_outposts(profile.as_str(), &at_home).await;
                 programs.push(at_home);
                 programs.extend(on_outposts);
             }
@@ -1485,9 +1488,9 @@ impl Daemon {
         let (of, name) = (profile.clone(), a.module.clone());
         let found = self
             .modules
-            .on_disk(move |store, fs| store.get(fs, &of, &name));
+            .on_disk(move |store, fs| store.get(fs, of.as_str(), &name));
         found.await.map_err(refused_module)?;
-        let path = self.modules.store.files_folder(&profile, &a.module);
+        let path = self.modules.store.files_folder(profile.as_str(), &a.module);
         Then::answer(&ModuleFilesResult { path })
     }
 
@@ -1633,7 +1636,7 @@ impl Daemon {
             }
         }
         ModuleProgramsEvent {
-            profile_id: profile.into(),
+            profile_id: ProfileID::new(profile),
             module: source.name.clone(),
             programs,
             ..Default::default()
@@ -1772,7 +1775,7 @@ impl Daemon {
         name: &str,
     ) -> Result<NamedPrograms, HandlerError> {
         let profile = self.modules_profile(caller).await?;
-        let source = self.running_module(&profile, module).await;
+        let source = self.running_module(profile.as_str(), module).await;
         let source = Arc::new(source?);
         let undeclared = |what: String| {
             let message = format!("the running version of {module} declares no program{what}");
@@ -1787,7 +1790,7 @@ impl Daemon {
             },
         };
         Ok(NamedPrograms {
-            profile,
+            profile: profile.into_inner(),
             source,
             programs,
         })

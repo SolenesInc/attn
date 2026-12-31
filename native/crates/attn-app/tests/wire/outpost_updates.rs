@@ -2,7 +2,7 @@ use std::path::Path;
 
 use attn_app::whats_new::{RELEASE, SEEN_PREF};
 use attn_protocol::{
-    InitialStateMessage, OutpostInfo, OutpostUpdate, OutpostsUpdatedMessage, Profile,
+    InitialStateMessage, OutpostInfo, OutpostUpdate, OutpostsUpdatedMessage, Profile, ProfileID,
     UpdateChangedMessage, UpdateOutpostProgress, UpdateRun,
 };
 use attn_testkit::{Daemon, Target, World};
@@ -61,9 +61,9 @@ fn named(row: OutpostInfo, id: &str, name: &str) -> OutpostInfo {
 
 fn initial(outposts: Vec<OutpostInfo>, home_build: &str) -> InitialStateMessage {
     InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             ..Profile::default()
         }]),

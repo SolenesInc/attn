@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use attn_protocol::{
-    InitialStateMessage, ModuleCommandRunResult, ModuleScreen, ModuleSourceEvent,
+    InitialStateMessage, ModuleCommandRunResult, ModuleScreen, ModuleSourceEvent, ProfileID,
     RunModuleCommandResultEvent, SessionRegisteredMessage,
 };
 use attn_testkit::{Daemon, Target, World};
@@ -93,7 +93,7 @@ fn the_menus_module() -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "menus".into(),
         title: "Menus".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         version: 0,
         files: BTreeMap::from([("menus.luau".to_owned(), MENUS.to_owned())]),
         screens: vec![ModuleScreen {
@@ -294,7 +294,7 @@ fn a_handler_sets_a_field_at_once_and_after_its_command_only_if_the_person_typed
     let mut world = World::start(Daemon::scripted().state(message));
     world.daemon.emit(ModuleSourceEvent {
         module: "texts".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         files: BTreeMap::from([("texts.luau".to_owned(), TEXTS.to_owned())]),
         screens: vec![ModuleScreen {
             name: "texts".into(),
@@ -378,7 +378,7 @@ fn after_a_command_and_two_writes_a_handler_still_sets_a_field_only_if_the_perso
     let mut world = World::start(Daemon::scripted().state(message));
     world.daemon.emit(ModuleSourceEvent {
         module: "texts".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         files: BTreeMap::from([("texts.luau".to_owned(), TEXTS.to_owned())]),
         screens: vec![ModuleScreen {
             name: "texts".into(),
@@ -480,7 +480,7 @@ fn a_fields_onfocus_after_attn_focus_and_a_popovers_onhover_run_their_command() 
     let mut world = World::start(Daemon::scripted().state(message));
     world.daemon.emit(ModuleSourceEvent {
         module: "unpressed".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         files: BTreeMap::from([("unpressed.luau".to_owned(), RUNS_UNPRESSED.to_owned())]),
         screens: vec![ModuleScreen {
             name: "unpressed".into(),
@@ -557,7 +557,7 @@ fn with_a_hovers_sidebar(agents: &[&str], source: &str) -> World {
     let mut world = World::start(Daemon::scripted().state(message));
     world.daemon.emit(ModuleSourceEvent {
         module: "hovers".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         files: BTreeMap::from([("hovers.luau".to_owned(), source.to_owned())]),
         screens: vec![ModuleScreen {
             name: "hovers".into(),

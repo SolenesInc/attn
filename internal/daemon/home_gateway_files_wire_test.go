@@ -215,7 +215,7 @@ func TestAPhoneOpensTheFilesAnAskLinksAndNoPathThatItDoesNot(t *testing.T) {
 	w.phone.refusedFile("a link into attn's data folder", shownBy, inDataFolder)
 	w.phone.refusedFile("another ask's link", w.ask(t, "Nothing to read.\n"), "plan.md")
 	w.phone.refusedFile("a link shown nowhere", homegateway.HomeGatewayFileShownBy{}, "plan.md")
-	stranger, _ := welcomedPhone(t, w.world, createProfile(w.app, "Elsewhere").ID)
+	stranger, _ := welcomedPhone(t, w.world, string(createProfile(w.app, "Elsewhere").ID))
 	stranger.refusedFile("a link of another profile's ask", shownBy, "plan.md")
 }
 
@@ -255,7 +255,7 @@ func TestAPhoneOpensOnlyTheLinksThatAChatsAgentWrote(t *testing.T) {
 	phone.refusedFile("a path the message does not link", said, filepath.Join(shop, "said.txt"))
 	phone.refusedFile("a message that is not there", shownByMessage(session, "nowhere"), "said.txt")
 	phone.refusedFile("a chat without its message", homegateway.HomeGatewayFileShownBy{SessionID: &session}, "said.txt:3")
-	stranger, _ := welcomedPhone(t, w, createProfile(app, "Elsewhere").ID)
+	stranger, _ := welcomedPhone(t, w, string(createProfile(app, "Elsewhere").ID))
 	stranger.refusedFile("a link of another profile's chat", said, "said.txt:3")
 }
 
@@ -297,7 +297,7 @@ func TestAPhoneOpensASeedsOwnFilesAndNoPathFromASeed(t *testing.T) {
 	for _, target := range []string{source, "file://" + source, "../" + planted.ID + "/the%20run.txt", "~/the%20run.txt", "missing.txt", ""} {
 		w.phone.refusedFile("a seed's link that names no file of its own", shownBySeed(planted.ID), target)
 	}
-	stranger, _ := welcomedPhone(t, w.world, createProfile(w.app, "Elsewhere").ID)
+	stranger, _ := welcomedPhone(t, w.world, string(createProfile(w.app, "Elsewhere").ID))
 	if refusal := stranger.refusedFile("a file of another profile's seed", shownBySeed(planted.ID), "the%20run.txt"); strings.Contains(refusal, w.app.SelectedProfile()) {
 		t.Errorf("a phone of another profile learns the seed's profile from %q", refusal)
 	}

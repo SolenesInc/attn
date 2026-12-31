@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use attn_app::Action;
 use attn_protocol::{
     ModuleDataChange, ModuleDataChangedEvent, ModuleScreen, ModuleSourceEvent, Profile,
-    ProfileArrangementChangedMessage,
+    ProfileArrangementChangedMessage, ProfileID,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Target, World, message};
@@ -22,7 +22,7 @@ fn the_tasks_module() -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "tasks".into(),
         title: "Tasks".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         version: 1,
         files: BTreeMap::from([
             ("module.toml".to_owned(), MANIFEST.to_owned()),
@@ -42,7 +42,7 @@ fn the_tasks_module() -> ModuleSourceEvent {
 fn changed(path: &[&str], value: Option<Value>) -> ModuleDataChangedEvent {
     ModuleDataChangedEvent {
         module: "tasks".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         changes: vec![ModuleDataChange {
             path: path.iter().map(|part| (*part).to_owned()).collect(),
             value,
@@ -90,7 +90,7 @@ fn a_task_typed_into_the_field_and_one_completed_by_a_press_go_to_the_home_and_s
         docked.active_pane_id = request["tile_id"].as_str().unwrap_or_default().to_owned();
         message(ProfileArrangementChangedMessage {
             profile: Profile {
-                id: "work".into(),
+                id: ProfileID::new("work"),
                 name: "Work".into(),
                 current_desktop_id: docked.id.clone(),
                 ..Profile::default()
@@ -258,7 +258,7 @@ fn the_inbox_module() -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "inbox".into(),
         title: "Inbox".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         files: BTreeMap::from([("inbox.luau".to_owned(), INBOX.to_owned())]),
         screens: vec![ModuleScreen {
             name: "inbox".into(),
@@ -348,7 +348,7 @@ fn a_reply_the_home_refuses_is_kept_in_the_modules_saved_data_by_the_same_press_
 fn inbox_changed(path: &[&str], value: Option<Value>) -> ModuleDataChangedEvent {
     ModuleDataChangedEvent {
         module: "inbox".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         changes: vec![ModuleDataChange {
             path: path.iter().map(|part| (*part).to_owned()).collect(),
             value,
@@ -392,7 +392,7 @@ return {
     world.daemon.emit(ModuleSourceEvent {
         module: "inbox".into(),
         title: "Inbox".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         files: BTreeMap::from([("inbox.luau".to_owned(), WRITER.to_owned())]),
         screens: vec![ModuleScreen {
             name: "inbox".into(),

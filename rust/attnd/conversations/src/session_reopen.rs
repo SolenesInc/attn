@@ -13,9 +13,9 @@ use attn_git::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use attn_git::{Error, Result};
 use attn_harness::harness::{Availability, ConversationRef, DirMissing, Kind};
 use attn_protocol::{
-    Command, ReopenInspectMessage, ReopenInspection, ReopenTarget, ReopenWorktreeMessage,
-    ReopenWorktreeResult, SavedPath, SessionID, SessionLedgerEntry, SessionReopen,
-    SessionReopenAction,
+    Command, ProfileID, ReopenInspectMessage, ReopenInspection, ReopenTarget,
+    ReopenWorktreeMessage, ReopenWorktreeResult, SavedPath, SessionID, SessionLedgerEntry,
+    SessionReopen, SessionReopenAction,
 };
 use attn_rt::golang::{duration_string, filepath, quote};
 use attn_rt::{CancelCtx, files};
@@ -80,7 +80,7 @@ pub struct SessionReopenVerdict {
     pub actions: Vec<SessionReopenAction>,
     pub directory_state: String,
     pub branch_state: String,
-    pub profile_id: String,
+    pub profile_id: ProfileID,
     pub profile_deleted: bool,
     pub recreate_path: String,
     pub inspection: BranchInspection,
@@ -315,10 +315,14 @@ impl Daemon {
             self.logf(&format!(
                 "reopen: reading the profile of session {id}: {err}"
             ));
-            String::new()
+            ProfileID::default()
         });
         verdict.profile_deleted = verdict.profile_id.is_empty()
-            || self.store.live_profile(&verdict.profile_id).await.is_err();
+            || self
+                .store
+                .live_profile(verdict.profile_id.as_str())
+                .await
+                .is_err();
     }
 
     pub async fn decide_reopen_place(
@@ -645,7 +649,7 @@ impl Daemon {
                 .store
                 .session_profile_id(conversation.session.as_str())
                 .await;
-            conversation.profile = owner.unwrap_or_default();
+            conversation.profile = owner.unwrap_or_default().into_inner();
         }
         let conversations = adapter.conversations();
         let asked = [conversation];

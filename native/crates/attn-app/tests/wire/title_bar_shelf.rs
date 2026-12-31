@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use attn_app::Action;
 use attn_protocol::{
-    InitialStateMessage, ModuleRemovedEvent, ModuleScreen, ModuleSourceEvent, Session,
+    InitialStateMessage, ModuleRemovedEvent, ModuleScreen, ModuleSourceEvent, ProfileID, Session,
     SettingsUpdatedMessage,
 };
 use attn_testkit::{Daemon, Target, World};
@@ -114,7 +114,7 @@ fn a_module(name: &str, screens: &[(&str, &str, Option<&str>, &str)]) -> ModuleS
     ModuleSourceEvent {
         module: name.into(),
         title: name.into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         version: 1,
         files: (screens.iter())
             .map(|(screen, _, _, script)| (format!("{screen}.luau"), (*script).to_owned()))
@@ -155,7 +155,7 @@ fn started(bar: Option<ModuleSourceEvent>, set: &[(&str, &str)]) -> World {
 fn four_tiles() -> InitialStateMessage {
     let desktop = four("a");
     InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![profile(&desktop.id)]),
         desktops: Some(vec![desktop]),
         sessions: Some(["a", "b", "c", "d"].map(session).to_vec()),
@@ -518,7 +518,7 @@ fn the_palette_picks_a_shelf_in_either_flow_and_takes_it_back_once_its_module_is
     }
     world.daemon.emit(ModuleRemovedEvent {
         module: "pick".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         ..ModuleRemovedEvent::new()
     });
     world.settle();

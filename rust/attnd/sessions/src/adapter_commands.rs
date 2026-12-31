@@ -6,7 +6,7 @@ use attn_foundation::command::HandlerError;
 use attn_harness::RawJson;
 use attn_protocol::{
     CodexMachineMessage, CodexMachinesMessage, CodexStatusMessage, Command, InitialStateMessage,
-    InstallCodexUpdateMessage, InstallCodexUpdateResultMessage, ProfileRef, Response,
+    InstallCodexUpdateMessage, InstallCodexUpdateResultMessage, ProfileID, ProfileRef, Response,
     RestartSharedCodexMessage, RestartSharedCodexResultMessage,
 };
 use attn_rt::receive::{
@@ -85,8 +85,8 @@ pub fn register(f: &mut Features) {
     );
     f.commands.socket(
         |d: Arc<Daemon>, from: SocketCaller, mut m: RestartSharedCodexMessage| async move {
-            if m.profile_id.trim().is_empty() {
-                m.profile_id = from.profile;
+            if m.profile_id.as_str().trim().is_empty() {
+                m.profile_id = ProfileID::new(from.profile);
             }
             d.answer_for_adapter(d.life.ctx().clone(), &m).await
         },
@@ -241,7 +241,7 @@ impl Daemon {
             Refusal::Denied(denied) => {
                 let refused = InstallCodexUpdateResultMessage {
                     request_id: m.request_id.clone(),
-                    profile_id: client.selected_profile(),
+                    profile_id: ProfileID::new(client.selected_profile()),
                     error: Some(denied.reason.clone()),
                     ..InstallCodexUpdateResultMessage::default()
                 };

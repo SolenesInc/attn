@@ -3,8 +3,8 @@ use std::time::Duration;
 
 use attn_protocol::{
     CommandUsage, Desktop, DesktopPane, GetCommandUsageResultMessage, InitialStateMessage, Profile,
-    ProfileActionResultMessage, ProfileArrangementChangedMessage, RecordCommandUsageResultMessage,
-    Session,
+    ProfileActionResultMessage, ProfileArrangementChangedMessage, ProfileID,
+    RecordCommandUsageResultMessage, Session,
 };
 use attn_testkit::tree::{below, pane, row};
 use attn_testkit::{Answer, Daemon, Request, Target, World, message};
@@ -44,7 +44,7 @@ pub(super) fn session(id: &str) -> Session {
         id: attn_protocol::SessionID::new(format!("s-{id}")),
         label: format!("Agent {id}"),
         directory: format!("/work/{id}").into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         ..Session::default()
     }
 }
@@ -54,7 +54,7 @@ fn desktop(slot: u32, active: &str, tree: Value) -> Desktop {
     let id = format!("work/desktop_{slot}");
     Desktop {
         id: id.clone(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         name: format!("Desktop {slot}"),
         shortcut_slot: Some(slot as i64),
         order_key: format!("{slot}"),
@@ -99,7 +99,7 @@ fn other() -> Desktop {
 
 pub(super) fn profile(current: &str) -> Profile {
     Profile {
-        id: "work".into(),
+        id: ProfileID::new("work"),
         name: "Work".into(),
         current_desktop_id: current.into(),
         ..Profile::default()
@@ -115,7 +115,7 @@ fn start_sized(size: (f32, f32), narrowest: Option<&str>, desktops: Vec<Desktop>
         .map(|p| session(&p.pane_id))
         .collect();
     let daemon = Daemon::scripted().state(InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![profile(&desktops[0].id)]),
         desktops: Some(desktops),
         sessions: Some(sessions),
@@ -127,7 +127,7 @@ fn start_sized(size: (f32, f32), narrowest: Option<&str>, desktops: Vec<Desktop>
         .on("get_command_usage", |r| {
             message(GetCommandUsageResultMessage {
                 request_id: r["request_id"].as_str().unwrap().into(),
-                profile_id: r["profile_id"].as_str().unwrap().into(),
+                profile_id: ProfileID::new(r["profile_id"].as_str().unwrap()),
                 success: true,
                 entries: Vec::<CommandUsage>::new(),
                 ..GetCommandUsageResultMessage::new()

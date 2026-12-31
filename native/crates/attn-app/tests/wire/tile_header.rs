@@ -3,7 +3,7 @@ use std::time::Duration;
 use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{
     ActorView, ClosedDispatcher, CommandUsage, Desktop, DesktopPane, GetCommandUsageResultMessage,
-    InitialStateMessage, OutpostInfo, OutpostsUpdatedMessage, Profile,
+    InitialStateMessage, OutpostInfo, OutpostsUpdatedMessage, Profile, ProfileID,
     RecordCommandUsageResultMessage, Seed, SeedWaitView, Session, SessionDelegationRole,
     SessionLedgerEntry, SessionPullRequest, SessionStateChangedMessage, SessionUsage, WaitTender,
 };
@@ -19,7 +19,7 @@ fn session(id: &str, label: &str, usage: Option<SessionUsage>) -> Session {
         id: attn_protocol::SessionID::new(format!("s-{id}")),
         label: label.into(),
         directory: format!("/work/{id}").into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         usage,
         ..Session::default()
     }
@@ -39,7 +39,7 @@ fn agent_pane(id: &str) -> DesktopPane {
 fn desktop(active: &str) -> Desktop {
     Desktop {
         id: DESKTOP.into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         name: "Desktop 1".into(),
         shortcut_slot: Some(1),
         order_key: "1".into(),
@@ -53,7 +53,7 @@ fn desktop(active: &str) -> Desktop {
 
 fn profile() -> Profile {
     Profile {
-        id: "work".into(),
+        id: ProfileID::new("work"),
         name: "Work".into(),
         current_desktop_id: DESKTOP.into(),
         ..Profile::default()
@@ -83,7 +83,7 @@ fn start_from(state: InitialStateMessage) -> World {
 
 fn start_sized_from(state: InitialStateMessage, size: (f32, f32)) -> World {
     let daemon = Daemon::scripted().state(InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![profile()]),
         ..state
     });
@@ -91,7 +91,7 @@ fn start_sized_from(state: InitialStateMessage, size: (f32, f32)) -> World {
         .on("get_command_usage", |r| {
             message(GetCommandUsageResultMessage {
                 request_id: r["request_id"].as_str().unwrap().into(),
-                profile_id: r["profile_id"].as_str().unwrap().into(),
+                profile_id: ProfileID::new(r["profile_id"].as_str().unwrap()),
                 success: true,
                 entries: Vec::<CommandUsage>::new(),
                 ..GetCommandUsageResultMessage::new()
@@ -1094,7 +1094,7 @@ fn closed_orchestrator(id: &str, label: &str, dispatcher: &str) -> ClosedDispatc
             label: label.into(),
             agent: "claude".into(),
             directory: format!("/work/{id}").into(),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             closed_at: Some("2026-11-27T18:00:00Z".into()),
             ..SessionLedgerEntry::default()
         },

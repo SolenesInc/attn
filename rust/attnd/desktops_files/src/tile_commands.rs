@@ -237,7 +237,7 @@ impl Daemon {
         name: &str,
     ) -> Result<PlacedTile, HandlerError> {
         let profile = self.tiles_profile(caller).await?;
-        self.named_tile(&profile.id, name).await
+        self.named_tile(profile.id.as_str(), name).await
     }
 
     async fn tile_listing(&self, tile: &PlacedTile) -> TileListing {
@@ -259,7 +259,7 @@ impl Daemon {
     ) -> Result<Then, HandlerError> {
         let profile = self.tiles_profile(&caller).await?;
         let mut tiles = Vec::new();
-        for tile in self.placed_tiles(&profile.id).await? {
+        for tile in self.placed_tiles(profile.id.as_str()).await? {
             tiles.push(self.tile_listing(&tile).await);
         }
         Then::answer(&TileListResult { tiles })

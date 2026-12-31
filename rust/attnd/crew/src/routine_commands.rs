@@ -114,10 +114,10 @@ impl Daemon {
         let profile = self.bots_profile(caller).await?;
         let bot = match named.trim() {
             "" => self.bot_running(&caller.session).await,
-            named => Some(self.routine_bot(&profile, named).await?),
+            named => Some(self.routine_bot(profile.as_str(), named).await?),
         };
         Ok(RoutineScope {
-            profile,
+            profile: profile.into_inner(),
             by: SessionID::new(&caller.session),
             bot,
         })

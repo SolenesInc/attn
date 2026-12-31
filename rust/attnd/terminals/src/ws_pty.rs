@@ -269,7 +269,7 @@ impl Daemon {
         let Ok(profile) = self.store.session_profile_id(&session).await else {
             return;
         };
-        let store = self.store.for_profile(&profile);
+        let store = self.store.for_profile(profile.as_str());
         let recorded = store.record_session_focus(&session, self.clock.wall());
         if let Err(err) = recorded.await {
             self.logf(&format!("session focus: {session}: {err}"));

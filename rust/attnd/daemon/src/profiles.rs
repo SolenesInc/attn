@@ -79,10 +79,13 @@ impl Daemon {
     async fn profile_rename(self: Arc<Self>, from: From<Self>, m: ProfileRenameMessage) {
         let d = self.clone();
         let rename = async {
-            let fact = vec![Event::new(PROFILE_RENAMED, &m.profile_id)];
-            let renamed =
-                self.store
-                    .rename_profile(&m.profile_id, &m.name, m.expected_revision, fact);
+            let fact = vec![Event::new(PROFILE_RENAMED, m.profile_id.as_str())];
+            let renamed = self.store.rename_profile(
+                m.profile_id.as_str(),
+                &m.name,
+                m.expected_revision,
+                fact,
+            );
             Ok(ProfileActionOutcome {
                 profile: Some(renamed.await?),
                 publish: Some(Box::pin(async move { d.announce_committed().await })),
@@ -95,11 +98,12 @@ impl Daemon {
 
     async fn profile_select(self: Arc<Self>, from: From<Self>, m: ProfileSelectMessage) {
         let select = async {
-            let profile = self.store.select_profile(&m.profile_id).await?;
-            self.select_profile(&from.client, profile.id.clone()).await;
+            let profile = self.store.select_profile(m.profile_id.as_str()).await?;
+            self.select_profile(&from.client, profile.id.to_string())
+                .await;
             Ok(ProfileActionOutcome {
                 arranges: true,
-                publish: self.publishing_arrangement(&profile.id, Vec::new()),
+                publish: self.publishing_arrangement(profile.id.as_str(), Vec::new()),
                 ..ProfileActionOutcome::default()
             })
         };
@@ -118,8 +122,8 @@ impl Daemon {
         from: &From<Self>,
         m: &ProfileDeleteMessage,
     ) -> ProfileActionResult {
-        self.profile_delete_refusal(&m.profile_id).await?;
-        let members = self.crew_members_with_homes(&m.profile_id).await?;
+        self.profile_delete_refusal(m.profile_id.as_str()).await?;
+        let members = self.crew_members_with_homes(m.profile_id.as_str()).await?;
         let facts = DeleteProfileFacts {
             ask_closed: ASK_CLOSED.into(),
             phones_changed: PHONES_CHANGED.into(),
@@ -128,32 +132,32 @@ impl Daemon {
         let (deleted, closed_asks) = {
             let _automations = self.holding_automations().await;
             let revision = m.expected_revision;
-            let deleted = self
-                .store
-                .delete_profile(&m.profile_id, revision, members, facts);
+            let deleted =
+                self.store
+                    .delete_profile(m.profile_id.as_str(), revision, members, facts);
             deleted.await?
         };
-        self.end_commands_of_profile(&deleted.id).await;
-        self.close_profile_surfaces(&deleted.id).await;
-        self.remove_modules_of_profile(&deleted.id).await;
-        self.remove_files_of_profile(&deleted.id).await;
-        self.remove_chat_logs_of_profile(&deleted.id).await;
+        self.end_commands_of_profile(deleted.id.as_str()).await;
+        self.close_profile_surfaces(deleted.id.as_str()).await;
+        self.remove_modules_of_profile(deleted.id.as_str()).await;
+        self.remove_files_of_profile(deleted.id.as_str()).await;
+        self.remove_chat_logs_of_profile(deleted.id.as_str()).await;
         self.repositories
             .worktree_creators
-            .forget_profile(&deleted.id);
-        if let Err(err) = self.give_away_saved_checkouts(&deleted.id).await {
+            .forget_profile(deleted.id.as_str());
+        if let Err(err) = self.give_away_saved_checkouts(deleted.id.as_str()).await {
             self.logf(&format!("delete profile {}: {err}", deleted.id));
         }
         let remaining = self.store.most_recently_used_profile().await?;
-        for client in self.hub.clients_of(&deleted.id) {
-            self.select_profile(&client, remaining.id.clone()).await;
+        for client in self.hub.clients_of(deleted.id.as_str()) {
+            self.select_profile(&client, remaining.id.to_string()).await;
             if !Arc::ptr_eq(&client, &from.client) {
                 self.send_arrangement(&client, "").await;
                 self.send_profile_snapshots(&client).await;
             }
         }
         self.forget_files_of_deleted_profiles().await;
-        self.cloud_link_profile_removed(&deleted.id).await;
+        self.cloud_link_profile_removed(deleted.id.as_str()).await;
         let d = self.clone();
         Ok(ProfileActionOutcome {
             arranges: true,
@@ -222,7 +226,8 @@ impl Daemon {
         }
         let live = self.store.list_profiles(false).await;
         let live = live.map_err(|err| err.context(reading("list live profiles")))?;
-        let is_live = |id: &str| id != deleted && live.iter().any(|profile| profile.id == id);
+        let is_live =
+            |id: &str| id != deleted && live.iter().any(|profile| profile.id.as_str() == id);
         let uses = self.store.session_directory_uses().await;
         let uses = uses.map_err(|err| err.context(reading("read session directory uses")))?;
         let mut worked_in: Vec<(String, String)> = Vec::new();
@@ -238,11 +243,14 @@ impl Daemon {
             .sessions("")
             .await
         {
-            if is_live(&session.profile_id)
+            if is_live(session.profile_id.as_str())
                 && self.runs_here(&session).await
                 && let Some(directory) = self.local_directory(&session).await
             {
-                worked_in.push((session.profile_id, normalized(directory.as_str()).await));
+                worked_in.push((
+                    session.profile_id.into_inner(),
+                    normalized(directory.as_str()).await,
+                ));
             }
         }
         let now = self.clock.wall();

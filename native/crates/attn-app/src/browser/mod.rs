@@ -434,7 +434,7 @@ fn tiles_of(facts: &Facts, current: Option<&str>, previous: Option<&str>) -> Vec
     facts
         .desktops
         .iter()
-        .filter(|d| d.profile_id == facts.profiles.selected)
+        .filter(|d| d.profile_id.as_str() == facts.profiles.selected)
         .flat_map(|desktop| {
             let Some(tree) = desktop.tree() else {
                 return Vec::new();
@@ -521,7 +521,7 @@ fn choose_tile_engine(state: &mut State) -> bool {
         return false;
     }
     let profiles: Vec<String> = (state.facts.profiles.all.iter())
-        .map(|known| known.id.clone())
+        .map(|known| known.id.as_str().to_owned())
         .collect();
     let chosen = host::choose_tile_engine(chromium_on, &profiles);
     {
@@ -724,7 +724,10 @@ fn outlives_its_desktop(state: &State, key: &TileKey) -> bool {
     used && if profile == profiles.selected {
         holds_web_page(state, key)
     } else {
-        profiles.all.iter().any(|known| known.id == profile)
+        profiles
+            .all
+            .iter()
+            .any(|known| known.id.as_str() == profile)
             && !state.facts.desktops.iter().any(|d| d.id == key.desktop)
     }
 }
@@ -732,7 +735,7 @@ fn outlives_its_desktop(state: &State, key: &TileKey) -> bool {
 /// The selected profile's browser tiles that hold a page's address, loaded or not.
 fn web_tiles(facts: &Facts) -> Vec<TileKey> {
     (facts.desktops.iter())
-        .filter(|desktop| desktop.profile_id == facts.profiles.selected)
+        .filter(|desktop| desktop.profile_id.as_str() == facts.profiles.selected)
         .flat_map(|desktop| {
             (desktop.leaves().into_iter())
                 .filter(|leaf| {

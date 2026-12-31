@@ -107,8 +107,8 @@ func TestSnoozePermissionsIncludeDispatchersAndProfileChief(t *testing.T) {
 		t.Fatal(err)
 	}
 	side := createProfile(app, "Side")
-	selectProfile(app, side.ID)
-	foreign := w.Spawn(w.AppOn(side.ID), fakeagent.Claude, w.Path("foreign"), func(m *protocol.SpawnSessionMessage) { m.Label = protocol.Ptr("private foreign work") })
+	selectProfile(app, string(side.ID))
+	foreign := w.Spawn(w.AppOn(string(side.ID)), fakeagent.Claude, w.Path("foreign"), func(m *protocol.SpawnSessionMessage) { m.Label = protocol.Ptr("private foreign work") })
 	w.Launched(foreign)
 	for _, action := range []func() error{
 		func() error { return cli.SnoozeSession(chief, protocol.SessionID(foreign), until) },

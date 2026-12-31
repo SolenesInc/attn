@@ -16,8 +16,8 @@ use attn_harness::harness::{Kind, Request};
 use attn_protocol::{
     AgentCatalogMessage, AgentCatalogResult, CreateWorktreeFromBranchMessage,
     CreateWorktreeMessage, DelegateAssignmentKind, DelegateResult, DelegateWorktreeRequest,
-    DelegationWorktreeOwner, HarnessModel, ProfileErrorCode, ProfileRef, Session, SessionID,
-    SessionPlacement, SpawnSessionMessage, WorktreeCreation,
+    DelegationWorktreeOwner, HarnessModel, ProfileErrorCode, ProfileID, ProfileRef, Session,
+    SessionID, SessionPlacement, SpawnSessionMessage, WorktreeCreation,
 };
 use attn_rt::golang::text::{equal_fold, to_lower};
 use attn_rt::golang::{filepath, quote};
@@ -252,7 +252,7 @@ impl Daemon {
                 return Err(format!("read desktop {id} to check the name {name}: {err}").into());
             }
         };
-        let ps = self.store.for_profile(&desktop.profile_id);
+        let ps = self.store.for_profile(desktop.profile_id.as_str());
         for pane in desktop.panes {
             let existing = ps.session(pane.session_id.as_str()).await;
             if existing.is_some_and(|existing| equal_fold(existing.label.trim(), name)) {
@@ -323,7 +323,7 @@ impl Daemon {
             host: host.into(),
             models_for: Some(agent.into()),
             models_kind: Some(kind.to_wire()),
-            profile_id: profile.map(Into::into),
+            profile_id: profile.map(ProfileID::new),
             refresh_models: refresh,
             ..AgentCatalogMessage::default()
         };
@@ -393,7 +393,7 @@ impl Daemon {
             }
             there.push(Occupant {
                 session: other.id,
-                profile: other.profile_id,
+                profile: other.profile_id.into_inner(),
             });
         }
         let ctx = CancelCtx::background();
@@ -523,7 +523,7 @@ impl Daemon {
         let msg = SpawnSessionMessage {
             id: start.session,
             cwd: start.admission.inspection().cwd.as_unverified_str().into(),
-            profile_id: start.profile_id,
+            profile_id: ProfileID::new(start.profile_id),
             agent: worker.agent.clone(),
             kind: Some(worker.kind.to_wire()),
             host: self.store.wire_host(launch.host()),
@@ -609,7 +609,7 @@ impl Daemon {
                     seed_id: self.seed_of_delegate(&launch, session_id).await,
                     agent: worker.agent.clone(),
                     from_chief: !record.chief_session_id.is_empty(),
-                    profile_id: existing.profile_id.clone(),
+                    profile_id: existing.profile_id.to_string(),
                     checkout: Err(existing.directory.as_unverified_str().into()),
                     launch,
                 };
@@ -678,9 +678,13 @@ impl Daemon {
             };
         };
         let accepted = accepted_profile(&launch.request);
-        if !accepted.is_empty() && source.profile_id != accepted {
+        if !accepted.is_empty() && source.profile_id.as_str() != accepted {
             let owner = self.store.get_profile(accepted).await?.name;
-            let actual = self.store.get_profile(&source.profile_id).await?.name;
+            let actual = self
+                .store
+                .get_profile(source.profile_id.as_str())
+                .await?
+                .name;
             return Err(source_moved(&owner, id, &actual).into());
         }
         Ok(Some(source))
@@ -732,7 +736,7 @@ impl Daemon {
                 let target = LaunchTarget {
                     host: launch.host().into(),
                     profile: match caller {
-                        Some(caller) if accepted.is_empty() => caller.profile_id.clone(),
+                        Some(caller) if accepted.is_empty() => caller.profile_id.to_string(),
                         _ => accepted.into(),
                     },
                     harness: agent.clone(),
@@ -799,7 +803,7 @@ impl Daemon {
         if !name.is_empty() && existing.label != name {
             let renamed = self
                 .store
-                .for_profile(&existing.profile_id)
+                .for_profile(existing.profile_id.as_str())
                 .update_session_label(session_id.as_str(), name, vec![])
                 .await;
             if let Err(err) = renamed {
@@ -830,7 +834,7 @@ impl Daemon {
             self.note_delegation_progress_or_log(
                 id,
                 "recovering delegated runtime",
-                profile,
+                profile.as_str(),
                 directory,
             )
             .await;
@@ -849,7 +853,7 @@ impl Daemon {
         self.note_delegation_progress_or_log(
             id,
             "recovered delegated session",
-            &existing.profile_id,
+            existing.profile_id.as_str(),
             worktree,
         )
         .await;
@@ -895,7 +899,7 @@ impl Daemon {
         };
         let start = Start {
             session: existing.id.clone(),
-            profile_id: existing.profile_id.clone(),
+            profile_id: existing.profile_id.to_string(),
             placement: None,
             admission: admission.await?,
             name: existing.label.clone(),
@@ -994,7 +998,7 @@ impl Daemon {
                 seed_id: seed_id.clone(),
                 agent: worker.agent.clone(),
                 from_chief: !record.chief_session_id.is_empty(),
-                profile_id: profile.id.clone(),
+                profile_id: profile.id.to_string(),
                 checkout: Ok(self.delegation_execution(
                     session_id.as_str(),
                     host,
@@ -1003,13 +1007,18 @@ impl Daemon {
                 )),
                 launch: launch.clone(),
             };
-            self.note_delegation_progress(id, "assembling the session", &profile.id, &worktree)
-                .await?;
+            self.note_delegation_progress(
+                id,
+                "assembling the session",
+                profile.id.as_str(),
+                &worktree,
+            )
+            .await?;
             let watch = watches.watch(session_id.as_str());
             pausepoint::at(pausepoints::DELEGATION_SPAWNING).await;
             let start = Start {
                 session: session_id.clone(),
-                profile_id: profile.id.clone(),
+                profile_id: profile.id.to_string(),
                 placement: Some(placement),
                 admission,
                 seed_title: match launch.seed_title.as_str() {
@@ -1029,14 +1038,19 @@ impl Daemon {
         };
         let Some(session) = self
             .store
-            .for_profile(&profile.id)
+            .for_profile(profile.id.as_str())
             .session(session_id.as_str())
             .await
         else {
             return Err("delegated session was not persisted".into());
         };
-        self.note_delegation_progress_or_log(id, "delegated session bound", &profile.id, &worktree)
-            .await;
+        self.note_delegation_progress_or_log(
+            id,
+            "delegated session bound",
+            profile.id.as_str(),
+            &worktree,
+        )
+        .await;
         let placed_at = |at: String| (!placed.pane_id.is_empty()).then_some(at);
         let created = !worktree.is_empty();
         let turn = self
@@ -1110,9 +1124,9 @@ impl Daemon {
             }
             Some(source) => {
                 let id = source.id.as_str();
-                let profile = self.live_launch_profile(&source.profile_id).await;
+                let profile = self.live_launch_profile(source.profile_id.as_str()).await;
                 let profile = profile.map_err(|err| format!("source session {id}: {err}"))?;
-                if !requested.is_empty() && requested != profile.id {
+                if !requested.is_empty() && requested != profile.id.as_str() {
                     let owner = self.store.get_profile(requested).await;
                     let owner = owner.map(|owner| owner.name).unwrap_or_default();
                     return Err(source_moved(&owner, id, &profile.name).into());
@@ -1136,7 +1150,7 @@ impl Daemon {
         if desktop.trim().is_empty() {
             let placement = match beside {
                 Some(beside) => beside,
-                None => on(self.store.launch_desktop(&profile.id, "").await?.id),
+                None => on(self.store.launch_desktop(profile.id.as_str(), "").await?.id),
             };
             return Ok((profile, placement));
         }
@@ -1153,7 +1167,7 @@ impl Daemon {
     ) -> DelegateResult {
         let placement = self
             .store
-            .for_profile(&session.profile_id)
+            .for_profile(session.profile_id.as_str())
             .session_placement(session.id.as_str())
             .await;
         let placement = placement.ok().flatten();

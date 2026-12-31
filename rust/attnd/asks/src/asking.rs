@@ -110,7 +110,9 @@ impl Daemon {
     async fn asking_session(&self, id: &str) -> Result<Session, CommandError> {
         let profile = self.store.session_profile_id(id).await;
         let session = match profile {
-            Ok(profile) if !id.is_empty() => self.store.for_profile(&profile).session(id).await,
+            Ok(profile) if !id.is_empty() => {
+                self.store.for_profile(profile.as_str()).session(id).await
+            }
             _ => None,
         };
         let session = session.ok_or_else(|| session_not_live(id))?;
@@ -275,7 +277,12 @@ impl Daemon {
         };
         let profile = self.store.session_profile_id(session).await;
         let profile = profile.map_err(|_| session_not_live(session))?;
-        let stored = match self.store.for_profile(&profile).get_ask(earlier).await {
+        let stored = match self
+            .store
+            .for_profile(profile.as_str())
+            .get_ask(earlier)
+            .await
+        {
             Err(err) if err.is(Kind::AskGone) => {
                 return Ok(Some(AskThread {
                     ask_id: earlier.into(),
@@ -327,11 +334,11 @@ impl Daemon {
             }
             return Ok(self.inbox_address_of(session.id.as_str()).await);
         }
-        let id = self.resolve_seed_ref(named, profile).await?;
+        let id = self.resolve_seed_ref(named, profile.as_str()).await?;
         let (seed, _) = self.read_seed(&id).await?;
         let to = Address::tender_of(&seed.id);
-        if seed.profile_id != *profile {
-            self.require_seed_in_profile(&seed.id, profile, false)
+        if seed.profile_id != profile.as_str() {
+            self.require_seed_in_profile(&seed.id, profile.as_str(), false)
                 .await?;
             return Ok(to);
         }

@@ -342,7 +342,7 @@ impl Daemon {
             )
             .into());
         }
-        let profile = self.live_launch_profile(&msg.profile_id).await?;
+        let profile = self.live_launch_profile(msg.profile_id.as_str()).await?;
         if policy.only_if_hidden
             && self
                 .store
@@ -550,7 +550,7 @@ impl Daemon {
         };
         let beside = self
             .store
-            .for_profile(&req.profile.id)
+            .for_profile(req.profile.id.as_str())
             .session_placement(&parent)
             .await
             .ok()
@@ -606,7 +606,7 @@ impl Daemon {
                 req.host(),
                 &req.agent,
                 req.kind,
-                &req.profile.id,
+                req.profile.id.as_str(),
                 &req.resume_session_id,
                 restore,
             )
@@ -1118,7 +1118,7 @@ impl Daemon {
         let launch = AgentLaunch {
             initial_prompt: req.initial_prompt.clone(),
             lifetime: Some(req.lifetime),
-            profile: req.profile.id.clone(),
+            profile: req.profile.id.to_string(),
             monitor: self.monitor_launch(id).await,
             started_at: Some(req.started_at),
             install_workflow_skill: policy.install_workflow_skill,
@@ -1127,7 +1127,7 @@ impl Daemon {
                 && self.on(&setting::ATTN_STACK_ENABLED),
             added_terminal: req.adds_terminal,
             fresh_cost: req.existing.is_none() && req.resume_session_id.is_empty(),
-            worked_folders: self.worked_folders(&req.profile.id).await,
+            worked_folders: self.worked_folders(req.profile.id.as_str()).await,
             keeps_failed_start: self.makes_bot(req).await,
             permission_mode: self.asked_permission_mode(req),
             ..context
@@ -1318,7 +1318,7 @@ impl Daemon {
             .await;
             pausepoint::at(pausepoints::SESSION_RESPAWNED).await;
         }
-        self.record_recent_location(&session.profile_id, req.host(), &req.cwd)
+        self.record_recent_location(session.profile_id.as_str(), req.host(), &req.cwd)
             .await;
         Ok(())
     }
@@ -1448,7 +1448,7 @@ impl Daemon {
             if adapter.facts().recovery == Recovery::ByServer {
                 let taken = ConversationRef {
                     harness: self.harnesses().harness_of(&req.agent).id,
-                    profile: req.profile.id.clone(),
+                    profile: req.profile.id.to_string(),
                     host: req.host().into(),
                     id: conversation.into(),
                     lifetime: Some(Lifetime::InServer),
@@ -1458,7 +1458,7 @@ impl Daemon {
             }
         }
         let holder = self
-            .server_holder(&req.profile.id, req.host(), conversation)
+            .server_holder(req.profile.id.as_str(), req.host(), conversation)
             .await;
         match holder.filter(|holder| holder != id) {
             Some(holder) => Ok(Prepared::ShowHolder(holder, req)),

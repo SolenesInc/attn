@@ -118,10 +118,10 @@ func TestABrowserCommandGoesToTheWindowThatShowsTheProfileOfItsCaller(t *testing
 	app := w.App()
 	home, side := app.SelectedProfile(), createProfile(app, "Side")
 	first := browserHostPeer(w, "", browserHostToken)
-	selectProfile(first, side.ID)
+	selectProfile(first, string(side.ID))
 	newest := browserHostPeer(w, "", browserHostToken)
 	selectProfile(newest, home)
-	cli := w.Client().WithGardenProfile(side.ID, "")
+	cli := w.Client().WithGardenProfile(string(side.ID), "")
 
 	answer := func(window *testworld.Peer, mark int, action string) {
 		t.Helper()

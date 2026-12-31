@@ -36,7 +36,7 @@ func TestASpawnTheDaemonRefusesRegistersNothing(t *testing.T) {
 		id := uuid.NewString()
 		refused := testworld.Request(app, protocol.SpawnSessionMessage{
 			Cmd: protocol.CmdSpawnSession, ID: protocol.SessionID(id), Agent: protocol.AgentShellValue, Cwd: w.Path("shell"),
-			ProfileID: c.profile, Placement: &protocol.SessionPlacement{DesktopID: protocol.Ptr(c.desktop)}, Cols: 100, Rows: 30,
+			ProfileID: protocol.ProfileID(c.profile), Placement: &protocol.SessionPlacement{DesktopID: protocol.Ptr(c.desktop)}, Cols: 100, Rows: 30,
 		}, protocol.EventSpawnResult, func(r protocol.SpawnResultMessage) bool { return string(r.ID) == id })
 		if refused.Success || !strings.Contains(protocol.Deref(refused.Error), c.refusal) {
 			t.Errorf("a spawn into %s = %+v, want it refused with %q", c.name, refused, c.refusal)
@@ -60,7 +60,7 @@ func TestTwoSpawnsOfOneSessionStartOneAgent(t *testing.T) {
 			t.Fatalf("spawn %s: %s", agent, protocol.Deref(first.Error))
 		}
 		again := testworld.Request(app, protocol.SpawnSessionMessage{
-			Cmd: protocol.CmdSpawnSession, ID: first.ID, Agent: string(agent), Cwd: cwd, ProfileID: app.SelectedProfile(), Cols: 100, Rows: 30,
+			Cmd: protocol.CmdSpawnSession, ID: first.ID, Agent: string(agent), Cwd: cwd, ProfileID: protocol.ProfileID(app.SelectedProfile()), Cols: 100, Rows: 30,
 		}, protocol.EventSpawnResult, func(r protocol.SpawnResultMessage) bool { return r.ID == first.ID })
 		if !again.Success {
 			t.Errorf("spawning the live %s session again: %s", agent, protocol.Deref(again.Error))

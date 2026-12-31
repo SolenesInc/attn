@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use attn_protocol::{
     AsksUpdatedMessage, Desktop, DesktopPane, InitialStateMessage, Profile,
-    ProfileArrangementChangedMessage, PtyInputProbeResultMessage, Session,
+    ProfileArrangementChangedMessage, ProfileID, PtyInputProbeResultMessage, Session,
     SessionStateChangedMessage, TerminalExit, TerminalReadTextResultMessage,
 };
 use attn_testkit::tree::{pane, row};
@@ -33,7 +33,7 @@ fn session(id: &str) -> Session {
         id: attn_protocol::SessionID::new(format!("s-{id}")),
         label: format!("Agent {id}"),
         directory: format!("/work/{id}").into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         state: attn_protocol::SessionState::WaitingInput,
         ..Session::default()
     }
@@ -57,7 +57,7 @@ fn desktop(tree: Value) -> Desktop {
     let panes = pane_ids(&tree).iter().map(|p| agent(&id, p)).collect();
     Desktop {
         id: id.clone(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         name: "Desktop 1".into(),
         shortcut_slot: Some(1),
         order_key: "1".into(),
@@ -88,7 +88,7 @@ fn four_in_a_row() -> Desktop {
 
 fn profile() -> Profile {
     Profile {
-        id: "work".into(),
+        id: ProfileID::new("work"),
         name: "Work".into(),
         current_desktop_id: "work/desktop_1".into(),
         ..Profile::default()
@@ -110,7 +110,7 @@ fn daemon_with(desktop: Desktop, c: Session) -> Daemon {
         })
         .collect();
     let daemon = Daemon::scripted().state(InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![profile()]),
         desktops: Some(vec![desktop]),
         sessions: Some(sessions),
@@ -609,7 +609,7 @@ fn the_shelf_and_its_peek_say_that_an_idle_bot_has_a_question_while_one_that_it_
         .collect();
     let mut world = start(Daemon::scripted().state(with_bots(
         InitialStateMessage {
-            selected_profile_id: Some("work".into()),
+            selected_profile_id: Some(ProfileID::new("work")),
             profiles: Some(vec![profile()]),
             desktops: Some(vec![desktop]),
             sessions: Some(sessions),
@@ -620,7 +620,7 @@ fn the_shelf_and_its_peek_say_that_an_idle_bot_has_a_question_while_one_that_it_
     )));
     let shown = |world: &mut World, asks| {
         world.daemon.emit(AsksUpdatedMessage {
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             asks,
             ..AsksUpdatedMessage::new()
         });

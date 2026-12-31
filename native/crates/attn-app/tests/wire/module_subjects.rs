@@ -3,7 +3,8 @@ use std::sync::{Arc, Mutex};
 
 use attn_app::Action;
 use attn_protocol::{
-    InitialStateMessage, ModuleScreen, ModuleSourceEvent, Profile, ProfileArrangementChangedMessage,
+    InitialStateMessage, ModuleScreen, ModuleSourceEvent, Profile,
+    ProfileArrangementChangedMessage, ProfileID,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Node, Target, World, message};
@@ -61,7 +62,7 @@ return {
 fn the_pages_module() -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "pages".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         version: 1,
         files: BTreeMap::from([
             ("index.luau".to_owned(), INDEX.to_owned()),
@@ -124,7 +125,7 @@ fn arrangement(desktop: &attn_protocol::Desktop, leaves: &[Value]) -> Value {
     }
     message(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: docked.id.clone(),
             ..Profile::default()

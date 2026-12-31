@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use attn_protocol::{ModuleScreen, ModuleSourceEvent};
+use attn_protocol::{ModuleScreen, ModuleSourceEvent, ProfileID};
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Target, World};
 use serde_json::{Value, json};
@@ -45,7 +45,7 @@ fn the_files_module() -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "files".into(),
         title: "Files".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         version: 1,
         files: BTreeMap::from([("table.luau".to_owned(), TABLE.to_owned())]),
         screens: vec![ModuleScreen {

@@ -212,7 +212,7 @@ func TestAPhoneShowsAChatsPicturesAndSendsTheOnesItsStopGaveBackOnceWhenTheirRep
 			if _, data, refusal := phone.picture(session, theirs); data != nil || refusal == "" {
 				t.Errorf("the phone read %d bytes of another chat's picture, want a refusal", len(data))
 			}
-			elsewhere, _ := welcomedPhone(t, w, createProfile(app, "Elsewhere").ID)
+			elsewhere, _ := welcomedPhone(t, w, string(createProfile(app, "Elsewhere").ID))
 			if _, data, refusal := elsewhere.picture(session, shown); data != nil || refusal == "" {
 				t.Errorf("a phone of another profile read %d bytes of the picture, want a refusal", len(data))
 			}

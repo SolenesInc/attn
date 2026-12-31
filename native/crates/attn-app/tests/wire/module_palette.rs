@@ -6,7 +6,7 @@ use std::time::Duration;
 use attn_app::Action;
 use attn_protocol::{
     Desktop, ModuleAsk, ModuleItemList, ModulePersonCommand, ModulePlace, ModuleRemovedEvent,
-    ModuleScreen, ModuleSourceEvent,
+    ModuleScreen, ModuleSourceEvent, ProfileID,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Request, Target, World};
@@ -47,7 +47,7 @@ fn module(name: &str, title: &str, screens: &[&str]) -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: name.into(),
         title: title.into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         files: BTreeMap::from([("canvas.luau".to_owned(), CANVAS.to_owned())]),
         screens: screens.iter().map(|name| screen(name)).collect(),
         ..ModuleSourceEvent::new()
@@ -373,7 +373,7 @@ fn a_question_goes_with_its_module() {
     shown.keys("enter");
     shown.0.daemon.emit(ModuleRemovedEvent {
         module: "ascii".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         ..ModuleRemovedEvent::new()
     });
     shown.0.settle();
@@ -439,7 +439,7 @@ fn a_question_does_not_follow_the_person_to_another_profile() {
     assert_eq!(shown.asks().as_deref(), Some("Jot it down"));
     let settings = [("modules_enabled".to_owned(), "true".to_owned())];
     let theirs = ModuleSourceEvent {
-        profile_id: "home".into(),
+        profile_id: ProfileID::new("home"),
         ..quick_notes()
     };
     selected(&mut shown.0, "home", settings.into(), theirs);

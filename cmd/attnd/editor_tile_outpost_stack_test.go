@@ -24,7 +24,7 @@ type editorFile struct {
 func (f editorFile) read() protocol.TileDocumentReadResultMessage {
 	id := uuid.NewString()
 	return testworld.Request(f.app, protocol.TileDocumentReadMessage{
-		Cmd: protocol.CmdTileDocumentRead, RequestID: &id, Host: &f.host, Path: f.path, ProfileID: f.app.SelectedProfile(), Editor: protocol.Ptr(true),
+		Cmd: protocol.CmdTileDocumentRead, RequestID: &id, Host: &f.host, Path: f.path, ProfileID: protocol.ProfileID(f.app.SelectedProfile()), Editor: protocol.Ptr(true),
 	}, protocol.EventTileDocumentReadResult, func(r protocol.TileDocumentReadResultMessage) bool { return protocol.Deref(r.RequestID) == id })
 }
 
@@ -49,7 +49,7 @@ func (f editorFile) dock(tileID string) {
 func (f editorFile) save(content, over string) protocol.TileDocumentWriteResultMessage {
 	id := uuid.NewString()
 	return testworld.Request(f.app, protocol.TileDocumentWriteMessage{
-		Cmd: protocol.CmdTileDocumentWrite, RequestID: &id, Host: &f.host, Path: f.path, ProfileID: f.app.SelectedProfile(), Editor: protocol.Ptr(true),
+		Cmd: protocol.CmdTileDocumentWrite, RequestID: &id, Host: &f.host, Path: f.path, ProfileID: protocol.ProfileID(f.app.SelectedProfile()), Editor: protocol.Ptr(true),
 		Content: content, BaseHash: protocol.Ptr(notebook.Hash([]byte(over))),
 	}, protocol.EventTileDocumentWriteResult, func(r protocol.TileDocumentWriteResultMessage) bool {
 		return protocol.Deref(r.RequestID) == id
@@ -158,7 +158,7 @@ func pairWithSide(t *testing.T) (*testworld.OutpostPair, map[string]*testworld.P
 	requireStdout(t, pair.Home.Attn("settings", "set", "notebook.root", pair.Home.Notebook+"-side", "--profile", "Side"))
 	pair.Connect()
 	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
-	return pair, map[string]*testworld.Peer{"Default": pair.Home.TrustedApp(), "Side": pair.Home.TrustedApp(created.Profile.ID)}
+	return pair, map[string]*testworld.Peer{"Default": pair.Home.TrustedApp(), "Side": pair.Home.TrustedApp(string(created.Profile.ID))}
 }
 
 func TestAnEditorTileKeepsItsRefusalWhenTheNotebooksOwnProfileSavesTheFile(t *testing.T) {

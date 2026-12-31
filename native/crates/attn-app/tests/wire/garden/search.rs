@@ -1,3 +1,4 @@
+use attn_protocol::ProfileID;
 use attn_testkit::{Target, World};
 
 use super::*;
@@ -534,25 +535,25 @@ fn profile_switch_clears_search_query_results_overlays_and_in_flight_requests() 
     let work_seed = seed("s-work01", "Work alpha ledger");
     let work_other = seed("s-work02", "Work quiet note");
     let side_beta = with(seed("s-side01", "Side beta recipe"), |s| {
-        s.profile_id = "side".into();
+        s.profile_id = ProfileID::new("side");
     });
     let side_gamma = with(seed("s-side02", "Side gamma notes"), |s| {
-        s.profile_id = "side".into();
+        s.profile_id = ProfileID::new("side");
     });
     let profiles = vec![
         Profile {
-            id: PROFILE.into(),
+            id: ProfileID::new(PROFILE),
             name: "Work".into(),
             ..Profile::default()
         },
         Profile {
-            id: "side".into(),
+            id: ProfileID::new("side"),
             name: "Side".into(),
             ..Profile::default()
         },
     ];
     let d = Daemon::scripted().state(InitialStateMessage {
-        selected_profile_id: Some(PROFILE.into()),
+        selected_profile_id: Some(ProfileID::new(PROFILE)),
         profiles: Some(profiles.clone()),
         seeds_total: Some(2),
         seeds: Some(vec![work_seed.clone(), work_other.clone()]),

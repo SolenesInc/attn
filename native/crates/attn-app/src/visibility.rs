@@ -505,6 +505,7 @@ mod tests {
     use std::sync::Arc;
 
     use attn_client::{Desktop, Facts};
+    use attn_protocol::ProfileID;
 
     use super::*;
     use crate::focus::{FocusReturn, Overlay};
@@ -513,7 +514,7 @@ mod tests {
         let mut state = State::default();
         let desktop = Desktop::from(attn_protocol::Desktop {
             id: "d1".into(),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             name: "Desktop 1".into(),
             active_pane_id: "t1".into(),
             panes: vec![attn_protocol::DesktopPane {
@@ -530,7 +531,7 @@ mod tests {
         let profiles = Arc::make_mut(&mut facts.profiles);
         profiles.selected = "work".into();
         profiles.all = vec![attn_protocol::Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: "d1".into(),
             ..attn_protocol::Profile::default()

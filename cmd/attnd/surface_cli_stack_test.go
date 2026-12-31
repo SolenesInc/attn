@@ -64,7 +64,7 @@ func TestSurfaceCLIOpensSubmitsToInboxAndPrintsPlainFormOutsideAttn(t *testing.T
 	actMark := len(app.Log())
 	app.Send(protocol.SurfaceActionMessage{
 		Cmd:       protocol.CmdSurfaceAction,
-		ProfileID: app.SelectedProfile(),
+		ProfileID: protocol.ProfileID(app.SelectedProfile()),
 		Surface:   opened.Surface,
 		Action:    "submit",
 		NodeID:    "f",

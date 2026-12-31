@@ -22,7 +22,7 @@ func TestTheAppsOtherCommandsAnswerWhileASpawnStartsItsSharedCodexAppServer(t *t
 	w.SetCodexFolderTrust(cwd, "trusted")
 	spawn := protocol.SpawnSessionMessage{
 		Cmd: protocol.CmdSpawnSession, ID: protocol.SessionID(uuid.NewString()), Agent: string(fakeagent.Codex),
-		Cwd: cwd, ProfileID: app.SelectedProfile(), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30,
+		Cwd: cwd, ProfileID: protocol.ProfileID(app.SelectedProfile()), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30,
 	}
 
 	boot := w.HoldNextBoot()

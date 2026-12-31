@@ -219,7 +219,7 @@ func (w *World) AppOn(profileID string) *Peer {
 	w.T.Helper()
 	hello := w.appHello()
 	if profileID != "" {
-		hello.ProfileID = protocol.Ptr(profileID)
+		hello.ProfileID = protocol.Ptr(protocol.ProfileID(profileID))
 	}
 	p := w.Connect(hello, nil)
 	p.Initial = Await[protocol.InitialStateMessage](p, protocol.EventInitialState, nil)
@@ -370,7 +370,7 @@ func (w *World) RequestSpawn(p *Peer, h fakeagent.Harness, cwd string, opts ...f
 		ID:        protocol.SessionID(uuid.NewString()),
 		Agent:     string(h),
 		Cwd:       cwd,
-		ProfileID: p.SelectedProfile(),
+		ProfileID: protocol.ProfileID(p.SelectedProfile()),
 		Placement: &protocol.SessionPlacement{},
 		Cols:      100,
 		Rows:      30,
@@ -560,7 +560,7 @@ func (w *World) LogDaemonTail() {
 func (w *World) InjectSession(id, label, dir string, agent protocol.SessionAgent, profileID ...string) error {
 	session := protocol.Session{ID: protocol.SessionID(id), Label: label, Directory: protocol.SavedPath(dir), Agent: agent, State: protocol.SessionStateLaunching}
 	if len(profileID) != 0 {
-		session.ProfileID = profileID[0]
+		session.ProfileID = protocol.ProfileID(profileID[0])
 	}
 	return w.inject(session)
 }

@@ -2,6 +2,7 @@
 
 use super::new_note::{run, serve_index};
 use super::*;
+use attn_protocol::ProfileID;
 
 /// Answers with `used`, the newest first, in another order, as the daemon ranks files by how
 /// much they are used too.
@@ -293,7 +294,7 @@ fn an_empty_desktops_launcher_lists_notes_and_opens_one() {
     let mut world = picker(&disk, &["writing-inbox/plan.md"]);
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: DESKTOP.into(),
             ..Profile::default()

@@ -531,9 +531,9 @@ func TestResumeToAConversationHeldInAnotherProfileOpensANewSessionHere(t *testin
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	side := createProfile(app, "Side")
-	elsewhere := w.Spawn(w.AppOn(side.ID), fakeagent.Claude, w.Path("shop"))
+	elsewhere := w.Spawn(w.AppOn(string(side.ID)), fakeagent.Claude, w.Path("shop"))
 	sideClaude := w.Launched(elsewhere)
-	w.AppOn(side.ID).TypeLine(elsewhere, "plan the release")
+	w.AppOn(string(side.ID)).TypeLine(elsewhere, "plan the release")
 	sideClaude.Prompted()
 	sideClaude.Reply("Planned. <!-- attn:state=idle -->")
 	held := sideClaude.ConversationID
@@ -543,7 +543,7 @@ func TestResumeToAConversationHeldInAnotherProfileOpensANewSessionHere(t *testin
 	claude := w.Launched(here)
 	resumeClaude(app, claude, here, held)
 	opened := awaitSuccessor(app, here)
-	if string(opened.ID) == elsewhere || opened.ProfileID != app.SelectedProfile() {
+	if string(opened.ID) == elsewhere || string(opened.ProfileID) != app.SelectedProfile() {
 		t.Fatalf("/resume %s showed %s in profile %s, want a new session in this profile", held, opened.ID, opened.ProfileID)
 	}
 	if got := app.Terminal(string(opened.ID)); got != terminal {

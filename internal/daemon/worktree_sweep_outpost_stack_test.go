@@ -132,7 +132,7 @@ func TestTheHomeListsAndKeepsAnOutpostsLeavingWorktreesForTheProfileThatLooks(t 
 			return row.ID == pair.Host && row.Notebook != nil && row.Notebook.State == protocol.OutpostNotebookStateInSync
 		})
 	})
-	sideApp := home.AppOn(createProfile(app, "Side").ID)
+	sideApp := home.AppOn(string(createProfile(app, "Side").ID))
 	shop := newRepo(t, "shop")
 	worked := func(by *testworld.Peer, branch string) string {
 		t.Helper()

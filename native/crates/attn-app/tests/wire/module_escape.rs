@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use attn_app::Action;
-use attn_protocol::{ModuleScreen, ModuleSourceEvent, Session};
+use attn_protocol::{ModuleScreen, ModuleSourceEvent, ProfileID, Session};
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Node, Target, World};
 
@@ -18,7 +18,7 @@ fn placed(name: &str, source: &str, place: &str) -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: name.into(),
         title: name.into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         files: BTreeMap::from([("screen.luau".to_owned(), source.to_owned())]),
         screens: vec![ModuleScreen {
             name: "screen".into(),

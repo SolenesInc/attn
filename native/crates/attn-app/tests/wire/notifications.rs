@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use attn_protocol::{
     DeleteWorktreeResultMessage, InitialStateMessage, InstallCodexUpdateResultMessage,
     Notification, NotificationAction, NotificationListResultMessage, NotificationsUpdatedMessage,
-    Profile, ProfileArrangementChangedMessage, SavedWorktree, SessionReopenResult,
+    Profile, ProfileArrangementChangedMessage, ProfileID, SavedWorktree, SessionReopenResult,
     SessionReopenResultMessage, TaskRetryResultMessage, Worktree, WorktreeKeepResultEvent,
     WorktreeListResult, WorktreeListResultEvent, WorktreeRecovery,
 };
@@ -339,7 +339,7 @@ fn a_codex_update_installs_on_the_current_desktop_and_shows_installing_until_it_
         &sent[0],
         InstallCodexUpdateResultMessage {
             success: true,
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             ..InstallCodexUpdateResultMessage::new()
         },
     );
@@ -388,8 +388,8 @@ fn another_profiles_feed_never_shows_while_the_new_one_loads_fails_or_is_read_ag
     escape(&mut world);
 
     let mut side = one_desktop(vec![]);
-    side.selected_profile_id = Some("side".into());
-    side.profiles.as_mut().unwrap()[0].id = "side".into();
+    side.selected_profile_id = Some(ProfileID::new("side"));
+    side.profiles.as_mut().unwrap()[0].id = ProfileID::new("side");
     world.daemon.answer_hello_with(side);
     world
         .daemon
@@ -610,7 +610,7 @@ fn a_refused_keep_stays_listed_with_the_daemons_words_and_undo_leaves_it_alone()
 
 fn side_profile() -> Profile {
     Profile {
-        id: "side".into(),
+        id: ProfileID::new("side"),
         name: "Side".into(),
         current_desktop_id: "side-1".into(),
         ..Profile::default()

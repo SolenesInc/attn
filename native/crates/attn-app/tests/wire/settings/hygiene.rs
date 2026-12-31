@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use attn_protocol::{
-    AuthorState, AuthorsUpdatedMessage, InitialStateMessage, Profile, RepoState,
+    AuthorState, AuthorsUpdatedMessage, InitialStateMessage, Profile, ProfileID, RepoState,
     ReposUpdatedMessage,
 };
 use attn_testkit::{Daemon, Target, World};
@@ -76,9 +76,9 @@ fn hidden_sessions_join_the_queue_by_default_from_the_attention_queue_page_and_s
 fn muting() -> Daemon {
     let (daemon, _) = accepting(&[]);
     daemon.answer_hello_with(InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             ..Profile::default()
         }]),

@@ -11,7 +11,9 @@ use attn_harness::chatlog::{
     Chat, Data, Entry, HANDED_ENTRY, InputState, Log, NEWEST, NoticeEvent, Outcome,
 };
 use attn_harness::harness::{Choice, Kind, Refused};
-use attn_protocol::{ChatFrom, SessionID, SessionKind, SessionState, SpawnSessionMessage};
+use attn_protocol::{
+    ChatFrom, ProfileID, SessionID, SessionKind, SessionState, SpawnSessionMessage,
+};
 use attn_rt::bus::Event;
 use attn_rt::{BoxFuture, CancelCtx, gojson, pausepoint};
 use attn_session_monitor::{Delivery, InputError, Placement, ROUTINE_RESULT, ROUTINE_RUN, Stage};
@@ -481,7 +483,7 @@ impl Daemon {
         let message = SpawnSessionMessage {
             id: session.clone(),
             cwd: self.bot_folder(bot).await,
-            profile_id: bot.profile_id.clone(),
+            profile_id: ProfileID::new(&bot.profile_id),
             kind: Some(SessionKind::Chat),
             agent,
             effort,

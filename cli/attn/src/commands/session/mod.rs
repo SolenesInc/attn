@@ -542,7 +542,7 @@ fn ledger_profile(entry: &SessionLedgerEntry) -> String {
     if entry.profile_id.is_empty() {
         return "-".to_string();
     }
-    let mut shown = entry.profile_id.clone();
+    let mut shown = entry.profile_id.to_string();
     if !entry.profile_name.is_empty() {
         shown = format!("{} ({})", entry.profile_name, entry.profile_id);
     }

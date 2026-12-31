@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use attn_app::Action;
 use attn_protocol::{
     AutomationProvenance, Desktop, InitialStateMessage, ModuleScreen, ModuleSourceEvent,
-    NotificationsUpdatedMessage, OutpostInfo, Session, SettingsUpdatedMessage,
+    NotificationsUpdatedMessage, OutpostInfo, ProfileID, Session, SettingsUpdatedMessage,
 };
 use attn_testkit::{Daemon, Target, World};
 
@@ -266,7 +266,7 @@ fn taking(name: &str, at: &str, steps: &str, own: &str) -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: name.into(),
         title: name.into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         version: 1,
         files: [("bar.luau".to_owned(), script)].into(),
         screens: vec![ModuleScreen {
@@ -534,7 +534,7 @@ fn listing(start: &str) -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "bar".into(),
         title: "Bar".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         version: 1,
         files: [
             ("mid", MIDDLE),

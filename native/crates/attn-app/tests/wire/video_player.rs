@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use attn_protocol::{ModuleScreen, ModuleSourceEvent, SettingsUpdatedMessage};
+use attn_protocol::{ModuleScreen, ModuleSourceEvent, ProfileID, SettingsUpdatedMessage};
 use attn_testkit::{HOME_MACHINE_ID, Target, World};
 use serde_json::{Value, json};
 
@@ -61,7 +61,7 @@ pub(super) fn video_module() -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "video".into(),
         title: "Video".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         version: 0,
         built_in: Some(true),
         files: BTreeMap::from([("player.luau".to_owned(), PLAYER_LUAU.to_owned())]),
@@ -277,7 +277,7 @@ pub(super) mod on_the_mac {
     fn arrange(world: &mut World, desktops: Vec<Desktop>, moved: Vec<LeafMoved>) {
         world.daemon.emit(ProfileArrangementChangedMessage {
             profile: Profile {
-                id: "work".into(),
+                id: ProfileID::new("work"),
                 name: "Work".into(),
                 current_desktop_id: desktops[0].id.clone(),
                 ..Profile::default()
@@ -311,14 +311,14 @@ pub(super) mod on_the_mac {
     fn show_other_profile(world: &mut World) {
         world.daemon.emit(ProfileArrangementChangedMessage {
             profile: Profile {
-                id: "other".into(),
+                id: ProfileID::new("other"),
                 name: "Other".into(),
                 current_desktop_id: "other/desktop_1".into(),
                 ..Profile::default()
             },
             desktops: vec![Desktop {
                 id: "other/desktop_1".into(),
-                profile_id: "other".into(),
+                profile_id: ProfileID::new("other"),
                 ..markdown::desktop(serde_json::Value::Null, 1)
             }],
             ..ProfileArrangementChangedMessage::new()

@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use attn_protocol::{
     GardenSearchHit, GardenSearchResultMessage, GardenSeedsChangedMessage, ModuleScreen,
-    ModuleSourceEvent, Seed,
+    ModuleSourceEvent, ProfileID, Seed,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Target, World};
@@ -71,7 +71,7 @@ fn finds_module() -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "finds".into(),
         title: "finds".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         version: 1,
         files: BTreeMap::from([("panel.luau".to_owned(), FINDS.to_owned())]),
         screens: vec![ModuleScreen {
@@ -160,7 +160,7 @@ impl Reading {
 
     fn garden_changes(&mut self) {
         self.world.daemon.emit(GardenSeedsChangedMessage {
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             order: vec!["s-new".into()],
             total: 1,
             seeds: vec![Seed {

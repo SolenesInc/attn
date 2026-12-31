@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use attn_protocol::{
     AutomationApplyResultMessage, AutomationDefinitionResultMessage, AutomationDefinitionSummary,
     AutomationDeleteResultMessage, AutomationSchedulePreviewResultMessage,
-    AutomationSetEnabledResultMessage,
+    AutomationSetEnabledResultMessage, ProfileID,
 };
 use attn_testkit::{Answer, Daemon, Target, World, message};
 use serde_json::{Value, json};
@@ -983,7 +983,7 @@ fn serve_launch_desktops(daemon: &Daemon) {
             success: true,
             desktops: Some(vec![attn_protocol::Desktop {
                 id: "review".into(),
-                profile_id: "work".into(),
+                profile_id: ProfileID::new("work"),
                 name: "Review".into(),
                 ..attn_protocol::Desktop::default()
             }]),
@@ -1006,7 +1006,7 @@ fn choose_desktop(world: &mut World, select: &str, option: &str) {
 fn a_new_named_desktop_goes_beside_the_definition_and_never_into_its_spec() {
     let stored = Stored::of(
         AutomationDefinitionSummary {
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             ..definition(1, "PR reviewer")
         },
         manual_spec("PR reviewer"),

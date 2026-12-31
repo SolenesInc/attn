@@ -5,7 +5,7 @@ use attn_foundation::command::HandlerError;
 use attn_garden::profiles::numbered_desktop_ref;
 use attn_protocol::{
     Desktop, LaunchDesktopGetMessage, LaunchDesktopItem, LaunchDesktopResultMessage,
-    LaunchDesktopSetMessage, LaunchDesktopSetting, ProfileErrorCode, SessionID,
+    LaunchDesktopSetMessage, LaunchDesktopSetting, ProfileErrorCode, ProfileID, SessionID,
 };
 use attn_rt::bus::Event;
 use attn_rt::golang::quote;
@@ -128,7 +128,7 @@ pub(super) fn wire_launch_item(item: attn_store::LaunchDesktopItem) -> LaunchDes
         kind: attn_protocol::LaunchDesktopKind::from_wire(item.kind),
         item_id: item.id,
         name: item.name,
-        profile_id: item.profile_id,
+        profile_id: ProfileID::new(item.profile_id),
         confirmed: item.confirmed,
     }
 }
@@ -280,7 +280,7 @@ impl Daemon {
         };
         let mut found = LaunchDesktops::default();
         for profile in profiles {
-            let profile_store = self.store.for_profile(&profile.id);
+            let profile_store = self.store.for_profile(profile.id.as_str());
             let items = profile_store.launch_desktop_items().await?;
             found.items.extend(items.into_iter().map(wire_launch_item));
             let (_, desktops) = profile_store.arrangement().await?;
@@ -339,7 +339,7 @@ impl Daemon {
             }
             Err(err) => err,
         };
-        match numbered_desktop_ref(&profile.id, reference) {
+        match numbered_desktop_ref(profile.id.as_str(), reference) {
             Some(numbered) if missing.is(Kind::Profile(ProfileErrorCode::NotFound)) => {
                 Ok(Setting {
                     desktop_id: numbered,

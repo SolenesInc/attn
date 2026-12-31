@@ -4,7 +4,7 @@ use std::sync::Arc;
 use attn_foundation::buildinfo;
 use attn_garden::layouttree::{encode_layout, layout_empty};
 use attn_garden::profiles;
-use attn_protocol::{Desktop, DesktopPane, Profile, SettingsUpdatedMessage};
+use attn_protocol::{Desktop, DesktopPane, Profile, ProfileID, SettingsUpdatedMessage};
 use attn_rt::pausepoint;
 use attn_store::{ArrangementCursor, StoreError};
 use serde_json::{Map, Value, json};
@@ -180,7 +180,7 @@ impl Daemon {
         send(CREW_UPDATED_EVENT).await;
         let settings = SettingsUpdatedMessage {
             settings: Some(self.settings_snapshot(&profile_id).await),
-            profile_id: Some(profile_id.clone()),
+            profile_id: Some(ProfileID::new(&profile_id)),
             ..SettingsUpdatedMessage::new()
         };
         self.send_to_client(client, &settings);
@@ -261,7 +261,7 @@ impl Daemon {
         }
         let print = Sha256::digest(printed.to_string().as_bytes()).into();
         Some(Arrangement {
-            profile_id: profile.id,
+            profile_id: profile.id.into_inner(),
             message,
             cursor,
             print,

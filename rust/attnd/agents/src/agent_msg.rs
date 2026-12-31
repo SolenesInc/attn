@@ -13,7 +13,7 @@ use attn_foundation::who::{Actor, Address, Party};
 use attn_garden::garden::validate_id;
 use attn_garden::inbox::{Message, PEER_MESSAGE, PeerGuardCounts, Receipt, users_voice};
 use attn_protocol::go_values::REFUSAL_WRONG_STATE;
-use attn_protocol::{AgentMsgResult, AgentMsgStatus, Session, SessionID};
+use attn_protocol::{AgentMsgResult, AgentMsgStatus, ProfileID, Session, SessionID};
 use attn_rt::golang::{duration_string, quote, rfc3339_nano};
 use attn_rt::{CancelCtx, golang, pausepoint};
 use attn_session_monitor::{InputError, prompt_ready};
@@ -122,7 +122,7 @@ impl Daemon {
     pub async fn session_of_caller(&self, caller: &Caller) -> Option<Session> {
         let scope = match caller.profile.is_empty() {
             true => self.store.session_profile_id(&caller.session).await,
-            false => Ok(caller.profile.clone()),
+            false => Ok(ProfileID::new(caller.profile.as_str())),
         };
         let scope = scope.unwrap_or_default();
         let session = self
@@ -277,7 +277,7 @@ impl Daemon {
         };
         Ok(Sender {
             actor: self.party_of_session(session.id.as_str()).await.actor(),
-            profile: session.profile_id,
+            profile: session.profile_id.into_inner(),
             session: Some(session.id),
         })
     }

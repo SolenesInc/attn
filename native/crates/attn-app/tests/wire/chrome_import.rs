@@ -13,7 +13,7 @@ use attn_app::browser::chrome::{
 use attn_app::browser::engine::FRAMEWORK;
 use attn_app::browser::{self, Chromium, Heard};
 use attn_app::{Action, State};
-use attn_protocol::{Desktop, Profile, ProfileArrangementChangedMessage};
+use attn_protocol::{Desktop, Profile, ProfileArrangementChangedMessage, ProfileID};
 use attn_testkit::{Target, World};
 use serde_json::json;
 
@@ -324,7 +324,7 @@ impl Scene {
 fn switch_profile(world: &mut World, profile: &str) {
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: profile.into(),
+            id: ProfileID::new(profile),
             name: profile.into(),
             current_desktop_id: format!("{profile}-d1"),
             revision: 1,
@@ -332,7 +332,7 @@ fn switch_profile(world: &mut World, profile: &str) {
         },
         desktops: vec![Desktop {
             id: format!("{profile}-d1"),
-            profile_id: profile.into(),
+            profile_id: ProfileID::new(profile),
             order_key: "k1".into(),
             ..Desktop::default()
         }],

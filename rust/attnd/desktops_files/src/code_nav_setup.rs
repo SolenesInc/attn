@@ -114,7 +114,7 @@ impl Daemon {
             .begin(key)
             .ok_or_else(|| format!("a setup of {language} in {repository} is already starting"))?;
         let session = self
-            .launch_code_nav_setup(msg, host, &desktop.profile_id)
+            .launch_code_nav_setup(msg, host, desktop.profile_id.as_str())
             .await?;
         let machine = self.machine_for(host).id().to_owned();
         self.store

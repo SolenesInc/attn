@@ -434,7 +434,7 @@ impl Daemon {
         session: &SessionLedgerEntry,
     ) -> ConversationRef {
         let id = &session.id;
-        let profile = match &*session.profile_id {
+        let profile = match session.profile_id.as_str() {
             "" => self.session_profile_owner(id.as_str()).await,
             profile => profile.into(),
         };
@@ -491,7 +491,7 @@ impl Daemon {
         let conversation = ConversationRef {
             harness: session.agent.clone(),
             session: session.id.clone(),
-            profile: session.profile_id.clone(),
+            profile: session.profile_id.to_string(),
             id: bound.native_id,
             ..ConversationRef::default()
         };

@@ -839,7 +839,9 @@ impl Daemon {
         }
         let asker = stored.session_id.as_str();
         let profile = self.store.session_profile_id(asker).await;
-        let asker = self.asker_name(&profile.unwrap_or_default(), asker).await;
+        let asker = self
+            .asker_name(profile.unwrap_or_default().as_str(), asker)
+            .await;
         let why = self.why_stranded(stored, "").await.unwrap_or_default();
         let mut title = None;
         let seed = stored.to.as_tender_of();

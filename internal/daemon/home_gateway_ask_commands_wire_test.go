@@ -70,7 +70,7 @@ func TestAPhoneRunsAnAsksBlockAtItsOwnSizeWhileTheAppShowsItsShellSeesHowItEnded
 	}
 	shell.awaitShown("size 19 61")
 
-	sidePhone := connectPhone(t, w, "side-phone", side.ID)
+	sidePhone := connectPhone(t, w, "side-phone", string(side.ID))
 	sidePhone.welcomed()
 	if refused := sidePhone.runCommand(asked.ID, 1, 61, 19); refused.Error == nil || refused.TerminalID != nil {
 		t.Errorf("a phone of another profile ran block 1 and got %+v; want a refusal", refused)

@@ -4,7 +4,7 @@ use attn_app::Action;
 use attn_protocol::{
     ModuleDataChange, ModuleDataChangedEvent, ModuleProgramSetResultEvent, ModuleProgramsEvent,
     ModuleScreen, ModuleScreenProgram, ModuleSourceEvent, Profile,
-    ProfileArrangementChangedMessage, TilePoint, TileRequestMessage,
+    ProfileArrangementChangedMessage, ProfileID, TilePoint, TileRequestMessage,
 };
 use attn_testkit::tree::{below, pane, row};
 use attn_testkit::{Target, World, message};
@@ -46,7 +46,7 @@ fn the_module(drawn_by: DrawnBy) -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "board".into(),
         title: "Board".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         files: BTreeMap::from([("presses.luau".to_owned(), PRESSES.to_owned())]),
         screens: vec![match drawn_by {
             DrawnBy::Script => ModuleScreen {
@@ -68,7 +68,7 @@ fn a_board() -> ModuleDataChangedEvent {
     });
     ModuleDataChangedEvent {
         module: "board".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         changes: vec![ModuleDataChange {
             path: vec!["board".into()],
             value: Some(json!({ "nodes": nodes })),
@@ -91,7 +91,7 @@ fn crashed_beside_an_agent(drawn_by: DrawnBy, theme: &str) -> World {
     }
     world.daemon.emit(ModuleProgramsEvent {
         module: "board".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         programs: vec![ModuleScreenProgram {
             program: "feed".into(),
             state: attn_protocol::ModuleProgramStatus::Crashed,
@@ -288,7 +288,7 @@ pub(super) fn arrange(world: &mut World, tree: &Value, active: &str) {
     desktop.revision += 1;
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: desktop.id.clone(),
             ..Profile::default()

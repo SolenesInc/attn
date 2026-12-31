@@ -5,7 +5,7 @@ use std::time::Duration;
 use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{
     CommandUsage, Desktop, DesktopPane, GetCommandUsageResultMessage, InitialStateMessage, Profile,
-    ProfileArrangementChangedMessage, RecordCommandUsageResultMessage, Session,
+    ProfileArrangementChangedMessage, ProfileID, RecordCommandUsageResultMessage, Session,
     SettingsUpdatedMessage,
 };
 use attn_testkit::tree::{pane, row, tile};
@@ -48,7 +48,7 @@ fn session(id: &str) -> Session {
         id: attn_protocol::SessionID::new(format!("s-{id}")),
         label: format!("Agent {id}"),
         directory: format!("/work/{id}").into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         ..Session::default()
     }
 }
@@ -58,7 +58,7 @@ fn desktop(slot: u32, active: &str, tree: Value) -> Desktop {
     let id = format!("work/desktop_{slot}");
     Desktop {
         id: id.clone(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         name: format!("Desktop {slot}"),
         shortcut_slot: Some(slot as i64),
         order_key: format!("{slot}"),
@@ -113,7 +113,7 @@ fn document(id: &str, owner: &str, asked: u64) -> Value {
 
 fn profile(current: &str) -> Profile {
     Profile {
-        id: "work".into(),
+        id: ProfileID::new("work"),
         name: "Work".into(),
         current_desktop_id: current.into(),
         ..Profile::default()
@@ -154,7 +154,7 @@ fn daemon(narrowest: Option<&str>, desktops: Vec<Desktop>, waiting: &[&str]) -> 
         })
         .collect();
     let daemon = Daemon::scripted().state(InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![profile(&desktops[0].id)]),
         desktops: Some(desktops),
         sessions: Some(sessions),
@@ -174,7 +174,7 @@ fn daemon(narrowest: Option<&str>, desktops: Vec<Desktop>, waiting: &[&str]) -> 
         .on("get_command_usage", |r| {
             message(GetCommandUsageResultMessage {
                 request_id: r["request_id"].as_str().unwrap().into(),
-                profile_id: r["profile_id"].as_str().unwrap().into(),
+                profile_id: ProfileID::new(r["profile_id"].as_str().unwrap()),
                 success: true,
                 entries: Vec::<CommandUsage>::new(),
                 ..GetCommandUsageResultMessage::new()

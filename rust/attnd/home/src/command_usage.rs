@@ -35,9 +35,9 @@ impl Daemon {
         from: From<Self>,
         m: GetCommandUsageMessage,
     ) {
-        let read = match command_usage_scope(&from.profile, &m.request_id, &m.profile_id) {
+        let read = match command_usage_scope(&from.profile, &m.request_id, m.profile_id.as_str()) {
             Ok(()) => {
-                let store = self.store.for_profile(&m.profile_id);
+                let store = self.store.for_profile(m.profile_id.as_str());
                 store.command_usage().await.map_err(|err| err.to_string())
             }
             Err(err) => Err(err),
@@ -87,11 +87,11 @@ impl Daemon {
         selected: &str,
         m: &RecordCommandUsageMessage,
     ) -> Result<(), String> {
-        command_usage_scope(selected, &m.request_id, &m.profile_id)?;
+        command_usage_scope(selected, &m.request_id, m.profile_id.as_str())?;
         if m.command_id.trim().is_empty() {
             return Err("command usage needs a command_id".into());
         }
-        let store = self.store.for_profile(&m.profile_id);
+        let store = self.store.for_profile(m.profile_id.as_str());
         let counted = store.record_command_usage(&m.command_id).await;
         counted.map_err(|err| err.to_string())
     }

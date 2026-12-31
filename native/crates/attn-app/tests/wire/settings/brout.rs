@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use attn_protocol::{
-    BroutDocument, BroutResultMessage, BroutTestResult, InitialStateMessage, Profile,
+    BroutDocument, BroutResultMessage, BroutTestResult, InitialStateMessage, Profile, ProfileID,
     SettingsUpdatedMessage,
 };
 use attn_testkit::{Daemon, Request, Target, World, message};
@@ -93,9 +93,9 @@ fn home(
     }
     let stored: Stored = Arc::new(Mutex::new(settings));
     let daemon = Daemon::scripted().state(InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             ..Profile::default()
         }]),

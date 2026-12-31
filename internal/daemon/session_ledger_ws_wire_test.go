@@ -94,9 +94,9 @@ func TestOmittingTheProfileNeverListsAnotherProfilesSessions(t *testing.T) {
 		home := app.SelectedProfile()
 		w.advance(time.Second)
 		side := createProfile(app, "Side")
-		sideApp := w.AppOn(side.ID)
+		sideApp := w.AppOn(string(side.ID))
 		registerSessions(t, w, cli, "home-session")
-		if err := w.InjectSession("side-session", "side-session", w.Path("side"), "claude", side.ID); err != nil {
+		if err := w.InjectSession("side-session", "side-session", w.Path("side"), "claude", string(side.ID)); err != nil {
 			t.Fatalf("inject side-session: %v", err)
 		}
 		w.advance(time.Second)
@@ -114,7 +114,7 @@ func TestOmittingTheProfileNeverListsAnotherProfilesSessions(t *testing.T) {
 			}
 			ids := make([]string, 0, len(page.Result.Facets.Profiles))
 			for _, facet := range page.Result.Facets.Profiles {
-				ids = append(ids, facet.ProfileID)
+				ids = append(ids, string(facet.ProfileID))
 			}
 			return ids
 		}
@@ -124,14 +124,14 @@ func TestOmittingTheProfileNeverListsAnotherProfilesSessions(t *testing.T) {
 		only("home client facets without a profile", facetProfiles(homeList), home)
 		sideList := ledgerListOverTheWebSocket(sideApp, "side-implicit", protocol.SessionListMessage{All: protocol.Ptr(true)})
 		only("websocket list of the side client without a profile", sortedLedgerIDs(sideList.Result), "side-session")
-		only("side client facets without a profile", facetProfiles(sideList), side.ID)
+		only("side client facets without a profile", facetProfiles(sideList), string(side.ID))
 		explicit := ledgerListOverTheWebSocket(app, "side-explicit", protocol.SessionListMessage{All: protocol.Ptr(true), ProfileID: protocol.Ptr(protocol.ProfileRef(side.ID))})
 		if explicit.Error == nil || explicit.Result != nil {
 			t.Errorf("websocket list naming another profile = %+v, want refusal", explicit)
 		}
 
 		only("raw socket list without a profile", sortedLedgerIDs(ledger(t, cli, client.SessionListOptions{All: true})), "home-session")
-		only("raw socket list naming the side profile", sortedLedgerIDs(ledger(t, cli, client.SessionListOptions{All: true, ProfileID: side.ID})), "side-session")
+		only("raw socket list naming the side profile", sortedLedgerIDs(ledger(t, cli, client.SessionListOptions{All: true, ProfileID: string(side.ID)})), "side-session")
 
 		var unbound protocol.SessionListResult
 		if err := cli.RunCommand("session list", "", map[string]any{"all": true}, &unbound); err != nil {
@@ -146,7 +146,7 @@ func TestOmittingTheProfileNeverListsAnotherProfilesSessions(t *testing.T) {
 		}
 
 		w.advance(time.Second)
-		selectProfile(sideApp, side.ID)
+		selectProfile(sideApp, string(side.ID))
 		only("raw socket list follows MRU switch", sortedLedgerIDs(ledger(t, cli, client.SessionListOptions{All: true})), "side-session")
 
 		var named protocol.SessionListResult

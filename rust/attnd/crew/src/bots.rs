@@ -7,7 +7,7 @@ use attn_foundation::setting::{BOTS_ENABLED, CHAT_AGENTS_ENABLED, MODULES_ENABLE
 use attn_harness::chatlog::{Data, End};
 use attn_harness::harness::BotTold;
 use attn_protocol::{
-    Bot as WireBot, ChatModelMessage, SessionID, SessionKind, SpawnSessionMessage,
+    Bot as WireBot, ChatModelMessage, ProfileID, SessionID, SessionKind, SpawnSessionMessage,
 };
 use attn_rt::bus::Event;
 use attn_rt::golang::filepath;
@@ -159,7 +159,7 @@ impl Daemon {
         let message = SpawnSessionMessage {
             id: SessionID::new(&made.session_id),
             cwd: folder.clone(),
-            profile_id: profile.into(),
+            profile_id: ProfileID::new(profile),
             kind: Some(SessionKind::Chat),
             cols: 80,
             rows: 24,
@@ -342,7 +342,7 @@ impl Daemon {
     pub(super) async fn bot_wire(&self, bot: &Bot) -> WireBot {
         WireBot {
             id: bot.id.clone(),
-            profile_id: bot.profile_id.clone(),
+            profile_id: ProfileID::new(&bot.profile_id),
             name: bot.name.clone(),
             description: filled(&bot.description),
             description_version: bot.description_version,

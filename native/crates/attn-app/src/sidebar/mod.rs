@@ -177,7 +177,9 @@ pub(crate) fn next_change(state: &State, now_ms: i64) -> Option<i64> {
         .facts
         .sessions
         .iter()
-        .filter(|s| s.profile_id == state.facts.profiles.selected && queue::in_automations_queue(s))
+        .filter(|s| {
+            s.profile_id.as_str() == state.facts.profiles.selected && queue::in_automations_queue(s)
+        })
         .filter_map(|s| queue::epoch_ms(s.turn_snoozed_until.as_deref()?))
         .filter(|&at| at > now_ms)
         .min();
@@ -306,7 +308,7 @@ fn desktop_sidebar(state: &State, t: &Tokens) -> El {
         .sessions
         .iter()
         .filter(|s| {
-            s.profile_id == facts.profiles.selected
+            s.profile_id.as_str() == facts.profiles.selected
                 && queue::in_automations_queue(s)
                 && queue::is_snoozed(s.turn_snoozed_until.as_deref(), state.window.now_ms)
         })

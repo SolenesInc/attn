@@ -1,6 +1,6 @@
 use attn_protocol::{
     HarnessModelsChangedMessage, Profile, ProfileActionResultMessage, ProfileCreateMessage,
-    ProfileSelectMessage, SessionKind, SessionState,
+    ProfileID, ProfileSelectMessage, SessionKind, SessionState,
 };
 use attn_testworld::{App, CLAUDE, CODEX, World};
 use serde_json::{Value, json};
@@ -26,7 +26,7 @@ fn create_profile(app: &App, name: &str) -> Profile {
 
 fn select_profile(app: &App, profile_id: &str) {
     let req = ProfileSelectMessage {
-        profile_id: profile_id.into(),
+        profile_id: ProfileID::new(profile_id),
         request_id: Uuid::new_v4().to_string(),
         ..ProfileSelectMessage::new()
     };
@@ -213,7 +213,7 @@ fn a_phone_reads_and_changes_no_chat_of_another_profile() {
     let phone = w.phone(&app);
     let other = create_profile(&app, "Other");
     let other_app = w.app();
-    select_profile(&other_app, &other.id);
+    select_profile(&other_app, other.id.as_str());
 
     app.set("chat_agents_enabled", "true");
     let other_chat = w.spawn(&other_app, CLAUDE, &w.path("shop"), |m| {

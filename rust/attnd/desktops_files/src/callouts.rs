@@ -133,7 +133,7 @@ impl Daemon {
         let profile = &session.profile_id;
         if let Some(named) = anchor.strip_prefix("agent:") {
             let asker = Caller {
-                profile: profile.clone(),
+                profile: profile.to_string(),
                 ..Caller::default()
             };
             let target = match self.agent_peek_target(&asker, named).await {
@@ -154,7 +154,11 @@ impl Daemon {
             });
         }
         if let Some(named) = anchor.strip_prefix("desktop:") {
-            let (profile, desktops) = self.store.for_profile(profile).arrangement().await?;
+            let (profile, desktops) = self
+                .store
+                .for_profile(profile.as_str())
+                .arrangement()
+                .await?;
             let desktop = resolve_desktop_ref(&profile, &desktops, named).map_err(|_| {
                 unknown_anchor(format!("{anchor} is not a desktop in your profile"))
             })?;
@@ -210,7 +214,7 @@ impl Daemon {
             false => caller.profile.clone(),
             true => {
                 let profile = self.store.session_profile_id(&caller.session).await;
-                profile.unwrap_or_default()
+                profile.unwrap_or_default().into_inner()
             }
         };
         let store = self.store.for_profile(&profile);
@@ -232,14 +236,16 @@ impl Daemon {
             .callout_steps(&session, steps.unwrap_or_default())
             .await?;
         let profile = &session.profile_id;
-        let app = self.callout_app(profile).ok_or_else(not_showing)?;
+        let app = self.callout_app(profile.as_str()).ok_or_else(not_showing)?;
         let count = steps.len();
-        let asking = self.request_callout(&app, profile, |request_id| CalloutShowRequestMessage {
-            request_id,
-            profile_id: profile.clone(),
-            from: session_display_name(&session),
-            steps,
-            ..CalloutShowRequestMessage::default()
+        let asking = self.request_callout(&app, profile.as_str(), |request_id| {
+            CalloutShowRequestMessage {
+                request_id,
+                profile_id: profile.clone(),
+                from: session_display_name(&session),
+                steps,
+                ..CalloutShowRequestMessage::default()
+            }
         });
         let reply = asking.await?;
         let missing = reply.missing.unwrap_or_default();
@@ -261,16 +267,17 @@ impl Daemon {
     ) -> Result<Then, HandlerError> {
         let session = self.callout_session(&caller).await?;
         let profile = &session.profile_id;
-        let app = self.callout_app(profile);
+        let app = self.callout_app(profile.as_str());
         let shown = match &app {
             None => None,
             Some(app) => {
-                let asking =
-                    self.request_callout(app, profile, |request_id| CalloutAnchorsRequestMessage {
+                let asking = self.request_callout(app, profile.as_str(), |request_id| {
+                    CalloutAnchorsRequestMessage {
                         request_id,
                         profile_id: profile.clone(),
                         ..CalloutAnchorsRequestMessage::default()
-                    });
+                    }
+                });
                 Some(asking.await?.on_screen)
             }
         };

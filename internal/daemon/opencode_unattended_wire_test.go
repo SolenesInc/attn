@@ -372,7 +372,7 @@ func TestAnOpenCodeModelCallAnswersWithTheCallingProfilesSignInsAlone(t *testing
 	setSetting(t, app, "opencode_terminal_enabled", "true")
 	work := pairSenderInApp(t, w.Client(), app, "Dictation")
 	side := createProfile(app, "Side")
-	elsewhere := pairSenderInApp(t, w.Client(), w.TrustedApp(side.ID), "Dictation")
+	elsewhere := pairSenderInApp(t, w.Client(), w.TrustedApp(string(side.ID)), "Dictation")
 
 	session := w.Spawn(app, fakeagent.OpenCode, w.Path("shop"), func(m *protocol.SpawnSessionMessage) {
 		m.Kind = protocol.Ptr(protocol.SessionKindTerminal)

@@ -10,7 +10,7 @@ use attn_links::bridge;
 use attn_links::bridge::Conn;
 use attn_links::placement::route_of;
 use attn_protocol::{
-    Command, DesktopTileContentMessage, SessionID, TileDocument as Answered,
+    Command, DesktopTileContentMessage, ProfileID, SessionID, TileDocument as Answered,
     TileDocumentChangedMessage, TileDocumentReadMessage, TileDocumentVersions,
     TileDocumentsWatchMessage,
 };
@@ -166,7 +166,7 @@ impl Daemon {
                 tile: leaf.tile_id,
             },
             kind: leaf.tile_kind,
-            profile: profile.id.clone(),
+            profile: profile.id.to_string(),
             params: leaf.tile_params,
         });
         tiles
@@ -536,7 +536,7 @@ impl Daemon {
     ) {
         let message = TileDocumentReadMessage {
             path: document.path.clone(),
-            profile_id: document.profile_id.clone(),
+            profile_id: ProfileID::new(&document.profile_id),
             host: (!document.host.is_empty()).then(|| document.host.clone()),
             editor: document.editor.then_some(true),
             ..TileDocumentReadMessage::default()

@@ -2,7 +2,8 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use attn_protocol::{
-    HarnessCatalogMessage, ModuleScreen, ModuleSourceEvent, Session, SessionStateChangedMessage,
+    HarnessCatalogMessage, ModuleScreen, ModuleSourceEvent, ProfileID, Session,
+    SessionStateChangedMessage,
 };
 use attn_testkit::{Daemon, Target, World};
 
@@ -59,7 +60,7 @@ fn module(version: i64) -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "drops".into(),
         title: "Drops".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         version,
         files: BTreeMap::from([("drops.luau".to_owned(), DROPS.to_owned())]),
         screens: vec![ModuleScreen {
@@ -79,7 +80,7 @@ fn working(id: &str) -> SessionStateChangedMessage {
             id: attn_protocol::SessionID::new(format!("s-{id}")),
             label: format!("Agent {id}"),
             directory: format!("/work/{id}").into(),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             agent: "claude".into(),
             state: attn_protocol::SessionState::Working,
             ..Session::default()

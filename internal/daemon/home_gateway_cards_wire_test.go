@@ -301,7 +301,7 @@ func TestModulesCardOnAPhoneWritesAndRunsItsOwnCommandsAsThePerson(t *testing.T)
 	}
 	phone.ended(phone.runs("unnamed", map[string]any{}, nil), homegateway.HomeGatewayActionOutcomeRefused, "unnamed")
 
-	stranger := c.phone("stranger", createProfile(c.app, "Side").ID)
+	stranger := c.phone("stranger", string(createProfile(c.app, "Side").ID))
 	stranger.watches("desk")
 	if seen := stranger.told("desk"); !protocol.Deref(seen.Gone) || seen.Source != nil || len(seen.Changes) != 0 {
 		t.Fatalf("a phone of another profile got %+v, want the module gone", seen)
@@ -335,7 +335,7 @@ func TestModulesLetAPhoneReadOnlyTheFilesTheirSurfaceShows(t *testing.T) {
 		t.Fatalf("the picture read %d bytes, want its %d", len(read), len(content))
 	}
 	phone.refusedFile("a path the surface does not show", inbox, secret)
-	stranger := c.phone("stranger", createProfile(c.app, "Side").ID)
+	stranger := c.phone("stranger", string(createProfile(c.app, "Side").ID))
 	stranger.refusedFile("another profile's picture", inbox, picture)
 }
 
@@ -364,7 +364,7 @@ func TestModulesLetAPhoneReadTheirPicturesOnlyWhileItShowsTheirCard(t *testing.T
 	phone.send(homegateway.HomeGatewayCardUnwatch{Cmd: "card_unwatch", Module: "desk"})
 	phone.refusedFile("a picture after the card is gone from view", card, "photos/shot.png")
 
-	stranger := c.phone("stranger", createProfile(c.app, "Side").ID)
+	stranger := c.phone("stranger", string(createProfile(c.app, "Side").ID))
 	stranger.watches("desk")
 	stranger.told("desk")
 	stranger.refusedFile("another profile's picture", card, "photos/shot.png")
@@ -376,7 +376,7 @@ func TestModulesCardOnAPhoneAboutAnAskHasItOnceItIsAnswered(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	phone, stranger := c.phone("phone", c.profile), c.phone("stranger", createProfile(c.app, "Side").ID)
+	phone, stranger := c.phone("phone", c.profile), c.phone("stranger", string(createProfile(c.app, "Side").ID))
 	for _, on := range []cardPhone{phone, stranger} {
 		on.watches("desk", map[string]any{"ask": asked.ID})
 		on.told("attn")
@@ -450,7 +450,7 @@ func TestModulesCardOnAPhoneRunsAttnsCommandsAsTheDesktopDoesAndNoneOfItsWindows
 	} {
 		phone.ended(phone.runs(refused.command, refused.args, nil), homegateway.HomeGatewayActionOutcomeRefused, refused.reason)
 	}
-	stranger := c.phone("stranger", createProfile(c.app, "Side").ID)
+	stranger := c.phone("stranger", string(createProfile(c.app, "Side").ID))
 	stranger.ended(stranger.runs("session.priority", s1(nil), nil), homegateway.HomeGatewayActionOutcomeRefused, "desk")
 }
 

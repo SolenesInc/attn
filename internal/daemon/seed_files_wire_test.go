@@ -236,7 +236,7 @@ func TestASeedsFileOpensByItsAddressOnlyInTheSeedsProfile(t *testing.T) {
 			t.Errorf("the seed's file %q = %+v, want it refused with a reason", name, unsafe)
 		}
 	}
-	outside := w.TrustedApp(createProfile(app, "Other").ID)
+	outside := w.TrustedApp(string(createProfile(app, "Other").ID))
 	if opened := testworld.OpenFile(outside, testworld.SeedFileOf(seed, "cover art.png")); opened.Success || !strings.Contains(protocol.Deref(opened.Error), "belongs to profile") {
 		t.Errorf("another profile opening the seed's file answered success=%v %q, want it refused", opened.Success, protocol.Deref(opened.Error))
 	}

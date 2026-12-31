@@ -116,7 +116,7 @@ func TestMoveCheckFixShellsStayVisibleAcrossProfilesAndSettleOnVanishedCheckAndR
 
 	profileReqID := uuid.NewString()
 	other := mustProfileRequest(app, protocol.ProfileCreateMessage{Cmd: protocol.CmdProfileCreate, RequestID: profileReqID, Name: "Other"}, profileReqID).Profile
-	otherApp := w.AppOn(other.ID)
+	otherApp := w.AppOn(string(other.ID))
 
 	spawnFix := func(checkName string) protocol.SessionID {
 		t.Helper()
@@ -138,7 +138,7 @@ func TestMoveCheckFixShellsStayVisibleAcrossProfilesAndSettleOnVanishedCheckAndR
 	lingerShell := spawnFix("linger")
 	sshShell := spawnFix("ssh third")
 
-	freshOther := w.AppOn(other.ID)
+	freshOther := w.AppOn(string(other.ID))
 	if !moveCheckHolds(freshOther.Initial.TerminalBindings, "linger", lingerShell) {
 		t.Fatalf("initial_state on another profile stripped MoveCheck for %s: %+v", lingerShell, freshOther.Initial.TerminalBindings)
 	}

@@ -7,7 +7,7 @@ use std::sync::atomic::Ordering;
 use attn_garden::garden::live_window;
 use attn_protocol::{
     GardenBedsUpdatedMessage, GardenClosedCounts, GardenSeedsChangedMessage,
-    GardenSeedsUpdatedMessage, Seed,
+    GardenSeedsUpdatedMessage, ProfileID, Seed,
 };
 use sha2::{Digest, Sha256};
 use tokio::sync::OwnedMutexGuard;
@@ -36,7 +36,7 @@ impl Held {
     fn unchanged(&self, touched: Option<&BTreeSet<String>>) -> GardenSeedsChangedMessage {
         GardenSeedsChangedMessage {
             event: SEEDS_CHANGED.into(),
-            profile_id: self.profile_id.clone(),
+            profile_id: ProfileID::new(&self.profile_id),
             order: self.order.clone(),
             seeds: Vec::new(),
             total: self.total,
@@ -120,7 +120,7 @@ impl Daemon {
         self.add_bodies(&mut seeds).await;
         GardenSeedsUpdatedMessage {
             event: SEEDS_UPDATED.into(),
-            profile_id: window.held.profile_id.clone(),
+            profile_id: ProfileID::new(&window.held.profile_id),
             seeds,
             total: window.held.total,
             beds: self.beds_shown(&window.held.profile_id).await,
@@ -275,7 +275,7 @@ impl Daemon {
                     }
                     Some(GardenBedsUpdatedMessage {
                         event: BEDS_UPDATED.into(),
-                        profile_id: profile.clone(),
+                        profile_id: ProfileID::new(&profile),
                         beds: self.beds_shown(&profile).await,
                     })
                 },

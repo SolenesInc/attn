@@ -52,7 +52,7 @@ func TestAgentsKeepAnsweringThroughEveryRelaunchWithNoUsableHost(t *testing.T) {
 	u.turn(app, claude, "after the cap change")
 
 	requestID := uuid.NewString()
-	restarted := testworld.Request(app, protocol.RestartSharedCodexMessage{Cmd: protocol.CmdRestartSharedCodex, ProfileID: app.SelectedProfile(), RequestID: protocol.Ptr(requestID)},
+	restarted := testworld.Request(app, protocol.RestartSharedCodexMessage{Cmd: protocol.CmdRestartSharedCodex, ProfileID: protocol.ProfileID(app.SelectedProfile()), RequestID: protocol.Ptr(requestID)},
 		protocol.EventRestartSharedCodexResult, func(m protocol.RestartSharedCodexResultMessage) bool { return protocol.Deref(m.RequestID) == requestID })
 	if !restarted.Success {
 		t.Fatalf("restart shared Codex: %s", protocol.Deref(restarted.Error))

@@ -323,7 +323,7 @@ func TestAPhoneReachesOnlyTheTerminalsOfItsPairingsProfile(t *testing.T) {
 	app := w.App()
 	setSetting(t, app, "phone_access_enabled", "true")
 	side := createProfile(app, "Side")
-	sideApp := w.AppOn(side.ID)
+	sideApp := w.AppOn(string(side.ID))
 	theirs := w.Spawn(sideApp, shellHarness, w.Path("theirs"))
 	terminal := sideApp.Terminal(theirs)
 	sideApp.Send(protocol.PtyResizeMessage{Cmd: protocol.CmdPtyResize, ID: protocol.TerminalID(terminal), Cols: 120, Rows: 36})

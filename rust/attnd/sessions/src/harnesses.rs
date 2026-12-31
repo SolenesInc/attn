@@ -195,7 +195,7 @@ impl Daemon {
         if let Some(row) = store.session(session).await {
             facts.harness = row.agent;
             facts.kind = Kind::from_wire(&row.kind).unwrap_or(Kind::Terminal);
-            facts.profile = row.profile_id;
+            facts.profile = row.profile_id.into_inner();
         }
         let conversation = store.session_conversation(session).await;
         facts.conversation = conversation.native_id;

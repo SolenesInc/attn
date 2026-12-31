@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 
 use attn_protocol::{
     AskDraft, Attachment, AttachmentPutResult, AttachmentResult, AttachmentResultMessage, Draft,
-    DraftFile, DraftKind, DraftOwner, DraftSaveResultMessage, DraftUpdatedMessage,
+    DraftFile, DraftKind, DraftOwner, DraftSaveResultMessage, DraftUpdatedMessage, ProfileID,
 };
 use attn_testkit::{Daemon, Request, World, message, push};
 use base64::Engine;
@@ -39,7 +39,7 @@ pub(super) fn pushed(draft: Draft) -> DraftUpdatedMessage {
         _ => "work".into(),
     };
     DraftUpdatedMessage {
-        profile_id,
+        profile_id: ProfileID::new(profile_id),
         draft,
         ..DraftUpdatedMessage::new()
     }
@@ -204,7 +204,7 @@ impl Drafts {
         };
         let result = message(AttachmentResultMessage {
             request_id: put["request_id"].as_str().unwrap().into(),
-            profile_id: (put["profile_id"].as_str()).unwrap_or("work").into(),
+            profile_id: ProfileID::new(put["profile_id"].as_str().unwrap_or("work")),
             success: true,
             result: Some(AttachmentResult {
                 upload: Some(AttachmentPutResult {

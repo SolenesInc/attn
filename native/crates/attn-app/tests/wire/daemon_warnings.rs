@@ -1,5 +1,6 @@
 use attn_protocol::{
     DaemonWarning, Desktop, InitialStateMessage, Profile, ProfileArrangementChangedMessage,
+    ProfileID,
 };
 use attn_testkit::tree::tile;
 use attn_testkit::{Daemon, Target, World};
@@ -55,7 +56,7 @@ fn the_daemons_start_warnings_show_until_dismissed_and_the_daemon_is_told_they_w
 fn a_warning_raised_after_the_handshake_survives_a_tile_popping_out_and_shows_on_the_next_connection()
  {
     let profile = Profile {
-        id: "work".into(),
+        id: ProfileID::new("work"),
         name: "Work".into(),
         current_desktop_id: "work/desktop_1".into(),
         ..Profile::default()

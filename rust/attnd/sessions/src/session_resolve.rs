@@ -55,7 +55,7 @@ impl Daemon {
             [] => Err(NotOneSession::NotFound),
             [only] => Ok(SessionMatch {
                 id: only.id.as_str().to_owned(),
-                profile: only.profile_id.clone(),
+                profile: only.profile_id.to_string(),
             }),
             _ => Err(NotOneSession::SeveralNamed(named)),
         }
@@ -83,7 +83,7 @@ impl Daemon {
         if let Some(open) = open {
             return Ok(SessionMatch {
                 id: open.id.into_inner(),
-                profile: open.profile_id,
+                profile: open.profile_id.into_inner(),
             });
         }
         let closed = match profile {
@@ -103,7 +103,7 @@ impl Daemon {
         if let Some(closed) = closed {
             return Ok(SessionMatch {
                 id: closed.id.into_inner(),
-                profile: closed.profile_id,
+                profile: closed.profile_id.into_inner(),
             });
         }
         match self.resolve_live_session(named, profile).await {
@@ -128,7 +128,7 @@ impl Daemon {
             (None, _) => Err(NotOneSession::NotFound),
             (Some(only), true) => Ok(SessionMatch {
                 id: only.id.into_inner(),
-                profile: only.profile_id,
+                profile: only.profile_id.into_inner(),
             }),
             (Some(_), false) => Err(NotOneSession::Ambiguous),
         }
@@ -161,7 +161,7 @@ impl Daemon {
             (None, _) => Err(NotOneSession::NotFound),
             (Some(only), true) => Ok(SessionMatch {
                 id: only.id.into_inner(),
-                profile: only.profile_id,
+                profile: only.profile_id.into_inner(),
             }),
             (Some(_), false) => Err(NotOneSession::Ambiguous),
         }

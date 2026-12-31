@@ -3,7 +3,7 @@
 use attn_foundation::setting;
 use attn_foundation::who::Address;
 use attn_garden::garden;
-use attn_protocol::QuickCaptureReadMessage;
+use attn_protocol::{ProfileID, QuickCaptureReadMessage};
 use attn_rt::bus::Event;
 use attn_rt::docstore;
 use attn_rt::receive::Denied;
@@ -158,7 +158,7 @@ impl Daemon {
         };
         let message = QuickCaptureReadMessage {
             capture_id: event.subject.clone(),
-            profile_id: read.profile_id,
+            profile_id: ProfileID::new(read.profile_id),
             read_at: read.read_at,
             ..QuickCaptureReadMessage::new()
         };
@@ -166,6 +166,6 @@ impl Daemon {
             clippy::disallowed_methods,
             reason = "it is a projection: the fact came first"
         )]
-        self.publish_to_app(&message.profile_id, &json!(message));
+        self.publish_to_app(message.profile_id.as_str(), &json!(message));
     }
 }

@@ -2,8 +2,8 @@ use attn_foundation::protocol::{RefusedError, refusal_of};
 use attn_foundation::setting::{Setting, parse_bool};
 use attn_garden::garden::{COLLECTION_SEEDS, NAMESPACE, Seed, closed, validate_id};
 use attn_garden::profiles::Profile;
-use attn_protocol::ProfileRef;
 use attn_protocol::go_values::{DOC_MAX_LIMIT, REFUSAL_INVALID_INPUT, REFUSAL_NOT_FOUND};
+use attn_protocol::{ProfileID, ProfileRef};
 use attn_rt::docstore::{Filter, Query, Sort};
 use attn_rt::golang::quote;
 use attn_rt::golang::text::equal_fold;
@@ -40,7 +40,7 @@ impl Daemon {
             "" => live.first().filter(|_| live.len() == 1),
             _ => live
                 .iter()
-                .find(|profile| profile.id == requested)
+                .find(|profile| profile.id.as_str() == requested)
                 .or_else(|| {
                     let named = |profile: &&Profile| equal_fold(&profile.name, requested);
                     live.iter().find(named)
@@ -66,7 +66,7 @@ impl Daemon {
                 "resolve the profile of calling session {session}: {err}"
             ))
         })?;
-        match profile.trim() {
+        match profile.as_str().trim() {
             "" => Err(Error::Other(
                 "missing profile_id: every agent belongs to a profile".into(),
             )),
@@ -166,10 +166,10 @@ impl Daemon {
         mut asked: Scope,
         selected: &str,
         archive: bool,
-    ) -> Result<Scope<String>> {
+    ) -> Result<Scope<ProfileID>> {
         if !selected.is_empty() && !asked.profile.as_str().trim().is_empty() {
             let chosen = self.requested_profile(&asked.profile).await?;
-            if chosen.id != selected {
+            if chosen.id.as_str() != selected {
                 return self
                     .refuse_other_app("request names", &chosen, selected)
                     .await;
@@ -178,7 +178,7 @@ impl Daemon {
         let profile = self
             .resolve_garden_profile(&asked.session, &asked.profile, selected)
             .await?;
-        if !selected.is_empty() && profile.id != selected {
+        if !selected.is_empty() && profile.id.as_str() != selected {
             return self
                 .refuse_other_app("source session belongs to", &profile, selected)
                 .await;
@@ -194,13 +194,18 @@ impl Daemon {
             if reference.is_empty() {
                 continue;
             }
-            let id = self.resolve_seed_ref(reference, &profile.id).await?;
-            self.require_seed_in_profile(&id, &profile.id, archive)
+            let id = self
+                .resolve_seed_ref(reference, profile.id.as_str())
+                .await?;
+            self.require_seed_in_profile(&id, profile.id.as_str(), archive)
                 .await?;
             *reference = id;
         }
         if !asked.member.is_empty() {
-            let member = match self.crew_member_in(&profile.id, &asked.member).await? {
+            let member = match self
+                .crew_member_in(profile.id.as_str(), &asked.member)
+                .await?
+            {
                 None => self.crew_member_keyed(&asked.member).await,
                 member => member,
             };
@@ -284,6 +289,6 @@ impl Daemon {
         let profile = self
             .resolve_garden_profile(&session.unwrap_or_default(), &ProfileRef::default(), "")
             .await?;
-        Ok(profile.id)
+        Ok(profile.id.into_inner())
     }
 }

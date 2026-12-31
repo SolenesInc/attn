@@ -319,11 +319,11 @@ func TestCommentsOnAnArtifactReachItsSeedsTenderElseItsPublisherAsOneMessage(t *
 	}
 
 	side := createProfile(app, "Side")
-	selectProfile(app, side.ID)
+	selectProfile(app, string(side.ID))
 	if result := commentFromApp(app, launcher, launcherComments); result.Success || protocol.Deref(result.Error) != "no artifact "+launcher {
 		t.Fatalf("an app on another profile commenting answered %+v, want no artifact %s", result, launcher)
 	}
-	stranger := connectPhone(t, w, "stranger", side.ID)
+	stranger := connectPhone(t, w, "stranger", string(side.ID))
 	stranger.welcomed()
 	if result := stranger.comment(launcher, "from elsewhere"); result.Error == nil || *result.Error != "no artifact "+launcher {
 		t.Fatalf("a phone of another profile commenting answered %+v, want no artifact %s", result, launcher)

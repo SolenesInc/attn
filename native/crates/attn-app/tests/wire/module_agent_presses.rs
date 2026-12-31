@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use attn_protocol::{
     InitialStateMessage, ModuleProgramSetResultEvent, ModuleProgramsEvent, ModuleScreen,
-    ModuleScreenProgram, ModuleSourceEvent, TilePoint, TileRequestMessage,
+    ModuleScreenProgram, ModuleSourceEvent, ProfileID, TilePoint, TileRequestMessage,
 };
 use attn_testkit::{Target, World, message};
 use serde_json::{Value, json};
@@ -61,7 +61,7 @@ fn drawn_by(script: &str, state: InitialStateMessage) -> World {
     world.daemon.emit(ModuleSourceEvent {
         module: "helper".into(),
         title: "Choice".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         version: 1,
         files: BTreeMap::from([("both.luau".to_owned(), script.to_owned())]),
         screens: vec![ModuleScreen {
@@ -74,7 +74,7 @@ fn drawn_by(script: &str, state: InitialStateMessage) -> World {
     });
     world.daemon.emit(ModuleProgramsEvent {
         module: "helper".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         programs: vec![ModuleScreenProgram {
             program: "feed".into(),
             state: attn_protocol::ModuleProgramStatus::Changed,

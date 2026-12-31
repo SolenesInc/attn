@@ -134,7 +134,7 @@ impl Daemon {
         }
         let renamed = vec![Event::new(SESSION_RENAMED, id)];
         self.store
-            .for_profile(&session.profile_id)
+            .for_profile(session.profile_id.as_str())
             .update_session_label(id, label, renamed)
             .await?;
         self.announce_committed().await;

@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use attn_app::{Action, Folders};
 use attn_protocol::{
-    AttachResultMessage, Desktop, DesktopPane, InitialStateMessage, Profile, Session,
+    AttachResultMessage, Desktop, DesktopPane, InitialStateMessage, Profile, ProfileID, Session,
 };
 use attn_term::SNAPSHOT_FORMAT;
 use attn_testkit::{Daemon, Target, World, message, tree};
@@ -36,14 +36,14 @@ fn desktop(panes: Vec<DesktopPane>) -> Desktop {
             &panes.iter().map(|p| p.pane_id.as_str()).collect::<Vec<_>>(),
         ),
         panes,
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         ..Desktop::default()
     }
 }
 
 fn profile() -> Profile {
     Profile {
-        id: "work".into(),
+        id: ProfileID::new("work"),
         name: "Work".into(),
         current_desktop_id: "d1".into(),
         ..Profile::default()
@@ -55,7 +55,7 @@ fn session(n: u8) -> Session {
         id: attn_protocol::SessionID::new(format!("s{n}")),
         label: format!("session {n}"),
         directory: format!("/home/me/project-{n}").into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         ..Session::default()
     }
 }
@@ -63,7 +63,7 @@ fn session(n: u8) -> Session {
 fn daemon() -> Daemon {
     super::palette::daemon(
         InitialStateMessage {
-            selected_profile_id: Some("work".into()),
+            selected_profile_id: Some(ProfileID::new("work")),
             profiles: Some(vec![profile()]),
             desktops: Some(vec![desktop(vec![pane(1), pane(2)])]),
             sessions: Some(vec![session(1), session(2)]),

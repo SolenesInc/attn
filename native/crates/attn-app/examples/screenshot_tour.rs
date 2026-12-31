@@ -28,8 +28,8 @@ use attn_protocol::{
     LaunchDesktopSetting, LaunchStep, MachineAgents, MachineCapacity, MachineDisk, MachineReading,
     MachineVitals, MachinesReadResultMessage, ModuleAsk, ModuleItemList, ModulePersonCommand,
     ModuleScreen, ModuleSourceEvent, Notification, NotificationListResultMessage, OutpostInfo,
-    OutpostUpdate, PR, PartyView, PhoneLink, PhonesUpdatedMessage, Profile, RateLimitedMessage,
-    RecentFilesResultMessage, RecentLocation, RecentLocationsResultMessage,
+    OutpostUpdate, PR, PartyView, PhoneLink, PhonesUpdatedMessage, Profile, ProfileID,
+    RateLimitedMessage, RecentFilesResultMessage, RecentLocation, RecentLocationsResultMessage,
     RecordCommandUsageResultMessage, RefreshPRsResultMessage, RepoInfo,
     RepositoriesReadResultMessage, Repository, RepositoryCheckout, RepositoryPlace,
     ResolveSessionsResultMessage, ResolvedSession, ReviewBundle, ReviewFile, ReviewFlow,
@@ -280,7 +280,7 @@ fn settings(dark: bool) -> Option<BTreeMap<String, String>> {
 
 fn profile() -> Profile {
     Profile {
-        id: PROFILE.into(),
+        id: ProfileID::new(PROFILE),
         name: "Work".into(),
         current_desktop_id: DESKTOP.into(),
         ..Profile::default()
@@ -294,7 +294,7 @@ fn session(id: &str, state: &str) -> Session {
         agent: "claude".into(),
         state: attn_protocol::SessionState::from_wire(state),
         directory: "/repo".into(),
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         ..Session::default()
     }
 }
@@ -313,7 +313,7 @@ fn agent_pane(desktop: &str, pane: &str, session: &str) -> DesktopPane {
 fn desktop(id: &str, order: &str, tree: Value, panes: Vec<DesktopPane>) -> Desktop {
     Desktop {
         id: id.into(),
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         name: format!("Desktop {order}"),
         order_key: order.into(),
         tree_json: tree.to_string(),
@@ -366,7 +366,7 @@ fn initial(dark: bool, tile: Value, seeds: Vec<Seed>) -> InitialStateMessage {
         ));
     }
     InitialStateMessage {
-        selected_profile_id: Some(PROFILE.into()),
+        selected_profile_id: Some(ProfileID::new(PROFILE)),
         profiles: Some(vec![profile()]),
         sessions: Some(sessions),
         desktops: Some(desktops),
@@ -480,7 +480,7 @@ fn run(world: &mut World, action: Action) {
 
 fn seed(id: &str, title: &str, status: &str, parent: Option<&str>) -> Seed {
     Seed {
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         id: id.into(),
         title: title.into(),
         status: status.into(),
@@ -1127,7 +1127,7 @@ fn sidebar_crew_and_empty(dark: bool) {
     }
     desktops.push(Desktop {
         id: "work/desktop_chief".into(),
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         name: "Chief".into(),
         order_key: "85".into(),
         active_pane_id: "p-chief".into(),
@@ -1137,7 +1137,7 @@ fn sidebar_crew_and_empty(dark: bool) {
     });
     desktops.push(Desktop {
         id: "work/desktop_6".into(),
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         name: "Familiar".into(),
         order_key: "90".into(),
         shortcut_slot: Some(6),
@@ -1145,7 +1145,7 @@ fn sidebar_crew_and_empty(dark: bool) {
     });
     desktops.push(Desktop {
         id: "work/desktop_asst".into(),
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         name: "assistant".into(),
         order_key: "95".into(),
         ..Desktop::default()
@@ -1158,7 +1158,7 @@ fn sidebar_crew_and_empty(dark: bool) {
                 chief: Some(chief),
                 agent: Some("claude".into()),
                 resolved_agent: "claude".into(),
-                profile_id: PROFILE.into(),
+                profile_id: ProfileID::new(PROFILE),
                 binding_session: binding.map(attn_protocol::SessionID::new),
                 launch_desktop: desktop.map(|d| LaunchDesktopSetting {
                     desktop_id: Some(d.into()),
@@ -1203,7 +1203,7 @@ fn sidebar_crew_icons(dark: bool) {
         chief: Some(id == "chief"),
         agent: Some("claude".into()),
         resolved_agent: "claude".into(),
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         binding_session: binding.map(attn_protocol::SessionID::new),
         revision: 1,
         ..CrewMember::default()
@@ -1296,7 +1296,7 @@ fn sidebar_automations(dark: bool) {
     }
     desktops.push(Desktop {
         id: "work/desktop_chief".into(),
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         name: "Chief".into(),
         order_key: "85".into(),
         active_pane_id: "p-chief".into(),
@@ -1306,7 +1306,7 @@ fn sidebar_automations(dark: bool) {
     });
     desktops.push(Desktop {
         id: "work/desktop_6".into(),
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         name: "Familiar".into(),
         order_key: "90".into(),
         shortcut_slot: Some(6),
@@ -1321,7 +1321,7 @@ fn sidebar_automations(dark: bool) {
     ] {
         desktops.push(Desktop {
             id: id.into(),
-            profile_id: PROFILE.into(),
+            profile_id: ProfileID::new(PROFILE),
             name: name.into(),
             order_key: order.into(),
             active_pane_id: pid.into(),
@@ -1338,7 +1338,7 @@ fn sidebar_automations(dark: bool) {
                 chief: Some(chief),
                 agent: Some("claude".into()),
                 resolved_agent: "claude".into(),
-                profile_id: PROFILE.into(),
+                profile_id: ProfileID::new(PROFILE),
                 binding_session: binding.map(attn_protocol::SessionID::new),
                 launch_desktop: desktop.map(|d| LaunchDesktopSetting {
                     desktop_id: Some(d.into()),
@@ -1418,7 +1418,7 @@ fn supervisor_chip(dark: bool, finished: bool) {
                 id: attn_protocol::SessionID::new("s-closed"),
                 label: "Finish the remaining steps".into(),
                 agent: "claude".into(),
-                profile_id: PROFILE.into(),
+                profile_id: ProfileID::new(PROFILE),
                 closed_at: Some("2026-11-27T21:00:00Z".into()),
                 closed_by: Some("supervisor".into()),
                 close_reason: Some("it had finished and its turn was settled".into()),
@@ -2441,7 +2441,7 @@ fn garden_world_beside(
     daemon.on("get_command_usage", |r: &Request| {
         message(GetCommandUsageResultMessage {
             request_id: r["request_id"].as_str().unwrap_or_default().into(),
-            profile_id: r["profile_id"].as_str().unwrap_or_default().into(),
+            profile_id: ProfileID::new(r["profile_id"].as_str().unwrap_or_default()),
             success: true,
             ..GetCommandUsageResultMessage::new()
         })
@@ -2574,7 +2574,7 @@ fn garden_beds_world(dark: bool) -> World {
     let beds = vec![
         GardenBed {
             id: "b-attn01".into(),
-            profile_id: PROFILE.into(),
+            profile_id: ProfileID::new(PROFILE),
             name: "attn".into(),
             slug: "attn".into(),
             note: Some("Desktop app, daemon & CLI".into()),
@@ -2584,7 +2584,7 @@ fn garden_beds_world(dark: bool) -> World {
         },
         GardenBed {
             id: "b-rel001".into(),
-            profile_id: PROFILE.into(),
+            profile_id: ProfileID::new(PROFILE),
             name: "relay".into(),
             slug: "relay".into(),
             note: Some("Cloud relay & gateway".into()),
@@ -2594,7 +2594,7 @@ fn garden_beds_world(dark: bool) -> World {
         },
         GardenBed {
             id: "b-mob001".into(),
-            profile_id: PROFILE.into(),
+            profile_id: ProfileID::new(PROFILE),
             name: "mobile".into(),
             slug: "mobile".into(),
             note: None,
@@ -2606,7 +2606,7 @@ fn garden_beds_world(dark: bool) -> World {
     let bed_seeds = vec![
         Seed {
             id: "s-g7k2m1".into(),
-            profile_id: PROFILE.into(),
+            profile_id: ProfileID::new(PROFILE),
             title: "Garden organization & Beds".into(),
             status: "growing".into(),
             claimed: true,
@@ -2632,7 +2632,7 @@ fn garden_beds_world(dark: bool) -> World {
         },
         Seed {
             id: "s-g7k2c1".into(),
-            profile_id: PROFILE.into(),
+            profile_id: ProfileID::new(PROFILE),
             edges: vec![SeedEdge {
                 kind: "part-of".into(),
                 to: "s-g7k2m1".into(),
@@ -2648,7 +2648,7 @@ fn garden_beds_world(dark: bool) -> World {
         },
         Seed {
             id: "s-g7k2c2".into(),
-            profile_id: PROFILE.into(),
+            profile_id: ProfileID::new(PROFILE),
             edges: vec![SeedEdge {
                 kind: "part-of".into(),
                 to: "s-g7k2m1".into(),
@@ -2671,7 +2671,7 @@ fn garden_beds_world(dark: bool) -> World {
         },
         Seed {
             id: "s-r4n9p2".into(),
-            profile_id: PROFILE.into(),
+            profile_id: ProfileID::new(PROFILE),
             title: "Home gateway reconnect storms".into(),
             status: "growing".into(),
             claimed: true,
@@ -2690,7 +2690,7 @@ fn garden_beds_world(dark: bool) -> World {
         },
         Seed {
             id: "s-m3q8d1".into(),
-            profile_id: PROFILE.into(),
+            profile_id: ProfileID::new(PROFILE),
             title: "TestFlight push notifications".into(),
             status: "growing".into(),
             claimed: true,
@@ -2709,7 +2709,7 @@ fn garden_beds_world(dark: bool) -> World {
         },
         Seed {
             id: "s-f2w6b8".into(),
-            profile_id: PROFILE.into(),
+            profile_id: ProfileID::new(PROFILE),
             title: "Worktree sweep edge case on detached HEAD".into(),
             status: "growing".into(),
             claimed: false,
@@ -2722,7 +2722,7 @@ fn garden_beds_world(dark: bool) -> World {
         },
         Seed {
             id: "s-q5j3h7".into(),
-            profile_id: PROFILE.into(),
+            profile_id: ProfileID::new(PROFILE),
             title: "Outpost binary auto-prune".into(),
             status: "planted".into(),
             ready: true,
@@ -2733,7 +2733,7 @@ fn garden_beds_world(dark: bool) -> World {
         },
         Seed {
             id: "s-a101x".into(),
-            profile_id: PROFILE.into(),
+            profile_id: ProfileID::new(PROFILE),
             title: "Daily main review".into(),
             status: "growing".into(),
             claimed: true,
@@ -3663,7 +3663,7 @@ fn home_refused_build(dark: bool) {
         agent: "shell".into(),
         state: attn_protocol::SessionState::Idle,
         directory: "/tmp/here".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         ..attn_protocol::Session::default()
     }]);
     initial.terminal_bindings = Some(vec![attn_protocol::TerminalBinding {
@@ -3678,9 +3678,9 @@ fn home_refused_build(dark: bool) {
     drop(World::start_with_data_dir(
         scripted().state(InitialStateMessage {
             protocol_version: Some(attn_protocol::PROTOCOL_VERSION.into()),
-            selected_profile_id: Some("work".into()),
+            selected_profile_id: Some(ProfileID::new("work")),
             profiles: Some(vec![attn_protocol::Profile {
-                id: "work".into(),
+                id: ProfileID::new("work"),
                 name: "Work".into(),
                 ..attn_protocol::Profile::default()
             }]),
@@ -3706,7 +3706,7 @@ fn remote_home_desktop(dark: bool) {
     daemon.on("get_command_usage", |r: &Request| {
         message(GetCommandUsageResultMessage {
             request_id: r["request_id"].as_str().unwrap_or_default().into(),
-            profile_id: r["profile_id"].as_str().unwrap_or_default().into(),
+            profile_id: ProfileID::new(r["profile_id"].as_str().unwrap_or_default()),
             success: true,
             ..GetCommandUsageResultMessage::new()
         })
@@ -3821,7 +3821,7 @@ fn callout(dark: bool) {
     let mut world = document_world(dark, |_| {});
     world.daemon.emit(CalloutShowRequestMessage {
         request_id: "c1".into(),
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         from: "Fern".into(),
         steps: vec![
             CalloutStep {
@@ -4036,7 +4036,7 @@ fn worktree_shell() -> Session {
         agent: "shell".into(),
         state: attn_protocol::SessionState::Idle,
         directory: LAUNCH_WORKTREE.into(),
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         ..Session::default()
     }
 }
@@ -5140,7 +5140,7 @@ fn settings_machines_remove_dial_in(dark: bool) {
                 label: "laptop shell".into(),
                 agent: "shell".into(),
                 state: attn_protocol::SessionState::Idle,
-                profile_id: "work".into(),
+                profile_id: ProfileID::new("work"),
                 host: Some("laptop".into()),
                 ..Session::default()
             });
@@ -5699,14 +5699,14 @@ fn quick_capture_world(dark: bool) -> World {
     let crew = crew()
         .into_iter()
         .map(|member| CrewMember {
-            profile_id: CAPTURE_PROFILE.into(),
+            profile_id: ProfileID::new(CAPTURE_PROFILE),
             ..member
         })
         .collect();
     let state = InitialStateMessage {
-        selected_profile_id: Some(CAPTURE_PROFILE.into()),
+        selected_profile_id: Some(ProfileID::new(CAPTURE_PROFILE)),
         profiles: Some(vec![Profile {
-            id: CAPTURE_PROFILE.into(),
+            id: ProfileID::new(CAPTURE_PROFILE),
             name: "Work".into(),
             ..Profile::default()
         }]),
@@ -6793,7 +6793,7 @@ fn settings_refused_rows(dark: bool) {
                 let phone =
                     |device: &str, name: &str, connected: bool| attn_protocol::PhonePairing {
                         device_id: device.into(),
-                        profile_id: PROFILE.into(),
+                        profile_id: ProfileID::new(PROFILE),
                         name: name.into(),
                         created_at: "2026-11-02T10:00:00Z".into(),
                         last_seen_at: "2026-11-18T21:10:00Z".into(),
@@ -7712,7 +7712,7 @@ fn settings_smallest_pages(dark: bool) {
                     let phone =
                         |device: &str, name: &str, connected: bool| attn_protocol::PhonePairing {
                             device_id: device.into(),
-                            profile_id: PROFILE.into(),
+                            profile_id: ProfileID::new(PROFILE),
                             name: name.into(),
                             created_at: "2026-11-02T10:00:00Z".into(),
                             last_seen_at: "2026-11-18T21:10:00Z".into(),
@@ -7971,7 +7971,7 @@ fn ledger_seeded_world(dark: bool, smallest: bool) -> World {
         label: label.into(),
         agent: "claude".into(),
         directory: format!("/home/me/projects/{label}").into(),
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         profile_name: "Work".into(),
         state: attn_protocol::SessionState::from_wire(state),
         last_seen: seen.into(),
@@ -8058,7 +8058,7 @@ fn chief_setup(dark: bool) {
         id: "chief-key".into(),
         name: "Captain".into(),
         chief: Some(true),
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         revision: 1,
         resolved_agent: "claude".into(),
         ..CrewMember::default()
@@ -8556,7 +8556,7 @@ fn video_module() -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "video".into(),
         title: "Video".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         built_in: Some(true),
         files: BTreeMap::from([(
             "player.luau".to_owned(),
@@ -8750,7 +8750,7 @@ fn asks_panel_tabs(dark: bool, many: bool) {
         agent: "shell".into(),
         state: attn_protocol::SessionState::Idle,
         directory: SHOP.into(),
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         ..Session::default()
     });
     state.terminal_bindings = Some(vec![TerminalBinding {
@@ -8846,7 +8846,7 @@ fn asks_panel_column(dark: bool) {
         agent: "shell".into(),
         state: attn_protocol::SessionState::Idle,
         directory: SHOP.into(),
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         ..Session::default()
     });
     sessions.push(Session {
@@ -8856,7 +8856,7 @@ fn asks_panel_column(dark: bool) {
         state: attn_protocol::SessionState::Idle,
         host: Some("outpost-ai".into()),
         directory: "/home/me/projects/attn--asks-panel-column-with-a-long-folder".into(),
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         ..Session::default()
     });
     state.terminal_bindings = Some(vec![
@@ -9515,7 +9515,7 @@ fn automations_daemon(dark: bool, definitions: Vec<AutomationDefinitionSummary>)
 fn scheduled_automation() -> AutomationDefinitionSummary {
     AutomationDefinitionSummary {
         id: 2,
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         name: "Morning digest".into(),
         enabled: true,
         revision: 1,
@@ -9536,7 +9536,7 @@ fn automations() -> Vec<AutomationDefinitionSummary> {
     vec![
         AutomationDefinitionSummary {
             id: 1,
-            profile_id: PROFILE.into(),
+            profile_id: ProfileID::new(PROFILE),
             name: "Review the queue".into(),
             enabled: true,
             revision: 1,
@@ -9600,7 +9600,7 @@ fn troubled_automations() -> Vec<AutomationDefinitionSummary> {
     vec![
         AutomationDefinitionSummary {
             id: 1,
-            profile_id: PROFILE.into(),
+            profile_id: ProfileID::new(PROFILE),
             name: "Nightly dependency upgrade across every service repository".into(),
             enabled: true,
             revision: 1,
@@ -9699,7 +9699,7 @@ fn crew() -> Vec<CrewMember> {
         id: id.into(),
         name: name.into(),
         chief: Some(chief),
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         revision: 1,
         resolved_agent: "claude".into(),
         ..CrewMember::default()
@@ -9904,7 +9904,7 @@ fn built_in_screen(
     ModuleSourceEvent {
         module: module.into(),
         title: module.into(),
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         built_in: Some(true),
         files,
         screens: vec![ModuleScreen {
@@ -9948,7 +9948,7 @@ fn sidebar_bot_marks(dark: bool, module: bool) {
     )]);
     let bot = |id: &str, name: &str, line: &str, at: &str, unread: i64| Bot {
         id: id.into(),
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         name: name.into(),
         session_id: attn_protocol::SessionID::new(format!("chat-{id}")),
         last_line: Some(line.into()),
@@ -10130,7 +10130,7 @@ fn bots_outside_their_list(dark: bool, stacked: bool) {
         bots.iter()
             .map(|(id, name, _, unread)| Bot {
                 id: (*id).into(),
-                profile_id: PROFILE.into(),
+                profile_id: ProfileID::new(PROFILE),
                 name: (*name).into(),
                 session_id: attn_protocol::SessionID::new(format!("chat-{id}")),
                 last_line: Some("Monday is clear".into()),
@@ -10363,7 +10363,7 @@ impl IrisChat {
         state.asks = Some(self.asks);
         let bot = |id: &str, name: &str, line: &str| Bot {
             id: id.into(),
-            profile_id: PROFILE.into(),
+            profile_id: ProfileID::new(PROFILE),
             name: name.into(),
             session_id: attn_protocol::SessionID::new(format!("chat-{id}")),
             last_line: Some(line.into()),
@@ -10414,7 +10414,7 @@ impl IrisChat {
         if let Some(name) = self.routine {
             daemon.on("automation_states_get", move |_| {
                 message(AutomationStatesMessage {
-                    profile_id: PROFILE.into(),
+                    profile_id: ProfileID::new(PROFILE),
                     automations: vec![AutomationState {
                         id: 7,
                         name: name.into(),
@@ -11424,7 +11424,7 @@ impl TwoBots {
             (names.iter().zip(does))
                 .map(|(id, does)| Bot {
                     id: (*id).into(),
-                    profile_id: PROFILE.into(),
+                    profile_id: ProfileID::new(PROFILE),
                     name: exchange_with("", id, Vec::new()).to_name,
                     description: Some(does.into()),
                     session_id: attn_protocol::SessionID::new(format!("chat-{id}")),
@@ -11734,7 +11734,7 @@ fn bot_routine_runs(dark: bool) {
         ]);
         state.bots = Some(vec![Bot {
             id: "iris".into(),
-            profile_id: PROFILE.into(),
+            profile_id: ProfileID::new(PROFILE),
             name: "Iris".into(),
             session_id: attn_protocol::SessionID::new(IRIS_CHAT),
             description: Some("Looks after the house and errands".into()),
@@ -11753,7 +11753,7 @@ fn bot_routine_runs(dark: bool) {
         let daemon = scripted().state(state);
         daemon.on("automation_states_get", move |_| {
             message(AutomationStatesMessage {
-                profile_id: PROFILE.into(),
+                profile_id: ProfileID::new(PROFILE),
                 automations: vec![shown.clone()],
                 ..AutomationStatesMessage::new()
             })
@@ -11938,7 +11938,7 @@ fn tiles_of_a_lost_machine(dark: bool) {
         });
         world.daemon.emit(attn_protocol::ModuleProgramsEvent {
             module: "cities".into(),
-            profile_id: PROFILE.into(),
+            profile_id: ProfileID::new(PROFILE),
             programs: vec![attn_protocol::ModuleScreenProgram {
                 program: "cities".into(),
                 state: attn_protocol::ModuleProgramStatus::Started,
@@ -12034,7 +12034,7 @@ fn crew_page_with(dark: bool, smallest: bool) -> World {
                 success: true,
                 desktops: Some(vec![Desktop {
                     id: DESKTOP.into(),
-                    profile_id: PROFILE.into(),
+                    profile_id: ProfileID::new(PROFILE),
                     name: "Work".into(),
                     shortcut_slot: Some(1),
                     ..Desktop::default()
@@ -13724,7 +13724,7 @@ fn sign_in_shell(world: &mut World, after: &str) {
             agent: "shell".into(),
             state: attn_protocol::SessionState::Idle,
             directory: "/home/me".into(),
-            profile_id: PROFILE.into(),
+            profile_id: ProfileID::new(PROFILE),
             ..Session::default()
         },
         ..attn_protocol::SessionRegisteredMessage::new()
@@ -14134,7 +14134,7 @@ fn popover_daemon(
         .on("get_command_usage", |r: &Request| {
             message(GetCommandUsageResultMessage {
                 request_id: request_id(r),
-                profile_id: r["profile_id"].as_str().unwrap_or_default().into(),
+                profile_id: ProfileID::new(r["profile_id"].as_str().unwrap_or_default()),
                 success: true,
                 ..GetCommandUsageResultMessage::new()
             })
@@ -14762,7 +14762,7 @@ fn naming_agents(dark: bool) -> World {
                             label: "Map where uploads retry".into(),
                             agent: "claude".into(),
                             branch: Some("upload-retry-map".into()),
-                            profile_id: PROFILE.into(),
+                            profile_id: ProfileID::new(PROFILE),
                             last_seen: "2026-11-12T06:00:00Z".into(),
                             closed_at: Some("2026-11-12T06:00:00Z".into()),
                             ..SessionLedgerEntry::default()
@@ -14874,7 +14874,7 @@ fn terminal_labels(dark: bool) {
                             label: "Map where uploads retry".into(),
                             agent: "claude".into(),
                             branch: Some("upload-retry-map".into()),
-                            profile_id: PROFILE.into(),
+                            profile_id: ProfileID::new(PROFILE),
                             last_seen: "2026-11-12T06:00:00Z".into(),
                             closed_at: Some("2026-11-12T06:00:00Z".into()),
                             ..SessionLedgerEntry::default()

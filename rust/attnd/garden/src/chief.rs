@@ -233,12 +233,12 @@ impl Daemon {
             expected_rev: shown.seed.rev,
             guidance: some_text(args.guidance.trim()),
             source_session_id: some_text(&scope.session).map(SessionID::new),
-            profile_id: Some(ProfileRef::new(&scope.profile)),
+            profile_id: Some(ProfileRef::new(scope.profile.as_str())),
             ..SeedSendToChiefMessage::default()
         };
         let by = self.caller_actor(&caller).await;
         let sent = self
-            .send_seed_to_chief(&msg, &scope.profile, by.as_ref())
+            .send_seed_to_chief(&msg, scope.profile.as_str(), by.as_ref())
             .await;
         Then::answer(&sent.map_err(failure("send-to-chief"))?)
     }

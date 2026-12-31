@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use attn_protocol::{InitialStateMessage, Session};
+use attn_protocol::{InitialStateMessage, ProfileID, Session};
 use attn_testkit::{Daemon, Target, World};
 use rune::Key;
 use serde_json::{Value, json};
@@ -42,7 +42,7 @@ fn what_attn_handed_a_chat_is_one_line_that_opens_its_text_and_where_it_came_fro
             id: attn_protocol::SessionID::new(LEAD),
             label: "fix-login".into(),
             directory: "/work/a".into(),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             agent: "claude".into(),
             ..Session::default()
         });

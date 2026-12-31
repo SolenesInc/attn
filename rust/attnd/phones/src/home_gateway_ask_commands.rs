@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use attn_foundation::protocol::AGENT_SHELL;
 use attn_links::homegateway::*;
-use attn_protocol::{SessionID, SessionPlacement, SpawnSessionMessage};
+use attn_protocol::{ProfileID, SessionID, SessionPlacement, SpawnSessionMessage};
 use uuid::Uuid;
 
 use crate::prelude::*;
@@ -41,7 +41,7 @@ impl Daemon {
         let start = SpawnSessionMessage {
             id: SessionID::new(Uuid::new_v4().to_string()),
             agent: AGENT_SHELL.into(),
-            profile_id: profile.clone(),
+            profile_id: ProfileID::new(profile),
             cols: asked.cols,
             rows: asked.rows,
             placement: Some(SessionPlacement {

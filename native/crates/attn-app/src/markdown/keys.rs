@@ -49,7 +49,9 @@ pub(crate) fn follow(state: &mut State) {
     let modules = crate::module::places(state);
     let selected = &state.facts.profiles.selected;
     let markdown: std::collections::HashSet<attn_client::TileKey> = (state.facts.desktops.iter())
-        .filter(|d| selected.is_empty() || d.profile_id.is_empty() || &d.profile_id == selected)
+        .filter(|d| {
+            selected.is_empty() || d.profile_id.is_empty() || d.profile_id.as_str() == selected
+        })
         .flat_map(|d| d.leaves().into_iter().map(|leaf| (d.id.clone(), leaf)))
         .filter(|(_, leaf)| leaf.tile().is_some_and(|(kind, _)| kind == "markdown"))
         .map(|(desktop, leaf)| attn_client::TileKey {

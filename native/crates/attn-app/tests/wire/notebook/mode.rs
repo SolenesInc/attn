@@ -1,4 +1,5 @@
 use super::*;
+use attn_protocol::ProfileID;
 
 #[test]
 fn mermaid_fence_draws_as_a_diagram_in_the_editor_and_expands_on_click() {
@@ -313,7 +314,7 @@ fn notebook_tracks_back_forward_history_and_ranks_recent_notes_first_in_finder()
     active.active_pane_id = "n".into();
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: DESKTOP.into(),
             ..Profile::default()
@@ -589,7 +590,7 @@ fn clicking_search_button_on_unfocused_editor_tile_focuses_finder() {
     active.active_pane_id = "n".into();
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: DESKTOP.into(),
             ..Profile::default()

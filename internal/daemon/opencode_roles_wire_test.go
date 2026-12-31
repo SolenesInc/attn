@@ -179,7 +179,7 @@ func TestAnOpenCodeTerminalOnAnOutpostRunsOnTheOutpostsServerWithItsModelAndEffo
 	id := uuid.NewString()
 	app.Send(protocol.SpawnSessionMessage{
 		Cmd: protocol.CmdSpawnSession, ID: protocol.SessionID(id), Agent: string(fakeagent.OpenCode), Cwd: cwd, Host: protocol.Ptr(pair.Host),
-		ProfileID: app.SelectedProfile(), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30,
+		ProfileID: protocol.ProfileID(app.SelectedProfile()), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30,
 		Kind: protocol.Ptr(protocol.SessionKindTerminal), Model: protocol.Ptr("fakeprov/fake-large"), Effort: protocol.Ptr("low"),
 		InitialPrompt: protocol.Ptr("ask add-coupon"), YoloMode: protocol.Ptr(true),
 	})

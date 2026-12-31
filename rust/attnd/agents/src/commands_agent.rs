@@ -25,20 +25,23 @@ impl Daemon {
         let profiles = self.live_protocol_profiles().await?;
         let names: HashMap<String, String> = profiles
             .into_iter()
-            .map(|profile| (profile.id, profile.name))
+            .map(|profile| (profile.id.into_inner(), profile.name))
             .collect();
         let sessions = self.sessions_for_caller(&caller).await;
         let shown = self.sessions_for_broadcast(sessions).await;
         let mut tended = self.tended_seeds(&caller.profile).await?;
         let mut agents: Vec<AgentListRow> = shown
             .into_iter()
-            .filter(|session| caller.sees(&session.profile_id))
+            .filter(|session| caller.sees(session.profile_id.as_str()))
             .map(|session| AgentListRow {
                 tended_seeds: tended.remove(&session.id).unwrap_or_default(),
                 id: session.id.into_inner(),
                 label: session.label,
                 agent: session.agent,
-                profile: names.get(&session.profile_id).cloned().unwrap_or_default(),
+                profile: names
+                    .get(session.profile_id.as_str())
+                    .cloned()
+                    .unwrap_or_default(),
                 directory: session.directory.into_unverified_string(),
                 state: session.state.as_str().to_owned(),
                 turn_owed: session.turn_owed.unwrap_or_default(),

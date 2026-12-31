@@ -353,7 +353,8 @@ impl Daemon {
         let linked: Vec<LinkedFile> = linked.collect();
         let d = self.clone();
         self.spawn_at_home("keepChatFiles", |home| async move {
-            d.keep_copies(&home, &profile, &session, linked).await;
+            d.keep_copies(&home, profile.as_str(), &session, linked)
+                .await;
         });
         Ok(Nothing {})
     }

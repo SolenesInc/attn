@@ -86,7 +86,7 @@ fn chief(state: &State) -> Option<bool> {
         .facts
         .sessions
         .iter()
-        .find(|s| s.chief_of_staff == Some(true) && s.profile_id == *profile)
+        .find(|s| s.chief_of_staff == Some(true) && s.profile_id.as_str() == *profile)
         .map(|s| s.state == attn_protocol::SessionState::Working)
 }
 

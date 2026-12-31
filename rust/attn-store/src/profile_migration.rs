@@ -87,7 +87,7 @@ pub(crate) fn save_migration_row(tx: &Connection, view: &mut ProfileMigration) -
 
 fn finish_placement(at: &Arranging, view: &mut ProfileMigration) -> Result<()> {
     let mut profile = load_live_profile(at.tx, &view.manifest.profile_id)?;
-    let current = ordinary_desktops(profile_desktops(at.tx, &profile.id)?);
+    let current = ordinary_desktops(profile_desktops(at.tx, profile.id.as_str())?);
     let destinations: Vec<String> = at
         .tx
         .column("SELECT DISTINCT desktop_id FROM launch_desktops", [])?;
@@ -127,13 +127,13 @@ fn write_outcome(
         if desktop.id.is_empty() {
             last_key = rankkey::after(&last_key);
             desktop.order_key.clone_from(&last_key);
-            desktop.id = new_desktop_id(&profile.id, desktop.shortcut_slot);
+            desktop.id = new_desktop_id(profile.id.as_str(), desktop.shortcut_slot);
             desktop.profile_id.clone_from(&profile.id);
             desktop.revision = 0;
             tx.exec(
                 "INSERT INTO desktops (id, profile_id, name, order_key, tree_json, active_pane_id, revision, created_at, updated_at)
 				VALUES (?, ?, '', ?, '', '', 0, ?, ?)",
-                [&desktop.id, &profile.id, &desktop.order_key, now, now],
+                params![desktop.id, profile.id.as_str(), desktop.order_key, now, now],
             )?;
         }
         written.push(write_arrangement(tx, now, desktop, &HashMap::new())?.id);
@@ -160,7 +160,7 @@ pub(crate) fn ensure_no_pending_migration(tx: &Connection, profile: &Profile) ->
     let Some((_, groups)) = found.filter(|(phase, _)| phase == PHASE_PLACEMENT_REQUIRED) else {
         return Ok(());
     };
-    if profilemigration::decode_manifest(&groups)?.profile_id == profile.id {
+    if profilemigration::decode_manifest(&groups)?.profile_id == profile.id.as_str() {
         let reason = format!(
             "profile {} holds the workspace migration that is still waiting for placement; finish the migration before deleting it",
             quote(&profile.name)

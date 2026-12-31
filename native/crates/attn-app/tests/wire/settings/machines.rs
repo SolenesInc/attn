@@ -3,7 +3,7 @@ use attn_protocol::OutpostNotebook;
 use attn_protocol::{
     AttachResultMessage, InitialStateMessage, MachineClones, MachineReading,
     MachinesReadResultMessage, OutpostInfo, OutpostUpdate, OutpostsUpdatedMessage, Profile,
-    ProfileActionResultMessage, RoutingResultMessage, Session, SessionDelegatesTo,
+    ProfileActionResultMessage, ProfileID, RoutingResultMessage, Session, SessionDelegatesTo,
     SessionRegisteredMessage, SettingsUpdatedMessage, SpawnResultMessage, TerminalBinding,
     TerminalBindingsUpdatedMessage, UpdateChangedMessage, UpdateOutpostProgress, UpdateRun,
 };
@@ -58,9 +58,9 @@ fn refused() -> OutpostInfo {
 
 fn initial(outposts: Vec<OutpostInfo>) -> InitialStateMessage {
     InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             ..Profile::default()
         }]),
@@ -253,7 +253,7 @@ fn remove_asks_to_confirm_closing_the_outposts_terminals_and_cancel_keeps_it() {
             label: "remote".into(),
             agent: "claude".into(),
             state: attn_protocol::SessionState::Idle,
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             host: Some("outpost-1".into()),
             ..Session::default()
         }]),
@@ -291,7 +291,7 @@ fn remove_counts_the_outposts_terminals_in_every_profile_and_keeps_the_keyboard_
         label: id.into(),
         agent: "shell".into(),
         state: attn_protocol::SessionState::Idle,
-        profile_id: profile.into(),
+        profile_id: ProfileID::new(profile),
         host: Some("outpost-1".into()),
         ..Session::default()
     };
@@ -352,7 +352,7 @@ fn sends_work(
         label: format!("agent {at}"),
         agent: "claude".into(),
         state: attn_protocol::SessionState::Idle,
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         host: host.map(str::to_owned),
         delegates_to: Some(SessionDelegatesTo {
             routing: (*to).into(),
@@ -1351,7 +1351,7 @@ fn fix_shell(session: &str) -> Session {
         state: attn_protocol::SessionState::Idle,
         directory: "/home/victor".into(),
         host: Some("outpost-1".into()),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         ..Session::default()
     }
 }
@@ -1914,7 +1914,7 @@ fn member(id: &str, name: &str, in_session: bool) -> attn_protocol::CrewMember {
     attn_protocol::CrewMember {
         id: id.into(),
         name: name.into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         binding_session: in_session.then(|| attn_protocol::SessionID::new(format!("{id}-session"))),
         ..attn_protocol::CrewMember::default()
     }
@@ -1948,7 +1948,7 @@ fn switching_profiles_lists_the_new_profiles_paths_that_dont_work() {
         .daemon
         .emit(attn_protocol::ProfileArrangementChangedMessage {
             profile: Profile {
-                id: "side".into(),
+                id: ProfileID::new("side"),
                 name: "Side".into(),
                 ..Profile::default()
             },
@@ -2036,11 +2036,11 @@ fn fix_with_an_agent_hands_the_list_to_a_new_agent_or_a_member_and_shows_its_wor
     world
         .daemon
         .emit(message(attn_protocol::GardenSeedsUpdatedMessage {
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             total: 1,
             seeds: vec![attn_protocol::Seed {
                 id: "s-fix1".into(),
-                profile_id: "work".into(),
+                profile_id: ProfileID::new("work"),
                 title: "Fix the home's paths that don't work on this Mac".into(),
                 step_slug: "fix-paths".into(),
                 status: "growing".into(),
@@ -2055,7 +2055,7 @@ fn fix_with_an_agent_hands_the_list_to_a_new_agent_or_a_member_and_shows_its_wor
             ..attn_protocol::GardenSeedsUpdatedMessage::new()
         }));
     world.daemon.emit(attn_protocol::AsksUpdatedMessage {
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         asks: vec![attn_protocol::Ask {
             id: "a-blog".into(),
             subject: "Where is /Users/me/Documents/blog on this Mac?".into(),
@@ -2090,11 +2090,11 @@ fn fix_with_an_agent_hands_the_list_to_a_new_agent_or_a_member_and_shows_its_wor
     world
         .daemon
         .emit(message(attn_protocol::GardenSeedsUpdatedMessage {
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             total: 1,
             seeds: vec![attn_protocol::Seed {
                 id: "s-fix1".into(),
-                profile_id: "work".into(),
+                profile_id: ProfileID::new("work"),
                 step_slug: "fix-paths".into(),
                 status: "growing".into(),
                 tender: Some(attn_protocol::PartyView {

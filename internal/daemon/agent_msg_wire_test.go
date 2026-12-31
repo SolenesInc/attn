@@ -363,7 +363,7 @@ func TestAMessageToAnotherProfilesSessionOrMemberIsRefusedAsNotFound(t *testing.
 		home := app.SelectedProfile()
 		side := createProfile(app, "Side")
 		w.advance(time.Second)
-		selectProfile(app, side.ID)
+		selectProfile(app, string(side.ID))
 		writeCrewHomeFile(t, w, "keel", crew.CharterFileName, "# Keel\n\nA member of Side.\n")
 		w.restart()
 		cli := w.Client()

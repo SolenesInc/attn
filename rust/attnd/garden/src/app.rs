@@ -8,14 +8,15 @@ use attn_protocol::{
     GardenBed, GardenBedDeleteMessage, GardenBedDeleteResultMessage, GardenBedSaveMessage,
     GardenBedSaveResultMessage, GardenPlotGetMessage, GardenPlotReadMessage, GardenSearchMessage,
     GardenSearchResultMessage, GardenSeedsLookupMessage, GardenSeedsLookupResultMessage,
-    GardenSeedsPageMessage, GardenSeedsPageResultMessage, ProfileRef, SeedAuthorizationMessage,
-    SeedAuthorizationResult, SeedAuthorizationResultMessage, SeedBedSetMessage,
-    SeedBedSetResultMessage, SeedCheckMessage, SeedCheckResult, SeedCheckResultMessage,
-    SeedDocumentGetMessage, SeedDocumentGetResultMessage, SeedFileTransferMessage,
-    SeedFileTransferResult, SeedFileTransferResultMessage, SeedNoteMessage, SeedNoteResult,
-    SeedNoteResultMessage, SeedResumeMessage, SeedSendToChiefMessage, SeedSendToChiefResult,
-    SeedSendToChiefResultMessage, SeedTransitionMessage, SeedTransitionResult,
-    SeedTransitionResultMessage, SeedWaitEndMessage, SessionID,
+    GardenSeedsPageMessage, GardenSeedsPageResultMessage, ProfileID, ProfileRef,
+    SeedAuthorizationMessage, SeedAuthorizationResult, SeedAuthorizationResultMessage,
+    SeedBedSetMessage, SeedBedSetResultMessage, SeedCheckMessage, SeedCheckResult,
+    SeedCheckResultMessage, SeedDocumentGetMessage, SeedDocumentGetResultMessage,
+    SeedFileTransferMessage, SeedFileTransferResult, SeedFileTransferResultMessage,
+    SeedNoteMessage, SeedNoteResult, SeedNoteResultMessage, SeedResumeMessage,
+    SeedSendToChiefMessage, SeedSendToChiefResult, SeedSendToChiefResultMessage,
+    SeedTransitionMessage, SeedTransitionResult, SeedTransitionResultMessage, SeedWaitEndMessage,
+    SessionID,
 };
 use attn_rt::CancelGuard;
 use attn_rt::receive::{Denied, From, Reply, SocketCaller, in_order_beside};
@@ -206,7 +207,7 @@ impl Daemon {
         m: &mut impl NamesSeed,
         selected: &str,
         archive: bool,
-    ) -> Result<String> {
+    ) -> Result<ProfileID> {
         let asked = Scope {
             session: m.session().map(SessionID::to_string).unwrap_or_default(),
             profile: m
@@ -218,7 +219,7 @@ impl Daemon {
         };
         let scope = self.scope(asked, selected, archive).await?;
         if let Some(named) = m.profile() {
-            *named = Some(ProfileRef::new(&scope.profile));
+            *named = Some(ProfileRef::new(scope.profile.as_str()));
         }
         *m.seed() = scope.seed;
         Ok(scope.profile)
@@ -230,7 +231,7 @@ impl Daemon {
         from: &From<Self>,
         mut m: M,
         archive: bool,
-    ) -> Option<(M, String)> {
+    ) -> Option<(M, ProfileID)> {
         match self.scope_message(&mut m, &from.profile, archive).await {
             Ok(profile) => Some((m, profile)),
             Err(err) => {
@@ -246,7 +247,7 @@ impl Daemon {
         self: &Arc<Self>,
         caller: &SocketCaller,
         m: &mut M,
-    ) -> Result<(Option<Actor>, String)> {
+    ) -> Result<(Option<Actor>, ProfileID)> {
         let profile = self.scope_message(m, &caller.profile, false).await?;
         let named = m.session().map(|session| session.as_str().trim());
         let named = named.filter(|session| !session.is_empty());
@@ -320,7 +321,7 @@ impl Daemon {
             return;
         };
         let moved = self
-            .move_check(self.life.ctx(), &m, &profile, Some(Actor::USER))
+            .move_check(self.life.ctx(), &m, profile.as_str(), Some(Actor::USER))
             .await;
         let (moved, error) = outcome(moved);
         let (seed, check_id) = moved.map(|moved| (moved.seed, moved.check_id)).unzip();
@@ -542,7 +543,7 @@ impl Daemon {
         let bed = m.bed_id.as_deref().map(str::trim);
         let bed = bed.filter(|bed| !bed.is_empty());
         let assigned = self
-            .assign_bed(&profile, &m.seed_id, bed, Some(&Actor::USER), "")
+            .assign_bed(profile.as_str(), &m.seed_id, bed, Some(&Actor::USER), "")
             .await;
         let (assigned, error) = outcome(assigned);
         let reply = SeedBedSetResultMessage {
@@ -610,7 +611,7 @@ impl Daemon {
         let (ctx, connected) = caller.ctx.with_cancel();
         let checking = async {
             let (by, profile) = self.scoped_for_socket(&caller, &mut m).await?;
-            let moved = self.move_check(&ctx, &m, &profile, by).await;
+            let moved = self.move_check(&ctx, &m, profile.as_str(), by).await;
             moved.map_err(failure("check"))
         };
         let checked: Answer<SeedCheckResult> =
@@ -650,7 +651,9 @@ impl Daemon {
             Ok(scoped) => scoped,
             Err(err) => return answer(Err(err)),
         };
-        let sent = self.send_seed_to_chief(&m, &profile, by.as_ref()).await;
+        let sent = self
+            .send_seed_to_chief(&m, profile.as_str(), by.as_ref())
+            .await;
         answer(sent.map_err(failure("send-to-chief")))
     }
 

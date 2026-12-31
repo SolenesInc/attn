@@ -249,8 +249,8 @@ func TestAnEventReachesOnlyTheTilesOfItsModuleInItsProfileAndOnlyTheOneItNames(t
 	second := createDesktop(f.app, f.app.SelectedProfile())
 	f.dock(t, f.app, second)
 	other := createProfile(f.app, "Other")
-	theirApp := f.AppOn(other.ID)
-	theirs := startFilesModule(t, f.Client().WithGardenProfile(other.ID, ""), "files")
+	theirApp := f.AppOn(string(other.ID))
+	theirs := startFilesModule(t, f.Client().WithGardenProfile(string(other.ID), ""), "files")
 	f.dock(t, theirApp, theirApp.Initial.Desktops[0])
 	stranger := startFilesModule(t, f.person, "stranger")
 

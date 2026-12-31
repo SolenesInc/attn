@@ -321,10 +321,10 @@ impl Daemon {
         }
         let profile = self.store.session_profile_id(session).await;
         let profile = profile.unwrap_or_default();
-        let store = self.store.for_profile(&profile);
+        let store = self.store.for_profile(profile.as_str());
         for path in paths {
             let edited = FileActivity {
-                profile_id: profile.clone(),
+                profile_id: profile.to_string(),
                 host: self.store.machine_id().into(),
                 path: path.clone(),
                 source: FILE_ACTIVITY_EDITED.into(),

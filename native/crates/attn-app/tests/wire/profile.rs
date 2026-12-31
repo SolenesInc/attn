@@ -5,8 +5,8 @@ use std::time::Duration;
 use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{
     Desktop, GetCommandUsageResultMessage, InitialStateMessage, ModuleScreen, ModuleSourceEvent,
-    Profile, ProfileActionResultMessage, ProfileArrangementChangedMessage, ProfilesChangedMessage,
-    SettingsUpdatedMessage,
+    Profile, ProfileActionResultMessage, ProfileArrangementChangedMessage, ProfileID,
+    ProfilesChangedMessage, SettingsUpdatedMessage,
 };
 use attn_testkit::{Daemon, Request, Target, World, key_event, message};
 use rune::{Key, KeyEvent, Mods};
@@ -16,11 +16,11 @@ use serde_json::{Value, json};
 fn a_reconnected_app_asks_for_the_profile_the_daemon_scoped_it_to() {
     let daemon = Daemon::scripted().state(InitialStateMessage {
         profiles: Some(vec![Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             ..Profile::default()
         }]),
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         ..InitialStateMessage::new()
     });
     let mut world = World::start(daemon);
@@ -36,7 +36,7 @@ fn a_reconnected_app_asks_for_the_profile_the_daemon_scoped_it_to() {
 
 fn profile(id: &str, used: &str) -> Profile {
     Profile {
-        id: id.into(),
+        id: ProfileID::new(id),
         name: id.into(),
         current_desktop_id: format!("{id}-d1"),
         last_used_at: Some(used.into()),
@@ -47,7 +47,7 @@ fn profile(id: &str, used: &str) -> Profile {
 fn desktop_of(profile: &str) -> Desktop {
     Desktop {
         id: format!("{profile}-d1"),
-        profile_id: profile.into(),
+        profile_id: ProfileID::new(profile),
         name: String::new(),
         order_key: "k1".into(),
         shortcut_slot: Some(1),
@@ -86,12 +86,12 @@ fn keeping(profiles: Vec<Profile>, selected: &str, not_empty: &[&str]) -> Daemon
     let daemon = Daemon::scripted().state(InitialStateMessage {
         desktops: Some(vec![desktop_of(selected)]),
         profiles: Some(profiles),
-        selected_profile_id: Some(selected.into()),
+        selected_profile_id: Some(ProfileID::new(selected)),
         ..InitialStateMessage::new()
     });
     daemon.on("get_command_usage", |r: &Request| {
         message(GetCommandUsageResultMessage {
-            profile_id: r["profile_id"].as_str().unwrap_or_default().into(),
+            profile_id: ProfileID::new(r["profile_id"].as_str().unwrap_or_default()),
             success: true,
             ..GetCommandUsageResultMessage::new()
         })
@@ -101,7 +101,12 @@ fn keeping(profiles: Vec<Profile>, selected: &str, not_empty: &[&str]) -> Daemon
         let mut kept = select.lock().unwrap();
         let id = r["profile_id"].as_str().unwrap().to_owned();
         kept.selected = id.clone();
-        let profile = kept.profiles.iter().find(|p| p.id == id).unwrap().clone();
+        let profile = kept
+            .profiles
+            .iter()
+            .find(|p| p.id.as_str() == id)
+            .unwrap()
+            .clone();
         vec![arrangement(&profile), done("profile_select", Some(profile))]
     });
     let create = kept.clone();
@@ -112,7 +117,7 @@ fn keeping(profiles: Vec<Profile>, selected: &str, not_empty: &[&str]) -> Daemon
             return vec![refused("profile_create", &refusal, "name_taken")];
         }
         let made = Profile {
-            id: format!("p-{}", name.to_lowercase()),
+            id: ProfileID::new(format!("p-{}", name.to_lowercase())),
             name,
             current_desktop_id: String::new(),
             last_used_at: None,
@@ -129,7 +134,11 @@ fn keeping(profiles: Vec<Profile>, selected: &str, not_empty: &[&str]) -> Daemon
         if let Some(refusal) = name_taken(&kept, &name, Some(&id)) {
             return vec![refused("profile_rename", &refusal, "name_taken")];
         }
-        let renamed = kept.profiles.iter_mut().find(|p| p.id == id).unwrap();
+        let renamed = kept
+            .profiles
+            .iter_mut()
+            .find(|p| p.id.as_str() == id)
+            .unwrap();
         renamed.name = name;
         renamed.revision += 1;
         let renamed = renamed.clone();
@@ -139,7 +148,7 @@ fn keeping(profiles: Vec<Profile>, selected: &str, not_empty: &[&str]) -> Daemon
     daemon.on("profile_delete", move |r: &Request| {
         let mut kept = delete.lock().unwrap();
         let id = r["profile_id"].as_str().unwrap().to_owned();
-        let name = kept.profiles.iter().find(|p| p.id == id).unwrap().name.clone();
+        let name = kept.profiles.iter().find(|p| p.id.as_str() == id).unwrap().name.clone();
         if kept.not_empty.contains(&id) {
             let refusal = format!(
                 "profile {name:?} is not empty: 1 live agents, 0 crew members, 0 automations, 0 tiles, 1 open seeds and 0 pending delegations; clean up the profile yourself or ask your agent before deleting it"
@@ -151,11 +160,11 @@ fn keeping(profiles: Vec<Profile>, selected: &str, not_empty: &[&str]) -> Daemon
                 format!("profile {name:?} ({id}) is the last profile and cannot be deleted");
             return vec![refused("profile_delete", &refusal, "last_profile")];
         }
-        kept.profiles.retain(|p| p.id != id);
+        kept.profiles.retain(|p| p.id.as_str() != id);
         let mut replies = Vec::new();
         if kept.selected == id {
             let remaining = kept.profiles[0].clone();
-            kept.selected = remaining.id.clone();
+            kept.selected = remaining.id.to_string();
             replies.push(arrangement(&remaining));
         }
         replies.push(done("profile_delete", None));
@@ -179,7 +188,7 @@ fn name_taken(kept: &Kept, name: &str, renaming: Option<&str>) -> Option<String>
 fn arrangement(profile: &Profile) -> Value {
     message(ProfileArrangementChangedMessage {
         profile: profile.clone(),
-        desktops: vec![desktop_of(&profile.id)],
+        desktops: vec![desktop_of(profile.id.as_str())],
         ..ProfileArrangementChangedMessage::new()
     })
 }
@@ -573,7 +582,7 @@ fn popped_out_tile() -> (World, String, KeyEvent) {
     let profiles = vec![work(), home(), side()];
     let daemon = keeping(profiles.clone(), "work", &[]).state(InitialStateMessage {
         profiles: Some(profiles),
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         desktops: Some(vec![desktop]),
         ..InitialStateMessage::new()
     });
@@ -704,7 +713,7 @@ fn a_switch_from_a_module_tile_that_has_the_keyboard_shows_a_profile_with_more_i
     let module = ModuleSourceEvent {
         module: "watch".into(),
         title: "Watch".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         version: 1,
         files: BTreeMap::from([("main.luau".to_owned(), KEYS.to_owned())]),
         screens: vec![ModuleScreen {
@@ -724,7 +733,7 @@ fn a_switch_from_a_module_tile_that_has_the_keyboard_shows_a_profile_with_more_i
             ..desktop_of("work")
         }]),
         profiles: Some(vec![work(), home()]),
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         settings: Some(BTreeMap::from([("modules_enabled".into(), "true".into())])),
         ..InitialStateMessage::new()
     });

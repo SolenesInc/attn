@@ -5,7 +5,7 @@ use attn_protocol::{
     InitialStateMessage, PhoneLink, PhonePairBeginResultMessage, PhonePairCancelResultMessage,
     PhonePairing, PhonePairingCode, PhonePairingPushPrefsSetResultMessage,
     PhonePairingRevokeResultMessage, PhonesUpdatedMessage, Profile,
-    ProfileArrangementChangedMessage, SettingsUpdatedMessage,
+    ProfileArrangementChangedMessage, ProfileID, SettingsUpdatedMessage,
 };
 use attn_testkit::{Answer, Daemon, Target, World, message};
 use rune::Key;
@@ -39,7 +39,7 @@ fn phones(codes: Vec<PhonePairingCode>, pairings: Vec<PhonePairing>) -> PhonesUp
 
 fn code() -> PhonePairingCode {
     PhonePairingCode {
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         expires_at: EXPIRES_AT.into(),
         qr: r#"{"v":1,"pairing_id":"p1","secret":"s"}"#.into(),
         ..PhonePairingCode::default()
@@ -49,7 +49,7 @@ fn code() -> PhonePairingCode {
 fn phone(connected: bool) -> PhonePairing {
     PhonePairing {
         device_id: "device-1".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         name: "Victor’s iPhone".into(),
         created_at: "2026-11-02T10:00:00Z".into(),
         last_seen_at: "2026-11-02T10:00:00Z".into(),
@@ -63,9 +63,9 @@ type Listed = Arc<Mutex<PhonesUpdatedMessage>>;
 /// A home with phone access on and the profile Work, whose daemon lists `listed` on each read.
 fn home(listed: PhonesUpdatedMessage) -> (Daemon, Listed) {
     let daemon = Daemon::scripted().state(InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             ..Profile::default()
         }]),
@@ -545,17 +545,17 @@ fn rapidly_toggling_two_roles_in_phone_rules_keeps_both_changes() {
 #[test]
 fn phone_rule_drafts_and_in_flight_replies_do_not_cross_profiles() {
     let work = Profile {
-        id: "work".into(),
+        id: ProfileID::new("work"),
         name: "Work".into(),
         ..Profile::default()
     };
     let personal = Profile {
-        id: "personal".into(),
+        id: ProfileID::new("personal"),
         name: "Personal".into(),
         ..Profile::default()
     };
     let daemon = Daemon::scripted().state(InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![work.clone(), personal.clone()]),
         settings: Some(
             [
@@ -682,12 +682,12 @@ fn phone_rule_drafts_and_in_flight_replies_do_not_cross_profiles() {
 #[test]
 fn a_late_snapshot_of_the_profile_left_behind_never_shows_in_the_one_switched_to() {
     let work = Profile {
-        id: "work".into(),
+        id: ProfileID::new("work"),
         name: "Work".into(),
         ..Profile::default()
     };
     let personal = Profile {
-        id: "personal".into(),
+        id: ProfileID::new("personal"),
         name: "Personal".into(),
         ..Profile::default()
     };
@@ -699,7 +699,7 @@ fn a_late_snapshot_of_the_profile_left_behind_never_shows_in_the_one_switched_to
         .into()
     };
     let daemon = Daemon::scripted().state(InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![work, personal.clone()]),
         settings: Some(work_settings()),
         ..InitialStateMessage::new()
@@ -719,7 +719,7 @@ fn a_late_snapshot_of_the_profile_left_behind_never_shows_in_the_one_switched_to
 
     let late_work = || SettingsUpdatedMessage {
         settings: Some(work_settings()),
-        profile_id: Some("work".into()),
+        profile_id: Some(ProfileID::new("work")),
         ..SettingsUpdatedMessage::new()
     };
     world.daemon.emit(late_work());
@@ -735,7 +735,7 @@ fn a_late_snapshot_of_the_profile_left_behind_never_shows_in_the_one_switched_to
             ]
             .into(),
         ),
-        profile_id: Some("personal".into()),
+        profile_id: Some(ProfileID::new("personal")),
         ..SettingsUpdatedMessage::new()
     });
     world.settle();

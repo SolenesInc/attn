@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use attn_app::{Action, Binding, Keymap};
-use attn_protocol::{InitialStateMessage, Profile, SettingsUpdatedMessage};
+use attn_protocol::{InitialStateMessage, Profile, ProfileID, SettingsUpdatedMessage};
 use attn_testkit::{Daemon, Request, Target, World, key_event, message};
 use rune::{Chord, Key, KeyEvent, KeyPlatform, Mods, PhysicalInput, PhysicalKeyCode, Shortcut};
 use serde_json::{Value, json};
@@ -16,9 +16,9 @@ fn keeping(settings: &[(&str, &str)]) -> Daemon {
         .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
         .collect();
     keeping_in(InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             ..Profile::default()
         }]),

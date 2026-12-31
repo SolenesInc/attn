@@ -801,8 +801,8 @@ func TestASavedCheckoutOfADeletedProfilesSessionStaysSaved(t *testing.T) {
 	app, cli := w.App(), w.Client()
 	side := createProfile(app, "Archived")
 	repo := reopenRepoWithOrigin(t)
-	saved := savedNestedSession(t, w.World, w.AppOn(side.ID), cli, repo, "feat/archived")
-	for _, current := range w.AppOn(side.ID).Initial.Profiles {
+	saved := savedNestedSession(t, w.World, w.AppOn(string(side.ID)), cli, repo, "feat/archived")
+	for _, current := range w.AppOn(string(side.ID)).Initial.Profiles {
 		if current.ID == side.ID {
 			side = current
 		}

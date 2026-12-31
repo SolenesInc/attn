@@ -14,8 +14,8 @@ use attn_harness::harness::{
 };
 use attn_protocol::{
     AgentCatalogMessage, AgentCatalogResult, AgentCatalogResultMessage,
-    ConversationReadinessMessage, ConversationReadinessResult, LaunchCommittedMessage, Session,
-    SessionKind, SessionState,
+    ConversationReadinessMessage, ConversationReadinessResult, LaunchCommittedMessage, ProfileID,
+    Session, SessionKind, SessionState,
 };
 use attn_rt::golang::quote;
 use attn_rt::receive::{Beside, From, PartError, Recovery as WhileRecovering, Rules, own_view};
@@ -314,7 +314,7 @@ impl Daemon {
             let (d, profile) = (self.clone(), m.profile_id.clone());
             self.life.go("releaseLinksAfterLaunchAbort", async move {
                 for (_, _, adapter) in d.harnesses().adapters() {
-                    adapter.released(&profile).await;
+                    adapter.released(profile.as_str()).await;
                 }
             });
             self.terminals.unexpect(terminal);
@@ -376,7 +376,7 @@ impl Daemon {
         let told = LaunchCommittedMessage {
             terminal_id: attn_protocol::TerminalID::new(terminal),
             committed,
-            profile_id: profile.into(),
+            profile_id: ProfileID::new(profile),
             run_id: (!run.is_empty()).then(|| run.into()),
             ..LaunchCommittedMessage::default()
         };
@@ -406,7 +406,7 @@ impl Daemon {
         }
         let asked = ConversationRef {
             harness: harness.id,
-            profile: m.profile,
+            profile: m.profile.into_inner(),
             id: m.conversation,
             lifetime: match m.lifetime {
                 attn_protocol::ConversationLifetime::Terminal => Some(Lifetime::InTerminal),
@@ -456,7 +456,7 @@ impl Daemon {
             kind: kind.to_wire(),
             conversation: conversation.into(),
             restore,
-            profile: profile.into(),
+            profile: ProfileID::new(profile),
             lifetime: attn_protocol::ConversationLifetime::from_wire(
                 self.lifetime(session).await.to_string(),
             ),
@@ -478,7 +478,7 @@ impl Daemon {
         if let Some(harness) = m.models_for.filter(|harness| !harness.is_empty()) {
             let kind = m.models_kind.filter(|kind| !kind.is_empty());
             let scope = ModelScope {
-                profile: m.profile_id.unwrap_or_default(),
+                profile: m.profile_id.unwrap_or_default().into_inner(),
                 harness,
                 kind: kind
                     .as_ref()
@@ -496,7 +496,7 @@ impl Daemon {
     async fn agent_catalog_app(self: Arc<Self>, from: From<Self>, mut m: AgentCatalogMessage) {
         let profile = from.client.selected_profile();
         let own = !profile.is_empty() && !m.machine_models.unwrap_or_default();
-        m.profile_id = own.then_some(profile);
+        m.profile_id = own.then_some(ProfileID::new(profile));
         let mut result = AgentCatalogResultMessage {
             request_id: m.request_id.clone(),
             host: m.host.clone(),

@@ -1,5 +1,5 @@
 use attn_app::{Action, Binding, Keymap};
-use attn_protocol::{Desktop, InitialStateMessage, Profile};
+use attn_protocol::{Desktop, InitialStateMessage, Profile, ProfileID};
 use attn_testkit::tree::{below, pane, row, tile};
 use attn_testkit::{Request, Target, World, key_event};
 use rune::{Key, KeyEvent, Mods};
@@ -24,7 +24,7 @@ fn desktops() -> Vec<Desktop> {
     vec![
         Desktop {
             id: HOME.into(),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             kind: attn_protocol::DesktopKind::Home,
             order_key: "a".into(),
             tree_json: row([
@@ -41,7 +41,7 @@ fn desktops() -> Vec<Desktop> {
         },
         Desktop {
             id: "one".into(),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             kind: attn_protocol::DesktopKind::Desktop,
             shortcut_slot: Some(1),
             order_key: "b".into(),
@@ -60,9 +60,9 @@ pub(super) fn start(current: &str, queue: bool) -> World {
 fn start_with_desktops(current: &str, queue: bool, desktops: Vec<Desktop>) -> World {
     let daemon = super::palette::daemon(
         InitialStateMessage {
-            selected_profile_id: Some("work".into()),
+            selected_profile_id: Some(ProfileID::new("work")),
             profiles: Some(vec![Profile {
-                id: "work".into(),
+                id: ProfileID::new("work"),
                 name: "Work".into(),
                 current_desktop_id: current.into(),
                 ..Profile::default()

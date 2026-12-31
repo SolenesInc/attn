@@ -18,8 +18,8 @@ func TestProfileDeletionRefusesAnAutomationUntilItIsDeleted(t *testing.T) {
 	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		side := createProfile(app, "Side")
-		cli = cli.WithGardenProfile(side.ID, "")
-		selectProfile(app, side.ID)
+		cli = cli.WithGardenProfile(string(side.ID), "")
+		selectProfile(app, string(side.ID))
 		folder := w.Path("sweep")
 		if err := os.MkdirAll(folder, 0o755); err != nil {
 			t.Fatal(err)
@@ -57,7 +57,7 @@ func TestProfileDeletionRefusesAnAutomationUntilItIsDeleted(t *testing.T) {
 			t.Fatalf("manual seed automation_id = %v, want nil", manual.AutomationID)
 		}
 		var sawPushed bool
-		for _, pushed := range w.AppOn(side.ID).Initial.Seeds {
+		for _, pushed := range w.AppOn(string(side.ID)).Initial.Seeds {
 			if pushed.ID == seed {
 				sawPushed = true
 				if protocol.Deref(pushed.AutomationID) != applied.Definition.ID {
@@ -76,7 +76,7 @@ func TestProfileDeletionRefusesAnAutomationUntilItIsDeleted(t *testing.T) {
 		if _, err := cli.AgentClose(string(worker), worker, "finished this automation run"); err != nil {
 			t.Fatal(err)
 		}
-		for _, current := range w.AppOn(side.ID).Initial.Profiles {
+		for _, current := range w.AppOn(string(side.ID)).Initial.Profiles {
 			if current.ID == side.ID {
 				side = current
 			}
@@ -107,7 +107,7 @@ func TestAnotherProfilesAutomationIsUnknownToAProfile(t *testing.T) {
 		app, cli := w.App(), w.Client()
 		home := app.SelectedProfile()
 		side := createProfile(app, "Side")
-		sideApp := w.AppOn(side.ID)
+		sideApp := w.AppOn(string(side.ID))
 		if err := os.MkdirAll(w.Path("sweep"), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -169,16 +169,16 @@ func TestAnotherProfilesAutomationIsUnknownToAProfile(t *testing.T) {
 		if _, err := plain.AutomationApply(automationEditSpec(sweep, automationSingletonSpec(w, "Edited", "latest", "sweep"))); err == nil || !strings.Contains(err.Error(), "does not exist") {
 			t.Errorf("foreign edit: %v", err)
 		}
-		for _, profile := range []string{side.ID, "side"} {
+		for _, profile := range []string{string(side.ID), "side"} {
 			chosen := cli.WithGardenProfile(profile, "")
 			if definitions, err := chosen.AutomationDefinitions(); err != nil || len(definitions.Definitions) != 1 || definitions.Definitions[0].ID != sweep {
 				t.Errorf("chosen profile %s: %+v, %v", profile, definitions, err)
 			}
 		}
-		if _, err := cli.WithGardenProfile(side.ID, "home-agent").AutomationDefinition(sweep); err == nil || !strings.Contains(err.Error(), "Default") || !strings.Contains(err.Error(), "Side") {
+		if _, err := cli.WithGardenProfile(string(side.ID), "home-agent").AutomationDefinition(sweep); err == nil || !strings.Contains(err.Error(), "Default") || !strings.Contains(err.Error(), "Side") {
 			t.Errorf("explicit profile overrode source session: %v", err)
 		}
-		if _, err := cli.WithGardenProfile(side.ID, "missing-session").AutomationDefinition(sweep); err == nil {
+		if _, err := cli.WithGardenProfile(string(side.ID), "missing-session").AutomationDefinition(sweep); err == nil {
 			t.Error("unknown source session exposed an automation")
 		}
 	})

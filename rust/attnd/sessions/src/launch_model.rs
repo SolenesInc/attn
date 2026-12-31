@@ -6,7 +6,7 @@ use attn_foundation::launchmodel::{LaunchModel, ModelChoice, NotOffered, resolve
 use attn_foundation::setting;
 use attn_harness::Error;
 use attn_harness::harness::{Harness, Kind};
-use attn_protocol::{AgentCatalogMessage, AgentCatalogResult, HarnessModel, Session};
+use attn_protocol::{AgentCatalogMessage, AgentCatalogResult, HarnessModel, ProfileID, Session};
 use attn_rt::CancelCtx;
 use attn_rt::golang::text::equal_fold;
 
@@ -160,7 +160,7 @@ impl Daemon {
             false => {
                 let target = LaunchTarget {
                     host: req.host().into(),
-                    profile: req.profile.id.clone(),
+                    profile: req.profile.id.to_string(),
                     harness: req.agent.clone(),
                     kind: req.kind,
                 };
@@ -198,7 +198,7 @@ impl Daemon {
             host: target.host.clone(),
             models_for: Some(target.harness.clone()),
             models_kind: Some(target.kind.to_wire()),
-            profile_id: Some(target.profile.clone()),
+            profile_id: Some(ProfileID::new(&target.profile)),
             refresh_models: refresh.then_some(true),
             ..AgentCatalogMessage::default()
         };

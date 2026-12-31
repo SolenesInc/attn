@@ -1,5 +1,5 @@
 use attn_app::{Action, Binding, Keymap};
-use attn_protocol::{Desktop, InitialStateMessage, Profile};
+use attn_protocol::{Desktop, InitialStateMessage, Profile, ProfileID};
 use attn_testkit::{Node, Request, Target, World, key_event};
 use rune::{Key, KeyEvent, Mods};
 use serde_json::{Value, json};
@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 fn desktop(id: &str, order_key: &str, slot: Option<i64>, name: &str) -> Desktop {
     Desktop {
         id: id.into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         name: name.into(),
         shortcut_slot: slot,
         order_key: order_key.into(),
@@ -38,9 +38,9 @@ const BEFORE: [&str; 7] = [
 fn start(queue: bool, refusal: Option<&'static str>) -> World {
     let daemon = super::palette::daemon(
         InitialStateMessage {
-            selected_profile_id: Some("work".into()),
+            selected_profile_id: Some(ProfileID::new("work")),
             profiles: Some(vec![Profile {
-                id: "work".into(),
+                id: ProfileID::new("work"),
                 name: "Work".into(),
                 current_desktop_id: "one".into(),
                 ..Profile::default()

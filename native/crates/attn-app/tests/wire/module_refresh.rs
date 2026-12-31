@@ -4,7 +4,7 @@ use std::time::Duration;
 use attn_app::Action;
 use attn_protocol::{
     InitialStateMessage, ModuleOrigin, ModuleRefreshResultEvent, ModuleScreen, ModuleSourceEvent,
-    SettingsUpdatedMessage,
+    ProfileID, SettingsUpdatedMessage,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Request, Target, World, message};
@@ -23,7 +23,7 @@ fn module_event(name: &str, title: &str, origin: Option<ModuleOrigin>) -> Module
     ModuleSourceEvent {
         module: name.into(),
         title: title.into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         version: 1,
         origin,
         files: BTreeMap::from([("screen.luau".to_owned(), BLANK.to_owned())]),
@@ -212,7 +212,7 @@ fn palette_offers_reload_for_folder_and_update_for_git_and_pins_on_active_tile()
 
     palette::press(&mut world, Key::Escape);
     world.daemon.emit(SettingsUpdatedMessage {
-        profile_id: Some("work".into()),
+        profile_id: Some(ProfileID::new("work")),
         settings: Some(BTreeMap::from([("modules_enabled".into(), "false".into())])),
         ..SettingsUpdatedMessage::new()
     });

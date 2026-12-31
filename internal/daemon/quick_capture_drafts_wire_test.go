@@ -15,7 +15,7 @@ func TestAQuickCaptureNotSentOutlivesARestartWithItsFilesInItsOwnProfile(t *test
 	w := newWorld(t)
 	app, otherApp := w.TrustedApp(), w.App()
 	side := createProfile(app, "Side")
-	stranger := w.AppOn(side.ID)
+	stranger := w.AppOn(string(side.ID))
 	capture, shot := uuid.NewString(), uuid.NewString()
 	data := quickCapturePNG(t)
 	uploadQuickCapture(t, app, capture, shot, data[:8], false)
@@ -47,7 +47,7 @@ func TestAQuickCaptureNotSentOutlivesARestartWithItsFilesInItsOwnProfile(t *test
 	if drafts := w.App().Initial.Drafts; !reflect.DeepEqual(drafts, []protocol.Draft{whole}) {
 		t.Fatalf("after a restart the app reads the drafts %+v, want %+v", drafts, whole)
 	}
-	if elsewhere := w.AppOn(side.ID).Initial.Drafts; len(elsewhere) != 0 {
+	if elsewhere := w.AppOn(string(side.ID)).Initial.Drafts; len(elsewhere) != 0 {
 		t.Fatalf("the other profile's app reads the drafts %+v, want none", elsewhere)
 	}
 }

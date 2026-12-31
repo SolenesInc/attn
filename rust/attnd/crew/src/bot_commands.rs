@@ -9,7 +9,7 @@ use attn_foundation::setting::{BOTS_ENABLED, CHAT_AGENTS_ENABLED, MODULES_ENABLE
 use attn_protocol::{
     BotExchangesGetMessage, BotExchangesMessage, BotListResult, BotNewMessage, BotRemoveMessage,
     BotRemoveResult, BotRevertMessage, BotSetMessage, BotVersionsGetMessage, BotVersionsMessage,
-    ProfileRef, SessionID,
+    ProfileID, ProfileRef, SessionID,
 };
 use attn_rt::CancelCtx;
 use attn_rt::receive::{Beside, Denied, From, Recovery, Rules, within_profile};
@@ -131,7 +131,7 @@ pub fn register(f: &mut Features) {
 #[methods]
 impl Daemon {
     /// The profile that the caller acts in, unless bots are off.
-    pub(super) async fn bots_profile(&self, caller: &Caller) -> Result<String, HandlerError> {
+    pub(super) async fn bots_profile(&self, caller: &Caller) -> Result<ProfileID, HandlerError> {
         self.bots_refusal()?;
         let (session, profile) = (&caller.session, ProfileRef::new(&caller.profile));
         Ok(self.resolve_garden_profile(session, &profile, "").await?.id)
@@ -177,7 +177,7 @@ impl Daemon {
     ) -> Result<Then, HandlerError> {
         let profile = self.bots_profile(&caller).await?;
         let mut bots = Vec::new();
-        for bot in &self.store.for_profile(&profile).bots().await? {
+        for bot in &self.store.for_profile(profile.as_str()).bots().await? {
             bots.push(self.bot_wire(bot).await);
         }
         Then::answer(&BotListResult { bots })
@@ -190,8 +190,8 @@ impl Daemon {
         args: BotShowArgs,
     ) -> Result<Then, HandlerError> {
         let profile = self.bots_profile(&caller).await?;
-        let found = self.bot_named(&profile, &args.bot).await?;
-        let store = self.store.for_profile(&profile);
+        let found = self.bot_named(profile.as_str(), &args.bot).await?;
+        let store = self.store.for_profile(profile.as_str());
         let versions = store.bot_versions(&found.id).await?;
         let mut wire = self.bot_wire(&found).await;
         wire.versions = Some(versions_wire(versions)).filter(|kept| !kept.is_empty());
@@ -205,7 +205,7 @@ impl Daemon {
         args: BotNewArgs,
     ) -> Result<Then, HandlerError> {
         let profile = self.bots_profile(&caller).await?;
-        let made = self.new_bot(&profile, &args.name).await?;
+        let made = self.new_bot(profile.as_str(), &args.name).await?;
         let mut wire = self.bot_wire(&made).await;
         match self.newest_end(&made.session_id).await {
             Ok(Some(end)) if end.not_started => {
@@ -238,7 +238,7 @@ impl Daemon {
             effort: args.effort,
             from: SessionID::new(caller.session),
         };
-        let set = self.set_bot(&profile, &args.bot, change).await?;
+        let set = self.set_bot(profile.as_str(), &args.bot, change).await?;
         Then::answer(&self.bot_wire(&set).await)
     }
 
@@ -250,7 +250,13 @@ impl Daemon {
     ) -> Result<Then, HandlerError> {
         let profile = self.bots_profile(&caller).await?;
         let only = args.version.unwrap_or_default();
-        let reverted = self.revert_bot(&profile, &args.bot, &args.what, only, &caller.session);
+        let reverted = self.revert_bot(
+            profile.as_str(),
+            &args.bot,
+            &args.what,
+            only,
+            &caller.session,
+        );
         Then::answer(&self.bot_wire(&reverted.await?).await)
     }
 
@@ -261,7 +267,7 @@ impl Daemon {
         args: BotRemoveArgs,
     ) -> Result<Then, HandlerError> {
         let profile = self.bots_profile(&caller).await?;
-        let bot = self.remove_bot(&profile, &args.bot).await?.id;
+        let bot = self.remove_bot(profile.as_str(), &args.bot).await?.id;
         Then::answer(&BotRemoveResult { bot })
     }
 

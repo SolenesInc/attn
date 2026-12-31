@@ -99,7 +99,7 @@ impl Daemon {
                 live.map(|live| live.profile_id)
             }
         };
-        if profile.is_some_and(|profile| profile != seed.profile_id) {
+        if profile.is_some_and(|profile| profile.as_str() != seed.profile_id) {
             return Some(Execution {
                 session_id: SessionID::new(id),
                 ..Execution::default()
@@ -224,7 +224,7 @@ impl Daemon {
             host,
             agent,
             kind,
-            profile,
+            profile.as_str(),
             id,
             false,
         );
@@ -287,7 +287,7 @@ impl Daemon {
         if !purpose.judges_wake() {
             found.kept_conversation = self.kept_conversation_for_session(session.as_str()).await;
         }
-        let of_profile = |entry: &&SessionLedgerEntry| entry.profile_id == seed.profile_id;
+        let of_profile = |entry: &&SessionLedgerEntry| entry.profile_id.as_str() == seed.profile_id;
         if let Some(entry) = entry.as_ref().filter(of_profile) {
             let resume = self.store.resume_session_id(entry.id.as_str()).await;
             found.resume = resume.trim().into();

@@ -3,7 +3,7 @@ use std::time::Duration;
 use attn_client::Frame;
 use attn_client::KittyFormat;
 use attn_client::liveness::{DEADLINE, QUIET};
-use attn_protocol::{InitialStateMessage, PROTOCOL_VERSION};
+use attn_protocol::{InitialStateMessage, PROTOCOL_VERSION, ProfileID};
 use attn_testkit::{CLIENT_TOKEN, Daemon, Target, World};
 
 fn ms(n: u64) -> Duration {
@@ -452,7 +452,7 @@ fn away_with(
             agent: "shell".into(),
             state: attn_protocol::SessionState::Idle,
             directory: "/tmp/here".into(),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             ..attn_protocol::Session::default()
         }]);
         initial.terminal_bindings = Some(vec![attn_protocol::TerminalBinding {
@@ -476,9 +476,9 @@ fn away_with(
     drop(World::start_with_data_dir(
         Daemon::scripted().state(InitialStateMessage {
             protocol_version: Some(PROTOCOL_VERSION.into()),
-            selected_profile_id: Some("work".into()),
+            selected_profile_id: Some(ProfileID::new("work")),
             profiles: Some(vec![attn_protocol::Profile {
-                id: "work".into(),
+                id: ProfileID::new("work"),
                 name: "Work".into(),
                 ..attn_protocol::Profile::default()
             }]),

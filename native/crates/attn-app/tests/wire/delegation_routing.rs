@@ -4,7 +4,7 @@ use std::time::Duration;
 use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{
     CommandUsage, Desktop, DesktopPane, GetCommandUsageResultMessage, InitialStateMessage,
-    MachineReading, MachinesReadResultMessage, OutpostInfo, Profile,
+    MachineReading, MachinesReadResultMessage, OutpostInfo, Profile, ProfileID,
     RecordCommandUsageResultMessage, RoutingResultMessage, Session, SessionDelegatesTo,
     SettingsUpdatedMessage,
 };
@@ -42,7 +42,7 @@ fn agent(id: &str, label: &str) -> Session {
         label: label.into(),
         agent: "claude".into(),
         directory: format!("/work/{id}").into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         ..Session::default()
     }
 }
@@ -78,7 +78,7 @@ fn agent_pane(id: &str) -> DesktopPane {
 fn desktop(tree: Value, active: &str) -> Desktop {
     Desktop {
         id: DESKTOP.into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         name: "Desktop 1".into(),
         shortcut_slot: Some(1),
         order_key: "1".into(),
@@ -143,9 +143,9 @@ fn reading(id: &str, name: &str, reach: &str) -> MachineReading {
 
 fn start(home: Home) -> World {
     let daemon = Daemon::scripted().state(InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: DESKTOP.into(),
             ..Profile::default()
@@ -161,7 +161,7 @@ fn start(home: Home) -> World {
         .on("get_command_usage", |r| {
             message(GetCommandUsageResultMessage {
                 request_id: r["request_id"].as_str().unwrap().into(),
-                profile_id: r["profile_id"].as_str().unwrap().into(),
+                profile_id: ProfileID::new(r["profile_id"].as_str().unwrap()),
                 success: true,
                 entries: Vec::<CommandUsage>::new(),
                 ..GetCommandUsageResultMessage::new()

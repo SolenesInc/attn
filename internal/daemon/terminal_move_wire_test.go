@@ -191,7 +191,7 @@ func TestTerminalMoveReachesShellsAcrossDesktopsAndHonorsProfiles(t *testing.T) 
 	terminalDo[protocol.TerminalMoveResult](t, cli, "terminal move", chief, map[string]any{"terminal": string(caller), "desktop": "8"})
 	id := uuid.NewString()
 	profile := mustProfileRequest(app, protocol.ProfileCreateMessage{Cmd: protocol.CmdProfileCreate, RequestID: id, Name: "Other"}, id).Profile
-	otherApp := w.AppOn(profile.ID)
+	otherApp := w.AppOn(string(profile.ID))
 	foreign := w.Spawn(otherApp, fakeagent.Claude, w.Path("foreign"))
 	err = cli.RunCommand("terminal move", caller, map[string]any{"terminal": otherApp.Terminal(foreign), "desktop": "8"}, new(protocol.TerminalMoveResult))
 	if err == nil || !strings.Contains(err.Error(), "not found in the caller's profile") {

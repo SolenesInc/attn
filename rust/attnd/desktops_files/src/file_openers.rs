@@ -9,7 +9,9 @@ use attn_foundation::command::{HandlerError, refuse};
 use attn_foundation::{filetypes, setting};
 use attn_garden::layouttree::{TILE_KIND_MODULE, TILE_KIND_NOTEBOOK};
 use attn_modules::modules::{AttnKind, LocatedValue, codes};
-use attn_protocol::{FileAddress, InspectFolderMessage, InspectFolderResult, PathAddress};
+use attn_protocol::{
+    FileAddress, InspectFolderMessage, InspectFolderResult, PathAddress, ProfileID,
+};
 use attn_rt::files::outside;
 use attn_rt::golang::{filepath, quote};
 use attn_rt::{CancelCtx, golang};
@@ -273,7 +275,7 @@ impl Daemon {
         let target_host = (!self.is_here(host)).then(|| host.to_owned());
         let msg = InspectFolderMessage {
             host: target_host,
-            profile_id: profile.into(),
+            profile_id: ProfileID::new(profile),
             path: path.into(),
             ..InspectFolderMessage::default()
         };

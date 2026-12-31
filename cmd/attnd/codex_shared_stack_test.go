@@ -327,7 +327,7 @@ func TestRestartNowLetsARunningTurnFinishWhenCodexIsInstalledWithNpm(t *testing.
 
 	s.InstallNpmCodex("npm", "0.163.0")
 	requestID := uuid.NewString()
-	restarted := testworld.Request(app, protocol.RestartSharedCodexMessage{Cmd: protocol.CmdRestartSharedCodex, ProfileID: app.SelectedProfile(), Now: true, RequestID: protocol.Ptr(requestID)},
+	restarted := testworld.Request(app, protocol.RestartSharedCodexMessage{Cmd: protocol.CmdRestartSharedCodex, ProfileID: protocol.ProfileID(app.SelectedProfile()), Now: true, RequestID: protocol.Ptr(requestID)},
 		protocol.EventRestartSharedCodexResult, func(m protocol.RestartSharedCodexResultMessage) bool { return protocol.Deref(m.RequestID) == requestID })
 	if !restarted.Success {
 		t.Fatalf("restart now: %s", protocol.Deref(restarted.Error))
@@ -360,7 +360,7 @@ func TestACodexUpdateInstalledFromTheAppRunsInATileAndSharedCodexMovesToIt(t *te
 	sharedCodexOn("0.162.1", "0.162.1")
 	desktop := ""
 	for _, profile := range app.Initial.Profiles {
-		if profile.ID == app.SelectedProfile() {
+		if string(profile.ID) == app.SelectedProfile() {
 			desktop = profile.CurrentDesktopID
 		}
 	}
@@ -474,7 +474,7 @@ func TestCodexUpdatesRunOnTheChosenMachines(t *testing.T) {
 	server := away.CodexServer()
 	desktop := ""
 	for _, profile := range pair.App.Initial.Profiles {
-		if profile.ID == pair.App.SelectedProfile() {
+		if string(profile.ID) == pair.App.SelectedProfile() {
 			desktop = profile.CurrentDesktopID
 		}
 	}
@@ -504,7 +504,7 @@ func TestCodexUpdatesRunOnTheChosenMachines(t *testing.T) {
 		t.Fatalf("outpost missing: %s", status.Stdout)
 	}
 	for _, machine := range machines {
-		if machine.Status == nil || machine.Status.ProfileID != pair.App.SelectedProfile() || machine.Status.SharedCodex == nil {
+		if machine.Status == nil || string(machine.Status.ProfileID) != pair.App.SelectedProfile() || machine.Status.SharedCodex == nil {
 			t.Fatalf("missing status for selected profile: %s", status.Stdout)
 		}
 		state := machine.Status.SharedCodex

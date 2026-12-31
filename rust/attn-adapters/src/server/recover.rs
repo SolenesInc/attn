@@ -75,9 +75,9 @@ pub async fn recover_processes(
     for session in host.sessions().list().await {
         let session: attn_protocol::Session = session;
         let profile = session.profile_id;
-        if !known.contains(&profile) && servers.launched(session.id.as_str()).await {
-            known.insert(profile.clone());
-            profiles.push(profile);
+        if !known.contains(profile.as_str()) && servers.launched(session.id.as_str()).await {
+            known.insert(profile.to_string());
+            profiles.push(profile.into_inner());
         }
     }
     let mut owned: HashSet<TerminalID> = HashSet::new();

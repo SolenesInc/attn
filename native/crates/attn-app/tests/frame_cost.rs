@@ -6,7 +6,7 @@ static ALLOCATOR: attn_testkit::allocations::Counting = attn_testkit::allocation
 use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{
     Ask, AskPart, AskQuestion, AttachResultMessage, Desktop, DesktopPane,
-    GardenSeedsChangedMessage, InitialStateMessage, Profile, Seed, Session,
+    GardenSeedsChangedMessage, InitialStateMessage, Profile, ProfileID, Seed, Session,
     SessionStateChangedMessage,
 };
 use attn_testkit::allocations::made_here;
@@ -23,7 +23,7 @@ const FILLING_LINES: u32 = 60;
 
 fn profile() -> Profile {
     Profile {
-        id: "work".into(),
+        id: ProfileID::new("work"),
         name: "Work".into(),
         current_desktop_id: "d1".into(),
         ..Profile::default()
@@ -50,7 +50,7 @@ fn desktop(panes: Vec<DesktopPane>) -> Desktop {
             &panes.iter().map(|p| p.pane_id.as_str()).collect::<Vec<_>>(),
         ),
         panes,
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         ..Desktop::default()
     }
 }
@@ -73,7 +73,7 @@ fn other_desktop(n: usize) -> Desktop {
     Desktop {
         id: id("desktop"),
         name: id("desktop"),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         order_key: format!("{n:03}"),
         tree_json: tree::row(columns).to_string(),
         ..Desktop::default()
@@ -93,7 +93,7 @@ fn per_streamed_frame(others: usize) -> Streamed {
     let mut desktops = vec![desktop(vec![pane("t1", "r1")])];
     desktops.extend((0..others).map(other_desktop));
     let daemon = Daemon::scripted().state(InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![profile()]),
         desktops: Some(desktops),
         daemon_instance_id: Some("daemon-1".into()),
@@ -197,11 +197,11 @@ fn typing_in_an_ask_does_not_reparse_its_markdown_prose_on_each_keystroke() {
             id: attn_protocol::SessionID::new("api"),
             label: "api".into(),
             state: attn_protocol::SessionState::Working,
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             ..Session::default()
         };
         let daemon = Daemon::scripted().state(InitialStateMessage {
-            selected_profile_id: Some("work".into()),
+            selected_profile_id: Some(ProfileID::new("work")),
             profiles: Some(vec![profile()]),
             desktops: Some(vec![desktop(vec![pane("p-api", "api")])]),
             sessions: Some(vec![session]),
@@ -250,7 +250,7 @@ fn seed(id: &str, status: &str) -> Seed {
         id: id.into(),
         title: id.into(),
         status: status.into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         ..Seed::default()
     }
 }
@@ -266,7 +266,7 @@ fn chat_naming_things(paragraphs: usize) -> World {
         agent: "claude".into(),
         kind: attn_protocol::SessionKind::from_wire(kind),
         state: attn_protocol::SessionState::Working,
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         ..Session::default()
     };
     let chat = DesktopPane {
@@ -276,7 +276,7 @@ fn chat_naming_things(paragraphs: usize) -> World {
     };
     let settings = [("modules_enabled", "true"), ("chat_agents_enabled", "true")];
     let daemon = Daemon::scripted().state(InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![profile()]),
         desktops: Some(vec![desktop(vec![chat])]),
         daemon_instance_id: Some("daemon-1".into()),
@@ -306,7 +306,7 @@ fn chat_naming_things(paragraphs: usize) -> World {
 
 fn seed_turns(world: &mut World, id: &str, status: &str) {
     world.daemon.emit(GardenSeedsChangedMessage {
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         order: vec![NAMED_SEED.into(), "s-0ther7".into()],
         seeds: vec![seed(id, status)],
         total: 2,
@@ -323,7 +323,7 @@ fn agent_turns(world: &mut World, id: &str, state: &str) {
             agent: "claude".into(),
             kind: attn_protocol::SessionKind::from_wire("agent"),
             state: attn_protocol::SessionState::from_wire(state),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             ..Session::default()
         },
         ..SessionStateChangedMessage::new()

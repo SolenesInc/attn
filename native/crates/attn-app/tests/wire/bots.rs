@@ -6,7 +6,8 @@ use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{
     AsksUpdatedMessage, Bot, BotsUpdatedMessage, Desktop, DesktopPane, HarnessCatalogMessage,
     InitialStateMessage, ModuleScreen, ModuleSourceEvent, Profile,
-    ProfileArrangementChangedMessage, Session, SessionRegisteredMessage, SettingsUpdatedMessage,
+    ProfileArrangementChangedMessage, ProfileID, Session, SessionRegisteredMessage,
+    SettingsUpdatedMessage,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Answer, Daemon, Target, World, key_event, message};
@@ -39,7 +40,7 @@ pub(super) fn the_bots_module() -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "bots".into(),
         title: "Bot".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         version: 1,
         files: BTreeMap::from([
             ("page.luau".to_owned(), PAGE.to_owned()),
@@ -111,7 +112,7 @@ pub(super) fn with_bots(mut state: InitialStateMessage, bots_on: bool) -> Initia
 pub(super) fn bot(id: &str, name: &str, session_id: &str) -> Bot {
     Bot {
         id: id.into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         name: name.into(),
         description: None,
         instructions: String::new(),
@@ -137,7 +138,7 @@ pub(super) fn bot_session(id: &str, bot_id: &str, name: &str, state: &str) -> Se
         kind: attn_protocol::SessionKind::Chat,
         bot: Some(bot_id.into()),
         directory: format!("/notebook/bots/{bot_id}").into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         state: attn_protocol::SessionState::from_wire(state),
         ..Session::default()
     }
@@ -167,7 +168,7 @@ pub(super) fn bot_desktop(
         .to_owned();
     Desktop {
         id: "work/desktop_1".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         name: "Work".into(),
         shortcut_slot: Some(1),
         order_key: "1".into(),
@@ -193,7 +194,7 @@ pub(super) fn bot_desktop(
 pub(super) fn arrangement(desktop: Desktop) -> Value {
     message(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: desktop.id.clone(),
             ..Profile::default()
@@ -313,9 +314,9 @@ fn bot_sessions_are_queued_and_closable_while_bots_enabled_is_off() {
 
     let mut initial = with_bots(
         InitialStateMessage {
-            selected_profile_id: Some("work".into()),
+            selected_profile_id: Some(ProfileID::new("work")),
             profiles: Some(vec![Profile {
-                id: "work".into(),
+                id: ProfileID::new("work"),
                 name: "Work".into(),
                 current_desktop_id: "work/desktop_1".into(),
                 ..Profile::default()
@@ -435,7 +436,7 @@ fn making_a_bot_from_sidebar_plus_opens_its_empty_chat() {
                 ..SessionRegisteredMessage::new()
             }),
             message(BotsUpdatedMessage {
-                profile_id: "work".into(),
+                profile_id: ProfileID::new("work"),
                 bots: vec![ledger],
                 ..BotsUpdatedMessage::new()
             }),
@@ -515,7 +516,7 @@ fn making_a_bot_from_sidebar_plus_opens_its_empty_chat() {
 pub(super) fn change_profile(world: &mut World, profile: &str) {
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: profile.into(),
+            id: ProfileID::new(profile),
             name: profile.into(),
             current_desktop_id: format!("{profile}-d1"),
             revision: 1,
@@ -523,7 +524,7 @@ pub(super) fn change_profile(world: &mut World, profile: &str) {
         },
         desktops: vec![Desktop {
             id: format!("{profile}-d1"),
-            profile_id: profile.into(),
+            profile_id: ProfileID::new(profile),
             order_key: "k1".into(),
             ..Desktop::default()
         }],
@@ -553,9 +554,9 @@ fn a_change_of_profile_closes_the_bot_name_card_and_leaves_what_it_was_making_to
     );
 
     world.daemon.emit(BotsUpdatedMessage {
-        profile_id: "home".into(),
+        profile_id: ProfileID::new("home"),
         bots: vec![Bot {
-            profile_id: "home".into(),
+            profile_id: ProfileID::new("home"),
             ..bot("home-ledger", "Ledger", "s-home-ledger")
         }],
         ..BotsUpdatedMessage::new()
@@ -614,9 +615,9 @@ fn bot_rows_say_busy_and_unread_and_block_normal_session_close() {
 
     let mut initial = with_bots(
         InitialStateMessage {
-            selected_profile_id: Some("work".into()),
+            selected_profile_id: Some(ProfileID::new("work")),
             profiles: Some(vec![Profile {
-                id: "work".into(),
+                id: ProfileID::new("work"),
                 name: "Work".into(),
                 current_desktop_id: "work/desktop_1".into(),
                 ..Profile::default()
@@ -690,9 +691,9 @@ fn bot_page_saves_multiline_instructions_with_keys_only_and_keeps_text_on_refusa
     let ledger_session = bot_session("s-ledger", "ledger", "Ledger", "idle");
     let initial = with_bots(
         InitialStateMessage {
-            selected_profile_id: Some("work".into()),
+            selected_profile_id: Some(ProfileID::new("work")),
             profiles: Some(vec![Profile {
-                id: "work".into(),
+                id: ProfileID::new("work"),
                 name: "Work".into(),
                 current_desktop_id: "work/desktop_1".into(),
                 ..Profile::default()
@@ -753,7 +754,7 @@ fn bot_page_saves_multiline_instructions_with_keys_only_and_keeps_text_on_refusa
                 "outcome": "ok"
             }),
             message(BotsUpdatedMessage {
-                profile_id: "work".into(),
+                profile_id: ProfileID::new("work"),
                 bots: vec![b.clone()],
                 ..BotsUpdatedMessage::new()
             }),
@@ -848,9 +849,9 @@ fn bot_page_profile_tab_shows_chat_model_and_confirms_removal() {
     let ledger_session = bot_session("s-ledger", "ledger", "Ledger", "idle");
     let initial = with_bots(
         InitialStateMessage {
-            selected_profile_id: Some("work".into()),
+            selected_profile_id: Some(ProfileID::new("work")),
             profiles: Some(vec![Profile {
-                id: "work".into(),
+                id: ProfileID::new("work"),
                 name: "Work".into(),
                 current_desktop_id: "work/desktop_1".into(),
                 ..Profile::default()
@@ -947,7 +948,7 @@ fn bot_page_profile_tab_shows_chat_model_and_confirms_removal() {
                 "outcome": "ok"
             }),
             message(BotsUpdatedMessage {
-                profile_id: "work".into(),
+                profile_id: ProfileID::new("work"),
                 bots: vec![],
                 ..BotsUpdatedMessage::new()
             }),
@@ -1045,9 +1046,9 @@ fn bot_page_and_sidebar_agree_on_non_ascii_mark_initial_and_color() {
     let orjan_session = bot_session("s-orjan", "orjan", "Örjan", "idle");
     let initial = with_bots(
         InitialStateMessage {
-            selected_profile_id: Some("work".into()),
+            selected_profile_id: Some(ProfileID::new("work")),
             profiles: Some(vec![Profile {
-                id: "work".into(),
+                id: ProfileID::new("work"),
                 name: "Work".into(),
                 current_desktop_id: "work/desktop_1".into(),
                 ..Profile::default()
@@ -1139,9 +1140,9 @@ fn bot_page_keeps_unsaved_edits_in_all_three_fields_across_script_restart() {
     let ledger_session = bot_session("s-ledger", "ledger", "Ledger", "idle");
     let initial = with_bots(
         InitialStateMessage {
-            selected_profile_id: Some("work".into()),
+            selected_profile_id: Some(ProfileID::new("work")),
             profiles: Some(vec![Profile {
-                id: "work".into(),
+                id: ProfileID::new("work"),
                 name: "Work".into(),
                 current_desktop_id: "work/desktop_1".into(),
                 ..Profile::default()
@@ -1311,7 +1312,7 @@ fn chat_model_from_off_desktop_tiles_opens_visible_picker_and_returns_focus() {
     let desktop_1 = bot_desktop("s-ledger", "Ledger", &[], 1);
     let desktop_2 = Desktop {
         id: "work/desktop_2".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         name: "Page".into(),
         shortcut_slot: Some(2),
         order_key: "2".into(),
@@ -1324,9 +1325,9 @@ fn chat_model_from_off_desktop_tiles_opens_visible_picker_and_returns_focus() {
 
     let initial = with_bots(
         InitialStateMessage {
-            selected_profile_id: Some("work".into()),
+            selected_profile_id: Some(ProfileID::new("work")),
             profiles: Some(vec![Profile {
-                id: "work".into(),
+                id: ProfileID::new("work"),
                 name: "Work".into(),
                 current_desktop_id: "work/desktop_1".into(),
                 ..Profile::default()
@@ -1428,7 +1429,7 @@ return {
 
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: "work/desktop_2".into(),
             ..Profile::default()
@@ -1531,9 +1532,9 @@ fn a_routine_chat_and_a_bots_worker_are_in_no_list_and_the_bots_row_opens_the_bo
     }
     let mut initial = with_bots(
         InitialStateMessage {
-            selected_profile_id: Some("work".into()),
+            selected_profile_id: Some(ProfileID::new("work")),
             profiles: Some(vec![Profile {
-                id: "work".into(),
+                id: ProfileID::new("work"),
                 name: "Work".into(),
                 current_desktop_id: "work/desktop_1".into(),
                 ..Profile::default()
@@ -1628,9 +1629,9 @@ fn the_header_of_a_bots_chat_waits_while_a_question_that_the_bot_passed_on_is_op
     };
     let initial = with_bots(
         InitialStateMessage {
-            selected_profile_id: Some("work".into()),
+            selected_profile_id: Some(ProfileID::new("work")),
             profiles: Some(vec![Profile {
-                id: "work".into(),
+                id: ProfileID::new("work"),
                 name: "Work".into(),
                 current_desktop_id: "work/desktop_1".into(),
                 ..Profile::default()
@@ -1649,7 +1650,7 @@ fn the_header_of_a_bots_chat_waits_while_a_question_that_the_bot_passed_on_is_op
     world.open_desktop();
     let header = |world: &mut World, asks| {
         world.daemon.emit(AsksUpdatedMessage {
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             asks,
             ..AsksUpdatedMessage::new()
         });
@@ -1670,9 +1671,9 @@ fn the_header_of_a_bots_chat_waits_while_a_question_that_the_bot_passed_on_is_op
 fn three_dots_stand_below_a_bots_last_words_until_it_is_done_with_the_persons_message() {
     let initial = with_bots(
         InitialStateMessage {
-            selected_profile_id: Some("work".into()),
+            selected_profile_id: Some(ProfileID::new("work")),
             profiles: Some(vec![Profile {
-                id: "work".into(),
+                id: ProfileID::new("work"),
                 name: "Work".into(),
                 current_desktop_id: "work/desktop_1".into(),
                 ..Profile::default()

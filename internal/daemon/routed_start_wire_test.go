@@ -173,7 +173,7 @@ func (o *routedOutpost) offers(harnesses ...protocol.Harness) {
 func routedStart(app *testworld.Peer, repository string, host string) protocol.SpawnSessionMessage {
 	msg := protocol.SpawnSessionMessage{
 		Cmd: protocol.CmdSpawnSession, ID: protocol.SessionID(uuid.NewString()), Agent: protocol.AgentShellValue,
-		ProfileID: app.SelectedProfile(), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30, Repository: protocol.Ptr(repository),
+		ProfileID: protocol.ProfileID(app.SelectedProfile()), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30, Repository: protocol.Ptr(repository),
 	}
 	if host != "" {
 		msg.Host = protocol.Ptr(host)

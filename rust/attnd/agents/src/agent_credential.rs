@@ -313,7 +313,10 @@ impl Daemon {
             .await;
         Caller {
             session: session.into(),
-            profile: row.map(|row| row.profile_id).unwrap_or_default(),
+            profile: row
+                .map(|row| row.profile_id)
+                .unwrap_or_default()
+                .into_inner(),
             ..Caller::default()
         }
     }

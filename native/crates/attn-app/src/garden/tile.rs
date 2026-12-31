@@ -120,7 +120,7 @@ fn page(
         return super::zoomed(zoom, note);
     };
     let can_reveal = held.is_some()
-        || document.is_some_and(|d| d.seed.profile_id == reads.facts.profiles.selected);
+        || document.is_some_and(|d| d.seed.profile_id.as_str() == reads.facts.profiles.selected);
     let in_panel = matches!(sheet.go, Go::Panel { .. });
     let to_garden = can_reveal.then(|| {
         let id = id.to_owned();

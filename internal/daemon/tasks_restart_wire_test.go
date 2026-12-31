@@ -36,7 +36,7 @@ func TestATaskThatFailedForGoodIsStillListedWithItsCauseAfterARestart(t *testing
 			t.Errorf("after a restart the dead tasks are %+v, want %+v unchanged", after, before)
 		}
 
-		sideApp := w.AppOn(createProfile(w.App(), "Side").ID)
+		sideApp := w.AppOn(string(createProfile(w.App(), "Side").ID))
 		w.Spawn(sideApp, fakeagent.Claude, w.Path("side-shop"), func(m *protocol.SpawnSessionMessage) {
 			m.InitialPrompt = protocol.Ptr("the checkout form rejects valid cards")
 		})

@@ -593,7 +593,7 @@ fn launch_tab(state: &State, member: &CrewMember, t: &Tokens) -> Vec<Block> {
         key: format!("crew.launch.{}", member.id),
         kind: attn_protocol::LaunchDesktopKind::Crew,
         item_id: member.id.clone(),
-        profile_id: member.profile_id.clone(),
+        profile_id: member.profile_id.to_string(),
         default_name: if member.name.is_empty() {
             member.id.clone()
         } else {

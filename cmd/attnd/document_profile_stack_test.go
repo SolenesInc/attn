@@ -83,7 +83,7 @@ func TestAMarkdownDocumentIsReadAndSavedOnlyForTheProfileItIsOpenTo(t *testing.T
 		refused("the app", app, named(kept, shown), kept, "data folder")
 		refused("the app", app, named(machine.others, shown), machine.others, "another profile's Notebook")
 		refused("the app", app, named(through, shown), through, "another profile's Notebook")
-		refused("the app for a third profile", app, named(machine.others, third.Profile.ID), machine.others, "another profile")
+		refused("the app for a third profile", app, named(machine.others, string(third.Profile.ID)), machine.others, "another profile")
 		refused("a client that is not the app", pair.Home.App(), named(plain, shown), plain, "authenticated attn app")
 		refused("a client that is not the app and names no profile", pair.Home.App(), func() documentRequest { return documentRequest{"path": plain}.on(machine.host) }, plain, "authenticated attn app")
 

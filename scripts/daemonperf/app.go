@@ -238,7 +238,7 @@ func (a *app) spawn(agent, cwd string) (string, error) {
 	id := uuid.NewString()
 	out, err := a.request(protocol.SpawnSessionMessage{
 		Cmd: protocol.CmdSpawnSession, ID: protocol.SessionID(id), Agent: agent, Cwd: cwd,
-		ProfileID: a.profile, Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30,
+		ProfileID: protocol.ProfileID(a.profile), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30,
 	}, protocol.EventSpawnResult, "id", id)
 	if err == nil && !out.Success {
 		err = errors.New(out.Error)

@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use attn_protocol::{
     Desktop, HarnessCatalogMessage, InitialStateMessage, ModuleScreen, ModuleSourceEvent, PR,
-    PRsUpdatedMessage, Profile, TilePoint, TileRequestMessage,
+    PRsUpdatedMessage, Profile, ProfileID, TilePoint, TileRequestMessage,
 };
 use attn_testkit::tree::{below, pane, row};
 use attn_testkit::{Daemon, Target, World};
@@ -18,7 +18,7 @@ pub(super) fn pull_requests_module() -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "pull-requests".into(),
         title: "Pull requests".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         version: 0,
         built_in: Some(true),
         files: BTreeMap::from([(
@@ -290,7 +290,7 @@ fn home_keeps_its_own_tiles_in_the_window_and_lets_a_docked_sessions_module_pop_
     };
     let home = Desktop {
         id: "work/home".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         kind: attn_protocol::DesktopKind::Home,
         order_key: "a".into(),
         tree_json: row([
@@ -311,9 +311,9 @@ fn home_keeps_its_own_tiles_in_the_window_and_lets_a_docked_sessions_module_pop_
         ..Desktop::default()
     };
     let daemon = Daemon::scripted().state(InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: "work/home".into(),
             ..Profile::default()
@@ -667,7 +667,7 @@ return {
     plugin_world.daemon.emit(ModuleSourceEvent {
         module: "acme-prs".into(),
         title: "Acme PRs".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         version: 0,
         built_in: None,
         files: BTreeMap::from([("main.luau".to_owned(), plugin_script.to_owned())]),

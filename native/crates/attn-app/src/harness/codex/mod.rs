@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use attn_protocol::{
-    InstallCodexUpdateMessage, RestartSharedCodexMessage, SessionID, SharedCodexBlocker,
+    InstallCodexUpdateMessage, ProfileID, RestartSharedCodexMessage, SessionID, SharedCodexBlocker,
     SharedCodexBlockerReason, SharedCodexRestart, SharedCodexState,
 };
 use attn_ui::blocks::{Actions, Banner, BannerTone, Block, List};
@@ -303,7 +303,7 @@ fn restart(state: &mut State, now: bool, tx: &mut Tx) {
     }
     state.ask(
         |request_id| RestartSharedCodexMessage {
-            profile_id,
+            profile_id: ProfileID::new(profile_id),
             now,
             request_id: Some(request_id),
             ..RestartSharedCodexMessage::new()

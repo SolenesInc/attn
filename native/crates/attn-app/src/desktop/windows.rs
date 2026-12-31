@@ -335,7 +335,7 @@ pub(crate) fn follow(state: &mut State, tiles_moved: bool) {
     let wanted: Vec<Held> = facts
         .desktops
         .iter()
-        .filter(|d| desk && d.profile_id == facts.profiles.selected)
+        .filter(|d| desk && d.profile_id.as_str() == facts.profiles.selected)
         .filter_map(|d| Some((d, d.tree()?)))
         .flat_map(|(d, tree)| {
             tree.popped()

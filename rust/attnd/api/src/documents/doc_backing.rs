@@ -3,7 +3,7 @@ use std::sync::Arc;
 use attn_documents::fsdoc::Written;
 use attn_documents::notebook::SelfWrite;
 use attn_documents::{attndoc, fsdoc, notebook};
-use attn_protocol::{TileDocumentReadMessage, TileDocumentWriteMessage};
+use attn_protocol::{ProfileID, TileDocumentReadMessage, TileDocumentWriteMessage};
 use attn_rt::{CancelCtx, files};
 
 use crate::prelude::*;
@@ -67,7 +67,7 @@ impl DocBacking {
                 let asked = TileDocumentReadMessage {
                     host: Some(host.clone()),
                     path: path.clone(),
-                    profile_id: profile_id.clone(),
+                    profile_id: ProfileID::new(profile_id),
                     ..TileDocumentReadMessage::default()
                 };
                 let document = d.call_tile_document_read(&ctx, asked).await?;
@@ -140,7 +140,7 @@ impl DocBacking {
                 let asked = TileDocumentWriteMessage {
                     host: Some(host.clone()),
                     path: path.clone(),
-                    profile_id: profile_id.clone(),
+                    profile_id: ProfileID::new(profile_id),
                     content: text.to_owned(),
                     base_hash: (!base_hash.is_empty()).then(|| base_hash.to_owned()),
                     ..TileDocumentWriteMessage::default()

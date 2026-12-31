@@ -4,7 +4,7 @@ use attn_asks::automation::LaunchSpec;
 use attn_foundation::command::HandlerError;
 use attn_garden::profiles::{Placement, Profile};
 use attn_harness::harness::{ConversationRef, Installation, Kind, Request};
-use attn_protocol::{LinkRenameMessage, Session, SessionLedgerEntry};
+use attn_protocol::{LinkRenameMessage, ProfileID, Session, SessionLedgerEntry};
 use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
 
@@ -114,7 +114,7 @@ impl Daemon {
         Some(false)
     }
 
-    pub async fn caller_profile(&self, session: &str) -> Result<String, String> {
+    pub async fn caller_profile(&self, session: &str) -> Result<ProfileID, String> {
         if session.is_empty() {
             let recent = self.store.most_recently_used_profile().await;
             return recent
@@ -126,7 +126,7 @@ impl Daemon {
             .session_profile_id(session)
             .await
             .map_err(|err| format!("resolve the profile of calling session {session}: {err}"))?;
-        let owner = owner.trim();
+        let owner = owner.as_str().trim();
         if owner.is_empty() {
             return Err("missing profile_id: every agent belongs to a profile".to_owned());
         }
@@ -154,17 +154,23 @@ impl Daemon {
         if caller.is_empty() || id.as_str() == caller {
             return Ok(());
         }
-        let known = self.store.for_profile(profile).session(caller).await;
+        let known = self
+            .store
+            .for_profile(profile.as_str())
+            .session(caller)
+            .await;
         if known.is_none() {
             return Err(format!("unknown live session {id}").into());
         }
         if self
-            .chief_of_profile(profile)
+            .chief_of_profile(profile.as_str())
             .await
             .as_ref()
             .map(attn_protocol::SessionID::as_str)
             == Some(caller)
-            || self.in_delegation_chain(caller, profile, id.as_str()).await
+            || self
+                .in_delegation_chain(caller, profile.as_str(), id.as_str())
+                .await
         {
             return Ok(());
         }

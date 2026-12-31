@@ -550,7 +550,7 @@ func TestAsksBelongToTheAskingSessionsProfile(t *testing.T) {
 	setSetting(t, app, "asks_enabled", "true")
 	home := app.SelectedProfile()
 	side := createProfile(app, "Side")
-	sideApp := w.AppOn(side.ID)
+	sideApp := w.AppOn(string(side.ID))
 	homeAsker := w.Spawn(app, fakeagent.Claude, w.Path("home"))
 	w.Launched(homeAsker)
 	sideAsker := w.Spawn(sideApp, fakeagent.Claude, w.Path("side"))
@@ -565,11 +565,11 @@ func TestAsksBelongToTheAskingSessionsProfile(t *testing.T) {
 	}
 	only := func(profile, id string) func(protocol.AsksUpdatedMessage) bool {
 		return func(m protocol.AsksUpdatedMessage) bool {
-			return m.ProfileID == profile && len(m.Asks) == 1 && m.Asks[0].ID == id
+			return string(m.ProfileID) == profile && len(m.Asks) == 1 && m.Asks[0].ID == id
 		}
 	}
 	testworld.Await(app, protocol.EventAsksUpdated, only(home, homeAsk.ID))
-	testworld.Await(sideApp, protocol.EventAsksUpdated, only(side.ID, sideAsk.ID))
+	testworld.Await(sideApp, protocol.EventAsksUpdated, only(string(side.ID), sideAsk.ID))
 
 	crossed := testworld.Request(sideApp, protocol.AskAnswerMessage{
 		Cmd: protocol.CmdAskAnswer, RequestID: "across", AskID: homeAsk.ID, Answers: []protocol.AskAnswer{}, Note: protocol.Ptr("from the side"),
@@ -587,8 +587,8 @@ func TestAsksBelongToTheAskingSessionsProfile(t *testing.T) {
 		t.Fatal("an app on another profile saved a draft of the ask")
 	}
 
-	selectProfile(app, side.ID)
-	testworld.Await(app, protocol.EventAsksUpdated, only(side.ID, sideAsk.ID))
+	selectProfile(app, string(side.ID))
+	testworld.Await(app, protocol.EventAsksUpdated, only(string(side.ID), sideAsk.ID))
 	if shown := w.AppOn(home).Initial.Asks; len(shown) != 1 || shown[0].ID != homeAsk.ID {
 		t.Fatalf("the home profile starts with %+v, want only its own ask", shown)
 	}
@@ -916,7 +916,7 @@ func TestAnAgentReadsAndWithdrawsTheAsksOfTheAgentsItOversees(t *testing.T) {
 	startConfiguredChief(t, w, cli)
 	chief := chiefSession(t, cli)
 	side := createProfile(app, "Side")
-	sideAsker := w.Spawn(w.AppOn(side.ID), fakeagent.Claude, w.Path("side"))
+	sideAsker := w.Spawn(w.AppOn(string(side.ID)), fakeagent.Claude, w.Path("side"))
 	w.Launched(sideAsker)
 	sideAsk, err := cli.AskOpen(protocol.SessionID(sideAsker), "", cacheAsk, "", w.Path("side"))
 	if err != nil {

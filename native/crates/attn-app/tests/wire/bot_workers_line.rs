@@ -1,6 +1,6 @@
 use attn_protocol::{
     Ask, AsksUpdatedMessage, GardenPlotReadMessage, GardenSeedsUpdatedMessage, InitialStateMessage,
-    Profile, Seed, SeedAnswer, SeedEdge, SeedResult, SeedWaitView, Session,
+    Profile, ProfileID, Seed, SeedAnswer, SeedEdge, SeedResult, SeedWaitView, Session,
     SessionStateChangedMessage, SessionUnregisteredMessage,
 };
 use attn_testkit::{Daemon, Target, World};
@@ -14,7 +14,7 @@ const BOT_CHAT: &str = "s-iris";
 fn seed(id: &str, title: &str, agent: &str, pulse: &str) -> Seed {
     Seed {
         id: id.into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         title: title.into(),
         status: "growing".into(),
         pulse: Some(pulse.into()),
@@ -50,7 +50,7 @@ fn worker(id: &str, state: &str, seed: &str) -> Session {
         label: id.into(),
         agent: "claude".into(),
         kind: attn_protocol::SessionKind::Terminal,
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         directory: "/notebook/bots/iris".into(),
         state: attn_protocol::SessionState::from_wire(state),
         seed_id: Some(seed.into()),
@@ -71,7 +71,7 @@ fn said(id: &str, text: &str, entry: usize) -> Value {
 
 fn garden(seeds: &[Seed]) -> GardenSeedsUpdatedMessage {
     GardenSeedsUpdatedMessage {
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         total: seeds.len() as i64,
         seeds: seeds.to_vec(),
         ..GardenSeedsUpdatedMessage::new()
@@ -103,9 +103,9 @@ fn home_of(seeds: &[Seed], workers: Vec<Session>) -> InitialStateMessage {
     sessions.extend(workers);
     with_bots(
         InitialStateMessage {
-            selected_profile_id: Some("work".into()),
+            selected_profile_id: Some(ProfileID::new("work")),
             profiles: Some(vec![Profile {
-                id: "work".into(),
+                id: ProfileID::new("work"),
                 name: "Work".into(),
                 current_desktop_id: "work/desktop_1".into(),
                 ..Profile::default()
@@ -397,7 +397,7 @@ fn a_closed_line_shows_who_needs_somebody_and_the_keyboard_opens_the_rows_and_a_
         ],
     );
     world.daemon.emit(AsksUpdatedMessage {
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         asks: vec![Ask {
             id: "a-backups".into(),
             session_id: attn_protocol::SessionID::new("w4"),

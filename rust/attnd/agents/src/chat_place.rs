@@ -48,10 +48,12 @@ impl Daemon {
             );
             return Err(refuse(CODE_NOT_FOUND, why).into());
         }
-        self.require_chat_screen(&profile, module, screen).await?;
+        self.require_chat_screen(profile.as_str(), module, screen)
+            .await?;
         let subject = match &args.subject {
             Some(subject) => {
-                self.require_subject_in_profile(&profile, subject).await?;
+                self.require_subject_in_profile(profile.as_str(), subject)
+                    .await?;
                 Some(serde_json::from_str(subject.get())?)
             }
             None => None,

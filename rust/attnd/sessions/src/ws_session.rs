@@ -69,10 +69,10 @@ impl Daemon {
         _: ListArgs,
     ) -> Result<Then, HandlerError> {
         let mut profiles = self.live_protocol_profiles().await?;
-        profiles.retain(|profile| caller.sees(&profile.id));
+        profiles.retain(|profile| caller.sees(profile.id.as_str()));
         let sessions = self.sessions_for_caller(&caller).await;
         let mut sessions = self.sessions_for_broadcast(sessions).await;
-        sessions.retain(|session| caller.sees(&session.profile_id));
+        sessions.retain(|session| caller.sees(session.profile_id.as_str()));
         let mut tended = self.tended_seeds(&caller.profile).await?;
         let sessions = sessions.into_iter().map(|session| ListedSession {
             tended_seeds: tended.remove(&session.id).unwrap_or_default(),
@@ -99,7 +99,7 @@ impl Daemon {
             }
             profile => self.store.for_profile(profile).sessions(&filter).await,
         };
-        profiles.retain(|profile| from.profile.is_empty() || profile.id == from.profile);
+        profiles.retain(|profile| from.profile.is_empty() || profile.id.as_str() == from.profile);
         let sessions = self.sessions_for_broadcast(sessions).await;
         json!({"ok": true, "sessions": sessions, "profiles": profiles})
     }

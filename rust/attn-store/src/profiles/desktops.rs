@@ -101,7 +101,7 @@ fn make_current(at: &Arranging, profile: &mut Profile, desktop_id: &str) -> Resu
     profile.last_used_at = at.now.into();
     at.tx.exec(
         "UPDATE profiles SET current_desktop_id = ?, last_used_at = ? WHERE id = ?",
-        [desktop_id, at.now, &profile.id],
+        [desktop_id, at.now, profile.id.as_str()],
     )?;
     Ok(())
 }
@@ -236,8 +236,8 @@ impl Store {
             let desktop = load_desktop(at.tx, &id)?;
             require_revision("desktop", &id, expected_revision, desktop.revision)?;
             refuse_home_desktop(&desktop, "Home cannot be closed; close its tiles instead")?;
-            let mut profile = load_live_profile(at.tx, &desktop.profile_id)?;
-            let desktops = profile_desktops(at.tx, &profile.id)?;
+            let mut profile = load_live_profile(at.tx, desktop.profile_id.as_str())?;
+            let desktops = profile_desktops(at.tx, profile.id.as_str())?;
             let desktops = at.store.listed_desktops(desktops);
             if desktops.len() == 1 {
                 let reason = format!("Cannot close the only desktop in profile {}", profile.name);
@@ -268,7 +268,7 @@ impl Store {
         let set = move |at: &Arranging| {
             let mut profile = load_live_profile(at.tx, &profile_id)?;
             let desktop = load_desktop(at.tx, &desktop_id)?;
-            if desktop.profile_id != profile_id {
+            if desktop.profile_id.as_str() != profile_id {
                 let reason = format!(
                     "desktop {desktop_id} belongs to profile {}, not {profile_id}",
                     desktop.profile_id
@@ -296,7 +296,7 @@ impl Store {
             if !layouttree::has_leaf(&desktop.tree, &pane_id) {
                 return Err(no_leaf(&pane_id, &desktop_id));
             }
-            let mut profile = load_live_profile(at.tx, &desktop.profile_id)?;
+            let mut profile = load_live_profile(at.tx, desktop.profile_id.as_str())?;
             let desktop = save_focus(at, desktop, &pane_id)?;
             touch_profile_use(at, &mut profile)?;
             Ok((profile, desktop))
@@ -322,7 +322,7 @@ impl Store {
             if at.store.unlisted_home(&desktop) {
                 return Err(refused(ProfileErrorCode::Invalid, HOME_UNLISTED));
             }
-            let profile = load_live_profile(at.tx, &desktop.profile_id)?;
+            let profile = load_live_profile(at.tx, desktop.profile_id.as_str())?;
             let (profile, desktop) = show_leaf(at, profile, desktop, &leaf_id)?;
             Ok((profile, desktop, leaf_id))
         };

@@ -1,5 +1,5 @@
 use attn_protocol::{
-    Profile, ProfileActionResultMessage, ProfileCreateMessage, ProfileDeleteMessage,
+    Profile, ProfileActionResultMessage, ProfileCreateMessage, ProfileDeleteMessage, ProfileID,
     ProfileRenameMessage, ProfileSelectMessage,
 };
 use attn_tile::give_way::{self, Frees, GivesWay};
@@ -130,7 +130,7 @@ pub(crate) fn on_modifiers(state: &mut State, mods: Mods, tx: &mut Tx) -> bool {
     let Some(profile) = highlighted(state).filter(|_| listing).map(|p| p.id.clone()) else {
         return false;
     };
-    choose(state, &profile, tx);
+    choose(state, profile.as_str(), tx);
     true
 }
 
@@ -187,7 +187,7 @@ fn name_of(state: &State, profile: &str) -> Option<String> {
         .profiles
         .all
         .iter()
-        .find(|p| p.id == profile)
+        .find(|p| p.id.as_str() == profile)
         .map(|p| p.name.clone())
 }
 
@@ -199,7 +199,7 @@ fn step(state: &mut State, by: i64) {
     };
     let next = (at as i64 + by).rem_euclid(profiles.len() as i64) as usize;
     let id = profiles[next].id.clone();
-    state.window.profile_switcher.highlighted = Some(id);
+    state.window.profile_switcher.highlighted = Some(id.into_inner());
 }
 
 pub(crate) fn select(state: &mut State, profile: &str, tx: &mut Tx) {
@@ -210,7 +210,7 @@ pub(crate) fn select(state: &mut State, profile: &str, tx: &mut Tx) {
     state.act(
         |id| ProfileSelectMessage {
             request_id: id,
-            profile_id: profile,
+            profile_id: ProfileID::new(profile),
             ..ProfileSelectMessage::new()
         },
         Refused::Bare,
@@ -338,7 +338,7 @@ fn rename(state: &mut State, profile: String, name: String, tx: &mut Tx) {
     state.ask(
         |id| ProfileRenameMessage {
             request_id: id,
-            profile_id: profile,
+            profile_id: ProfileID::new(profile),
             name,
             expected_revision: revision,
             ..ProfileRenameMessage::new()
@@ -368,7 +368,7 @@ fn delete(state: &mut State, tx: &mut Tx) {
     state.ask(
         |id| ProfileDeleteMessage {
             request_id: id,
-            profile_id: profile,
+            profile_id: ProfileID::new(profile),
             expected_revision: revision,
             ..ProfileDeleteMessage::new()
         },
@@ -387,7 +387,7 @@ fn revision_of(state: &State, profile: &str) -> Option<i64> {
         .profiles
         .all
         .iter()
-        .find(|p| p.id == profile)
+        .find(|p| p.id.as_str() == profile)
         .map(|p| p.revision)
 }
 
@@ -421,10 +421,10 @@ fn key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     match &crate::vim::list_key(&state.facts.settings, ev) {
         Key::Down => step(state, 1),
         Key::Up => step(state, -1),
-        Key::Enter if on_menu => choose(state, &focused, tx),
-        Key::Backspace | Key::Delete => start_delete(state, &focused, tx),
+        Key::Enter if on_menu => choose(state, focused.as_str(), tx),
+        Key::Backspace | Key::Delete => start_delete(state, focused.as_str(), tx),
         Key::Text(t) if t.eq_ignore_ascii_case("n") => start_new(state, tx),
-        Key::Text(t) if t.eq_ignore_ascii_case("r") => start_rename(state, &focused, tx),
+        Key::Text(t) if t.eq_ignore_ascii_case("r") => start_rename(state, focused.as_str(), tx),
         _ => return false,
     }
     true
@@ -534,7 +534,7 @@ fn list(state: &State, t: &Tokens) -> Vec<El> {
     ordered(state)
         .into_iter()
         .map(|profile| {
-            let current = profile.id == state.facts.profiles.selected;
+            let current = profile.id.as_str() == state.facts.profiles.selected;
             let lit = Some(&profile.id) == highlighted.as_ref();
             profile_row(profile, current, lit, t)
         })
@@ -553,7 +553,7 @@ fn profile_row(profile: &Profile, current: bool, lit: bool, t: &Tokens) -> El {
     .help("Rename  R")
     .on_press({
         let id = id.clone();
-        move |state: &mut State, tx: &mut Tx| start_rename(state, &id, tx)
+        move |state: &mut State, tx: &mut Tx| start_rename(state, id.as_str(), tx)
     })
     .build(t);
     let delete = icon_button(
@@ -565,7 +565,7 @@ fn profile_row(profile: &Profile, current: bool, lit: bool, t: &Tokens) -> El {
     .help("Delete  ⌫")
     .on_press({
         let id = id.clone();
-        move |state: &mut State, tx: &mut Tx| start_delete(state, &id, tx)
+        move |state: &mut State, tx: &mut Tx| start_delete(state, id.as_str(), tx)
     })
     .build(t);
     ListRow::new(format!("profile-switcher.row.{id}"), name.clone())
@@ -581,7 +581,7 @@ fn profile_row(profile: &Profile, current: bool, lit: bool, t: &Tokens) -> El {
         .select_role("menuitem")
         .select(format!("{CHOOSE}{id}"), name, {
             let id = id.clone();
-            move |state: &mut State, tx: &mut Tx| choose(state, &id, tx)
+            move |state: &mut State, tx: &mut Tx| choose(state, id.as_str(), tx)
         })
         .build(t)
 }

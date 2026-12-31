@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use attn_protocol::{ModuleScreen, ModuleSourceEvent, TilePoint, TileRequestMessage};
+use attn_protocol::{ModuleScreen, ModuleSourceEvent, ProfileID, TilePoint, TileRequestMessage};
 use attn_testkit::{Answer, Request, Target, World};
 use base64::Engine as _;
 use serde_json::{Value, json};
@@ -73,7 +73,7 @@ fn board(script: &str) -> World {
     let module = ModuleSourceEvent {
         module: "board".into(),
         title: "Board of plans".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         files: BTreeMap::from([("board.luau".to_owned(), script.to_owned())]),
         screens: vec![ModuleScreen {
             name: "board".into(),

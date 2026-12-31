@@ -341,7 +341,7 @@ fn chat_placement(facts: &Facts, session_id: &str) -> Option<(String, String)> {
     facts
         .desktops
         .iter()
-        .filter(|d| &d.profile_id == profile)
+        .filter(|d| d.profile_id.as_str() == profile)
         .find_map(pane_on)
 }
 
@@ -434,7 +434,7 @@ fn close_bot_page_tiles(state: &mut State, bot_id: &str, tx: &mut Tx) {
         .facts
         .desktops
         .iter()
-        .filter(|d| d.profile_id == state.facts.profiles.selected)
+        .filter(|d| d.profile_id.as_str() == state.facts.profiles.selected)
         .flat_map(|d| {
             d.leaves().into_iter().filter_map(move |leaf| {
                 let (kind, params) = leaf.tile()?;

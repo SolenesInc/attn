@@ -4,7 +4,9 @@ use std::sync::Arc;
 use attn_documents::notebook;
 use attn_documents::notebook::{Entry, Store};
 use attn_foundation::{config, setting};
-use attn_protocol::{NotebookBacklinksMessage, NotebookBacklinksResultMessage, NotebookEntry};
+use attn_protocol::{
+    NotebookBacklinksMessage, NotebookBacklinksResultMessage, NotebookEntry, ProfileID,
+};
 use attn_rt::files;
 use attn_rt::files::Fs;
 use attn_rt::receive::From;
@@ -139,7 +141,7 @@ impl Daemon {
         Ok((root, !made.is_empty()))
     }
 
-    pub async fn session_notebook_profile(&self, session: &str) -> Result<String, String> {
+    pub async fn session_notebook_profile(&self, session: &str) -> Result<ProfileID, String> {
         let session = session.trim();
         if !self.enrollment_status().is_outpost() {
             return self.caller_profile(session).await;

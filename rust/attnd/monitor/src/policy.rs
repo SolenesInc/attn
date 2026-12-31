@@ -111,8 +111,8 @@ impl Daemon {
         };
         self.monitors.index.note_kind(session, row.kind.as_str());
         let dispatches = &sources.dispatches;
-        let worker_of = dispatches.bot_of_worker(session, &row.profile_id, &sources.bots);
-        let chief = sources.chiefs.get(&row.profile_id);
+        let worker_of = dispatches.bot_of_worker(session, row.profile_id.as_str(), &sources.bots);
+        let chief = sources.chiefs.get(row.profile_id.as_str());
         let titles_allowed = sources.titles
             && !policy.crew_bound
             && self

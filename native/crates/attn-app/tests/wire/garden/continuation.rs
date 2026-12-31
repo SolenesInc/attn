@@ -1,6 +1,6 @@
 use attn_protocol::{
     Desktop, DesktopPane, GardenSeedsChangedMessage, InitialStateMessage, OpenSeedResultMessage,
-    OutpostInfo, OutpostsUpdatedMessage, Profile, ProfileArrangementChangedMessage,
+    OutpostInfo, OutpostsUpdatedMessage, Profile, ProfileArrangementChangedMessage, ProfileID,
     SeedContinuation, SeedResumeResultMessage, SeedSendToChiefResultMessage,
 };
 use attn_testkit::{Request, Target, World, tree};
@@ -168,7 +168,7 @@ fn seed_tile(session: &str) -> Value {
 
 fn profile() -> Profile {
     Profile {
-        id: PROFILE.into(),
+        id: ProfileID::new(PROFILE),
         name: "Work".into(),
         current_desktop_id: DESKTOP.into(),
         ..Profile::default()
@@ -189,7 +189,7 @@ fn desktop(tiles: Vec<Value>, active: &str) -> Desktop {
     };
     Desktop {
         id: DESKTOP.into(),
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         name: "Desktop 1".into(),
         shortcut_slot: Some(1),
         order_key: "1".into(),
@@ -379,7 +379,7 @@ fn offers_resume_of_an_outpost_session_and_reads_the_seed_again_when_the_outpost
 
     world.daemon.on("seed_document_get", |_: &Request| ());
     world.daemon.emit(GardenSeedsChangedMessage {
-        profile_id: PROFILE.into(),
+        profile_id: ProfileID::new(PROFILE),
         order: vec!["s-cont11".into()],
         seeds: Vec::new(),
         total: 1,

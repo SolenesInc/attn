@@ -396,18 +396,18 @@ func TestQuickCapturesBelongToTheirProfileAcrossInboxReadsAndRestart(t *testing.
 		a := w.TrustedApp()
 		profileA := a.SelectedProfile()
 		profileB := createProfile(w.App(), "Other quick captures").ID
-		b := w.TrustedApp(profileB)
+		b := w.TrustedApp(string(profileB))
 		cli := w.Client()
 		chiefs := map[string]*terminalClaude{}
 		chiefMailboxes := map[string]protocol.QuickCaptureMailbox{}
-		for _, profile := range []string{profileA, profileB} {
+		for _, profile := range []string{profileA, string(profileB)} {
 			scoped := cli.WithGardenProfile(profile, "")
 			chiefMailboxes[profile] = toMember(chiefOfRoster(t, crewRoster(t, scoped)).ID)
 			setCrew(t, scoped, "chief", protocol.CrewSetMessage{Agent: protocol.Ptr("claude")})
 			chiefs[profile] = w.bootTerminalClaude(t, string(startCrew(t, scoped, "chief", "").SessionID))
 			chiefs[profile].reply("Ready. <!-- attn:state=idle -->")
 		}
-		chiefA, chiefB := protocol.SessionID(chiefs[profileA].id), protocol.SessionID(chiefs[profileB].id)
+		chiefA, chiefB := protocol.SessionID(chiefs[profileA].id), protocol.SessionID(chiefs[string(profileB)].id)
 		quickCapture, file, fileB := uuid.NewString(), uuid.NewString(), uuid.NewString()
 		bytesA, bytesB := []byte("profile A file"), []byte("profile B file")
 		uploadQuickCapture(t, a, quickCapture, file, bytesA, true)
@@ -417,7 +417,7 @@ func TestQuickCapturesBelongToTheirProfileAcrossInboxReadsAndRestart(t *testing.
 		}
 		w.advance(0)
 		receipt := testworld.Await[protocol.QuickCaptureReadMessage](a, protocol.EventQuickCaptureRead, func(e protocol.QuickCaptureReadMessage) bool {
-			return e.CaptureID == quickCapture && e.ProfileID == profileA
+			return e.CaptureID == quickCapture && string(e.ProfileID) == profileA
 		})
 
 		if _, err := b.QuickCapture(protocol.QuickCaptureGetMessage{Cmd: protocol.CmdQuickCaptureGet, CaptureID: quickCapture}); client.ErrorCode(err) != protocol.ErrorCodeQuickCaptureNotFound {
@@ -465,7 +465,7 @@ func TestQuickCapturesBelongToTheirProfileAcrossInboxReadsAndRestart(t *testing.
 		uploadQuickCapture(t, b, quickCapture, fileB, bytesB, true)
 		msg.AttachmentIds = []string{fileB}
 		msg.Content = "B request"
-		msg.Mailbox = chiefMailboxes[profileB]
+		msg.Mailbox = chiefMailboxes[string(profileB)]
 		if _, err := b.QuickCapture(msg); err != nil {
 			t.Fatal(err)
 		}
@@ -505,7 +505,7 @@ func TestQuickCapturesBelongToTheirProfileAcrossInboxReadsAndRestart(t *testing.
 			profile string
 			file    string
 			bytes   []byte
-		}{{profileA, file, bytesA}, {profileB, fileB, bytesB}} {
+		}{{profileA, file, bytesA}, {string(profileB), fileB, bytesB}} {
 			app := w.TrustedApp(owner.profile)
 			if got := w.ReadFile(app, testworld.AttachmentOf(owner.file)); !bytes.Equal(got, owner.bytes) {
 				t.Fatalf("profile %s opens its file as %q", owner.profile, got)
@@ -514,7 +514,7 @@ func TestQuickCapturesBelongToTheirProfileAcrossInboxReadsAndRestart(t *testing.
 				t.Fatal("read receipt lost on restart")
 			}
 		}
-		b = w.TrustedApp(profileB)
+		b = w.TrustedApp(string(profileB))
 		if _, err := b.QuickCapture(protocol.QuickCaptureSendMessage{Cmd: protocol.CmdQuickCaptureSend, ProfileID: protocol.Ptr(protocol.ProfileRef(profileA)), CaptureID: uuid.NewString(), Mailbox: msg.Mailbox, Content: "queued A request", AttachmentIds: []string{}}); err == nil {
 			t.Fatal("profile switch redirected queued quick capture")
 		}

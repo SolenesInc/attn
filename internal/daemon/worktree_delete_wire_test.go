@@ -135,7 +135,7 @@ func TestADeleteKeepsAWorktreeAProgramWorksInUntilItStops(t *testing.T) {
 func TestADeleteNeverNamesOrClosesAnotherProfilesSessions(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
-	side := w.AppOn(createProfile(app, "Side").ID)
+	side := w.AppOn(string(createProfile(app, "Side").ID))
 	repo := newRepo(t, "shop")
 	path := createWorktree(t, app, repo, "feat-both")
 	spawn := func(peer *testworld.Peer, label string) string {

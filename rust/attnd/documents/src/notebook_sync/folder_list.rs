@@ -7,7 +7,7 @@ use std::time::SystemTime;
 use attn_documents::notebook;
 use attn_documents::notebook::outpost_copy_root;
 use attn_links::bridge::Conn;
-use attn_protocol::{NotebookFoldersMessage, NotebookSyncFolder};
+use attn_protocol::{NotebookFoldersMessage, NotebookSyncFolder, ProfileID};
 use attn_rt::golang::{filepath, quote};
 use attn_rt::receive::PartError;
 use attn_rt::{CancelCtx, files, golang};
@@ -71,8 +71,9 @@ fn list_outpost_folders(
                 ..FolderState::default()
             };
         }
-        entry.profiles = folder.profiles;
-        entry.own_instructions = folder.own_instructions.unwrap_or_default();
+        let ids = |ids: Vec<ProfileID>| ids.into_iter().map(ProfileID::into_inner).collect();
+        entry.profiles = ids(folder.profiles);
+        entry.own_instructions = ids(folder.own_instructions.unwrap_or_default());
     }
     Ok(())
 }

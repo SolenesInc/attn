@@ -245,11 +245,13 @@ impl Daemon {
         let profile = self
             .resolve_garden_profile(source.as_str(), named, "")
             .await?;
-        msg.profile_id = Some(ProfileRef::new(&profile.id));
+        msg.profile_id = Some(ProfileRef::new(profile.id.as_str()));
         let seed_ref = msg.assignment.seed_id.clone().unwrap_or_default();
         if !seed_ref.is_empty() {
-            let seed = self.resolve_seed_ref(&seed_ref, &profile.id).await?;
-            let required = self.require_seed_in_profile(&seed, &profile.id, false);
+            let seed = self
+                .resolve_seed_ref(&seed_ref, profile.id.as_str())
+                .await?;
+            let required = self.require_seed_in_profile(&seed, profile.id.as_str(), false);
             required.await.map_err(|err| match by.as_ref() {
                 Some(by) if by.as_client().is_some() => err.hiding_other_profiles(),
                 _ => err,
@@ -259,7 +261,7 @@ impl Daemon {
         let encoded = golang::json(&msg);
         let encoded = encoded.map_err(|err| format!("encode delegation request: {err}"))?;
 
-        let ps = self.store.for_profile(&profile.id);
+        let ps = self.store.for_profile(profile.id.as_str());
         match ps.delegation_operation(&request_id).await {
             Ok(Some(existing)) => {
                 let mut saved: DelegateMessage = gojson::parse(existing.request_json.as_bytes())?;
@@ -269,7 +271,8 @@ impl Daemon {
                 }
                 let id = &existing.operation.operation_id;
                 if settled(&existing.operation) {
-                    self.await_delegation_told(&profile.id, id, gone).await?;
+                    self.await_delegation_told(profile.id.as_str(), id, gone)
+                        .await?;
                 } else {
                     self.go_delegation_operation(id);
                 }
@@ -283,7 +286,7 @@ impl Daemon {
         if !desktop.is_empty() {
             let asking = ps.session(source.as_str()).await;
             if asking.is_some() || source.is_empty() {
-                self.delegation_destination(asking.as_ref(), desktop, &profile.id)
+                self.delegation_destination(asking.as_ref(), desktop, profile.id.as_str())
                     .await?;
             }
         }
@@ -715,7 +718,7 @@ impl Daemon {
         result.routing = target.route;
         Ok(Done {
             progress: "delegation ready",
-            profile_id: result.profile_id.clone().unwrap_or_default(),
+            profile_id: result.profile_id.clone().unwrap_or_default().into_inner(),
             worktree_path: String::new(),
             result,
         })
@@ -775,7 +778,7 @@ impl Daemon {
             let path = record.operation.worktree_path.clone();
             return Ok(Done {
                 progress: "reconciled legacy delegated session",
-                profile_id: existing.profile_id,
+                profile_id: existing.profile_id.into_inner(),
                 worktree_path: path.unwrap_or_default(),
                 result,
             });
@@ -1076,12 +1079,12 @@ impl Daemon {
         let profile = self
             .resolve_garden_profile(source, requested, selected)
             .await?;
-        if !selected.is_empty() && profile.id != selected {
+        if !selected.is_empty() && profile.id.as_str() != selected {
             return Err(self
                 .source_of_another_profile(&profile.name, selected)
                 .await);
         }
-        let ps = self.store.for_profile(&profile.id);
+        let ps = self.store.for_profile(profile.id.as_str());
         let record = match ps.delegation_operation(id.trim()).await {
             Ok(Some(record)) => record,
             Ok(None) => return Err(no_such_delegation(id)),
@@ -1090,15 +1093,15 @@ impl Daemon {
         };
         let request: DelegateMessage = gojson::parse(record.request_json.as_bytes())?;
         let owner = accepted_profile(&request);
-        if !owner.is_empty() && owner != profile.id {
+        if !owner.is_empty() && owner != profile.id.as_str() {
             return Err(no_such_delegation(id));
         }
         let seed = record.operation.seed_id.unwrap_or_default();
         if !seed.is_empty() && self.seed_is_stored(&seed).await? {
-            self.require_seed_in_profile(&seed, &profile.id, false)
+            self.require_seed_in_profile(&seed, profile.id.as_str(), false)
                 .await?;
         }
-        self.delegation_operation(&profile.id, id).await
+        self.delegation_operation(profile.id.as_str(), id).await
     }
 
     pub async fn source_of_another_profile(&self, source: &str, selected: &str) -> HandlerError {

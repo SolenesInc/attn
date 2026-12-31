@@ -12,7 +12,7 @@ use attn_machine::jobs;
 use attn_machine::jobs::{Failure, HandlerConfig, Job};
 use attn_protocol::{
     ModelCall, ModelCallLogMessage, ModelCallReportMessage, ModelCosts, ModelCostsMessage,
-    SenderModelCallResult, SessionID,
+    ProfileID, SenderModelCallResult, SessionID,
 };
 use attn_rt::{CancelCtx, golang, pausepoint};
 use attn_store::{ModelCallFilter, StoreError};
@@ -113,7 +113,7 @@ impl Daemon {
             let report = ModelCallReportMessage {
                 cmd: "model_call_report".into(),
                 id: Uuid::new_v4().to_string(),
-                profile_id: profile.into(),
+                profile_id: ProfileID::new(profile),
                 call,
             };
             self.enqueue_home_report(report, None);
@@ -123,7 +123,8 @@ impl Daemon {
     }
 
     pub(crate) async fn receive_model_call_report(self: Arc<Self>, m: ModelCallReportMessage) {
-        self.add_model_call(&m.profile_id, &m.id, m.call).await;
+        self.add_model_call(m.profile_id.as_str(), &m.id, m.call)
+            .await;
         pausepoint::at(pausepoints::MODEL_CALL_REPORT_KEPT).await;
     }
 

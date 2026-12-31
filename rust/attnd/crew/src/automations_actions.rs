@@ -13,7 +13,7 @@ use attn_harness::harness::Kind;
 use attn_protocol::go_values::LAUNCH_DESKTOP_KIND_AUTOMATION;
 use attn_protocol::{
     ActorView, AutomationCommand, AutomationCommandRun, AutomationDefinitionSummary,
-    AutomationGuardCheck, AutomationRunFix, AutomationRunSummary,
+    AutomationGuardCheck, AutomationRunFix, AutomationRunSummary, ProfileID,
 };
 use attn_rt::{files, golang};
 use attn_store::{
@@ -145,11 +145,12 @@ impl Daemon {
             Target::Agent | Target::Command(_) => {}
             Target::Member(_) => {
                 let profile = self.requested_or_recent_profile(scope).await?.id;
-                self.address_automation_member(spec, &profile).await?;
+                self.address_automation_member(spec, profile.as_str())
+                    .await?;
             }
             Target::Bot(_) => {
                 let profile = self.requested_or_recent_profile(scope).await?.id;
-                self.address_automation_bot(spec, &profile).await?;
+                self.address_automation_bot(spec, profile.as_str()).await?;
             }
         }
         refuse_passed_one_time(schedule.as_ref(), self.clock.now()).await
@@ -176,7 +177,7 @@ impl Daemon {
     ) -> AutomationDefinitionSummary {
         let id = definition.id;
         let mut summary = AutomationDefinitionSummary {
-            profile_id: definition.profile_id.clone(),
+            profile_id: ProfileID::new(&definition.profile_id),
             id,
             name: definition.name.clone(),
             enabled: definition.enabled,

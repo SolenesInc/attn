@@ -457,7 +457,7 @@ func TestAPhoneAttachmentLimitsAndCrossProfileIsolation(t *testing.T) {
 	phoneA, _ := welcomedPhone(t, w, appA.SelectedProfile())
 
 	profileB := createProfile(appA, "Profile B")
-	appB := w.AppOn(profileB.ID)
+	appB := w.AppOn(string(profileB.ID))
 	chatB := fake.idle(t, w, appB)
 	askerB := w.Spawn(appB, fakeagent.Claude, w.Path("shop-b"))
 	w.Launched(askerB)
@@ -465,7 +465,7 @@ func TestAPhoneAttachmentLimitsAndCrossProfileIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	phoneB, _ := welcomedPhone(t, w, profileB.ID)
+	phoneB, _ := welcomedPhone(t, w, string(profileB.ID))
 
 	chatOwnerA := homegateway.HomeGatewayAttachmentOwner{Kind: homegateway.HomeGatewayAttachmentOwnerKindChat, ID: chatA}
 	askOwnerA := homegateway.HomeGatewayAttachmentOwner{Kind: homegateway.HomeGatewayAttachmentOwnerKindAsk, ID: askA.ID}

@@ -232,8 +232,8 @@ impl<'a> Places<'a> {
             places.push((None, String::new(), Vec::new()));
         }
         for session in facts.sessions.iter() {
-            let hidden =
-                session.hidden == Some(true) && session.profile_id == facts.profiles.selected;
+            let hidden = session.hidden == Some(true)
+                && session.profile_id.as_str() == facts.profiles.selected;
             let place = match desktop_of.get(session.id.as_str()) {
                 Some(desktop) => place_of[desktop],
                 None if shows_hidden && hidden => hidden_place,

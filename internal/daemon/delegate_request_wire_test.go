@@ -112,7 +112,7 @@ func TestAnAppThatChangesItsProfileStillHearsHowItsDelegationEnds(t *testing.T) 
 	boot := w.HoldNextBoot()
 	app.Send(request)
 	boot.Await()
-	selectProfile(app, other.ID)
+	selectProfile(app, string(other.ID))
 	boot.Release()
 
 	reply := testworld.Await(app, protocol.EventDelegateResult, func(m protocol.DelegateResultMessage) bool {

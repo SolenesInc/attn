@@ -279,7 +279,7 @@ impl Daemon {
             });
         }
         if let Err(err) = self
-            .refuse_other_profiles_notebook(&msg.profile_id, &path)
+            .refuse_other_profiles_notebook(msg.profile_id.as_str(), &path)
             .await
         {
             return Ok(InspectFolderResult {

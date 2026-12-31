@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use attn_foundation::command::HandlerError;
 use attn_garden::garden::Seed;
-use attn_protocol::Session;
+use attn_protocol::{ProfileID, Session};
 use attn_store::{PairedSender, PhonePushBell};
 
 use attnd_base::desktops_files::file_copies::LinkedFile;
@@ -24,7 +24,7 @@ pub trait PhonesInterface {
         &self,
         sender: &PairedSender,
         requested: &attn_protocol::ProfileRef,
-    ) -> Result<String, HandlerError>;
+    ) -> Result<ProfileID, HandlerError>;
     async fn any_open_seed_wait(&self) -> bool;
     fn card_module_changed(&self, module: &str);
     fn every_card_module_changed(&self);

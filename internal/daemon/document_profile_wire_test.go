@@ -14,7 +14,7 @@ import (
 
 func readDocumentAs(app *testworld.Peer, path string) protocol.TileDocumentReadResultMessage {
 	id := uuid.NewString()
-	return testworld.Request(app, protocol.TileDocumentReadMessage{Cmd: protocol.CmdTileDocumentRead, ProfileID: app.SelectedProfile(), Path: path, RequestID: &id},
+	return testworld.Request(app, protocol.TileDocumentReadMessage{Cmd: protocol.CmdTileDocumentRead, ProfileID: protocol.ProfileID(app.SelectedProfile()), Path: path, RequestID: &id},
 		protocol.EventTileDocumentReadResult, func(r protocol.TileDocumentReadResultMessage) bool { return protocol.Deref(r.RequestID) == id })
 }
 
@@ -29,7 +29,7 @@ func TestADocumentOfAnAutomationsCheckoutOpensInItsProfileAloneAlsoOnceItsAgentC
 	r.w.Launched(string(session))
 	readme := filepath.Join(r.w.Dir, "automation", "worktrees", string(session), "shop", "README.md")
 	app := r.w.TrustedApp()
-	other := r.w.TrustedApp(createProfile(app, "Other").ID)
+	other := r.w.TrustedApp(string(createProfile(app, "Other").ID))
 	check := func(when string) {
 		t.Helper()
 		if read := readDocumentAs(app, readme); !read.Success || protocol.Deref(read.Content) != "# shop\n" {
@@ -49,7 +49,7 @@ func TestADocumentOfAnAutomationsCheckoutOpensInItsProfileAloneAlsoOnceItsAgentC
 func otherProfilesNotebook(t *testing.T, w *world, app *testworld.Peer) string {
 	t.Helper()
 	folder := w.Path("side-notebook")
-	setSetting(t, w.TrustedApp(createProfile(app, "Other").ID), "notebook.root", folder)
+	setSetting(t, w.TrustedApp(string(createProfile(app, "Other").ID)), "notebook.root", folder)
 	return folder
 }
 
@@ -62,7 +62,7 @@ func TestASavedMarkdownTileOfAFileItMayNoLongerReadSaysWhyAndCloses(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	desktop := app.Initial.Profiles[slices.IndexFunc(app.Initial.Profiles, func(p protocol.Profile) bool { return p.ID == app.SelectedProfile() })].CurrentDesktopID
+	desktop := app.Initial.Profiles[slices.IndexFunc(app.Initial.Profiles, func(p protocol.Profile) bool { return string(p.ID) == app.SelectedProfile() })].CurrentDesktopID
 	docked := testworld.Request(app, protocol.DesktopDockTileMessage{
 		Cmd: protocol.CmdDesktopDockTile, RequestID: "dock", DesktopID: desktop, Edge: protocol.LayoutDockEdgeRight,
 		TileID: "tile-note", TileKind: "markdown", TileParams: protocol.Ptr(string(params)),

@@ -4,7 +4,7 @@ use std::time::Duration;
 use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{
     Desktop, DesktopPane, DesktopTileContentMessage, InitialStateMessage, Profile,
-    ProfileArrangementChangedMessage, Session, SettingsUpdatedMessage,
+    ProfileArrangementChangedMessage, ProfileID, Session, SettingsUpdatedMessage,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Target, World};
@@ -31,7 +31,7 @@ fn desktop(id: &str, tree: Value) -> Desktop {
     let slot = id.rsplit('_').next().unwrap();
     Desktop {
         id: id.into(),
-        profile_id: id.split('/').next().unwrap().into(),
+        profile_id: ProfileID::new(id.split('/').next().unwrap()),
         name: format!("Desktop {slot}"),
         shortcut_slot: slot.parse().ok(),
         order_key: slot.into(),
@@ -53,7 +53,7 @@ fn desktop(id: &str, tree: Value) -> Desktop {
 fn profile(current: &str) -> Profile {
     let id = current.split('/').next().unwrap();
     Profile {
-        id: id.into(),
+        id: ProfileID::new(id),
         name: id.into(),
         current_desktop_id: current.into(),
         ..Profile::default()
@@ -91,13 +91,13 @@ fn content(tile: &str, text: &str) -> DesktopTileContentMessage {
 fn daemon() -> Daemon {
     super::palette::daemon(
         InitialStateMessage {
-            selected_profile_id: Some("work".into()),
+            selected_profile_id: Some(ProfileID::new("work")),
             profiles: Some(vec![profile(HERE), profile(SIDE)]),
             sessions: Some(vec![Session {
                 id: attn_protocol::SessionID::new("s-a"),
                 label: "Agent a".into(),
                 directory: "/repo".into(),
-                profile_id: "work".into(),
+                profile_id: ProfileID::new("work"),
                 ..Session::default()
             }]),
             desktops: Some(desktops("work")),
@@ -130,7 +130,7 @@ fn arrangement(to: &str, desktops: Vec<Desktop>) -> ProfileArrangementChangedMes
 
 fn settings(to: &str) -> SettingsUpdatedMessage {
     SettingsUpdatedMessage {
-        profile_id: to.split('/').next().map(str::to_owned),
+        profile_id: to.split('/').next().map(str::to_owned).map(ProfileID::new),
         settings: Some(BTreeMap::new()),
         ..SettingsUpdatedMessage::new()
     }

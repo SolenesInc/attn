@@ -12,8 +12,8 @@ use attn_garden::layouttree::{Node, TILE_KIND_MARKDOWN, TILE_KIND_NOTEBOOK, TILE
 use attn_garden::profiles::Desktop;
 use attn_protocol::{
     OpenMarkdownMessage, OpenMarkdownResultMessage, OpenResult, OpenSeedMessage,
-    OpenSeedResultMessage, OpenSentFilesMessage, ProfileRef, Response, ReviewProblem, SessionID,
-    TileDocument as Answered, TileDocumentReadMessage,
+    OpenSeedResultMessage, OpenSentFilesMessage, ProfileID, ProfileRef, Response, ReviewProblem,
+    SessionID, TileDocument as Answered, TileDocumentReadMessage,
 };
 use attn_rt::files::outside;
 use attn_rt::golang::filepath;
@@ -366,7 +366,7 @@ impl Daemon {
         self.flush_live_doc_for(&document).await;
         let read = TileDocumentReadMessage {
             path: document.path.clone(),
-            profile_id: document.profile_id.clone(),
+            profile_id: ProfileID::new(&document.profile_id),
             host: (!host.is_empty()).then(|| host.clone()),
             ..TileDocumentReadMessage::default()
         };
@@ -416,7 +416,7 @@ impl Daemon {
         let profile = self
             .resolve_garden_profile(caller, requested, selected)
             .await?;
-        if !selected.is_empty() && profile.id != selected {
+        if !selected.is_empty() && profile.id.as_str() != selected {
             let owner = self.store.get_profile(selected).await?;
             let (source, app) = (golang::quote(&profile.name), golang::quote(&owner.name));
             return Err(format!(
@@ -424,11 +424,11 @@ impl Daemon {
             )
             .into());
         }
-        self.require_seed_in_profile(named, &profile.id, false)
+        self.require_seed_in_profile(named, profile.id.as_str(), false)
             .await?;
         let location = match caller.is_empty() || standalone {
             true => AgentLocation {
-                profile: profile.id,
+                profile: profile.id.into_inner(),
                 desktop: profile.current_desktop_id,
                 ..AgentLocation::default()
             },
@@ -729,7 +729,7 @@ impl Daemon {
         });
         if location.profile.is_empty() {
             let owner = self.store.session_profile_id(&location.session).await;
-            location.profile = owner.unwrap_or_default();
+            location.profile = owner.unwrap_or_default().into_inner();
         }
         FileActivity {
             at,

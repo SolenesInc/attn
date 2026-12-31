@@ -1,4 +1,6 @@
-use attn_protocol::{ModuleDataChange, ModuleDataChangedEvent, Seed, SettingsUpdatedMessage};
+use attn_protocol::{
+    ModuleDataChange, ModuleDataChangedEvent, ProfileID, Seed, SettingsUpdatedMessage,
+};
 use attn_testkit::{Daemon, Target, World};
 use serde_json::{Value, json};
 
@@ -109,7 +111,7 @@ fn with_a_drawn_surface() -> World {
     let mut world = half_answered();
     world.daemon.emit(ModuleDataChangedEvent {
         module: "_surface".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         changes: vec![ModuleDataChange {
             path: vec!["sf-ask001".into()],
             value: Some(json!({"title": "Release review", "nodes": {

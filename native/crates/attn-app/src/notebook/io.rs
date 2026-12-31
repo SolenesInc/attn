@@ -1,8 +1,8 @@
 use attn_protocol::{
     DesktopUpdateTileMessage, FsListMessage, FsListResultMessage, FsReadMessage,
     FsReadResultMessage, FsWriteMessage, FsWriteResultMessage, NotebookBacklinksMessage,
-    NotebookBacklinksResultMessage, TileDocumentReadMessage, TileDocumentReadResultMessage,
-    TileDocumentWriteMessage, TileDocumentWriteResultMessage,
+    NotebookBacklinksResultMessage, ProfileID, TileDocumentReadMessage,
+    TileDocumentReadResultMessage, TileDocumentWriteMessage, TileDocumentWriteResultMessage,
 };
 use rune::Tx;
 
@@ -210,7 +210,7 @@ pub(crate) fn read_with(state: &mut State, id: &SurfaceId, path: String, nav: Na
             move |request_id| TileDocumentReadMessage {
                 host,
                 path: full,
-                profile_id,
+                profile_id: ProfileID::new(profile_id),
                 editor,
                 request_id: Some(request_id),
                 ..TileDocumentReadMessage::new()
@@ -294,7 +294,7 @@ pub(crate) fn refresh_tile_document(state: &mut State, id: &SurfaceId, tx: &mut 
         move |request_id| TileDocumentReadMessage {
             host,
             path: full,
-            profile_id,
+            profile_id: ProfileID::new(profile_id),
             editor: in_editor(kind),
             request_id: Some(request_id),
             ..TileDocumentReadMessage::new()
@@ -517,7 +517,7 @@ pub(crate) fn write(state: &mut State, place: Place, over: Option<Option<String>
             move |request_id| TileDocumentWriteMessage {
                 host,
                 path: full,
-                profile_id: profile,
+                profile_id: ProfileID::new(profile),
                 editor,
                 content,
                 base_hash: base,
@@ -549,7 +549,7 @@ pub(crate) fn write(state: &mut State, place: Place, over: Option<Option<String>
             content,
             base_hash: base,
             root,
-            profile_id: Some(profile),
+            profile_id: Some(ProfileID::new(profile)),
             request_id: Some(request_id),
             ..FsWriteMessage::new()
         },

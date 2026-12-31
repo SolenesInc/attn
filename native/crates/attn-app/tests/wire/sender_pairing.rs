@@ -3,8 +3,8 @@ use std::time::Duration;
 
 use attn_app::Action;
 use attn_protocol::{
-    InitialStateMessage, Profile, ProfileArrangementChangedMessage, SenderPairDecideResultMessage,
-    SenderPairingRequest, SendersUpdatedMessage,
+    InitialStateMessage, Profile, ProfileArrangementChangedMessage, ProfileID,
+    SenderPairDecideResultMessage, SenderPairingRequest, SendersUpdatedMessage,
 };
 use attn_testkit::{Daemon, Target, World, message};
 use rune::{Key, KeyEvent, Mods};
@@ -38,11 +38,11 @@ type Waiting = Arc<Mutex<Option<SenderPairingRequest>>>;
 fn home(waiting: Option<SenderPairingRequest>) -> (Daemon, Waiting) {
     let daemon = Daemon::scripted().state(InitialStateMessage {
         profiles: Some(vec![Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             ..Profile::default()
         }]),
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         ..InitialStateMessage::new()
     });
     let waiting = Arc::new(Mutex::new(waiting));
@@ -274,7 +274,7 @@ fn mcp_client_pairing_shows_mcp_copy_and_sends_captured_expected_profile_id() {
 
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "personal".into(),
+            id: ProfileID::new("personal"),
             name: "Personal".into(),
             ..Profile::default()
         },
@@ -335,7 +335,7 @@ fn profile_change_refusal_refreshes_expected_profile_id_and_allows_retry() {
 
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "personal".into(),
+            id: ProfileID::new("personal"),
             name: "Personal".into(),
             ..Profile::default()
         },

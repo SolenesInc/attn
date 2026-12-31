@@ -43,7 +43,7 @@ fn active_profile(state: &State) -> (Option<String>, Option<&str>) {
     let id = (!profiles.selected.is_empty()).then(|| profiles.selected.clone());
     let name = id
         .as_deref()
-        .and_then(|id| profiles.all.iter().find(|p| p.id == id))
+        .and_then(|id| profiles.all.iter().find(|p| p.id.as_str() == id))
         .map(|p| p.name.as_str());
     (id, name)
 }

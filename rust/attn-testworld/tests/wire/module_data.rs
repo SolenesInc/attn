@@ -268,7 +268,12 @@ fn a_screen_and_an_agent_change_all_data_that_the_module_declares() {
         "profile_action_result",
         |result: &ProfileActionResultMessage| result.request_id == other.request_id,
     );
-    let hidden = change(&app, &made.profile.unwrap().id, &done, Some(json!(true)));
+    let hidden = change(
+        &app,
+        made.profile.unwrap().id.as_str(),
+        &done,
+        Some(json!(true)),
+    );
     assert!(!hidden.success, "a screen wrote to a profile not shown");
 }
 
@@ -296,13 +301,13 @@ fn a_module_program_reads_its_own_profiles_garden_with_attn_when_several_profile
     };
 
     let own = run_in(
-        &first_id,
+        first_id.as_str(),
         "seed plant",
         json!({"title": "Own lantern seed"}),
     );
     let own_id = own["id"].as_str().unwrap().to_owned();
     run_in(
-        &second_id,
+        second_id.as_str(),
         "seed plant",
         json!({"title": "Other lantern seed"}),
     );
@@ -335,18 +340,22 @@ cat >/dev/null
 "#
     );
     let folder = w.write_folder("reader", &[("module.toml", manifest), ("worker", &script)]);
-    run_in(&first_id, "module install", json!({"source": folder}));
+    run_in(
+        first_id.as_str(),
+        "module install",
+        json!({"source": folder}),
+    );
 
     await_changed(&app, "reader", &["out", "done"], |v| {
         v == Some(&json!(true))
     });
     let diag = run_in(
-        &first_id,
+        first_id.as_str(),
         "module data get",
         json!({"module": "reader", "path": ["out", "diag"]}),
     );
     let show = run_in(
-        &first_id,
+        first_id.as_str(),
         "module data get",
         json!({"module": "reader", "path": ["out", "show"]}),
     );
@@ -357,7 +366,7 @@ cat >/dev/null
     assert_eq!(shown["seed"]["title"], "Own lantern seed", "diag={diag}");
 
     let search = run_in(
-        &first_id,
+        first_id.as_str(),
         "module data get",
         json!({"module": "reader", "path": ["out", "search"]}),
     );
@@ -366,14 +375,14 @@ cat >/dev/null
     assert_eq!(hits[0]["seed"]["id"], own_id);
 
     let profile = run_in(
-        &first_id,
+        first_id.as_str(),
         "module data get",
         json!({"module": "reader", "path": ["out", "profile"]}),
     );
-    assert_eq!(profile["value"], first_id);
+    assert_eq!(profile["value"], first_id.as_str());
 
     let wrapper = run_in(
-        &first_id,
+        first_id.as_str(),
         "module data get",
         json!({"module": "reader", "path": ["out", "wrapper"]}),
     );

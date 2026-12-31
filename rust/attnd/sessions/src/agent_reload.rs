@@ -52,7 +52,10 @@ impl Daemon {
         let mut outcomes = Vec::new();
         let mut targets: Vec<Session> = Vec::new();
         for named in named {
-            match self.agent_to_reload(&named, &source.profile_id).await {
+            match self
+                .agent_to_reload(&named, source.profile_id.as_str())
+                .await
+            {
                 Ok(target) if targets.iter().any(|known| known.id == target.id) => {}
                 Ok(target) => targets.push(target),
                 Err(err) => outcomes.push(AgentReloadOutcome {
@@ -88,11 +91,11 @@ impl Daemon {
     /// The agents of the profile, for its Chief.
     async fn agents_of_chief(&self, caller: &Session) -> Result<Vec<String>, HandlerError> {
         let profile = &caller.profile_id;
-        if self.chief_of_profile(profile).await.as_ref() != Some(&caller.id) {
+        if self.chief_of_profile(profile.as_str()).await.as_ref() != Some(&caller.id) {
             let refusal = "only the profile's chief may reload {all}";
             return Err(refuse(CODE_NOT_CHIEF, refusal).into());
         }
-        let mut sessions = self.store.for_profile(profile).sessions("").await;
+        let mut sessions = self.store.for_profile(profile.as_str()).sessions("").await;
         sessions.retain(|session| session.agent != AGENT_SHELL);
         let mut agents: Vec<String> = sessions
             .into_iter()

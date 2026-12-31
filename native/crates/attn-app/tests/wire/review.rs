@@ -1,8 +1,8 @@
 use attn_protocol::{
-    Desktop, DesktopPane, DesktopTileContentMessage, InitialStateMessage, Profile, ReviewBundle,
-    ReviewFile, ReviewFileResultMessage, ReviewFlow, ReviewFlowMessage, ReviewFlowParticipant,
-    ReviewNotShown, ReviewNote, ReviewRow, ReviewSearchHit, ReviewSearchResultMessage, ReviewStop,
-    Session,
+    Desktop, DesktopPane, DesktopTileContentMessage, InitialStateMessage, Profile, ProfileID,
+    ReviewBundle, ReviewFile, ReviewFileResultMessage, ReviewFlow, ReviewFlowMessage,
+    ReviewFlowParticipant, ReviewNotShown, ReviewNote, ReviewRow, ReviewSearchHit,
+    ReviewSearchResultMessage, ReviewStop, Session,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Node, Screen, Target, World};
@@ -164,9 +164,9 @@ fn start_with_tiles(tiles: Vec<serde_json::Value>) -> World {
 /// The fixture's desktop as `tree`, in a window `size` across.
 fn start_with_tree(tree: serde_json::Value, size: (f32, f32)) -> World {
     let daemon = Daemon::scripted().state(InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: DESKTOP.into(),
             ..Profile::default()
@@ -175,12 +175,12 @@ fn start_with_tree(tree: serde_json::Value, size: (f32, f32)) -> World {
             id: attn_protocol::SessionID::new("s-a"),
             label: "Agent a".into(),
             directory: "/repo".into(),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             ..Session::default()
         }]),
         desktops: Some(vec![Desktop {
             id: DESKTOP.into(),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             name: "Desktop 1".into(),
             shortcut_slot: Some(1),
             order_key: "1".into(),
@@ -3213,14 +3213,14 @@ fn an_undo_whose_file_answers_after_a_profile_switch_names_the_profile_it_was_pr
         .daemon
         .emit(attn_protocol::ProfileArrangementChangedMessage {
             profile: Profile {
-                id: "side".into(),
+                id: ProfileID::new("side"),
                 name: "Side".into(),
                 current_desktop_id: "side/desktop_1".into(),
                 ..Profile::default()
             },
             desktops: vec![Desktop {
                 id: "side/desktop_1".into(),
-                profile_id: "side".into(),
+                profile_id: ProfileID::new("side"),
                 name: "Desktop 1".into(),
                 tree_json: row(vec![pane("a")]).to_string(),
                 active_pane_id: "a".into(),

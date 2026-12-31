@@ -490,7 +490,7 @@ func TestAPhoneOfAnotherProfileCanNeitherReadNorDriveAChat(t *testing.T) {
 	screen := watchChatOver(t, own, session, "phone-1", nil)
 	screen.next()
 
-	elsewhere, sessions := welcomedPhone(t, w, createProfile(app, "Elsewhere").ID)
+	elsewhere, sessions := welcomedPhone(t, w, string(createProfile(app, "Elsewhere").ID))
 	if len(sessions) != 0 {
 		t.Fatalf("a phone of another profile sees sessions %+v, want none", sessions)
 	}

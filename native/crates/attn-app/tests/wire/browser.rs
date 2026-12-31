@@ -15,7 +15,7 @@ use attn_client::TileKey;
 use attn_protocol::{
     AskReference, AsksUpdatedMessage, BrowserControlRequestMessage, Desktop, DesktopPane,
     DesktopTileContentMessage, InitialStateMessage, Profile, ProfileArrangementChangedMessage,
-    Session, TileDocumentReadResultMessage,
+    ProfileID, Session, TileDocumentReadResultMessage,
 };
 use attn_testkit::tree::{pane, row, tile};
 use attn_testkit::{Daemon, Target, World, key_event, message};
@@ -453,7 +453,7 @@ fn desktop(tree: Value, revision: i64) -> Desktop {
 pub(super) fn desktop_on(tree: Value, revision: i64, active: &str) -> Desktop {
     Desktop {
         id: DESKTOP.into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         name: "Desktop 1".into(),
         shortcut_slot: Some(1),
         order_key: "1".into(),
@@ -478,7 +478,7 @@ pub(super) fn with_browser(url: &str) -> Value {
 
 fn profile() -> Profile {
     Profile {
-        id: "work".into(),
+        id: ProfileID::new("work"),
         name: "Work".into(),
         current_desktop_id: DESKTOP.into(),
         ..Profile::default()
@@ -497,13 +497,13 @@ pub(super) fn daemon_with(tree: Value, settings: &[(&str, &str)]) -> Daemon {
 /// as `tree`, with `settings`.
 pub(super) fn initial_state(tree: Value, settings: &[(&str, &str)]) -> InitialStateMessage {
     InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![profile()]),
         sessions: Some(vec![Session {
             id: attn_protocol::SessionID::new("s-a"),
             label: "agent".into(),
             directory: "/work/a".into(),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             ..Session::default()
         }]),
         desktops: Some(vec![desktop(tree, 1)]),
@@ -1203,7 +1203,7 @@ fn a_dialog_the_page_opens_during_an_agents_action_is_the_agents_to_read_type_in
 fn current_becomes(current: &str) -> ProfileArrangementChangedMessage {
     let empty = |id: &str| Desktop {
         id: id.into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         order_key: id.into(),
         revision: 1,
         ..Desktop::default()
@@ -1310,7 +1310,7 @@ pub(super) fn show_of_many(world: &mut World, current: usize, count: usize) {
 /// The window shows another profile, whose one desktop is empty.
 pub(super) fn profile_home() -> Profile {
     Profile {
-        id: "home".into(),
+        id: ProfileID::new("home"),
         name: "Home".into(),
         current_desktop_id: "home/desktop_1".into(),
         ..Profile::default()
@@ -1322,7 +1322,7 @@ pub(super) fn show_profile_home(world: &mut World) {
         profile: profile_home(),
         desktops: vec![Desktop {
             id: "home/desktop_1".into(),
-            profile_id: "home".into(),
+            profile_id: ProfileID::new("home"),
             order_key: "1".into(),
             ..Desktop::default()
         }],
@@ -2469,7 +2469,7 @@ fn the_tile_stores_its_tabs_once_while_the_daemon_has_not_answered_again_after_a
 fn switch_with(world: &mut World, current: &str, tree: Value, revision: i64) {
     let empty = |id: &str| Desktop {
         id: id.into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         name: id.into(),
         order_key: id.into(),
         revision: 1,
@@ -2990,7 +2990,7 @@ const NOTES: &str = "https://example.com/notes";
 fn start_on_an_ask_with_a_web_link() -> (World, Engine) {
     let (mut world, engine) = start(START);
     world.daemon.emit(AsksUpdatedMessage {
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         asks: vec![super::asks::ask(
             "a-notes",
             "s-a",
@@ -3141,7 +3141,7 @@ fn a_command_click_on_an_asks_web_link_or_embedded_page_link_opens_the_default_b
         line: 1,
     }]);
     world.daemon.emit(AsksUpdatedMessage {
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         asks: vec![ask],
         ..AsksUpdatedMessage::new()
     });
@@ -3755,7 +3755,7 @@ fn the_links_a_seed_shows_beside_its_text_open_in_the_browser_tile_with_command_
 fn a_link_sent_to_a_popped_out_browser_tile_leaves_the_asks_sheet_open() {
     let (mut world, _engine, _window) = start_popped_out(START);
     world.daemon.emit(AsksUpdatedMessage {
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         asks: vec![super::asks::ask(
             "a-notes",
             "s-a",
@@ -4130,7 +4130,7 @@ fn sending_a_link_to_a_popped_out_browser_tile_from_home_focuses_its_window_with
     );
 
     world.daemon.emit(AsksUpdatedMessage {
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         asks: vec![super::asks::ask(
             "a-home",
             "s-a",
@@ -6406,7 +6406,7 @@ fn a_profiles_favorites_go_with_it_and_nothing_is_stored_until_the_next_ones_are
         profile: profile_home(),
         desktops: vec![Desktop {
             id: "home/desktop_1".into(),
-            profile_id: "home".into(),
+            profile_id: ProfileID::new("home"),
             ..desktop(with_browser(OTHER), 1)
         }],
         ..ProfileArrangementChangedMessage::new()
@@ -6423,7 +6423,7 @@ fn a_profiles_favorites_go_with_it_and_nothing_is_stored_until_the_next_ones_are
     assert!(world.daemon.sent_of("set_setting").is_empty());
 
     world.daemon.emit(attn_protocol::SettingsUpdatedMessage {
-        profile_id: Some("home".into()),
+        profile_id: Some(ProfileID::new("home")),
         settings: Some([(FAVORITES.to_owned(), String::new())].into()),
         ..attn_protocol::SettingsUpdatedMessage::new()
     });

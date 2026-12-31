@@ -1,3 +1,4 @@
+use attn_protocol::ProfileID;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -85,7 +86,7 @@ impl Daemon {
             harvest_when: harvest_condition_view(&read.parties, seed.harvest_when.as_ref()),
             id: seed.id.clone(),
             plot_progress: read.progress(&seed.id),
-            profile_id: seed.profile_id.clone(),
+            profile_id: ProfileID::new(&seed.profile_id),
             pulse,
             pulse_at,
             ready: read.ready.contains(&seed.id),
@@ -149,7 +150,7 @@ impl Daemon {
             last_execution_id: shown(seed.last_execution_id.as_str().trim()).map(SessionID::new),
             planter: read.parties.actor(seed.planter.as_ref()),
             plot_progress,
-            profile_id: seed.profile_id.clone(),
+            profile_id: ProfileID::new(&seed.profile_id),
             pulse,
             pulse_at,
             ready: read.ready.contains(&seed.id),

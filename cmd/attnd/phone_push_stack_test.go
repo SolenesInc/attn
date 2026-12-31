@@ -90,11 +90,11 @@ func TestAgentsOwedATurnAndAsksPushToEveryPhoneOfTheirProfileOnly(t *testing.T) 
 	}
 	work := created.Profile.ID
 
-	workApp := s.AppOn(work)
+	workApp := s.AppOn(string(work))
 	phones := []*testworld.Phone{
 		pairPhone(t, app, cloud, home, "iPhone"),
 		pairPhone(t, app, cloud, home, "iPad"),
-		pairPhone(t, workApp, cloud, work, "Work phone"),
+		pairPhone(t, workApp, cloud, string(work), "Work phone"),
 	}
 
 	builder := s.Spawn(app, fakeagent.Claude, s.Path("shop"), labelled("builder"))
@@ -119,7 +119,7 @@ func TestAgentsOwedATurnAndAsksPushToEveryPhoneOfTheirProfileOnly(t *testing.T) 
 	want := []openedPush{
 		{phone: phones[0].PhoneID(), note: testworld.PushNote{SessionID: builder, ProfileID: home, Title: "builder", Kind: "waiting", Text: "Should I land this?"}},
 		{phone: phones[1].PhoneID(), note: testworld.PushNote{SessionID: builder, ProfileID: home, Title: "builder", Kind: "waiting", Text: "Should I land this?"}},
-		{phone: phones[2].PhoneID(), note: testworld.PushNote{SessionID: reviewer, ProfileID: work, Title: "reviewer", Kind: "waiting", Text: "Reviewed."}},
+		{phone: phones[2].PhoneID(), note: testworld.PushNote{SessionID: reviewer, ProfileID: string(work), Title: "reviewer", Kind: "waiting", Text: "Reviewed."}},
 	}
 	got := make([]openedPush, len(opened))
 	for i, p := range opened {

@@ -2,8 +2,8 @@ use std::time::Duration;
 
 use attn_protocol::{
     AttachResultMessage, AttachSnapshot, Desktop, DesktopPane, InitialStateMessage, Profile,
-    ProfileArrangementChangedMessage, PtyDesyncMessage, PtyResizedMessage, RuntimeRespawnedMessage,
-    SessionExitedMessage,
+    ProfileArrangementChangedMessage, ProfileID, PtyDesyncMessage, PtyResizedMessage,
+    RuntimeRespawnedMessage, SessionExitedMessage,
 };
 use attn_term::{FONT_SIZE, Metrics, SNAPSHOT_FORMAT, Vt};
 use attn_testkit::{Answer, Daemon, World, message, tree};
@@ -30,14 +30,14 @@ pub(crate) fn desktop(panes: Vec<DesktopPane>) -> Desktop {
             &panes.iter().map(|p| p.pane_id.as_str()).collect::<Vec<_>>(),
         ),
         panes,
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         ..Desktop::default()
     }
 }
 
 pub(crate) fn profile() -> Profile {
     Profile {
-        id: "work".into(),
+        id: ProfileID::new("work"),
         name: "Work".into(),
         current_desktop_id: "d1".into(),
         ..Profile::default()
@@ -46,7 +46,7 @@ pub(crate) fn profile() -> Profile {
 
 pub(crate) fn showing(panes: Vec<DesktopPane>, daemon_instance: &str) -> InitialStateMessage {
     InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![profile()]),
         desktops: Some(vec![desktop(panes)]),
         daemon_instance_id: Some(daemon_instance.into()),
@@ -1506,7 +1506,7 @@ fn a_screen_reader_reads_the_terminal_that_holds_the_keys_with_its_screen_and_cu
             id: attn_protocol::SessionID::new("s1"),
             label: "Shell".into(),
             state: attn_protocol::SessionState::Idle,
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             ..attn_protocol::Session::default()
         }]),
         ..showing(vec![shell], "daemon-1")

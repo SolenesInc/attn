@@ -556,7 +556,7 @@ func resumeRenamedSharedCodexSession(t *testing.T, way string) {
 	if !renamed.Success {
 		t.Fatalf("rename %s: %s", elsewhere, protocol.Deref(renamed.Error))
 	}
-	w.CodexServerOf(side.ID).AwaitName(conversation, "Release plan")
+	w.CodexServerOf(string(side.ID)).AwaitName(conversation, "Release plan")
 
 	here := w.Spawn(app, fakeagent.Codex, w.Path("shop"))
 	codex := w.Launched(here)
@@ -597,7 +597,7 @@ func resumeRenamedSharedCodexSession(t *testing.T, way string) {
 			t.Fatalf("/resume %s showed %s, want %s back", conversation, shown, elsewhere)
 		}
 	}
-	w.CodexServerOf(side.ID).AwaitName(conversation, "Release plan")
+	w.CodexServerOf(string(side.ID)).AwaitName(conversation, "Release plan")
 }
 
 func TestASharedLaunchRefusesAConversationAnotherProfilesServerHolds(t *testing.T) {
@@ -608,7 +608,7 @@ func TestASharedLaunchRefusesAConversationAnotherProfilesServerHolds(t *testing.
 	refused, _, _ := w.RequestSpawn(app, fakeagent.Codex, w.Path("shop"), func(m *protocol.SpawnSessionMessage) {
 		m.ResumeSessionID = protocol.Ptr(sideCodex.ConversationID)
 	})
-	if refused.Success || !strings.Contains(protocol.Deref(refused.Error), side.ID) {
+	if refused.Success || !strings.Contains(protocol.Deref(refused.Error), string(side.ID)) {
 		t.Errorf("resuming %s here while profile %s holds it = %+v, want it refused naming that profile", sideCodex.ConversationID, side.ID, refused)
 	}
 }
@@ -725,7 +725,7 @@ func sharedCodexWaiting(t *testing.T, w *world, app *testworld.Peer) (string, *f
 func sideCodexIdle(t *testing.T, w *world, app *testworld.Peer) (protocol.Profile, *testworld.Peer, string, *fakeagent.Run) {
 	t.Helper()
 	side := createProfile(app, "Side")
-	sideApp := w.AppOn(side.ID)
+	sideApp := w.AppOn(string(side.ID))
 	elsewhere := w.Spawn(sideApp, fakeagent.Codex, w.Path("shop"))
 	sideCodex := w.Launched(elsewhere)
 	sideApp.TypeLine(elsewhere, "plan the release")

@@ -23,9 +23,9 @@ use attn_foundation::who::Actor;
 use attn_garden::garden::{PlotChildSpec, PlotSpec, parse_report_text, section, validate_check_id};
 use attn_protocol::go_values::{NOTE_KIND_HANDOFF, STATUS_GROWING};
 use attn_protocol::{
-    PresenceResult, ProfileRef, SeedAuthorizationMessage, SeedCheckDefinition, SeedCheckMessage,
-    SeedHarvestWhenMerged, SeedNoteMessage, SeedNoteResult, SeedShowResult, SeedTransitionMessage,
-    SeedTransitionResult, SessionID, TendedSeed,
+    PresenceResult, ProfileID, ProfileRef, SeedAuthorizationMessage, SeedCheckDefinition,
+    SeedCheckMessage, SeedHarvestWhenMerged, SeedNoteMessage, SeedNoteResult, SeedShowResult,
+    SeedTransitionMessage, SeedTransitionResult, SessionID, TendedSeed,
 };
 use attn_rt::CancelCtx;
 use attn_rt::docstore::DocError;
@@ -212,7 +212,7 @@ impl Daemon {
     }
 
     /// Resolves what a command names, within the profile of its caller.
-    pub async fn command_scope(&self, caller: &Caller, asked: Scope) -> Result<Scope<String>> {
+    pub async fn command_scope(&self, caller: &Caller, asked: Scope) -> Result<Scope<ProfileID>> {
         self.asked_scope(caller, asked, false).await
     }
 
@@ -222,7 +222,7 @@ impl Daemon {
         caller: &Caller,
         asked: Scope,
         archive: bool,
-    ) -> Result<Scope<String>> {
+    ) -> Result<Scope<ProfileID>> {
         let asked = Scope {
             session: caller.session.clone(),
             profile: ProfileRef::new(&caller.profile),
@@ -235,7 +235,7 @@ impl Daemon {
         scope.map_err(Error::hiding_other_profiles)
     }
 
-    async fn command_seed(&self, caller: &Caller, seed: &str) -> Result<Scope<String>> {
+    async fn command_seed(&self, caller: &Caller, seed: &str) -> Result<Scope<ProfileID>> {
         let asked = Scope {
             seed: seed.into(),
             ..Scope::default()
@@ -244,7 +244,7 @@ impl Daemon {
     }
 
     /// As `command_seed`, for a command that also reads the seeds of a deleted profile.
-    async fn command_archived_seed(&self, caller: &Caller, seed: &str) -> Result<Scope<String>> {
+    async fn command_archived_seed(&self, caller: &Caller, seed: &str) -> Result<Scope<ProfileID>> {
         let asked = Scope {
             seed: seed.into(),
             ..Scope::default()
@@ -260,7 +260,11 @@ impl Daemon {
     ) -> Answer {
         let scope = self.command_scope(&caller, Scope::default()).await?;
         let limit = args.limit.unwrap_or_default();
-        Then::answer(&self.seed_search(&args.query, limit, &scope.profile).await?)
+        Then::answer(
+            &self
+                .seed_search(&args.query, limit, scope.profile.as_str())
+                .await?,
+        )
     }
 
     pub async fn seed_plant_command(
@@ -286,7 +290,7 @@ impl Daemon {
             checks: check_definitions(&checks),
             discovered_from: scope.discovered_from,
             from: PlantedFrom {
-                profile_id: scope.profile,
+                profile_id: scope.profile.into_inner(),
                 bed: args.bed.trim().into(),
                 part_of: scope.part_of,
                 session: scope.session,
@@ -333,7 +337,7 @@ impl Daemon {
             children: children.collect(),
         };
         let from = PlantedFrom {
-            profile_id: scope.profile,
+            profile_id: scope.profile.into_inner(),
             bed,
             part_of: scope.part_of,
             session: scope.session,
@@ -361,7 +365,7 @@ impl Daemon {
             kind,
             to: scope.to_seed,
             unlink,
-            profile: scope.profile,
+            profile: scope.profile.into_inner(),
             session: scope.session,
         };
         let by = self.caller_actor(&caller).await;
@@ -444,7 +448,7 @@ impl Daemon {
             ..Scope::default()
         };
         let scope = self.command_scope(&caller, asked).await?;
-        (list.plot, list.profile) = (scope.plot, scope.profile);
+        (list.plot, list.profile) = (scope.plot, scope.profile.into_inner());
         Then::answer(&self.seed_list(&list).await?)
     }
 
@@ -532,7 +536,7 @@ impl Daemon {
     ) -> Result<SeedNoteResult> {
         let scope = self.command_seed(caller, &msg.seed_id).await?;
         msg.seed_id = scope.seed;
-        msg.profile_id = Some(ProfileRef::new(scope.profile));
+        msg.profile_id = Some(ProfileRef::new(scope.profile.as_str()));
         msg.source_session_id = some_text(&scope.session).map(SessionID::new);
         let by = self.caller_actor(caller).await;
         self.seed_note(&msg, by).await
@@ -565,7 +569,12 @@ impl Daemon {
             ..Scope::default()
         };
         let scope = self.command_scope(&caller, asked).await?;
-        let reading = self.seed_ready(&scope.plot, args.all, &scope.profile, &scope.session);
+        let reading = self.seed_ready(
+            &scope.plot,
+            args.all,
+            scope.profile.as_str(),
+            &scope.session,
+        );
         Then::answer(&reading.await?)
     }
 
@@ -596,7 +605,7 @@ impl Daemon {
     ) -> Result<SeedTransitionResult> {
         let scope = self.command_seed(caller, &msg.seed_id).await?;
         msg.seed_id = scope.seed;
-        msg.profile_id = Some(ProfileRef::new(scope.profile));
+        msg.profile_id = Some(ProfileRef::new(scope.profile.as_str()));
         msg.source_session_id = some_text(&scope.session).map(SessionID::new);
         let by = self.caller_actor(caller).await;
         self.seed_transition(&msg, by).await
@@ -753,11 +762,11 @@ impl Daemon {
             evidence: Some(cited).filter(|cited| !cited.is_empty()),
             evidence_files: Some(files).filter(|files| !files.is_empty()),
             source_session_id: some_text(&scope.session).map(SessionID::new),
-            profile_id: Some(ProfileRef::new(&scope.profile)),
+            profile_id: Some(ProfileRef::new(scope.profile.as_str())),
             ..SeedCheckMessage::default()
         };
         let by = self.caller_actor(&caller).await;
-        let moving = self.move_check(&ctx, &msg, &scope.profile, by);
+        let moving = self.move_check(&ctx, &msg, scope.profile.as_str(), by);
         Then::answer(&moving.await.map_err(failure("check"))?)
     }
 
@@ -957,7 +966,7 @@ impl Daemon {
             text: some_text(words),
             clear: some_true(args.clear),
             source_session_id: some_text(&scope.session).map(SessionID::new),
-            profile_id: Some(ProfileRef::new(scope.profile)),
+            profile_id: Some(ProfileRef::new(scope.profile.as_str())),
             ..SeedAuthorizationMessage::default()
         };
         let by = self.caller_actor(&caller).await;
@@ -1009,12 +1018,12 @@ impl Daemon {
             return None;
         }
         let (seed, _) = self.read_seed(stake).await.ok()?;
-        (seed.profile_id == session.profile_id).then(|| stake.into())
+        (seed.profile_id == session.profile_id.as_str()).then(|| stake.into())
     }
 
     pub async fn seeds_tended_by(self: &Arc<Self>, caller: &Caller) -> Result<Vec<String>> {
         let scope = self.command_scope(caller, Scope::default()).await?;
-        let mut tended = self.tended_seeds(&scope.profile).await?;
+        let mut tended = self.tended_seeds(scope.profile.as_str()).await?;
         let own = tended.remove(&caller.session[..]).unwrap_or_default();
         Ok(own.into_iter().map(|seed| seed.id).collect())
     }

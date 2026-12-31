@@ -235,7 +235,7 @@ func refuseJoiningDeletedProfileIn(q rowQuerier, session *protocol.Session) erro
 	if current != "" {
 		return nil
 	}
-	_, err = loadLiveProfile(q, session.ProfileID)
+	_, err = loadLiveProfile(q, string(session.ProfileID))
 	return err
 }
 

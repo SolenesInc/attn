@@ -3,8 +3,9 @@ use std::collections::BTreeMap;
 use attn_app::Action;
 use attn_protocol::{
     ActorView, GardenSeedsUpdatedMessage, InitialStateMessage, ModuleScreen, ModuleSourceEvent,
-    OpenSeedResultMessage, PartyView, ProfileArrangementChangedMessage, Seed, SeedContinuation,
-    SeedWaitCondition, SeedWaitView, Session, SessionStateChangedMessage, WakeCheck,
+    OpenSeedResultMessage, PartyView, ProfileArrangementChangedMessage, ProfileID, Seed,
+    SeedContinuation, SeedWaitCondition, SeedWaitView, Session, SessionStateChangedMessage,
+    WakeCheck,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Target, World};
@@ -24,7 +25,7 @@ pub(super) fn the_home_screen() -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "sessions".into(),
         title: "Sessions".into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         version: 0,
         built_in: Some(true),
         files: BTreeMap::from([
@@ -84,7 +85,7 @@ pub(super) fn troubled(id: &str, title: &str) -> Seed {
 
 fn garden(seeds: Vec<Seed>) -> GardenSeedsUpdatedMessage {
     GardenSeedsUpdatedMessage {
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         total: seeds.len() as i64,
         seeds,
         ..GardenSeedsUpdatedMessage::new()

@@ -150,7 +150,7 @@ pub(crate) fn drag(state: &mut State, desktop: &str, d: &rune::Drag, tx: &mut Tx
             let profile = state.facts.profiles.selected.clone();
             let mut desktops: Vec<String> = ordered_desktops(&state.facts.desktops)
                 .into_iter()
-                .filter(|d| d.profile_id == profile && d.id != reorder.desktop)
+                .filter(|d| d.profile_id.as_str() == profile && d.id != reorder.desktop)
                 .map(|d| d.id.clone())
                 .collect();
             let Some(at) = desktops.iter().position(|id| id == anchor) else {

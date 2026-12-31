@@ -1,4 +1,5 @@
 use super::*;
+use attn_protocol::ProfileID;
 
 const INDEX: &str = "# Index\n";
 
@@ -254,7 +255,7 @@ fn an_empty_desktops_launcher_writes_a_note_and_goes_back_to_places() {
     serve_index(&world, &disk);
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: DESKTOP.into(),
             ..Profile::default()

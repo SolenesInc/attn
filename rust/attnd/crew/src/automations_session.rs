@@ -8,7 +8,7 @@ use attn_foundation::crashpoint;
 use attn_foundation::who::Party;
 use attn_harness::harness::{Kind, LaunchRequest, Lifetime, Reason};
 use attn_protocol::go_values::{LAUNCH_DESKTOP_KIND_AUTOMATION, STATUS_GROWING};
-use attn_protocol::{SessionID, SpawnSessionMessage};
+use attn_protocol::{ProfileID, SessionID, SpawnSessionMessage};
 use attn_rt::CancelCtx;
 use attn_rt::golang::{filepath, parse_rfc3339, quote};
 use attn_store::{
@@ -281,7 +281,7 @@ impl Daemon {
         let message = SpawnSessionMessage {
             id: SessionID::new(&request.ids.session_id),
             cwd: directory.into(),
-            profile_id: request.ids.profile_id.clone(),
+            profile_id: ProfileID::new(&request.ids.profile_id),
             agent: launch.agent.clone(),
             cols: 80,
             rows: 24,
@@ -388,7 +388,7 @@ impl Daemon {
             .session(&ids.session_id)
             .await;
         let agrees = session.is_some_and(|session| {
-            session.profile_id == ids.profile_id
+            session.profile_id.as_str() == ids.profile_id
                 && filepath::clean(session.directory.as_unverified_str())
                     == filepath::clean(directory)
         });

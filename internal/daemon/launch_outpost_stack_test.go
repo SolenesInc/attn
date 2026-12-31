@@ -33,7 +33,7 @@ func TestAFailedLaunchOnAnOutpostOwesATurnAndStaysRetryable(t *testing.T) {
 	id := uuid.NewString()
 	app.Send(protocol.SpawnSessionMessage{
 		Cmd: protocol.CmdSpawnSession, ID: protocol.SessionID(id), Agent: string(fakeagent.Claude), Cwd: cwd, Host: protocol.Ptr(pair.Host),
-		ProfileID: app.SelectedProfile(), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30,
+		ProfileID: protocol.ProfileID(app.SelectedProfile()), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30,
 	})
 	if result := awaitSpawnResult(app, id); result.Success {
 		t.Fatalf("spawn_result = %+v, want the unreachable outpost's failure", result)
@@ -46,7 +46,7 @@ func TestAFailedLaunchOnAnOutpostOwesATurnAndStaysRetryable(t *testing.T) {
 	tildeID := uuid.NewString()
 	app.Send(protocol.SpawnSessionMessage{
 		Cmd: protocol.CmdSpawnSession, ID: protocol.SessionID(tildeID), Agent: string(fakeagent.Claude), Cwd: "~/shop", Host: protocol.Ptr(pair.Host),
-		ProfileID: app.SelectedProfile(), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30,
+		ProfileID: protocol.ProfileID(app.SelectedProfile()), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30,
 	})
 	if result := awaitSpawnResult(app, tildeID); result.Success {
 		t.Fatalf("tilde spawn_result on disconnected outpost = %+v, want machine failure", result)
@@ -91,7 +91,7 @@ func TestARetriedOutpostLaunchAdoptsTheWorktreeWhoseAfterHookFailedAndRunsTheHoo
 	id := uuid.NewString()
 	app.Send(protocol.SpawnSessionMessage{
 		Cmd: protocol.CmdSpawnSession, ID: protocol.SessionID(id), Agent: string(fakeagent.Claude), Cwd: repo, Host: protocol.Ptr(pair.Host),
-		ProfileID: app.SelectedProfile(), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30, Worktree: &protocol.LaunchWorktree{Branch: "brisk-heron"},
+		ProfileID: protocol.ProfileID(app.SelectedProfile()), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30, Worktree: &protocol.LaunchWorktree{Branch: "brisk-heron"},
 	})
 	if result := awaitSpawnResult(app, id); result.Success || !strings.Contains(protocol.Deref(result.Error), "npm install failed") {
 		t.Fatalf("spawn_result = %s, want the after hook's failure", protocol.Deref(result.Error))
@@ -119,7 +119,7 @@ func TestARetriedOutpostLaunchAdoptsTheWorktreeWhoseAfterHookFailedAndRunsTheHoo
 	second := uuid.NewString()
 	app.Send(protocol.SpawnSessionMessage{
 		Cmd: protocol.CmdSpawnSession, ID: protocol.SessionID(second), Agent: string(fakeagent.Claude), Cwd: repo, Host: protocol.Ptr(pair.Host),
-		ProfileID: app.SelectedProfile(), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30,
+		ProfileID: protocol.ProfileID(app.SelectedProfile()), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30,
 		Worktree: &protocol.LaunchWorktree{Branch: "brisk-heron", Existing: protocol.Ptr(true)},
 	})
 	if result := awaitSpawnResult(app, second); !result.Success {

@@ -10,7 +10,7 @@ use attn_harness::Error;
 use attn_harness::harness::{Kind, Lifetime};
 use attn_protocol::{
     AttachSessionMessage, LaunchChoices, LaunchStep, LaunchStepKind, LaunchStepState,
-    LaunchWorktree, RetryLaunchMessage, RetryLaunchResultMessage, SpawnResultMessage,
+    LaunchWorktree, ProfileID, RetryLaunchMessage, RetryLaunchResultMessage, SpawnResultMessage,
     SpawnSessionMessage,
 };
 use attn_rt::bus::Event;
@@ -144,8 +144,8 @@ impl Daemon {
     pub async fn spawn_session(self: Arc<Self>, from: From<Self>, m: SpawnSessionMessage) {
         let (client, id) = (from.client, m.id.clone());
         let mut m = m;
-        if m.profile_id.trim().is_empty() {
-            m.profile_id = from.profile;
+        if m.profile_id.as_str().trim().is_empty() {
+            m.profile_id = ProfileID::new(from.profile);
         }
         let policy = SpawnPolicy {
             user_started: true,
@@ -502,7 +502,9 @@ impl Daemon {
                     .await?;
                 self.settle_launch_model(ctx, req).await
             }
-            StepRun::Notebook => Ok(self.notebook_ready(req.host(), &req.profile.id).await?),
+            StepRun::Notebook => Ok(self
+                .notebook_ready(req.host(), req.profile.id.as_str())
+                .await?),
             StepRun::Repository => {
                 self.find_launch_repository(ctx, req, index).await?;
                 let read = WorktreeStep::ReadRepository;

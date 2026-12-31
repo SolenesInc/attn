@@ -70,7 +70,7 @@ pub(crate) fn view(mut facts: Facts, last: &LastProfile) -> Facts {
     let sessions: Vec<_> = machine
         .sessions
         .iter()
-        .filter(|session| session.profile_id == profile)
+        .filter(|session| session.profile_id.as_str() == profile)
         .cloned()
         .map(|mut session| {
             session.host.clone_from(&here);

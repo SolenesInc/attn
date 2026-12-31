@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use attn_protocol::{
     Desktop, DesktopPane, FsEntry, GardenSeedsUpdatedMessage, InitialStateMessage, Profile,
-    ProfileArrangementChangedMessage, Seed, Session, SettingsUpdatedMessage,
+    ProfileArrangementChangedMessage, ProfileID, Seed, Session, SettingsUpdatedMessage,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Target, World};
@@ -445,20 +445,20 @@ fn attndoc_entity_chips_isolate_profiles_and_degrade_to_fallback_labels() {
 
     let alpha_seed = Seed {
         id: "s-alpha1".into(),
-        profile_id: "prof-a".into(),
+        profile_id: ProfileID::new("prof-a"),
         title: "Secret Alpha Roadmap".into(),
         status: "planted".into(),
         ..Seed::default()
     };
 
     let prof_a = Profile {
-        id: "prof-a".into(),
+        id: ProfileID::new("prof-a"),
         name: "Alpha".into(),
         current_desktop_id: "prof-a/desk_1".into(),
         ..Profile::default()
     };
     let prof_b = Profile {
-        id: "prof-b".into(),
+        id: ProfileID::new("prof-b"),
         name: "Beta".into(),
         current_desktop_id: "prof-b/desk_1".into(),
         ..Profile::default()
@@ -466,7 +466,7 @@ fn attndoc_entity_chips_isolate_profiles_and_degrade_to_fallback_labels() {
 
     let make_desktop = |profile: &str, id: &str| Desktop {
         id: id.into(),
-        profile_id: profile.into(),
+        profile_id: ProfileID::new(profile),
         name: "Desk".into(),
         shortcut_slot: Some(1),
         order_key: "1".into(),
@@ -487,12 +487,12 @@ fn attndoc_entity_chips_isolate_profiles_and_degrade_to_fallback_labels() {
     let daemon = Daemon::scripted().state(InitialStateMessage {
         settings: Some(settings_a),
         profiles: Some(vec![prof_a.clone(), prof_b.clone()]),
-        selected_profile_id: Some("prof-a".into()),
+        selected_profile_id: Some(ProfileID::new("prof-a")),
         sessions: Some(vec![Session {
             id: attn_protocol::SessionID::new("s-a"),
             label: "Agent a".into(),
             directory: "/work/a".into(),
-            profile_id: "prof-a".into(),
+            profile_id: ProfileID::new("prof-a"),
             ..Session::default()
         }]),
         seeds: Some(vec![alpha_seed.clone()]),
@@ -564,7 +564,7 @@ fn attndoc_entity_chips_isolate_profiles_and_degrade_to_fallback_labels() {
     let mut world = World::start_sized(daemon, (1600.0, 900.0));
     world.open_desktop();
     world.daemon.emit(GardenSeedsUpdatedMessage {
-        profile_id: "prof-a".into(),
+        profile_id: ProfileID::new("prof-a"),
         seeds: vec![alpha_seed.clone()],
         ..GardenSeedsUpdatedMessage::new()
     });
@@ -607,7 +607,7 @@ fn attndoc_entity_chips_isolate_profiles_and_degrade_to_fallback_labels() {
         ..SettingsUpdatedMessage::new()
     });
     world.daemon.emit(GardenSeedsUpdatedMessage {
-        profile_id: "prof-b".into(),
+        profile_id: ProfileID::new("prof-b"),
         seeds: Vec::new(),
         ..GardenSeedsUpdatedMessage::new()
     });
@@ -677,9 +677,9 @@ fn block_ot_daemon_with_applied(
     let mut settings = BTreeMap::new();
     settings.insert("notebook.root.effective".into(), NOTEBOOK.into());
     let daemon = Daemon::scripted().state(InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: "work/desktop_1".into(),
             ..Profile::default()
@@ -689,12 +689,12 @@ fn block_ot_daemon_with_applied(
             id: attn_protocol::SessionID::new("s-a"),
             label: "Agent a".into(),
             directory: "/work/a".into(),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             ..Session::default()
         }]),
         desktops: Some(vec![Desktop {
             id: "work/desktop_1".into(),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             name: "Desktop 1".into(),
             shortcut_slot: Some(1),
             order_key: "1".into(),
@@ -780,9 +780,9 @@ fn attndoc_editor_syncs_live_block_ot_ops_and_receives_remote_edits() {
     let mut settings = BTreeMap::new();
     settings.insert("notebook.root.effective".into(), NOTEBOOK.into());
     let daemon = Daemon::scripted().state(InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: "work/desktop_1".into(),
             ..Profile::default()
@@ -792,12 +792,12 @@ fn attndoc_editor_syncs_live_block_ot_ops_and_receives_remote_edits() {
             id: attn_protocol::SessionID::new("s-a"),
             label: "Agent a".into(),
             directory: "/work/a".into(),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             ..Session::default()
         }]),
         desktops: Some(vec![Desktop {
             id: "work/desktop_1".into(),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             name: "Desktop 1".into(),
             shortcut_slot: Some(1),
             order_key: "1".into(),
@@ -1029,9 +1029,9 @@ fn attndoc_editor_resyncs_when_the_daemon_says_the_file_changed_and_typing_lands
     let mut settings = BTreeMap::new();
     settings.insert("notebook.root.effective".into(), NOTEBOOK.into());
     let daemon = Daemon::scripted().state(InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: "work/desktop_1".into(),
             ..Profile::default()
@@ -1041,12 +1041,12 @@ fn attndoc_editor_resyncs_when_the_daemon_says_the_file_changed_and_typing_lands
             id: attn_protocol::SessionID::new("s-a"),
             label: "Agent a".into(),
             directory: "/work/a".into(),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             ..Session::default()
         }]),
         desktops: Some(vec![Desktop {
             id: "work/desktop_1".into(),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             name: "Desktop 1".into(),
             shortcut_slot: Some(1),
             order_key: "1".into(),
@@ -1177,9 +1177,9 @@ fn block_ot_world(client: &'static str, log: std::sync::Arc<std::sync::Mutex<OpL
     let mut settings = BTreeMap::new();
     settings.insert("notebook.root.effective".into(), NOTEBOOK.into());
     let daemon = Daemon::scripted().state(InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: "work/desktop_1".into(),
             ..Profile::default()
@@ -1189,12 +1189,12 @@ fn block_ot_world(client: &'static str, log: std::sync::Arc<std::sync::Mutex<OpL
             id: attn_protocol::SessionID::new("s-a"),
             label: "Agent a".into(),
             directory: "/work/a".into(),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             ..Session::default()
         }]),
         desktops: Some(vec![Desktop {
             id: "work/desktop_1".into(),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             name: "Desktop 1".into(),
             shortcut_slot: Some(1),
             order_key: "1".into(),
@@ -1623,9 +1623,9 @@ fn a_reconnect_with_since_ops_falls_back_to_diff_rebase_when_disk_changed_outsid
 "#;
     let disk = Disk::with(&[("live.attndoc", initial)]);
     let daemon = Daemon::scripted().state(InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: super::DESKTOP.into(),
             ..Profile::default()

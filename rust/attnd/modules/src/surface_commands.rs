@@ -13,9 +13,9 @@ use attn_modules::modules::{Error, Place};
 use attn_modules::surface;
 use attn_modules::surface::{Refusal, Surface};
 use attn_protocol::{
-    SurfaceCloseResult, SurfaceListResult, SurfaceListing, SurfaceOpenResult, SurfacePressResult,
-    SurfaceReadResult, SurfaceRefusal, SurfaceShotResult, TileDocument, TileDocumentReadMessage,
-    TileRequestMessage, TileResultMessage,
+    ProfileID, SurfaceCloseResult, SurfaceListResult, SurfaceListing, SurfaceOpenResult,
+    SurfacePressResult, SurfaceReadResult, SurfaceRefusal, SurfaceShotResult, TileDocument,
+    TileDocumentReadMessage, TileRequestMessage, TileResultMessage,
 };
 use attn_rt::CancelCtx;
 use attn_rt::golang::filepath;
@@ -116,7 +116,7 @@ impl Daemon {
         let host = self.origin_host(ctx);
         let read = TileDocumentReadMessage {
             path: path.clone(),
-            profile_id: profile.into(),
+            profile_id: ProfileID::new(profile),
             host: filled(&host),
             ..TileDocumentReadMessage::default()
         };
@@ -150,14 +150,16 @@ impl Daemon {
                 "pass a surface file path (or pipe lines into {attn surface open} on the CLI)";
             return Err(usage(how).into());
         }
-        let file = self.read_surface_file(&ctx, &caller, &profile, &a.path);
+        let file = self.read_surface_file(&ctx, &caller, profile.as_str(), &a.path);
         let file = file.await?;
         let session = caller.session.trim();
         if session.is_empty() {
             let reason = "opening a surface file requires a calling session; pass --session or run from an attn session";
             return Err(refuse(CODE_NO_TARGET, reason).into());
         }
-        let location = self.current_agent_in_profile(session, &profile).await?;
+        let location = self
+            .current_agent_in_profile(session, profile.as_str())
+            .await?;
         let from_path = default_title(&file.path);
         let title = or(or(a.title.trim(), file.title.trim()), &from_path);
         let created = a.id.is_empty();
@@ -166,14 +168,17 @@ impl Daemon {
             true => SessionSurfaces::add(
                 &mut self.modules.surfaces.0.lock(),
                 SessionSurface {
-                    profile: profile.clone(),
+                    profile: profile.to_string(),
                     session: session.into(),
                     title: title.into(),
                     ..SessionSurface::default()
                 },
             ),
         };
-        let key = SurfaceKey { profile, id };
+        let key = SurfaceKey {
+            profile: profile.into_inner(),
+            id,
+        };
         let drawn = self.with_surface(&key, |s| {
             if !a.title.is_empty() || !file.title.is_empty() {
                 s.title = title.into();
@@ -220,7 +225,9 @@ impl Daemon {
     ) -> Result<Then, HandlerError> {
         let profile = self.surfaces_profile(&caller).await?.id;
         let surfaces = self.modules.surfaces.0.lock();
-        let of_profile = surfaces.iter().filter(|(_, s)| s.profile == profile);
+        let of_profile = surfaces
+            .iter()
+            .filter(|(_, s)| s.profile == profile.as_str());
         let surfaces = of_profile.map(|(id, s)| SurfaceListing {
             surface: id.clone(),
             title: filled(&s.title),
@@ -244,7 +251,7 @@ impl Daemon {
     ) -> Result<Then, HandlerError> {
         let profile = self.surfaces_profile(&caller).await?.id;
         if !a.path.is_empty() {
-            let file = self.read_surface_file(&ctx, &caller, &profile, &a.path);
+            let file = self.read_surface_file(&ctx, &caller, profile.as_str(), &a.path);
             let file = file.await?;
             let mut tree = Surface::load(None);
             let refused = surface::apply_frames(&mut tree, &file.frames);
@@ -258,14 +265,17 @@ impl Daemon {
             });
         }
         if let Some((module, data)) = a.surface.split_once('/') {
-            let manifest = self.running_module(&profile, module).await?.manifest;
+            let manifest = self
+                .running_module(profile.as_str(), module)
+                .await?
+                .manifest;
             if !manifest.surface(data) {
                 let reason = format!("{module} has no surface {data}");
                 return Err(refuse(CODE_NOT_FOUND, reason).into());
             }
             let data = data.to_owned();
             let read = self.with_module_data(move |d, fs, trees| {
-                let tree = trees.tree(d, fs, &profile, &manifest)?;
+                let tree = trees.tree(d, fs, profile.as_str(), &manifest)?;
                 Ok::<_, Error>(Surface::load(tree.get(&[data.as_str(), "nodes"])))
             });
             let tree = read.await?;
@@ -281,7 +291,7 @@ impl Daemon {
             return Err(refuse(CODE_NO_TARGET, reason).into());
         }
         let key = SurfaceKey {
-            profile,
+            profile: profile.into_inner(),
             id: a.surface,
         };
         let mut read = self.with_surface(&key, |s| SurfaceReadResult {
@@ -307,7 +317,7 @@ impl Daemon {
         a: SurfaceCloseArgs,
     ) -> Result<Then, HandlerError> {
         let key = SurfaceKey {
-            profile: self.surfaces_profile(&caller).await?.id,
+            profile: self.surfaces_profile(&caller).await?.id.into_inner(),
             id: a.surface,
         };
         self.with_surface(&key, |_| ())?;
@@ -332,7 +342,9 @@ impl Daemon {
             action: attn_protocol::TileAction::Shot,
             ..TileRequestMessage::default()
         };
-        let shown = self.ask_surface_tile(&profile, &a.surface, request).await?;
+        let shown = self
+            .ask_surface_tile(profile.as_str(), &a.surface, request)
+            .await?;
         let picture = shown.png.unwrap_or_default();
         let (width, height) = self.save_shot(&ctx, &file, picture).await?;
         Then::answer(&SurfaceShotResult {
@@ -358,7 +370,9 @@ impl Daemon {
             ..TilePressArgs::default()
         })?;
         request.agent = self.presser(&caller).await;
-        let pressed = self.ask_surface_tile(&profile, &a.surface, request).await?;
+        let pressed = self
+            .ask_surface_tile(profile.as_str(), &a.surface, request)
+            .await?;
         Then::answer(&SurfacePressResult {
             missed: pressed.missed.filter(|missed| !missed.is_empty()),
         })

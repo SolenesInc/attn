@@ -315,7 +315,7 @@ impl Daemon {
             .await?;
         dock.params = match tile_leaf_by_id(&desktop.tree, &dock.tile_id) {
             None => {
-                self.validated_new_tile_params(profile, &dock.tile_kind, &dock.params)
+                self.validated_new_tile_params(profile.as_str(), &dock.tile_kind, &dock.params)
                     .await?
             }
             Some(existing) if existing.tile_kind != dock.tile_kind => {
@@ -330,11 +330,11 @@ impl Daemon {
                 if dock.session_id.is_empty() {
                     dock.session_id = existing.tile_session_id.as_str().to_owned();
                 }
-                self.effective_tile_params(profile, &existing, &dock.params)
+                self.effective_tile_params(profile.as_str(), &existing, &dock.params)
                     .await?
             }
         };
-        self.require_tile_params_in_profile(profile, &dock.tile_kind, &dock.params)
+        self.require_tile_params_in_profile(profile.as_str(), &dock.tile_kind, &dock.params)
             .await?;
         Ok(dock)
     }
@@ -363,9 +363,9 @@ impl Daemon {
         }
         let reason = format!(
             "session {session} belongs to profile {} and desktop {} to profile {}; a tile can only follow an agent of its own profile",
-            quote(&owner),
+            quote(owner.as_str()),
             desktop.id,
-            quote(&desktop.profile_id)
+            quote(desktop.profile_id.as_str())
         );
         Err(refused(ProfileErrorCode::CrossProfile, reason))
     }
@@ -417,9 +417,12 @@ impl Daemon {
             ));
         }
         let profile = &desktop.profile_id;
-        self.require_tile_params_in_profile(profile, kind, params)
+        self.require_tile_params_in_profile(profile.as_str(), kind, params)
             .await?;
-        update.params = Some(self.effective_tile_params(profile, &tile, params).await?);
+        update.params = Some(
+            self.effective_tile_params(profile.as_str(), &tile, params)
+                .await?,
+        );
         Ok(update)
     }
 

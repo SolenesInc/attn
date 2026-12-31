@@ -39,7 +39,7 @@ impl CodexShared {
         let Some(shown) = shown.filter(|_| self.terminal_claims_working(session)) else {
             return;
         };
-        let link = self.server(&shown.profile_id);
+        let link = self.server(shown.profile_id.as_str());
         let Some(client) = link.state.client() else {
             return;
         };

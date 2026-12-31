@@ -369,7 +369,7 @@ impl Daemon {
             let Ok(profile) = d.session_notebook_profile(&by).await else {
                 return;
             };
-            let Ok(content) = d.read_markdown_for(&profile, &document).await else {
+            let Ok(content) = d.read_markdown_for(profile.as_str(), &document).await else {
                 return;
             };
             let content = golang::tolerant_text(&content);
@@ -391,7 +391,7 @@ impl Daemon {
         ctx: CancelCtx,
         msg: CodeNavMessage,
     ) -> Result<CodeNavResultMessage, PartError> {
-        let reading = self.review_document_here(&msg.profile_id, &msg.document);
+        let reading = self.review_document_here(msg.profile_id.as_str(), &msg.document);
         let content = reading.await?;
         let document = filepath::clean(&msg.document);
         let repository = review::repository(&content).ok_or(NO_REPOSITORY)?;
@@ -462,7 +462,7 @@ impl Daemon {
     async fn code_nav(self: Arc<Self>, from: From<Self>, msg: CodeNavMessage) {
         let (request_id, asked) = (msg.request_id.clone(), msg.profile_id.clone());
         let host = msg.host.clone().unwrap_or_default();
-        let answered = self.call_for_shown_profile(&from.profile, &asked, msg);
+        let answered = self.call_for_shown_profile(&from.profile, asked.as_str(), msg);
         let mut result: CodeNavResultMessage = match answered.await {
             Ok(result) => result,
             Err(err) => CodeNavResultMessage {

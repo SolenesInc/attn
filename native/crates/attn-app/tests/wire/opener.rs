@@ -5,7 +5,7 @@ use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{
     BrowseDirectoryResultMessage, Desktop, DesktopPane, DirectoryEntry, FileActivity,
     FsIndexResultMessage, InitialStateMessage, OpenMarkdownResultMessage, OutpostInfo, Profile,
-    RecentFilesResultMessage, Session,
+    ProfileID, RecentFilesResultMessage, Session,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Answer, Daemon, Request, Target, World, key_event, message};
@@ -95,9 +95,9 @@ fn start(setup: Setup) -> World {
         );
     }
     let state = InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: DESKTOP.into(),
             ..Profile::default()
@@ -109,20 +109,20 @@ fn start(setup: Setup) -> World {
                 id: attn_protocol::SessionID::new("s1"),
                 label: "s1".into(),
                 directory: setup.session.unwrap_or_default().into(),
-                profile_id: "work".into(),
+                profile_id: ProfileID::new("work"),
                 ..Session::default()
             },
             Session {
                 id: attn_protocol::SessionID::new("s2"),
                 label: "s2".into(),
                 directory: "/elsewhere".into(),
-                profile_id: "work".into(),
+                profile_id: ProfileID::new("work"),
                 ..Session::default()
             },
         ]),
         desktops: Some(vec![Desktop {
             id: DESKTOP.into(),
-            profile_id: "work".into(),
+            profile_id: ProfileID::new("work"),
             name: "Desktop 1".into(),
             shortcut_slot: Some(1),
             order_key: "1".into(),

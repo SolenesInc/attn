@@ -29,7 +29,7 @@ impl Daemon {
             .sessions("")
             .await
         {
-            if session.state == SessionState::Recoverable || !sees(&session.profile_id) {
+            if session.state == SessionState::Recoverable || !sees(session.profile_id.as_str()) {
                 continue;
             }
             let on = self.machine_for(session.host.as_deref().unwrap_or_default());

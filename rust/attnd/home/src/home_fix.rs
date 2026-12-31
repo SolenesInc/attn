@@ -73,7 +73,7 @@ pub fn register(f: &mut Features) {
         let named = ProfileRef::new(&caller.profile);
         let profile = d.resolve_garden_profile(&caller.session, &named, "");
         let request = FixRequest {
-            profile: profile.await?.id,
+            profile: profile.await?.id.into_inner(),
             member: args.crew.trim().into(),
             by: d.caller_actor(&caller).await,
             session: SessionID::new(caller.session.clone()),

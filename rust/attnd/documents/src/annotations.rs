@@ -6,8 +6,8 @@ use attn_protocol::{
     Command as _, MarkdownAnnotation, MarkdownAnnotationsGetMessage,
     MarkdownAnnotationsGetResultMessage, MarkdownAnnotationsSaveMessage,
     MarkdownAnnotationsSaveResultMessage, MarkdownAnnotationsSubmitMessage,
-    MarkdownAnnotationsSubmitResultMessage, ReviewSentMessage, SessionAnnotationsSubmitMessage,
-    SessionAnnotationsSubmitResultMessage, SessionID,
+    MarkdownAnnotationsSubmitResultMessage, ProfileID, ReviewSentMessage,
+    SessionAnnotationsSubmitMessage, SessionAnnotationsSubmitResultMessage, SessionID,
 };
 use attn_rt::golang::filepath;
 use attn_rt::receive::{From, Holds, Recovery, Refusal, Rules, Way, within_profile};
@@ -736,7 +736,7 @@ impl Daemon {
         }
         let sent = ReviewSentMessage {
             document: source.path.clone(),
-            profile_id: from.client.selected_profile(),
+            profile_id: ProfileID::new(from.client.selected_profile()),
             host: filled(&source.host),
             ..ReviewSentMessage::default()
         };

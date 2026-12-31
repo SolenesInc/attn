@@ -3,7 +3,7 @@ use std::time::Duration;
 use attn_app::{Action, Binding, Category, Keymap};
 use attn_protocol::{
     Ask, Desktop, DesktopPane, InitialStateMessage, Profile, ProfileArrangementChangedMessage,
-    Session, SettingsUpdatedMessage,
+    ProfileID, Session, SettingsUpdatedMessage,
 };
 use attn_testkit::tree::{below, pane, row};
 use attn_testkit::{Daemon, Request, Target, World, key_event};
@@ -21,7 +21,7 @@ fn session(id: &str, state: &str) -> Session {
         id: attn_protocol::SessionID::new(format!("s-{id}")),
         label: format!("Agent {id}"),
         directory: format!("/work/{id}").into(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         state: attn_protocol::SessionState::from_wire(state),
         ..Session::default()
     }
@@ -46,7 +46,7 @@ fn desktop(slot: u32, active: &str, tree: Option<Value>) -> Desktop {
     let panes = tree.as_ref().map(pane_ids).unwrap_or_default();
     Desktop {
         id: id.clone(),
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         name: format!("Desktop {slot}"),
         shortcut_slot: Some(slot.into()),
         order_key: format!("{slot}"),
@@ -95,7 +95,7 @@ fn many() -> Desktop {
 
 fn profile(current: &str) -> Profile {
     Profile {
-        id: "work".into(),
+        id: ProfileID::new("work"),
         name: "Work".into(),
         current_desktop_id: current.into(),
         ..Profile::default()
@@ -106,7 +106,7 @@ fn profile(current: &str) -> Profile {
 fn initial(desktops: Vec<Desktop>) -> InitialStateMessage {
     InitialStateMessage {
         settings: Some([hold_opens("true")].into()),
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![profile(&desktops[0].id)]),
         sessions: Some(
             desktops

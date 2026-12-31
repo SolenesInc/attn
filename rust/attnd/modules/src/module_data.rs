@@ -340,11 +340,11 @@ impl Daemon {
         path: Vec<String>,
     ) -> Result<(String, Manifest, Change), HandlerError> {
         let profile = self.modules_profile(caller).await?;
-        let source = self.running_module(&profile, module).await;
+        let source = self.running_module(profile.as_str(), module).await;
         let manifest = source?.manifest;
         let change = Change::remove(path);
         manifest.check_change(&change).map_err(refused_module)?;
-        Ok((profile, manifest, change))
+        Ok((profile.into_inner(), manifest, change))
     }
 
     async fn run_module_data_get(
@@ -430,7 +430,7 @@ impl Daemon {
     ) -> Result<ModuleDataChangeResult, HandlerError> {
         self.require_active_home_module()?;
         let person = Caller {
-            profile: self.modules_profile_named("", named).await?,
+            profile: self.modules_profile_named("", named).await?.into_inner(),
             ..Caller::default()
         };
         self.write_module_data(&person, module, path, value).await

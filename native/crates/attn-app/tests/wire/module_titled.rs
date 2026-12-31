@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 
 use attn_protocol::{
     Desktop, InitialStateMessage, ModuleCommandRunResult, ModulePersonCommand, ModuleScreen,
-    ModuleSourceEvent, Profile, ProfileArrangementChangedMessage, RunModuleCommandResultEvent,
-    SettingsUpdatedMessage,
+    ModuleSourceEvent, Profile, ProfileArrangementChangedMessage, ProfileID,
+    RunModuleCommandResultEvent, SettingsUpdatedMessage,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Request, Target, World, message};
@@ -26,7 +26,7 @@ fn tables(profile: &str, title: &str) -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "tables".into(),
         title: "Tables".into(),
-        profile_id: profile.into(),
+        profile_id: ProfileID::new(profile),
         version: 1,
         files: BTreeMap::from([("grid.luau".to_owned(), BLANK.to_owned())]),
         screens: vec![ModuleScreen {
@@ -112,7 +112,7 @@ pub(super) fn selected(
 ) {
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: profile.into(),
+            id: ProfileID::new(profile),
             name: profile.into(),
             current_desktop_id: format!("{profile}-d1"),
             revision: 1,
@@ -120,14 +120,14 @@ pub(super) fn selected(
         },
         desktops: vec![Desktop {
             id: format!("{profile}-d1"),
-            profile_id: profile.into(),
+            profile_id: ProfileID::new(profile),
             order_key: "k1".into(),
             ..Desktop::default()
         }],
         ..ProfileArrangementChangedMessage::new()
     });
     world.daemon.emit(SettingsUpdatedMessage {
-        profile_id: Some(profile.into()),
+        profile_id: Some(ProfileID::new(profile)),
         settings: Some(settings),
         ..SettingsUpdatedMessage::new()
     });

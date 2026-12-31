@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use attn_protocol::{NoticeRun, NoticeRunReportMessage, SessionID};
+use attn_protocol::{NoticeRun, NoticeRunReportMessage, ProfileID, SessionID};
 use attn_rt::receive::PartError;
 use attn_rt::{CancelCtx, pausepoint};
 use attn_store::model_call_time;
@@ -43,7 +43,7 @@ impl Daemon {
         }
         let report = NoticeRunReportMessage {
             id: Uuid::new_v4().to_string(),
-            profile_id: profile,
+            profile_id: ProfileID::new(profile),
             run,
             ..NoticeRunReportMessage::new()
         };
@@ -55,7 +55,8 @@ impl Daemon {
         _: CancelCtx,
         m: NoticeRunReportMessage,
     ) -> Result<Nothing, PartError> {
-        self.add_notice_run(&m.profile_id, &m.id, m.run).await;
+        self.add_notice_run(m.profile_id.as_str(), &m.id, m.run)
+            .await;
         pausepoint::at(pausepoints::NOTICE_RUN_REPORT_KEPT).await;
         Ok(Nothing {})
     }

@@ -361,7 +361,9 @@ impl Host for AdapterHost {
                 let Some(d) = daemon.upgrade() else { return };
                 if profiles.is_empty() {
                     match d.store.list_profiles(false).await {
-                        Ok(all) => profiles.extend(all.into_iter().map(|profile| profile.id)),
+                        Ok(all) => {
+                            profiles.extend(all.into_iter().map(|profile| profile.id.into_inner()))
+                        }
                         Err(err) => return d.logf(&format!("profile snapshot {name}: {err}")),
                     }
                 }
@@ -895,7 +897,9 @@ impl HostApprovalRules for AdapterHost {
                 .session(session)
                 .await;
             let row = row.ok_or_else(|| format!("session {session} is not open"))?;
-            let rules = d.store.approval_rules_in_scope(&row.profile_id, &row.id);
+            let rules = d
+                .store
+                .approval_rules_in_scope(row.profile_id.as_str(), &row.id);
             Ok(rules.await?)
         })
     }
@@ -927,7 +931,10 @@ impl HostProfiles for AdapterHost {
     fn list(&self) -> BoxFuture<'_, Result<Vec<String>, Error>> {
         Box::pin(async move {
             let all = self.d().store.list_profiles(false).await?;
-            Ok(all.into_iter().map(|profile| profile.id).collect())
+            Ok(all
+                .into_iter()
+                .map(|profile| profile.id.into_inner())
+                .collect())
         })
     }
 

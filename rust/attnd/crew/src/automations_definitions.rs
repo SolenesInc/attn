@@ -316,7 +316,7 @@ impl Daemon {
         let mut profile = edit.profile.to_string();
         if id == 0 || profile.is_empty() {
             let asked = self.requested_or_recent_profile(&profile).await;
-            profile = asked.map_err(invalid)?.id;
+            profile = asked.map_err(invalid)?.id.into_inner();
         }
         let change = AutomationChange {
             by: edit.by.clone(),

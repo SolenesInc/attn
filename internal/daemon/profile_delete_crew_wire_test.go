@@ -20,11 +20,11 @@ func TestDeletingCrewFilesLetsTheUserDeleteTheEmptyProfile(t *testing.T) {
 	remove := func() protocol.ProfileActionResultMessage {
 		var revision int
 		for _, profile := range w.AppOn(original).Initial.Profiles {
-			if profile.ID == original {
+			if string(profile.ID) == original {
 				revision = profile.Revision
 			}
 		}
-		return profileRequest(app, protocol.ProfileDeleteMessage{Cmd: protocol.CmdProfileDelete, RequestID: "delete-crew-profile", ProfileID: original, ExpectedRevision: revision}, "delete-crew-profile")
+		return profileRequest(app, protocol.ProfileDeleteMessage{Cmd: protocol.CmdProfileDelete, RequestID: "delete-crew-profile", ProfileID: protocol.ProfileID(original), ExpectedRevision: revision}, "delete-crew-profile")
 	}
 	if refused := remove(); refused.Success || !strings.Contains(protocol.Deref(refused.Error), "1 crew members") {
 		t.Fatalf("profile with crew: %+v", refused)

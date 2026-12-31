@@ -533,18 +533,18 @@ func TestSwitchingProfilesSendsThatProfilesBots(t *testing.T) {
 
 	ledger := runBot[protocol.Bot](t, cli, "bot new", command.BotNewArgs{Name: "Ledger"})
 	testworld.Await(app, protocol.EventBotsUpdated, func(m protocol.BotsUpdatedMessage) bool {
-		return m.ProfileID == original && len(m.Bots) == 1 && m.Bots[0].ID == ledger.ID
+		return string(m.ProfileID) == original && len(m.Bots) == 1 && m.Bots[0].ID == ledger.ID
 	})
 
 	side := createProfile(app, "Side")
-	selectProfile(app, side.ID)
+	selectProfile(app, string(side.ID))
 	testworld.Await(app, protocol.EventBotsUpdated, func(m protocol.BotsUpdatedMessage) bool {
 		return m.ProfileID == side.ID && len(m.Bots) == 0
 	})
 
 	selectProfile(app, original)
 	testworld.Await(app, protocol.EventBotsUpdated, func(m protocol.BotsUpdatedMessage) bool {
-		return m.ProfileID == original && len(m.Bots) == 1 && m.Bots[0].ID == ledger.ID
+		return string(m.ProfileID) == original && len(m.Bots) == 1 && m.Bots[0].ID == ledger.ID
 	})
 }
 

@@ -5,7 +5,7 @@ use attn_foundation::crashpoint;
 use attn_harness::harness::NoChat;
 use attn_protocol::{
     AttachmentOwner, ChatUnreadReturnMessage, Draft, DraftFile, DraftKind, DraftOwner,
-    DraftSaveMessage, DraftSaveResultMessage, DraftUpdatedMessage, SessionID,
+    DraftSaveMessage, DraftSaveResultMessage, DraftUpdatedMessage, ProfileID, SessionID,
 };
 use attn_rt::CancelCtx;
 use attn_rt::receive::{Denied, From, Holds, PartError, Recovery, Refusal, Rules, within_profile};
@@ -199,7 +199,7 @@ impl Daemon {
         draft.files = self.draft_files(&profile, &draft).await;
         let message = DraftUpdatedMessage {
             draft,
-            profile_id: profile.clone(),
+            profile_id: ProfileID::new(&profile),
             ..DraftUpdatedMessage::new()
         };
         #[expect(

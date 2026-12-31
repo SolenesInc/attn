@@ -231,7 +231,7 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
     let desktops: Vec<_> = facts
         .desktops
         .iter()
-        .filter(|d| &d.profile_id == profile)
+        .filter(|d| d.profile_id.as_str() == profile)
         .cloned()
         .collect();
     if let Some(current) = facts.current_desktop().filter(|d| !d.is_home()) {
@@ -340,13 +340,18 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
         )
         .shortcut(Some(Action::ProfileSwitch)),
     );
-    for other in facts.profiles.all.iter().filter(|p| &p.id != profile) {
+    for other in facts
+        .profiles
+        .all
+        .iter()
+        .filter(|p| p.id.as_str() != profile)
+    {
         commands.push(Command::new(
             &format!("profile-{}", other.id),
             &format!("Switch to {}", other.name),
             &["profile", "setup"],
             Action::SwitchToProfile {
-                profile: other.id.clone(),
+                profile: other.id.to_string(),
             },
         ));
     }

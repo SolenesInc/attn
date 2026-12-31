@@ -4,7 +4,8 @@ use std::time::SystemTime;
 use attn_garden::layouttree::TileWindow;
 use attn_garden::profiles::{Desktop, Placement, Profile};
 use attn_protocol::{
-    ProfileErrorCode, RecentLocation, Session, SessionID, SessionLedgerEntry, TerminalExit,
+    ProfileErrorCode, ProfileID, RecentLocation, Session, SessionID, SessionLedgerEntry,
+    TerminalExit,
 };
 use attn_rt::bus::Event;
 
@@ -25,7 +26,7 @@ use crate::store::Store;
 #[derive(Clone)]
 pub struct ProfileStore {
     pub(crate) store: Store,
-    pub(crate) profile_id: String,
+    pub(crate) profile_id: ProfileID,
 }
 
 /// The store across every profile, returned by [`Store::across_profiles`].
@@ -36,7 +37,7 @@ impl Store {
     pub fn for_profile(&self, profile_id: &str) -> ProfileStore {
         ProfileStore {
             store: self.clone(),
-            profile_id: profile_id.trim().into(),
+            profile_id: ProfileID::new(profile_id.trim()),
         }
     }
 
@@ -83,7 +84,7 @@ impl ProfileStore {
     /// The profile's id, or a refusal when there is none.
     pub(crate) fn required(&self) -> Result<&str> {
         match self.valid() {
-            true => Ok(&self.profile_id),
+            true => Ok(self.profile_id.as_str()),
             false => Err(StoreError::of(
                 Kind::ProfileRequired,
                 "profile_id is required",
@@ -105,7 +106,7 @@ impl ProfileStore {
                 owner => owner,
             },
         };
-        match owner == profile {
+        match owner.as_str() == profile {
             true => Ok(()),
             false => Err(another_profiles("session", id)),
         }
@@ -118,7 +119,7 @@ impl ProfileStore {
         if id.is_empty() {
             return Ok(());
         }
-        match self.store.get_desktop(id).await?.profile_id == profile {
+        match self.store.get_desktop(id).await?.profile_id.as_str() == profile {
             true => Ok(()),
             false => Err(another_profiles("desktop", id)),
         }
@@ -129,7 +130,7 @@ impl ProfileStore {
         let profile = self.required()?;
         let id = id.trim();
         let owner = self.store.tile_profile_id(id).await?;
-        match owner.is_empty() || owner == profile {
+        match owner.is_empty() || owner.as_str() == profile {
             true => Ok(()),
             false => Err(another_profiles("tile", id)),
         }
@@ -151,7 +152,7 @@ impl ProfileStore {
 
 impl ProfileStore {
     pub fn profile_id(&self) -> &str {
-        &self.profile_id
+        self.profile_id.as_str()
     }
 
     pub async fn owns_session(&self, id: &str) -> bool {
@@ -168,7 +169,7 @@ impl ProfileStore {
 
     pub async fn sessions(&self, state: &str) -> Vec<Session> {
         self.store
-            .sessions_of_profile(&self.profile_id, state)
+            .sessions_of_profile(self.profile_id.as_str(), state)
             .await
     }
 
@@ -181,7 +182,7 @@ impl ProfileStore {
     }
 
     pub async fn session_ledger(&self, query: SessionLedgerQuery) -> Result<SessionLedgerPage> {
-        let profile_id = self.required()?.into();
+        let profile_id = ProfileID::new(self.required()?);
         let query = SessionLedgerQuery {
             profile_id,
             ..query
@@ -298,7 +299,9 @@ impl ProfileStore {
         match self.valid() {
             true => {
                 let profile = &self.profile_id;
-                self.store.started_conversation_directories(profile).await
+                self.store
+                    .started_conversation_directories(profile.as_str())
+                    .await
             }
             false => Vec::new(),
         }
@@ -308,7 +311,9 @@ impl ProfileStore {
         match self.valid() {
             true => {
                 let profile = &self.profile_id;
-                self.store.started_repository_origins(profile).await
+                self.store
+                    .started_repository_origins(profile.as_str())
+                    .await
             }
             false => Vec::new(),
         }
@@ -319,7 +324,7 @@ impl ProfileStore {
             return SessionID::default();
         }
         self.store
-            .open_session_holding(&self.profile_id, native_id)
+            .open_session_holding(self.profile_id.as_str(), native_id)
             .await
     }
 
@@ -328,7 +333,7 @@ impl ProfileStore {
             return SessionID::default();
         }
         self.store
-            .open_session_holding_on_host(&self.profile_id, host, native_id)
+            .open_session_holding_on_host(self.profile_id.as_str(), host, native_id)
             .await
     }
 
@@ -337,13 +342,13 @@ impl ProfileStore {
             return SessionID::default();
         }
         self.store
-            .open_session_holding_outside(&self.profile_id, native_id)
+            .open_session_holding_outside(self.profile_id.as_str(), native_id)
             .await
     }
 
     pub async fn recent_files(&self) -> Vec<attn_protocol::FileActivity> {
         match self.valid() {
-            true => self.store.recent_files(&self.profile_id).await,
+            true => self.store.recent_files(self.profile_id.as_str()).await,
             false => Vec::new(),
         }
     }
@@ -364,7 +369,7 @@ impl ProfileStore {
 
     fn own(&self, activity: FileActivity) -> FileActivity {
         FileActivity {
-            profile_id: self.profile_id.clone(),
+            profile_id: self.profile_id.to_string(),
             ..activity
         }
     }
@@ -372,14 +377,16 @@ impl ProfileStore {
     pub async fn delete_file_activity(&self, host: &str, paths: Vec<String>) {
         if self.valid() {
             let profile = &self.profile_id;
-            self.store.delete_file_activity(profile, host, paths).await;
+            self.store
+                .delete_file_activity(profile.as_str(), host, paths)
+                .await;
         }
     }
 
     pub async fn upsert_recent_location(&self, host: &str, path: &str, repo_root: &str) {
         if self.valid() {
             self.store
-                .upsert_recent_location(&self.profile_id, host, path, repo_root)
+                .upsert_recent_location(self.profile_id.as_str(), host, path, repo_root)
                 .await;
         }
     }
@@ -389,7 +396,7 @@ impl ProfileStore {
             return Vec::new();
         }
         self.store
-            .recent_locations(&self.profile_id, limit, home_only)
+            .recent_locations(self.profile_id.as_str(), limit, home_only)
             .await
     }
 }
@@ -426,7 +433,7 @@ impl ProfileStore {
     pub async fn get_desktop(&self, id: &str) -> Result<Desktop> {
         let profile = self.required()?;
         let desktop = self.store.get_desktop(id).await?;
-        match desktop.profile_id == profile {
+        match desktop.profile_id.as_str() == profile {
             true => Ok(desktop),
             false => Err(another_profiles("desktop", id)),
         }
@@ -465,7 +472,7 @@ impl ProfileStore {
     pub async fn set_current_desktop(&self, desktop_id: &str) -> Result<Profile> {
         self.require_desktop(desktop_id).await?;
         self.store
-            .set_current_desktop(&self.profile_id, desktop_id)
+            .set_current_desktop(self.profile_id.as_str(), desktop_id)
             .await
     }
 
@@ -641,7 +648,11 @@ impl ProfileStore {
     /// Empty when it is not set.
     pub async fn setting(&self, key: &str) -> String {
         match self.valid() {
-            true => self.store.profile_setting(&self.profile_id, key).await,
+            true => {
+                self.store
+                    .profile_setting(self.profile_id.as_str(), key)
+                    .await
+            }
             false => String::new(),
         }
     }

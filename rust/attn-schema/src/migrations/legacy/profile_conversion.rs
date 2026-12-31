@@ -6,6 +6,7 @@ use attn_foundation::rankkey;
 use attn_garden::layouttree::{self, Node};
 use attn_garden::profilemigration::{self as migration, Manifest};
 use attn_garden::profiles::{self, Desktop, Pane};
+use attn_protocol::ProfileID;
 use attn_rt::golang;
 use rusqlite::{Connection, params};
 
@@ -554,7 +555,7 @@ fn write_profile_conversion(conn: &Connection, mut result: ConvertedWorkspaces) 
     }
     let order_keys = rankkey::seed(result.desktops.len());
     for (desktop, order_key) in result.desktops.iter_mut().zip(order_keys) {
-        desktop.profile_id.clone_from(&profile_id);
+        desktop.profile_id = ProfileID::new(&profile_id);
         desktop.order_key = order_key;
         conn.execute(
             "

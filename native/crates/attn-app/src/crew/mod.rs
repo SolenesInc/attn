@@ -125,7 +125,7 @@ pub(crate) fn members(state: &State) -> Vec<&CrewMember> {
         .facts
         .crew
         .iter()
-        .filter(|m| &m.profile_id == profile && !m.retired)
+        .filter(|m| m.profile_id.as_str() == profile && !m.retired)
         .collect()
 }
 

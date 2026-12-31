@@ -7,7 +7,7 @@ use attn_foundation::setting;
 use attn_foundation::setting::{Kind, Scope, Setting};
 use attn_harness::headless;
 use attn_protocol::{
-    Command, GetSettingsMessage, ProfileRef, ReadSecretMessage, SecretValue, SessionID,
+    Command, GetSettingsMessage, ProfileID, ProfileRef, ReadSecretMessage, SecretValue, SessionID,
     SetSettingMessage, SettingEntry, SettingsListResult, SettingsReadResultMessage,
     SettingsUpdatedMessage,
 };
@@ -148,7 +148,7 @@ impl Daemon {
             success: Some(false),
             error: Some(denied.reason.clone()),
             settings: Some(self.settings_snapshot(&selected).await),
-            profile_id: Some(selected),
+            profile_id: Some(ProfileID::new(selected)),
             ..SettingsUpdatedMessage::new()
         };
         self.send_to_client(client, &answer);
@@ -178,7 +178,7 @@ impl Daemon {
         let settings = SettingsUpdatedMessage {
             request_id,
             settings: Some(self.settings_snapshot(&profile).await),
-            profile_id: Some(profile),
+            profile_id: Some(ProfileID::new(profile)),
             ..SettingsUpdatedMessage::new()
         };
         self.send_to_client(&from.client, &settings);
@@ -214,7 +214,7 @@ impl Daemon {
                 self.logf(&format!("Setting validation failed: {err}"));
                 answer.error = Some(err.to_string());
                 answer.settings = Some(self.settings_snapshot(&selected).await);
-                answer.profile_id = Some(selected);
+                answer.profile_id = Some(ProfileID::new(selected));
             }
         }
         if answer.error.is_some() || answer.request_id.is_some() {
@@ -373,7 +373,7 @@ impl Daemon {
             .settings_profile(session, profile_asked(&asked.profile_id))
             .await?;
         let fact = vec![Event::new(SETTING_CHANGED, &asked.key)];
-        let settings = self.store.for_profile(&profile.id);
+        let settings = self.store.for_profile(profile.id.as_str());
         settings
             .set_setting(&asked.key, asked.value.trim(), fact)
             .await?;
@@ -382,7 +382,7 @@ impl Daemon {
             self.notebook_folders_changed().await;
         }
         self.announce_committed().await;
-        let value = self.setting_value(spec, &asked.key, None, &profile.id);
+        let value = self.setting_value(spec, &asked.key, None, profile.id.as_str());
         Ok(self.setting_entry(spec, &asked.key, value.await))
     }
 
@@ -458,7 +458,7 @@ impl Daemon {
                         let settings = self.with_profile_settings(base, &profile).await;
                         Some(SettingsUpdatedMessage {
                             settings: Some(settings),
-                            profile_id: Some(profile),
+                            profile_id: Some(ProfileID::new(profile)),
                             changed_key,
                             ..SettingsUpdatedMessage::new()
                         })

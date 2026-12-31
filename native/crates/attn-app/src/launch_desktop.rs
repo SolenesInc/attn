@@ -109,7 +109,7 @@ fn options(state: &State, field: &Field) -> Vec<(String, Choice)> {
     let available: Vec<&Desktop> = read
         .unwrap_or(&state.facts.desktops)
         .iter()
-        .filter(|d| d.profile_id == field.profile_id)
+        .filter(|d| d.profile_id.as_str() == field.profile_id)
         .collect();
     let current = selected(field.value.as_ref());
     let mut options = Vec::new();

@@ -53,7 +53,7 @@ func savedAt(list protocol.WorktreeListResult, path string) *protocol.SavedWorkt
 func TestEveryProfileSeesASavedWorktreeButOnlyTheProfileThatWorkedThereSeesItsRecoveryAndRestoresIt(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
-	side := w.AppOn(createProfile(app, "Side").ID)
+	side := w.AppOn(string(createProfile(app, "Side").ID))
 	repo := newRepo(t, "shop")
 	path := createWorktree(t, app, repo, "feat-saved")
 	w.Launched(w.Spawn(app, fakeagent.Codex, path))
@@ -136,7 +136,7 @@ func TestRestoringASavedWorktreeWaitsForItsBranchToBeFreeAndToStayWhereItWasSave
 func TestADirtyWorktreeIsRemovedOnlyWithItsChangesSavedFromAFreshPreviewByTheProfileThatWorkedThere(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
-	side := w.AppOn(createProfile(app, "Side").ID)
+	side := w.AppOn(string(createProfile(app, "Side").ID))
 	repo := newRepo(t, "shop")
 	path := createWorktree(t, app, repo, "feat-dirty")
 	session := w.Spawn(app, fakeagent.Codex, path)
@@ -267,7 +267,7 @@ func discardWorktree(p *testworld.Peer, path, confirm string) protocol.WorktreeD
 func TestDiscardingASavedWorktreeDropsItOnlyForTheLossItsProfileApproved(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
-	side := w.AppOn(createProfile(app, "Side").ID)
+	side := w.AppOn(string(createProfile(app, "Side").ID))
 	repo := newRepo(t, "shop")
 	path := createWorktree(t, app, repo, "feat-discard")
 	w.Launched(w.Spawn(app, fakeagent.Codex, path))
@@ -443,7 +443,7 @@ func TestASecondDeleteWaitsForTheSaveUnderWayInTheSameWorktree(t *testing.T) {
 func TestSavedWorktreeRecoveryAndProfileIsolationWorkThroughSymlinkedPaths(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
-	side := w.AppOn(createProfile(app, "Side").ID)
+	side := w.AppOn(string(createProfile(app, "Side").ID))
 
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -529,7 +529,7 @@ func TestASavedWorktreeNoSessionWorkedInStaysOpenWhenNoProfileRemovedIt(t *testi
 	t.Setenv("ATTN_WORKTREE_SWEEP_IDLE_DAYS", "0")
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
-	side := w.AppOn(createProfile(app, "Side").ID)
+	side := w.AppOn(string(createProfile(app, "Side").ID))
 	repo := newRepo(t, "shop")
 
 	swept := createWorktree(t, app, repo, "feat-swept")
@@ -566,8 +566,8 @@ func TestASavedWorktreeNoSessionWorkedInStaysOpenWhenNoProfileRemovedIt(t *testi
 func TestASavedWorktreeTwoProfilesWorkedInStaysWithBothWhenAThirdDeletesIt(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
-	side := w.AppOn(createProfile(app, "Side").ID)
-	third := w.AppOn(createProfile(app, "Third").ID)
+	side := w.AppOn(string(createProfile(app, "Side").ID))
+	third := w.AppOn(string(createProfile(app, "Third").ID))
 	repo := newRepo(t, "shop")
 	path := createWorktree(t, app, repo, "feat-shared")
 	for _, peer := range []*testworld.Peer{app, side} {
@@ -601,7 +601,7 @@ func TestASavedWorktreeTwoProfilesWorkedInStaysWithBothWhenAThirdDeletesIt(t *te
 func TestASavedWorktreeKeepsItsOwnerAndADeleteIsKeptWhileProfileHistoryCannotBeRead(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
-	side := w.AppOn(createProfile(app, "Side").ID)
+	side := w.AppOn(string(createProfile(app, "Side").ID))
 	repo := newRepo(t, "shop")
 
 	path1 := createWorktree(t, app, repo, "feat-fail-closed-1")

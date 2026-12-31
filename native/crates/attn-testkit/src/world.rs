@@ -1395,7 +1395,7 @@ impl World {
             profiles
                 .all
                 .iter()
-                .find(|p| p.id == profiles.selected)
+                .find(|p| p.id.as_str() == profiles.selected)
                 .map(|p| p.current_desktop_id.as_str())
                 .filter(|id| !id.is_empty())
                 .unwrap_or_else(|| {

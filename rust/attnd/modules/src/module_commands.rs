@@ -171,7 +171,7 @@ impl Daemon {
             run_id: a.run,
             tile: None,
         };
-        let ran = self.run_module_command(&ctx, &caller, &profile, call);
+        let ran = self.run_module_command(&ctx, &caller, profile.as_str(), call);
         Then::answer(&ran.await?)
     }
 
@@ -192,7 +192,7 @@ impl Daemon {
     ) -> Result<RunResult, HandlerError> {
         let profile = self.modules_profile_named("", &msg.profile_id).await?;
         let person = Caller {
-            profile: profile.clone(),
+            profile: profile.to_string(),
             ..Caller::default()
         };
         let args = match msg.args {
@@ -210,7 +210,8 @@ impl Daemon {
             tile: msg.tile,
         };
         let ctx = self.life.ctx();
-        self.run_module_command(ctx, &person, &profile, call).await
+        self.run_module_command(ctx, &person, profile.as_str(), call)
+            .await
     }
 
     /// Hands a call to the program that runs the command and waits for the program's answer. It records the run of a

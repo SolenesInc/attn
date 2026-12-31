@@ -5,7 +5,9 @@
 
 use std::path::{Path, PathBuf};
 
-use attn_protocol::{LaunchWorktree, SessionPlacement, SpawnSessionMessage, UnregisterMessage};
+use attn_protocol::{
+    LaunchWorktree, ProfileID, SessionPlacement, SpawnSessionMessage, UnregisterMessage,
+};
 use attn_testworld::{App, CLAUDE, World, branches, git_repository};
 use uuid::Uuid;
 
@@ -43,7 +45,7 @@ fn close_while_the_agent_starts(w: &World, app: &App, repo: &Path) -> PathBuf {
         id: attn_protocol::SessionID::new(Uuid::new_v4().to_string()),
         agent: CLAUDE.into(),
         cwd: repo.to_str().unwrap().into(),
-        profile_id: app.selected_profile(),
+        profile_id: ProfileID::new(app.selected_profile()),
         placement: Some(SessionPlacement::default()),
         cols: 100,
         rows: 30,

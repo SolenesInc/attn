@@ -10,9 +10,10 @@ use attn_protocol::{
     DeleteWorktreeResultMessage, Desktop, DesktopPane, DirectoryEntry, GetRepoInfoResultMessage,
     InitialStateMessage, InspectPathResultMessage, LaunchStep, OutpostInfo, OutpostsUpdatedMessage,
     PathInspection, Profile, ProfileActionResultMessage, ProfileArrangementChangedMessage,
-    RecentLocation, RecentLocationsResultMessage, RepoInfo, RepositoriesReadResultMessage,
-    Repository, RepositoryCheckout, RepositoryPlace, Session, SessionLaunch,
-    SessionStateChangedMessage, SettingsUpdatedMessage, SpawnResultMessage, Worktree,
+    ProfileID, RecentLocation, RecentLocationsResultMessage, RepoInfo,
+    RepositoriesReadResultMessage, Repository, RepositoryCheckout, RepositoryPlace, Session,
+    SessionLaunch, SessionStateChangedMessage, SettingsUpdatedMessage, SpawnResultMessage,
+    Worktree,
 };
 use attn_testkit::{Answer, Daemon, Driver, Target, World, key_event, message};
 use rune::{Chord, Key, KeyEvent, Mods};
@@ -44,16 +45,16 @@ fn desktop(id: &str, name: &str, panes: Vec<DesktopPane>) -> Desktop {
         name: name.into(),
         active_pane_id: panes.first().map(|p| p.pane_id.clone()).unwrap_or_default(),
         panes,
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         ..Desktop::default()
     }
 }
 
 fn initial(desktops: Vec<Desktop>, settings: &[(String, String)]) -> InitialStateMessage {
     InitialStateMessage {
-        selected_profile_id: Some("work".into()),
+        selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: desktops[0].id.clone(),
             ..Profile::default()
@@ -846,7 +847,7 @@ fn a_typed_folder_that_is_missing_is_reported_without_starting() {
 fn arrangement(current: &str, desktops: Vec<Desktop>) -> ProfileArrangementChangedMessage {
     ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "work".into(),
+            id: ProfileID::new("work"),
             name: "Work".into(),
             current_desktop_id: current.into(),
             ..Profile::default()
@@ -1470,7 +1471,7 @@ fn profiles(world: &World) -> Vec<String> {
 fn a_profile_switch_right_after_enter_leaves_a_worktree_start_in_the_profile_and_desktop_of_the_pick()
  {
     let home = Profile {
-        id: "home".into(),
+        id: ProfileID::new("home"),
         name: "Home".into(),
         current_desktop_id: "h1".into(),
         ..Profile::default()
@@ -1494,7 +1495,7 @@ fn a_profile_switch_right_after_enter_leaves_a_worktree_start_in_the_profile_and
             message(ProfileArrangementChangedMessage {
                 profile: selected.clone(),
                 desktops: vec![Desktop {
-                    profile_id: "home".into(),
+                    profile_id: ProfileID::new("home"),
                     ..desktop("h1", "Home 1", vec![])
                 }],
                 ..ProfileArrangementChangedMessage::new()
@@ -1759,7 +1760,7 @@ fn dismissed_stalled_delete_error_is_suppressed_after_switching_profiles() {
         &settings("main_repo"),
     );
     initial_state.profiles.as_mut().unwrap().push(Profile {
-        id: "personal".into(),
+        id: ProfileID::new("personal"),
         name: "Personal".into(),
         current_desktop_id: "d2".into(),
         ..Profile::default()
@@ -1811,7 +1812,7 @@ fn dismissed_stalled_delete_error_is_suppressed_after_switching_profiles() {
 
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "personal".into(),
+            id: ProfileID::new("personal"),
             name: "Personal".into(),
             current_desktop_id: "d2".into(),
             ..Profile::default()
@@ -1841,7 +1842,7 @@ fn dismissed_stalled_delete_error_is_suppressed_after_switching_profiles() {
     });
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "default".into(),
+            id: ProfileID::new("default"),
             name: "Default".into(),
             current_desktop_id: "d1".into(),
             ..Profile::default()
@@ -1885,7 +1886,7 @@ fn dismissed_stalled_delete_error_is_suppressed_after_switching_profiles() {
 
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
-            id: "personal".into(),
+            id: ProfileID::new("personal"),
             name: "Personal".into(),
             current_desktop_id: "d2".into(),
             ..Profile::default()

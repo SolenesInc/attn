@@ -102,7 +102,7 @@ func TestAnOutpostReadsFromTheHomeWhereAttnWorkedInItsWorktrees(t *testing.T) {
 	if !deleted.Success {
 		t.Fatalf("delete the outpost's worktree: %s", protocol.Deref(deleted.Error))
 	}
-	sideApp := home.AppOn(side.ID)
+	sideApp := home.AppOn(string(side.ID))
 	sideSession := home.Spawn(sideApp, fakeagent.Claude, anchor, onHost)
 	outpost.LaunchedCarrying(sideApp.Terminal(sideSession))
 	asMine := outpost.Client().WithCaller(protocol.TerminalID(app.Terminal(tender)))

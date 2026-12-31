@@ -34,9 +34,9 @@ func TestWSProfileGateBlocksCrossProfileAccess(t *testing.T) {
 	appA := w.TrustedApp()
 	homeID := appA.SelectedProfile()
 	side := createProfile(appA, "Side")
-	appB := w.TrustedApp(side.ID)
+	appB := w.TrustedApp(string(side.ID))
 
-	deskB := viewProfile(t, w, side.ID).profile.CurrentDesktopID
+	deskB := viewProfile(t, w, string(side.ID)).profile.CurrentDesktopID
 	sessB := w.Spawn(appB, fakeagent.Claude, w.Path("side-repo"))
 	w.Launched(sessB)
 	termB := protocol.TerminalID(appB.Terminal(sessB))
@@ -123,12 +123,12 @@ func TestWSProfileGateBlocksCrossProfileAccess(t *testing.T) {
 			t.Fatalf("launch_desktop_get: %+v", all)
 		}
 		for _, item := range all.Items {
-			if item.ProfileID != homeID {
+			if string(item.ProfileID) != homeID {
 				t.Errorf("launch_desktop_get leaked item from profile %s: %+v", item.ProfileID, item)
 			}
 		}
 		for _, desktop := range all.Desktops {
-			if desktop.ProfileID != homeID {
+			if string(desktop.ProfileID) != homeID {
 				t.Errorf("launch_desktop_get leaked desktop from profile %s: %+v", desktop.ProfileID, desktop)
 			}
 		}
@@ -359,13 +359,13 @@ func TestPhonePairingsQRCodesAndPushBellsAreIsolatedPerProfile(t *testing.T) {
 	})
 
 	side := createProfile(appA, "Side")
-	appB := w.TrustedApp(side.ID)
+	appB := w.TrustedApp(string(side.ID))
 	sessB := w.Spawn(appB, fakeagent.Claude, w.Path("side-phone-repo"))
 	w.Launched(sessB)
 
 	markA := len(appA.Log())
 	markB := len(appB.Log())
-	begun := beginPhonePairing(appB, side.ID)
+	begun := beginPhonePairing(appB, string(side.ID))
 	if !begun.Success || begun.PairingCode == nil {
 		t.Fatalf("phone_pair_begin on side: %+v", begun)
 	}
@@ -411,7 +411,7 @@ func TestPhonePairingsQRCodesAndPushBellsAreIsolatedPerProfile(t *testing.T) {
 		t.Fatalf("profile A saw side profile's paired phone: %+v", afterPairA.Pairings)
 	}
 
-	if res := beginPhonePairing(appA, side.ID); res.Success || protocol.Deref(res.Error) == "" {
+	if res := beginPhonePairing(appA, string(side.ID)); res.Success || protocol.Deref(res.Error) == "" {
 		t.Fatalf("profile A began pairing for side: %+v", res)
 	}
 	cancelRes := testworld.Request(appA, protocol.PhonePairCancelMessage{
@@ -462,7 +462,7 @@ func TestPhonePairingsQRCodesAndPushBellsAreIsolatedPerProfile(t *testing.T) {
 	}
 
 	beforeSwitch := len(appA.Log())
-	selectProfile(appA, side.ID)
+	selectProfile(appA, string(side.ID))
 	switchedPhones := testworld.AwaitSince(appA, beforeSwitch, protocol.EventPhonesUpdated, func(m protocol.PhonesUpdatedMessage) bool {
 		return len(m.Pairings) == 1 && m.Pairings[0].ProfileID == side.ID
 	})
@@ -485,7 +485,7 @@ func TestAClientThatChangesItsProfileIsShownTheCrewOfTheNewOne(t *testing.T) {
 	for _, want := range []struct {
 		profile string
 		keel    bool
-	}{{other, false}, {home, true}} {
+	}{{string(other), false}, {home, true}} {
 		mark := len(app.Log())
 		selectProfile(app, want.profile)
 		testworld.AwaitSince(app, mark, protocol.EventCrewUpdated, func(shown protocol.CrewUpdatedMessage) bool {
@@ -500,16 +500,16 @@ func TestAClientWhoseProfileIsDeletedWhileItsFirstScreenIsBuiltStartsOnTheProfil
 	left := deleter.SelectedProfile()
 	plantSeedAs(t, w.Client(), "", "In the profile that is left")
 	doomed := createProfile(deleter, "Doomed")
-	selectProfile(deleter, doomed.ID)
+	selectProfile(deleter, string(doomed.ID))
 	built := w.PauseAt(pausepoint.DaemonInitialStateBuilt)
 	starting := w.ConnectApp()
 	built.Await()
 	deleter.Send(protocol.ProfileDeleteMessage{Cmd: protocol.CmdProfileDelete, RequestID: "delete-doomed", ProfileID: doomed.ID, ExpectedRevision: doomed.Revision})
-	testworld.Await(starting, protocol.EventProfileArrangementChanged, func(m protocol.ProfileArrangementChangedMessage) bool { return m.Profile.ID == left })
+	testworld.Await(starting, protocol.EventProfileArrangementChanged, func(m protocol.ProfileArrangementChangedMessage) bool { return string(m.Profile.ID) == left })
 	built.Release()
 
 	screen := testworld.Await[protocol.InitialStateMessage](starting, protocol.EventInitialState, nil)
-	if selected := protocol.Deref(screen.SelectedProfileID); selected != left || protocol.Deref(screen.SeedsTotal) != 1 {
+	if selected := protocol.Deref(screen.SelectedProfileID); string(selected) != left || protocol.Deref(screen.SeedsTotal) != 1 {
 		t.Errorf("the first screen shows profile %q with %d seeds, want %q, which is left, with its one", selected, protocol.Deref(screen.SeedsTotal), left)
 	}
 }
@@ -520,7 +520,7 @@ func TestProfileSwitchSendsBotsAndHomePathsSnapshots(t *testing.T) {
 	homeID := app.SelectedProfile()
 	turnBotsOn(t, app)
 	side := createProfile(app, "Side")
-	appSide := w.AppOn(side.ID)
+	appSide := w.AppOn(string(side.ID))
 
 	reqID := uuid.NewString()
 	botOutcome := testworld.Request(appSide, protocol.BotNewMessage{
@@ -550,7 +550,7 @@ func TestProfileSwitchSendsBotsAndHomePathsSnapshots(t *testing.T) {
 	}
 
 	markToSide := len(app.Log())
-	selectProfile(app, side.ID)
+	selectProfile(app, string(side.ID))
 	botsSide := testworld.AwaitSince(app, markToSide, protocol.EventBotsUpdated, func(m protocol.BotsUpdatedMessage) bool {
 		return m.ProfileID == side.ID
 	})
@@ -567,7 +567,7 @@ func TestProfileSwitchSendsBotsAndHomePathsSnapshots(t *testing.T) {
 	markToHome := len(app.Log())
 	selectProfile(app, homeID)
 	botsHome := testworld.AwaitSince(app, markToHome, protocol.EventBotsUpdated, func(m protocol.BotsUpdatedMessage) bool {
-		return m.ProfileID == homeID
+		return string(m.ProfileID) == homeID
 	})
 	if len(botsHome.Bots) != 0 {
 		t.Fatalf("switching back to home leaked side bots: %+v", botsHome)
@@ -585,7 +585,7 @@ func TestProfileBroadcastsAndInitialStateStayWithinTheirProfile(t *testing.T) {
 	appA := w.App()
 	homeID := appA.SelectedProfile()
 	side := createProfile(appA, "Side")
-	appB := w.AppOn(side.ID)
+	appB := w.AppOn(string(side.ID))
 
 	sessA := w.Spawn(appA, fakeagent.Claude, w.Path("home-repo"))
 	w.Launched(sessA)
@@ -632,12 +632,12 @@ func TestProfileBroadcastsAndInitialStateStayWithinTheirProfile(t *testing.T) {
 
 	freshA := w.AppOn(homeID)
 	for _, s := range freshA.Initial.Sessions {
-		if s.ProfileID != homeID {
+		if string(s.ProfileID) != homeID {
 			t.Errorf("initial_state for home leaked session %s from profile %s", s.ID, s.ProfileID)
 		}
 	}
 	for _, m := range freshA.Initial.Crew {
-		if m.ProfileID != homeID {
+		if string(m.ProfileID) != homeID {
 			t.Errorf("initial_state for home leaked crew %s (%s) from profile %s", m.ID, m.Name, m.ProfileID)
 		}
 	}
@@ -658,19 +658,19 @@ func TestProfileBroadcastsAndInitialStateStayWithinTheirProfile(t *testing.T) {
 		switch header.Event {
 		case protocol.EventSessionRegistered, protocol.EventSessionStateChanged, protocol.EventSessionUnregistered:
 			var ev protocol.WebSocketEvent
-			if json.Unmarshal(raw, &ev) == nil && ev.Session != nil && ev.Session.ProfileID != homeID {
+			if json.Unmarshal(raw, &ev) == nil && ev.Session != nil && string(ev.Session.ProfileID) != homeID {
 				t.Errorf("appA received %s for foreign session %s (profile %s)", header.Event, ev.Session.ID, ev.Session.ProfileID)
 			}
 		case protocol.EventSessionClosed:
 			var ev protocol.WebSocketEvent
-			if json.Unmarshal(raw, &ev) == nil && ev.SessionLedgerEntry != nil && ev.SessionLedgerEntry.ProfileID != homeID {
+			if json.Unmarshal(raw, &ev) == nil && ev.SessionLedgerEntry != nil && string(ev.SessionLedgerEntry.ProfileID) != homeID {
 				t.Errorf("appA received session_closed for foreign session %s (profile %s)", ev.SessionLedgerEntry.ID, ev.SessionLedgerEntry.ProfileID)
 			}
 		case protocol.EventSessionsUpdated:
 			var ev protocol.WebSocketEvent
 			if json.Unmarshal(raw, &ev) == nil {
 				for _, s := range ev.Sessions {
-					if s.ProfileID != homeID {
+					if string(s.ProfileID) != homeID {
 						t.Errorf("appA received sessions_updated with foreign session %s (profile %s)", s.ID, s.ProfileID)
 					}
 				}
@@ -679,7 +679,7 @@ func TestProfileBroadcastsAndInitialStateStayWithinTheirProfile(t *testing.T) {
 			var ev protocol.CrewUpdatedMessage
 			if json.Unmarshal(raw, &ev) == nil {
 				for _, m := range ev.Members {
-					if m.ProfileID != homeID {
+					if string(m.ProfileID) != homeID {
 						t.Errorf("appA received crew_updated with foreign member %s (%s, profile %s)", m.ID, m.Name, m.ProfileID)
 					}
 				}
@@ -698,7 +698,7 @@ func TestProfileBroadcastsAndInitialStateStayWithinTheirProfile(t *testing.T) {
 	}
 
 	switchMark := appA.EventCount()
-	selectProfile(appA, side.ID)
+	selectProfile(appA, string(side.ID))
 	sessionsSnap := testworld.AwaitSince(appA, switchMark, protocol.EventSessionsUpdated, func(m protocol.SessionsUpdatedMessage) bool {
 		return slices.ContainsFunc(m.Sessions, func(s protocol.Session) bool { return string(s.ID) == sessB })
 	})
@@ -728,7 +728,7 @@ func TestProfileSwitchTearsDownAttachedPTYStream(t *testing.T) {
 	app.TypeLine(shellID, "echo before-switch-marker")
 	app.AwaitScreen(shellID, "before-switch-marker")
 
-	selectProfile(app, side.ID)
+	selectProfile(app, string(side.ID))
 	afterSwitch := app.EventCount()
 
 	homeObserver := w.AppOn(homeID)
@@ -774,7 +774,7 @@ func TestProfileSwitchDropsFsWatches(t *testing.T) {
 		return m.Root == watched && slices.Contains(m.Paths, "before.txt")
 	})
 
-	selectProfile(app, side.ID)
+	selectProfile(app, string(side.ID))
 	afterSwitch := app.EventCount()
 
 	fsWriteFile(t, filepath.Join(watched, "after-switch.txt"), []byte("after"))
@@ -795,7 +795,7 @@ func TestRecentLocationsStayIsolatedPerProfile(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	appA := w.App()
 	side := createProfile(appA, "Side")
-	appB := w.AppOn(side.ID)
+	appB := w.AppOn(string(side.ID))
 
 	dirA := w.Path("home-only-location")
 	dirB := w.Path("side-only-location")
@@ -860,7 +860,7 @@ func TestFailClosedWSBypassesRefuseCrossProfileAccess(t *testing.T) {
 		})
 		appA := w.TrustedApp()
 		side := createProfile(appA, "Side")
-		appB := w.TrustedApp(side.ID)
+		appB := w.TrustedApp(string(side.ID))
 
 		repo := newRepo(t, "bypass-wt-repo")
 		wtPath := createWorktree(t, appB, repo, "feat-bypass")
@@ -897,7 +897,7 @@ func TestFailClosedWSBypassesRefuseCrossProfileAccess(t *testing.T) {
 			t.Fatalf("desktop_show_session cross-profile = %+v; want cross_profile refusal", showSess)
 		}
 
-		viewB := viewProfile(t, w, side.ID)
+		viewB := viewProfile(t, w, string(side.ID))
 		sideTileID := ""
 		for _, desk := range viewB.desktops {
 			if desk.ActivePaneID != "" {
@@ -1006,7 +1006,7 @@ func TestFailClosedUnixSocketCommandsRefuseCrossProfileAccess(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	appA := w.TrustedApp()
 	side := createProfile(appA, "Side")
-	appB := w.TrustedApp(side.ID)
+	appB := w.TrustedApp(string(side.ID))
 
 	callerA := w.Spawn(appA, fakeagent.Claude, w.Path("sock-home-repo"))
 	w.Launched(callerA)
@@ -1043,7 +1043,7 @@ func TestFailClosedUnixSocketCommandsRefuseCrossProfileAccess(t *testing.T) {
 			t.Fatalf("Unix-socket session_list leaked side session %s", sessB)
 		}
 	}
-	if _, err := cliA.SessionList(client.SessionListOptions{ProfileID: side.ID, All: true}); err == nil {
+	if _, err := cliA.SessionList(client.SessionListOptions{ProfileID: string(side.ID), All: true}); err == nil {
 		t.Fatal("Unix-socket session_list with explicit foreign profile_id succeeded; want refusal")
 	}
 	if _, err := cliA.SessionShow(protocol.SessionID(sessB)); err == nil {
@@ -1148,7 +1148,7 @@ func TestWorktreeGitOperationAndTaskBroadcastsStayWithinOwningProfile(t *testing
 		})
 		appA := w.TrustedApp()
 		side := createProfile(appA, "Side")
-		appB := w.TrustedApp(side.ID)
+		appB := w.TrustedApp(string(side.ID))
 		w.advance(0)
 
 		repo := newRepo(t, "bcast-side-repo")
@@ -1226,7 +1226,7 @@ func TestDeleteProfileCleansMachineDBDocstoreModulesAndChats(t *testing.T) {
 	appA := w.TrustedApp()
 	homeID := appA.SelectedProfile()
 	side := createProfile(appA, "Side")
-	appB := w.TrustedApp(side.ID)
+	appB := w.TrustedApp(string(side.ID))
 
 	repo := newRepo(t, "del-cleanup-repo")
 	wtA := createWorktree(t, appA, repo, "feat-home-keep")
@@ -1275,7 +1275,7 @@ func TestDeleteProfileCleansMachineDBDocstoreModulesAndChats(t *testing.T) {
 	}
 	homeChiefID := ""
 	for _, m := range appA.Initial.Crew {
-		if m.ProfileID == homeID && protocol.Deref(m.Chief) {
+		if string(m.ProfileID) == homeID && protocol.Deref(m.Chief) {
 			homeChiefID = m.ID
 			break
 		}
@@ -1300,9 +1300,9 @@ func TestDeleteProfileCleansMachineDBDocstoreModulesAndChats(t *testing.T) {
 	}
 
 	homeModDir := filepath.Join(w.Dir, "modules", homeID, "sample")
-	sideModDir := filepath.Join(w.Dir, "modules", side.ID, "sample")
+	sideModDir := filepath.Join(w.Dir, "modules", string(side.ID), "sample")
 	homeAttDir := filepath.Join(w.Dir, "attachments", homeID)
-	sideAttDir := filepath.Join(w.Dir, "attachments", side.ID)
+	sideAttDir := filepath.Join(w.Dir, "attachments", string(side.ID))
 	for _, dir := range []string{homeModDir, sideModDir, homeAttDir, sideAttDir} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
@@ -1312,7 +1312,7 @@ func TestDeleteProfileCleansMachineDBDocstoreModulesAndChats(t *testing.T) {
 		}
 	}
 
-	sideView := viewProfile(t, w, side.ID).profile
+	sideView := viewProfile(t, w, string(side.ID)).profile
 	if deleted := profileRequest(appA, protocol.ProfileDeleteMessage{
 		Cmd: protocol.CmdProfileDelete, RequestID: "del-side-full", ProfileID: side.ID, ExpectedRevision: sideView.Revision,
 	}, "del-side-full"); !deleted.Success {
@@ -1342,7 +1342,7 @@ func TestDeleteProfileCleansMachineDBDocstoreModulesAndChats(t *testing.T) {
 	if err := mdb.QueryRow(`SELECT owner_profile FROM saved_checkouts WHERE path IN (?, ?)`, wtB, canonWtB).Scan(&exclusiveOwner); err != nil {
 		t.Fatalf("exclusive saved_checkout missing after side delete: %v", err)
 	}
-	if exclusiveOwner != side.ID {
+	if exclusiveOwner != string(side.ID) {
 		t.Errorf("exclusive saved_checkout owner_profile = %q, want archived under deleted %q", exclusiveOwner, side.ID)
 	}
 	afterListA := listWorktrees(appA, repo)
@@ -1361,7 +1361,7 @@ func TestDeleteProfileCleansMachineDBDocstoreModulesAndChats(t *testing.T) {
 	}
 	removing.Release()
 
-	for _, gone := range []string{filepath.Join(w.Dir, "modules", side.ID), sideAttDir} {
+	for _, gone := range []string{filepath.Join(w.Dir, "modules", string(side.ID)), sideAttDir} {
 		if _, err := os.Stat(gone); !os.IsNotExist(err) {
 			t.Errorf("expected %s to be removed on profile delete, got err=%v", gone, err)
 		}
@@ -1422,7 +1422,7 @@ func TestR1RegressionFailClosedSocketAndBroadcastIsolation(t *testing.T) {
 		appA := w.TrustedApp()
 		homeID := appA.SelectedProfile()
 		side := createProfile(appA, "Side")
-		appB := w.TrustedApp(side.ID)
+		appB := w.TrustedApp(string(side.ID))
 
 		sessA := w.Spawn(appA, fakeagent.Claude, w.Path("r1-home-repo"))
 		w.Launched(sessA)
@@ -1601,7 +1601,7 @@ func TestR1RegressionFailClosedSocketAndBroadcastIsolation(t *testing.T) {
 			})
 			appA := w.TrustedApp()
 			side := createProfile(appA, "Side")
-			appB := w.TrustedApp(side.ID)
+			appB := w.TrustedApp(string(side.ID))
 
 			sessB := w.Spawn(appB, fakeagent.Claude, w.Path("r1-orphan-task"), func(m *protocol.SpawnSessionMessage) {
 				m.InitialPrompt = protocol.Ptr("orphan task check")
@@ -1656,7 +1656,7 @@ func TestR2RegressionCallerProfileAndOutpostProcessRedaction(t *testing.T) {
 		appA := w.TrustedApp()
 		homeID := appA.SelectedProfile()
 		side := createProfile(appA, "Side")
-		appB := w.TrustedApp(side.ID)
+		appB := w.TrustedApp(string(side.ID))
 
 		dirA := w.Path("r2-home-repo")
 		dirB := w.Path("r2-side-repo")
@@ -1742,7 +1742,7 @@ func TestR2RegressionCallerProfileAndOutpostProcessRedaction(t *testing.T) {
 
 		serverCallerB := protocol.TerminalID(harness.ServerCaller{
 			Variable:     "CODEX_THREAD_ID",
-			Scope:        side.ID,
+			Scope:        string(side.ID),
 			Conversation: "r2-unmapped-thread",
 		}.Terminal())
 
@@ -1829,7 +1829,7 @@ func TestR2RegressionCallerProfileAndOutpostProcessRedaction(t *testing.T) {
 		endEachWindow(w, machinevitals.ProcessWindowTimer)
 		appA := w.TrustedApp()
 		side := createProfile(appA, "Side")
-		appB := w.TrustedApp(side.ID)
+		appB := w.TrustedApp(string(side.ID))
 
 		sessA := w.Spawn(appA, fakeagent.Claude, w.Path("r2-outpost-home"))
 		w.Launched(sessA)
@@ -2087,7 +2087,7 @@ func TestARequestAboutAnotherProfilesVentOrUsageIsRefusedInItsOwnResult(t *testi
 	home := homeApp.SelectedProfile()
 	setSetting(t, homeApp, "analytics.enabled", "true")
 	vent := recordInjectedVent(t, w, "attn seed tend refused a seed held by a session that ended.")
-	side := w.TrustedApp(createProfile(homeApp, "Side").ID)
+	side := w.TrustedApp(string(createProfile(homeApp, "Side").ID))
 
 	refused := func(what string, success bool, reason *string) {
 		t.Helper()
@@ -2108,10 +2108,10 @@ func TestARequestAboutAnotherProfilesVentOrUsageIsRefusedInItsOwnResult(t *testi
 	unplanted := testworld.Request(side, protocol.UnplantVentSeedMessage{Cmd: protocol.CmdUnplantVentSeed, RequestID: "unplant", VentID: vent.ID},
 		protocol.EventUnplantVentSeedResult, func(r protocol.UnplantVentSeedResultMessage) bool { return r.RequestID == "unplant" })
 	refused("unplanting a vent", unplanted.Success, unplanted.Error)
-	usage := testworld.Request(side, protocol.GetCommandUsageMessage{Cmd: protocol.CmdGetCommandUsage, RequestID: "usage", ProfileID: home},
+	usage := testworld.Request(side, protocol.GetCommandUsageMessage{Cmd: protocol.CmdGetCommandUsage, RequestID: "usage", ProfileID: protocol.ProfileID(home)},
 		protocol.EventGetCommandUsageResult, func(r protocol.GetCommandUsageResultMessage) bool { return r.RequestID == "usage" })
 	refused("reading command usage", usage.Success, usage.Error)
-	counted := testworld.Request(side, protocol.RecordCommandUsageMessage{Cmd: protocol.CmdRecordCommandUsage, RequestID: "count", CommandID: "a.b", ProfileID: home},
+	counted := testworld.Request(side, protocol.RecordCommandUsageMessage{Cmd: protocol.CmdRecordCommandUsage, RequestID: "count", CommandID: "a.b", ProfileID: protocol.ProfileID(home)},
 		protocol.EventRecordCommandUsageResult, func(r protocol.RecordCommandUsageResultMessage) bool { return r.RequestID == "count" })
 	refused("counting a command", counted.Success, counted.Error)
 	costs := testworld.Request(side, protocol.ModelCostsMessage{Cmd: protocol.CmdModelCosts, RequestID: protocol.Ptr("costs"), Days: 7, ProfileID: protocol.Ptr(protocol.ProfileRef(home))},

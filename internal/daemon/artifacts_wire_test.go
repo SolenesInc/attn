@@ -274,7 +274,7 @@ func TestAPublishedArtifactIsServedAloneAndReachesNothingElse(t *testing.T) {
 	})
 
 	t.Run("an app on another profile finds no artifact to comment on", func(t *testing.T) {
-		side := w.AppOn(createProfile(app, "Side").ID)
+		side := w.AppOn(string(createProfile(app, "Side").ID))
 		if result := commentFromApp(side, launcher.Artifact.ID, launcherComments); result.Success || protocol.Deref(result.Error) != "no artifact "+launcher.Artifact.ID {
 			t.Fatalf("an app on another profile commenting answered %+v, want no artifact %s", result, launcher.Artifact.ID)
 		}

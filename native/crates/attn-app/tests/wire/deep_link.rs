@@ -3,7 +3,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use attn_protocol::{
     Desktop, DesktopPane, HarnessCatalogMessage, InitialStateMessage, Profile,
-    ProfileArrangementChangedMessage, Session, SessionsUpdatedMessage, SpawnResultMessage,
+    ProfileArrangementChangedMessage, ProfileID, Session, SessionsUpdatedMessage,
+    SpawnResultMessage,
 };
 use attn_testkit::{Daemon, Request, Target, World, built_in_harnesses, message};
 use serde_json::Value;
@@ -14,7 +15,7 @@ const LAST_PICK: (&str, &str) = ("new_session_agent", "claude");
 
 fn profile(current: &str) -> Profile {
     Profile {
-        id: "work".into(),
+        id: ProfileID::new("work"),
         name: "Work".into(),
         current_desktop_id: current.into(),
         ..Profile::default()
@@ -33,7 +34,7 @@ fn desktop() -> Desktop {
             kind: attn_protocol::LayoutPaneKind::Agent,
             ..DesktopPane::default()
         }],
-        profile_id: "work".into(),
+        profile_id: ProfileID::new("work"),
         ..Desktop::default()
     }
 }
@@ -45,7 +46,7 @@ fn session(id: &str, directory: &str, profile: &str) -> Session {
         agent: "claude".into(),
         state: attn_protocol::SessionState::Idle,
         directory: directory.into(),
-        profile_id: profile.into(),
+        profile_id: ProfileID::new(profile),
         ..Session::default()
     }
 }
@@ -66,7 +67,7 @@ fn world_on(
 ) -> World {
     World::start(
         daemon.state(InitialStateMessage {
-            selected_profile_id: Some("work".into()),
+            selected_profile_id: Some(ProfileID::new("work")),
             profiles: Some(vec![profile(current)]),
             desktops: Some(vec![desktop()]),
             sessions: Some(sessions),
@@ -160,7 +161,7 @@ fn a_cold_spawn_link_waits_for_the_harness_catalog_before_starting_the_saved_har
  {
     let mut world = World::start(Daemon::scripted().without_harness_catalog().state(
         InitialStateMessage {
-            selected_profile_id: Some("work".into()),
+            selected_profile_id: Some(ProfileID::new("work")),
             profiles: Some(vec![profile("d1")]),
             desktops: Some(vec![desktop()]),
             sessions: Some(vec![session("existing", "/repo/existing", "work")]),
