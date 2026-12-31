@@ -7,8 +7,8 @@ use attn_harness::harness::{
     Adapter, AdapterFacts, AssistantWindow, Availability, Channel, Command, Conversation,
     ConversationRef, ConversationStore, Ending, Executable, FolderTrustReader, Harness, Health,
     Host, Installation, Keeper, Kind, LaunchConversation, LaunchRequest, Lifetime, Models, OneShot,
-    Options, Planned, Provider, Reach, RecoverPoint, Resumable, ScreenReader, SessionFacts,
-    Signals, SpareStarter, TerminalEvent, TitleKind, Transcript, Trust, TurnStarts,
+    Options, Planned, Provider, Reach, RecoverPoint, Released, Resumable, ScreenReader,
+    SessionFacts, Signals, SpareStarter, TerminalEvent, TitleKind, Transcript, Trust, TurnStarts,
     apply_capability_env, resumed_or_terminal, user_env,
 };
 use attn_protocol::TranscriptActivityResult;
@@ -198,7 +198,7 @@ impl Adapter for ClaudeHarness {
         Box::pin(ready(()))
     }
 
-    fn released<'a>(&'a self, _: &'a str) -> BoxFuture<'a, ()> {
+    fn released<'a>(&'a self, _: &'a str, _: Released) -> BoxFuture<'a, ()> {
         Box::pin(ready(()))
     }
 

@@ -246,10 +246,17 @@ impl StreamStep<'_> {
     }
 
     async fn call(&mut self, id: &str, item: Item) {
-        self.began();
+        let is_of_program = !item.by.is_empty() && self.is_in_server();
+        if !is_of_program {
+            self.began();
+        }
         let entry = call_id(self.ctx.session, id);
         let known = self.known(&entry).await;
         let is_known = known.is_some();
+        let has_ended = |call: &Call| call.status != CallStatus::RUNNING;
+        if self.is_in_server() && known.as_ref().is_some_and(has_ended) {
+            return;
+        }
         let mut call = known.unwrap_or_else(|| self.new_call(&item));
         let was_running = call.status == CallStatus::RUNNING;
         if item.status == DONE {

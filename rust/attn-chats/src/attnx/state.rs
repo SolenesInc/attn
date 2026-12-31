@@ -11,6 +11,13 @@ use serde::{Deserialize, Serialize};
 use super::wire::{FIRST_CONVERSATION, Mode};
 use crate::chat::{Words, doing};
 
+/// What the name of a session begins with that is in the database of a profile's server. Any other is in a file of its chat.
+pub(super) const IN_SERVER: &str = "server/";
+
+pub(super) fn is_in_server(session: &str) -> bool {
+    session.starts_with(IN_SERVER)
+}
+
 /// What the chat's log keeps of its agent, so that the next one goes on where this one ended.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -167,6 +174,9 @@ pub(super) struct StreamConfig {
     /// The place in attnx's own log up to which this chat has it.
     #[serde(skip_serializing_if = "is_default")]
     pub(super) after: i64,
+    /// The newest call of a model whose usage the chat has. A server tells it again to a chat that comes back.
+    #[serde(skip_serializing_if = "is_default")]
+    pub(super) usage: i64,
 }
 
 impl StreamConfig {
@@ -175,6 +185,7 @@ impl StreamConfig {
             stop_on_open: false,
             conversation: 0,
             after: 0,
+            usage: 0,
         }
     }
 
@@ -224,6 +235,7 @@ impl Config {
                         stop_on_open: false,
                         conversation,
                         after,
+                        usage: config.stream.usage,
                     },
                     ..config
                 }

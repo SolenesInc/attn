@@ -1,5 +1,5 @@
 use std::collections::{BTreeMap, HashMap};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use attn_harness::Error;
@@ -11,7 +11,7 @@ use serde::Deserialize;
 use super::accounts::ReadAccount;
 use super::check::Problem;
 use super::keys::KeyState::{Accepted, Refused};
-use super::keys::{GO, OPEN_AI, OPEN_CODE, PROVIDERS, Provider, only_from_attn};
+use super::keys::{self, GO, OPEN_AI, OPEN_CODE, PROVIDERS, Provider};
 use super::wire::Offer;
 use super::{Attnx, Harness};
 use crate::chat::{Snapshot, doing};
@@ -61,6 +61,9 @@ impl Attnx {
 
     pub(super) async fn refresh_after_change(&self) {
         self.forget_models().await;
+        if let Some(servers) = self.servers.get().and_then(Weak::upgrade) {
+            servers.program_changed().await;
+        }
         self.enqueue_refresh().await;
     }
 
@@ -84,7 +87,7 @@ impl Attnx {
         let last_failure = self.standing.lock().last_failure;
         let executable = self.executable().await?;
         let mut keys = Vec::new();
-        let mut env: Vec<_> = only_from_attn().into_iter().map(String::from).collect();
+        let mut env: Vec<_> = keys::environment()?;
         for p in &PROVIDERS {
             let value = self.host.secret(ctx, p.key).await?;
             if value.is_empty() {

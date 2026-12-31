@@ -11,14 +11,14 @@ use serde::Serialize;
 use super::items::{CODEMODE, EVERY_TOOL, FILE_TOOLS, STOP_TOOL};
 use super::keys::only_from_attn;
 use super::mapper::Mapper;
-use super::state::{Config, Saved};
-use super::wire::{Command, ModelRef, PROTOCOL_VERSION, Setup};
+use super::state::{Config, IN_SERVER, Saved, is_in_server};
+use super::wire::{Command, FIRST_CONVERSATION, ModelRef, PROTOCOL_VERSION, Setup};
 use crate::chat::{Reach, Spawn, Spawning, Tools};
 
 pub(super) const MCP_SERVERS_ENV: &str = "ATTNX_MCP_SERVERS";
 
 #[derive(Default, Serialize)]
-struct McpServer {
+pub(super) struct McpServer {
     #[serde(skip_serializing_if = "String::is_empty")]
     url: String,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -29,6 +29,9 @@ struct McpServer {
     args: Vec<String>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     env: BTreeMap<String, String>,
+    /// Whether each call says which chat it is from.
+    #[serde(rename = "attn", skip_serializing_if = "std::ops::Not::not")]
+    names_its_caller: bool,
 }
 
 impl From<Reach> for McpServer {
@@ -58,8 +61,8 @@ impl From<Reach> for McpServer {
     }
 }
 
-/// The servers as attnx reads them from its environment. None when there is none.
-fn mcp_servers(tools: Tools) -> Result<Option<String>, Error> {
+/// The servers of the tools by name. Those of attn hear from a server of many chats whose call each one is.
+pub(super) fn mcp_servers(tools: Tools, in_server: bool) -> BTreeMap<String, McpServer> {
     let plugins = tools.plugins.into_iter();
     let plugins = plugins.map(|server| (server.name, McpServer::from(server.reach)));
     let mut servers: BTreeMap<String, McpServer> = plugins.collect();
@@ -68,14 +71,12 @@ fn mcp_servers(tools: Tools) -> Result<Option<String>, Error> {
         let server = McpServer {
             url: attn.url,
             headers: BTreeMap::from([("Authorization".into(), bearer)]),
+            names_its_caller: in_server,
             ..McpServer::default()
         };
         servers.insert(attn.name, server);
     }
-    match servers.is_empty() {
-        true => Ok(None),
-        false => Ok(Some(golang::json(&servers)?)),
-    }
+    servers
 }
 
 impl Mapper {
@@ -90,19 +91,32 @@ impl Mapper {
         let mut state = Saved::decode(&raw)?;
         let has_session = head.open_from.is_none() && !head.agent_session.is_empty();
         state.stream.given_up |= has_session && raw.is_empty();
-        match (&head.open_from, &head.agent_session[..]) {
-            (Some(from), _) => state.session.clone_from(&from.session),
-            (None, "") => {
-                state = Saved {
-                    session: spawning.agent.clone(),
-                    ..Saved::default()
-                };
-            }
-            (None, session) => state.session = session.into(),
+        let known = match &head.open_from {
+            Some(from) => &from.session,
+            None => &head.agent_session,
+        };
+        let is_lost = !known.is_empty() && is_in_server(known) != spawning.in_server;
+        let lost_session = if is_lost {
+            known.clone()
+        } else {
+            String::new()
+        };
+        let mut config = Config::at(&head);
+        if known.is_empty() || is_lost {
+            let session = match spawning.in_server {
+                true => [IN_SERVER, &spawning.agent].concat(),
+                false => spawning.agent.clone(),
+            };
+            state = Saved {
+                session,
+                ..Saved::default()
+            };
+            config = config.of_new_session();
+        } else {
+            state.session.clone_from(known);
         }
         state.dir.clone_from(&spawning.dir);
         (state.opened, state.refused, state.stream.running) = (false, false, false);
-        let executable = attnx.executable().await?;
         let tools = chat.tools().await;
         let harness = attnx.def.id().clone();
         let applied = Applied {
@@ -119,40 +133,53 @@ impl Mapper {
             .await?;
         let keys = attnx.keys(ctx, &applied.model).await?;
         (state.keys, state.release) = (keys.of, attnx.program.kept().await);
-        let env = self.env(keys.env, tools).await?;
-        let folder = chat.folder();
-        files::run(move |fs| filepath::mkdir_all(fs, &folder, 0o700)).await?;
-        let mut config = Config::at(&head);
+        let (argv, env) = match spawning.in_server {
+            true => Default::default(),
+            false => {
+                let env = self.env(keys.env, tools).await?;
+                (self.own_process(&state.session).await?, env)
+            }
+        };
         self.main.sync(&state.session, head.position).await?;
         state.stream.stopping |= self.main.turn.stopped;
         config.stream.stop_on_open |= state.stream.given_up;
+        let goes_back = head.open_from.is_some() && !is_lost;
         let open = Command::Open {
             protocol: PROTOCOL_VERSION,
             conversation: config.stream.conversation,
             after: config.stream.after,
-            fork: head.open_from.is_some(),
+            fork: goes_back,
             setup,
         };
         let mut out = vec![open.encode()];
-        if !config.needs_conversations(&head) {
+        if !(goes_back || config.stream.conversation > FIRST_CONVERSATION) {
             out.extend(self.main.sent_again(&state.stream, &config.stream).await?);
         }
-        let database = format!("{}.db", state.session);
-        let database = filepath::join(&[&self.main.chat.folder(), &database]);
-        let args = ["serve", "--stdio", "--session", &database];
         Ok(Spawn {
-            argv: [vec![executable], args.map(String::from).into()].concat(),
+            argv,
             env,
             dir: spawning.dir,
             out,
             state: Some(state.encode()?),
             applied: Some(applied),
+            lost_session,
         })
     }
 
+    /// The command of an attnx that has the session in a file of the chat's own.
+    async fn own_process(&self, session: &str) -> Result<Vec<String>, Error> {
+        let executable = self.attnx.executable().await?;
+        let folder = self.main.chat.folder();
+        let database = filepath::join(&[&folder, &format!("{session}.db")]);
+        files::run(move |fs| filepath::mkdir_all(fs, &folder, 0o700)).await?;
+        let args = ["serve", "--stdio", "--session", &database];
+        Ok([vec![executable], args.map(String::from).into()].concat())
+    }
+
     async fn env(&self, mut own: Vec<String>, tools: Tools) -> Result<Vec<String>, Error> {
-        if let Some(servers) = mcp_servers(tools)? {
-            own.push(format!("{MCP_SERVERS_ENV}={servers}"));
+        let servers = mcp_servers(tools, false);
+        if !servers.is_empty() {
+            own.push(format!("{MCP_SERVERS_ENV}={}", golang::json(&servers)?));
         }
         let host = &self.attnx.host;
         let in_attn = Agent {

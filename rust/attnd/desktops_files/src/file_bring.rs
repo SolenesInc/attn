@@ -373,7 +373,10 @@ impl Daemon {
 
     pub async fn forget_files_of_deleted_profiles(self: &Arc<Self>) {
         let forgotten = match self.deleted_profiles().await {
-            Ok(deleted) => self.file_cache().forget(deleted).await,
+            Ok(deleted) => {
+                self.harnesses_forget_profiles(&deleted);
+                self.file_cache().forget(deleted).await
+            }
             Err(err) => Err(err),
         };
         if let Err(err) = forgotten {
@@ -424,6 +427,7 @@ impl Daemon {
         bridge::answer(conn.ctx(), incoming, |_, request| async move {
             let profiles: Vec<String> =
                 serde_json::from_slice(&request).map_err(|err| err.to_string())?;
+            self.harnesses_forget_profiles(&profiles);
             let forgotten = self.file_cache().forget(profiles).await;
             let failed = forgotten.as_ref().err().map(String::as_str);
             pausepoint::done(pausepoints::FILES_FORGOTTEN, failed).await;

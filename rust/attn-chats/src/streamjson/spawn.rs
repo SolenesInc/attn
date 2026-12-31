@@ -72,6 +72,7 @@ impl Mapper {
             out,
             state: Some(state),
             applied: Some(applied),
+            lost_session: String::new(),
         })
     }
 

@@ -11,12 +11,14 @@ use sha2::{Digest, Sha256};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SocketDirKind {
+    AttnxServer,
     ClaudeMod,
     CodexServer,
     OpenCodeView,
 }
 
-const SOCKET_DIR_KINDS: [SocketDirKind; 3] = [
+const SOCKET_DIR_KINDS: [SocketDirKind; 4] = [
+    SocketDirKind::AttnxServer,
     SocketDirKind::ClaudeMod,
     SocketDirKind::CodexServer,
     SocketDirKind::OpenCodeView,
@@ -24,6 +26,7 @@ const SOCKET_DIR_KINDS: [SocketDirKind; 3] = [
 
 pub fn socket_dir(kind: SocketDirKind, data_dir: &str) -> String {
     let kind = match kind {
+        SocketDirKind::AttnxServer => "ax",
         SocketDirKind::ClaudeMod => "cm",
         SocketDirKind::CodexServer => "cx",
         SocketDirKind::OpenCodeView => "oc",
@@ -33,7 +36,7 @@ pub fn socket_dir(kind: SocketDirKind, data_dir: &str) -> String {
     format!("/tmp/attn-{kind}-{sum}")
 }
 
-pub fn socket_dirs(data_dir: &str) -> [String; 3] {
+pub fn socket_dirs(data_dir: &str) -> [String; 4] {
     SOCKET_DIR_KINDS.map(|kind| socket_dir(kind, data_dir))
 }
 

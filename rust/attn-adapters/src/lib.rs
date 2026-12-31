@@ -9,6 +9,6 @@ mod marks;
 pub mod opencode;
 pub mod plugin;
 pub mod release;
-mod server;
+pub mod server;
 #[cfg(test)]
 mod testhost;

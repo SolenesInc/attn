@@ -25,7 +25,12 @@ pub fn all(host: &dyn Fn(&str) -> Arc<dyn Host>, chats: &Deps) -> Vec<Harness> {
     let harness = |def: &Definition| {
         let terminal = terminal(def.id());
         Harness {
-            chat: Some(chat_adapter(def, terminal.clone(), host(""), chats.clone())),
+            chat: Some(chat_adapter(
+                def,
+                terminal.clone(),
+                host(def.id()),
+                chats.clone(),
+            )),
             terminal,
             ..def.harness.clone()
         }

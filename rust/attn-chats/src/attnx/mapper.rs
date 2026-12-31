@@ -10,7 +10,7 @@ use attn_rt::{CancelCtx, gojson, golang, pausepoint};
 use futures_util::future::BoxFuture;
 
 use super::Attnx;
-use super::state::{Config, Offered, Saved};
+use super::state::{Config, Offered, Saved, is_in_server};
 use super::stream::{Stream, StreamContext, StreamStep};
 use super::wire::{Command, Message, PROTOCOL_VERSION};
 use crate::chat::{self, Asked, Chat, Exit, Got, Spawn, Spawning, Step};
@@ -181,6 +181,10 @@ struct DriverStep<'a> {
 }
 
 impl DriverStep<'_> {
+    fn is_in_server(&self) -> bool {
+        is_in_server(&self.s.session)
+    }
+
     fn is_ready(&self) -> bool {
         self.exit.is_none() && self.s.opened && !self.s.refused
     }
@@ -254,6 +258,8 @@ impl DriverStep<'_> {
             "problem" => self.problem(message),
             "opened" => self.opened(message).await,
             "lost" => self.lost(message).await,
+            "followEnded" => self.unread(message.why).await,
+            "rejected" => self.rejected(message).await,
             "refused" if self.s.opened => {
                 let line = format!("attnx refused a command: {}", message.why);
                 self.m.main.chat.logf(&line);
@@ -304,10 +310,15 @@ impl DriverStep<'_> {
     }
 
     async fn configure(&mut self) -> Result<(), Error> {
-        let (mut want, has) = (self.st.desired.clone(), self.st.applied.clone());
+        let (mut want, mut has) = (self.st.desired.clone(), self.st.applied.clone());
         if self.st.switching() || want.harness != *self.m.attnx.def.id() || want.model.is_unknown()
         {
             return Ok(());
+        }
+        let has_new_tools = self.is_in_server() && want.tools_hash != has.tools_hash;
+        if has_new_tools {
+            has.tools_hash.clone_from(&want.tools_hash);
+            self.m.attnx.tell_servers_soon();
         }
         let model_waits = self.main_stream().starts_again_for_a_key();
         if model_waits {
@@ -325,6 +336,7 @@ impl DriverStep<'_> {
             && want.effort == has.effort
             && want.instructions_version == has.instructions_version
             && mode.unwrap_or_default() == has.agent_mode
+            && !has_new_tools
         {
             if self.st.head.mode_pick.open {
                 let agent_mode = has.agent_mode.clone();
@@ -374,6 +386,9 @@ impl DriverStep<'_> {
         if !self.s.opened && !exit.host_gone {
             return self.refuse(FailureKind::NotStarted, reason).await;
         }
+        if self.is_in_server() && exit.code != 0 {
+            return self.refuse(FailureKind::AgentExited, reason).await;
+        }
         self.s.cut += 1;
         if self.s.cut > MAX_CUT {
             return self.refuse(FailureKind::AgentExited, reason).await;
@@ -394,7 +409,40 @@ impl DriverStep<'_> {
         }
     }
 
+    /// Fails the chat where the person sees it, as attnx cannot show what the conversation holds or does.
+    async fn unread(&mut self, why: String) {
+        if !self.m.main.turn.open {
+            self.main_stream().began_itself();
+        }
+        let reason = format!("Attnx cannot read this chat: {why}");
+        self.refuse(FailureKind::AgentExited, reason).await;
+    }
+
+    /// Takes back what the server does not carry out. Words for the run that goes on wait for the next one.
+    async fn rejected(&mut self, message: Message) {
+        let steers = self.main_stream().drop_steer(&message.request);
+        if !steers {
+            self.refuse(FailureKind::Unknown, message.why).await;
+        }
+    }
+
+    async fn lost_in_server(&mut self) {
+        let is_idle = !self.m.main.turn.open && self.s.stream.sending.is_empty();
+        let session = self.s.session.clone();
+        self.st.lose_session(&session);
+        self.config = std::mem::take(&mut self.config).of_new_session();
+        self.s.opened = false;
+        if is_idle {
+            return self.st.restart(!self.stored.is_empty());
+        }
+        let why = "Attnx no longer has this chat. Your next message goes to a new Attnx session, which reads the chat first.";
+        self.refuse(FailureKind::NotStarted, why.into()).await;
+    }
+
     async fn lost(&mut self, message: Message) {
+        if self.is_in_server() {
+            return self.lost_in_server().await;
+        }
         if self.config.needs_conversations(&self.st.head) && message.conversation == 0 {
             return self.refuse(FailureKind::AttnFailed, TOO_OLD.into()).await;
         }

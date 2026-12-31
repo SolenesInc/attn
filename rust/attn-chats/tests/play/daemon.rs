@@ -5,7 +5,7 @@
     reason = "play daemon double stubs unexercised host trait methods"
 )]
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{BufRead, Write};
 use std::os::unix::net::UnixStream;
 use std::sync::Arc;
@@ -749,7 +749,7 @@ impl Host for Daemon {
     }
 
     fn terminals(&self) -> &dyn HostTerminals {
-        unimplemented!()
+        self
     }
 
     fn records(&self) -> &dyn ServerRecords {
@@ -761,7 +761,7 @@ impl Host for Daemon {
     }
 
     fn profiles(&self) -> &dyn HostProfiles {
-        unimplemented!()
+        self
     }
 
     fn approval_rules(&self) -> &dyn HostApprovalRules {
@@ -993,6 +993,77 @@ impl HostApprovalRules for Daemon {
             .collect();
         rules.extend(kept.iter().cloned());
         soon(Ok(kept))
+    }
+}
+
+impl HostProfiles for Daemon {
+    fn list(&self) -> BoxFuture<'_, Result<Vec<String>, Error>> {
+        soon(Ok(Vec::new()))
+    }
+
+    fn resolve<'a>(
+        &'a self,
+        _: &'a str,
+        _: &'a attn_protocol::ProfileRef,
+    ) -> BoxFuture<'a, Result<NamedProfile, Error>> {
+        unimplemented!()
+    }
+}
+
+/// A machine that runs no terminals.
+impl HostTerminals for Daemon {
+    fn live<'a>(&'a self, _: &'a CancelCtx) -> BoxFuture<'a, HashSet<TerminalID>> {
+        soon(HashSet::new())
+    }
+
+    fn local_live<'a>(&'a self, _: &'a CancelCtx) -> BoxFuture<'a, HashSet<TerminalID>> {
+        soon(HashSet::new())
+    }
+
+    fn start<'a>(&'a self, _: &'a CancelCtx, _: TerminalSpec) -> BoxFuture<'a, Result<(), Error>> {
+        unimplemented!()
+    }
+
+    fn require_startable<'a>(&'a self, _: &'a CancelCtx) -> BoxFuture<'a, Result<(), Error>> {
+        unimplemented!()
+    }
+
+    fn adopt<'a>(&'a self, _: &'a CancelCtx, _: &'a str) -> BoxFuture<'a, ()> {
+        unimplemented!()
+    }
+
+    fn owned<'a>(&'a self, _: &'a str) -> BoxFuture<'a, bool> {
+        unimplemented!()
+    }
+
+    fn info<'a>(
+        &'a self,
+        _: &'a CancelCtx,
+        _: &'a str,
+    ) -> BoxFuture<'a, Result<Option<TerminalInfo>, Error>> {
+        unimplemented!()
+    }
+
+    fn kill<'a>(
+        &'a self,
+        _: &'a CancelCtx,
+        _: &'a str,
+        _: i32,
+    ) -> BoxFuture<'a, Result<(), Error>> {
+        unimplemented!()
+    }
+
+    fn remove<'a>(&'a self, _: &'a CancelCtx, _: &'a str) -> BoxFuture<'a, Result<(), Error>> {
+        unimplemented!()
+    }
+
+    fn remove_exited<'a>(
+        &'a self,
+        _: &'a CancelCtx,
+        _: &'a str,
+        _: Exited,
+    ) -> BoxFuture<'a, Result<(), Error>> {
+        unimplemented!()
     }
 }
 

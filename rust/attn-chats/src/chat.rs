@@ -404,7 +404,7 @@ impl Chat {
         millis_of(self.host().clock().wall())
     }
 
-    fn mapper(self: &Arc<Self>) -> Box<dyn Mapper> {
+    pub(crate) fn mapper(self: &Arc<Self>) -> Box<dyn Mapper> {
         self.h.mapper_of(self)
     }
 
@@ -714,7 +714,13 @@ impl Chat {
                 watch = Ok(watching);
                 let drained = self.log.drain(head.journal.clone(), self.clone());
                 let Err(err) = ctx.wait(drained).await? else {
-                    continue;
+                    match self.unfenced().await {
+                        Some(err) => {
+                            self.tell_unfenced(&err).await;
+                            return Err(err);
+                        }
+                        None => continue,
+                    }
                 };
                 if ctx.err().is_some() || is_storage_failure(&err) {
                     return Err(err);
@@ -736,6 +742,30 @@ impl Chat {
             watch = self
                 .wait(ctx, agent, watching, due, head.position, clock_held)
                 .await;
+        }
+    }
+
+    async fn unfenced(&self) -> Option<Error> {
+        self.conn.lock().await.as_mut()?.unfenced.take()
+    }
+
+    /// Tells the person why their words stay with the agent.
+    async fn tell_unfenced(&self, why: &Error) {
+        let notice = Notice {
+            event: NoticeEvent::INFO,
+            text: why.to_string(),
+            at: self.now(),
+            ..Notice::default()
+        };
+        let batch = Batch {
+            entries: vec![Change::Add(Add {
+                id: format!("unfenced/{}", random::hex(8)),
+                data: Data::Notice(notice),
+            })],
+            ..Batch::default()
+        };
+        if let Err(err) = self.log.commit(batch).await {
+            self.logf(&format!("tell why its words stay with the agent: {err}"));
         }
     }
 
@@ -777,9 +807,15 @@ impl Chat {
             self.stay_after(why).await;
         }
         self.compaction(false).await;
-        self.report(head, false, turned, false).await;
-        if fenced.is_ok() {
-            self.return_unread().await;
+        match fenced {
+            Ok(()) => {
+                self.report(head, false, turned, false).await;
+                self.return_unread().await;
+            }
+            Err(err) => {
+                self.tell_unfenced(&err).await;
+                self.report_paused(&err).await;
+            }
         }
         self.report_dropped_compactions_at(head.position, why).await;
         held.take();
@@ -917,6 +953,7 @@ impl Chat {
             desired: head.desired,
             desired_gen: head.desired_gen,
             applied: head.applied,
+            in_server: false,
         };
         let started = self.h.transport().start(ctx, self, spawning).await?;
         let batch = Batch {
@@ -927,6 +964,7 @@ impl Chat {
             out: started.out,
             state: started.state,
             applied: started.applied,
+            lost_session: started.lost_session,
             ..starting.extra
         };
         *self.started.lock() = Some(started.agent);
@@ -1063,7 +1101,8 @@ impl Chat {
                 .await
             {
                 chat.logf(&format!("fence agent {agent}: {fence_err}"));
-                return;
+                chat.tell_unfenced(&fence_err).await;
+                return chat.report_paused(&fence_err).await;
             }
             chat.stay_after(&err.to_string()).await;
             if waited {
@@ -1501,8 +1540,12 @@ impl Chat {
 
     /// Whether the chat can go on from an earlier message. A bot's own chat and those of its routines only go on from their end.
     async fn keeps_branches(&self) -> bool {
+        !self.runs_a_bot().await
+    }
+
+    pub(crate) async fn runs_a_bot(&self) -> bool {
         let session = self.host().sessions().get(self.id.as_str()).await;
-        session.is_none_or(|session| session.bot.is_none() && session.routine.is_none())
+        session.is_some_and(|session| session.bot.is_some() || session.routine.is_some())
     }
 
     /// The number of the stop that the agent has not been told of, or 0.

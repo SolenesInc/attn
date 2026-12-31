@@ -173,6 +173,7 @@ pub const SETTINGS: &[Setting] = &[
     Setting { key: "analytics.enabled", machine: false, secret: false, default: "" },
     Setting { key: "chat_agents_enabled", machine: false, secret: false, default: "" },
     Setting { key: "attnx_chat_enabled", machine: false, secret: false, default: "" },
+    Setting { key: "attnx_server_enabled", machine: false, secret: false, default: "" },
     Setting { key: "opencode_terminal_enabled", machine: false, secret: false, default: "true" },
     Setting { key: "attention_supervisor", machine: false, secret: false, default: "true" },
     Setting { key: "attn_docs_enabled", machine: false, secret: false, default: "" },

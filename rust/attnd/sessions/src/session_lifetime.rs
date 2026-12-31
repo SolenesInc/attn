@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use attn_foundation::command::{HandlerError, Refusal};
 use attn_harness::Error;
-use attn_harness::harness::{ConversationRef, Kind, Lifetime, Recovery, chat_anchor};
+use attn_harness::harness::{ConversationRef, Kind, Lifetime, Recovery, Released, chat_anchor};
 use attn_protocol::Session;
 use attn_store::session_label_is_placeholder;
 
@@ -157,7 +157,20 @@ impl Daemon {
     /// Tells the harness's adapters that nothing of the profile runs with them any more.
     pub async fn harness_released(&self, agent: &str, profile: &str) {
         for (_, adapter) in self.harnesses().harness_of(agent).adapters() {
-            adapter.released(profile).await;
+            adapter.released(profile, Released::SessionEnded).await;
+        }
+    }
+
+    /// Has each harness drop what it keeps for the deleted profiles. A slow one keeps nobody waiting.
+    pub fn harnesses_forget_profiles(&self, profiles: &[String]) {
+        for (_, _, adapter) in self.harnesses().adapters() {
+            let (profiles, held) = (profiles.to_vec(), self.clock.hold());
+            self.life.go("harnessForgetProfiles", async move {
+                for profile in &profiles {
+                    adapter.released(profile, Released::ProfileDeleted).await;
+                }
+                drop(held);
+            });
         }
     }
 

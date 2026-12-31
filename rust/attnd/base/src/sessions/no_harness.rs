@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use attn_harness::harness::{
     Adapter, AdapterFacts, AssistantWindow, Availability, Command, Conversation, ConversationRef,
-    ConversationStore, Ending, Health, LaunchRequest, Models, Planned, RecoverPoint, SessionFacts,
-    TerminalEvent, no_model_discovery, typed_conversation,
+    ConversationStore, Ending, Health, LaunchRequest, Models, Planned, RecoverPoint, Released,
+    SessionFacts, TerminalEvent, no_model_discovery, typed_conversation,
 };
 use attn_harness::{Error, sessionstate};
 use attn_protocol::TranscriptActivityResult;
@@ -79,7 +79,7 @@ impl Adapter for NoHarness {
         Box::pin(ready(()))
     }
 
-    fn released<'a>(&'a self, _: &'a str) -> BoxFuture<'a, ()> {
+    fn released<'a>(&'a self, _: &'a str, _: Released) -> BoxFuture<'a, ()> {
         Box::pin(ready(()))
     }
 

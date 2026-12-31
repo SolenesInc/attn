@@ -115,6 +115,8 @@ pub struct Spawning {
     pub desired: Desired,
     pub desired_gen: i64,
     pub applied: Applied,
+    /// Whether the agent runs in a server that other chats use too, and not as a process of its own.
+    pub in_server: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -125,6 +127,8 @@ pub struct Spawn {
     pub out: Vec<String>,
     pub state: Option<Vec<u8>>,
     pub applied: Option<Applied>,
+    /// The session that the agent cannot go on in. The next prompt tells it the chat instead.
+    pub lost_session: String,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -531,6 +535,11 @@ impl Step {
     pub fn forget_agent_session(&mut self) {
         self.batch.forget_agent_session = true;
     }
+
+    /// Has the chat go on in a new session, which its next prompt tells the whole chat.
+    pub fn lose_session(&mut self, session: &str) {
+        self.batch.lost_session = session.into();
+    }
 }
 
 /// Carries a chat's agent from its transport to the log and from the log to the agent, one step at a time.
@@ -546,6 +555,8 @@ pub(super) struct Conn {
     pub(super) host_gone: bool,
     /// Why the agent cannot be watched, for the next step to fail with.
     pub(super) unwatched: Option<Error>,
+    /// Why the agent may still act on the words it was given, so that they stay with it.
+    pub(super) unfenced: Option<Error>,
     waited: Option<Waited>,
 }
 
@@ -561,6 +572,7 @@ impl Conn {
             questions: 0,
             host_gone: false,
             unwatched: None,
+            unfenced: None,
             waited: None,
         }
     }
@@ -592,7 +604,8 @@ impl Conn {
         Ok(!matches!(new, TransportRead::Lines { lines, .. } if lines.is_empty()))
     }
 
-    /// Takes one step from that place in the journal, and commits nothing when there is none to take.
+    /// Takes one step from that place in the journal, and commits nothing when there is none to take, or when the agent could
+    /// not be fenced. An error gives the run up, and its words go back to the person.
     pub(super) async fn step(&mut self, ctx: &CancelCtx, task: TaskStep) -> Result<(), Error> {
         let Err(err) = self.try_step(ctx, task).await else {
             return Ok(());
@@ -600,12 +613,18 @@ impl Conn {
         if ctx.err().is_some() || is_storage_failure(&err) {
             return Err(err);
         }
-        self.chat
-            .h
-            .transport()
-            .fence(ctx, &self.chat, &self.agent.journal())
-            .await?;
-        Err(err)
+        match self.fence(ctx).await {
+            true => Err(err),
+            false => Ok(()),
+        }
+    }
+
+    async fn fence(&mut self, ctx: &CancelCtx) -> bool {
+        let transport = self.chat.h.transport();
+        let journal = self.agent.journal();
+        let fenced = transport.fence(ctx, &self.chat, &journal).await;
+        self.unfenced = fenced.err();
+        self.unfenced.is_none()
     }
 
     async fn try_step(&mut self, ctx: &CancelCtx, task: TaskStep) -> Result<(), Error> {
@@ -636,11 +655,9 @@ impl Conn {
         if lines.is_empty()
             && let Some(why) = self.chat.overdue(&head, self.waited.as_ref())
         {
-            self.chat
-                .h
-                .transport()
-                .fence(ctx, &self.chat, &self.agent.journal())
-                .await?;
+            if !self.fence(ctx).await {
+                return Ok(());
+            }
             task.give_up_silent(why, self.chat.now()).await?;
             return Ok(());
         }

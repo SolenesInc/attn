@@ -2,9 +2,9 @@ use std::future::ready;
 use std::sync::Arc;
 
 use attn_harness::harness::{
-    Accounts, Adapter, AdapterFacts, Approval, Card, ChatPart, Choice, Command, Conversation,
-    ConversationStore, Ending, FilesOf, Health, LaunchRequest, ModelGiven, Models, PickTurn,
-    Planned, RecoverPoint, Refused, RowsQuery, SessionFacts, TerminalEvent,
+    Accounts, Adapter, AdapterFacts, Approval, CallerResolver, Card, ChatPart, Choice, Command,
+    Conversation, ConversationStore, Ending, FilesOf, Health, LaunchRequest, ModelGiven, Models,
+    PickTurn, Planned, RecoverPoint, Refused, Released, RowsQuery, SessionFacts, TerminalEvent,
 };
 use attn_harness::{Error, RawJson};
 use attn_machine::courier;
@@ -35,6 +35,28 @@ pub trait Protocol: Accounts + 'static {
         let key = key.to_string();
         self.chats()
             .to_the_end(|chats| async move { chats.setting_changed(&key).await })
+    }
+
+    fn recover<'a>(&'a self, ctx: &'a CancelCtx, point: RecoverPoint) -> BoxFuture<'a, ()> {
+        let ctx = ctx.clone();
+        self.chats()
+            .to_the_end(|chats| async move { chats.recover(&ctx, point).await })
+    }
+
+    fn terminal<'a>(&'a self, _terminal: &'a str, _event: TerminalEvent) -> BoxFuture<'a, ()> {
+        Box::pin(ready(()))
+    }
+
+    fn released<'a>(&'a self, _profile: &'a str, _why: Released) -> BoxFuture<'a, ()> {
+        Box::pin(ready(()))
+    }
+
+    fn stop(&self) -> BoxFuture<'_, ()> {
+        Box::pin(ready(()))
+    }
+
+    fn caller_resolver(&self) -> Option<&dyn CallerResolver> {
+        None
     }
 }
 
@@ -93,8 +115,8 @@ impl Adapter for Chats {
             .to_the_end(|chats| async move { chats.end(ending).await })
     }
 
-    fn terminal<'a>(&'a self, _: &'a str, _: TerminalEvent) -> BoxFuture<'a, ()> {
-        Box::pin(ready(()))
+    fn terminal<'a>(&'a self, terminal: &'a str, event: TerminalEvent) -> BoxFuture<'a, ()> {
+        self.0.terminal(terminal, event)
     }
 
     fn start<'a>(&'a self, _: &'a CancelCtx) -> BoxFuture<'a, Result<(), Error>> {
@@ -103,22 +125,23 @@ impl Adapter for Chats {
     }
 
     fn recover<'a>(&'a self, ctx: &'a CancelCtx, point: RecoverPoint) -> BoxFuture<'a, ()> {
-        let ctx = ctx.clone();
-        self.0
-            .chats()
-            .to_the_end(|chats| async move { chats.recover(&ctx, point).await })
+        self.0.recover(ctx, point)
     }
 
     fn setting_changed<'a>(&'a self, key: &'a str) -> BoxFuture<'a, ()> {
         self.0.setting_changed(key)
     }
 
-    fn released<'a>(&'a self, _: &'a str) -> BoxFuture<'a, ()> {
-        Box::pin(ready(()))
+    fn released<'a>(&'a self, profile: &'a str, why: Released) -> BoxFuture<'a, ()> {
+        self.0.released(profile, why)
     }
 
     fn stop(&self) -> BoxFuture<'_, ()> {
-        Box::pin(ready(()))
+        self.0.stop()
+    }
+
+    fn caller_resolver(&self) -> Option<&dyn CallerResolver> {
+        self.0.caller_resolver()
     }
 
     fn conversations(&self) -> Arc<dyn ConversationStore> {

@@ -747,7 +747,7 @@ impl HostTerminals for AdapterHost {
         Box::pin(async move {
             match self.d().adapter_terminal_owner(terminal).await {
                 AdapterTerminal::Of(owner) => owner == self.owner,
-                AdapterTerminal::No | AdapterTerminal::Unread => self.owner.is_empty(),
+                AdapterTerminal::No | AdapterTerminal::Unread => false,
             }
         })
     }

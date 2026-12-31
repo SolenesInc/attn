@@ -3,14 +3,16 @@ use std::sync::Arc;
 use attn_harness::Error;
 use attn_harness::chatlog::{
     Add, CallStatus, Change, Data, End, Entry, Failure, FailureKind, Input, InputChange, Notice,
-    NoticeEvent, SlashCommand, given_back,
+    NoticeEvent, Outcome, SlashCommand, given_back,
 };
 use attn_harness::harness::{BotTold, Voice};
 use attn_rt::CancelCtx;
 
 use super::Attnx;
 use super::keys::{GO, Provider};
-use super::state::{Offered, Sending, Steering, StreamConfig, StreamState, model_window};
+use super::state::{
+    Offered, Sending, Steering, StreamConfig, StreamState, is_in_server, model_window,
+};
 use super::wire::{Command, Message, Mode, ModelRef, Part, Skill};
 use crate::approval;
 use crate::chat::{
@@ -189,6 +191,10 @@ impl StreamStep<'_> {
         }
     }
 
+    pub(super) fn is_in_server(&self) -> bool {
+        is_in_server(self.ctx.session)
+    }
+
     pub(super) fn window(&self, model: &str) -> i64 {
         model_window(self.ctx.models, model)
     }
@@ -240,7 +246,9 @@ impl StreamStep<'_> {
             "background" => self.background(&message.calls).await,
             "submission" => self.submitted(&message),
             "beside" => self.answered_beside(message),
+            "event" if message.entry != 0 && message.entry <= self.config.usage => {}
             "event" if message.event.event == "modelCalled" => {
+                self.config.usage = self.config.usage.max(message.entry);
                 let call = message.event.model_call();
                 if self.stream.turn.open && call.provider == GO && call.payer == Some("balance") {
                     self.state.balance_paid += call.cost.unwrap_or_default();
@@ -255,6 +263,12 @@ impl StreamStep<'_> {
     pub(super) async fn opened(&mut self, conversation: i64, replay: bool) {
         self.config.stop_on_open |= std::mem::take(&mut self.state.given_up);
         self.st.set_agent_session(self.ctx.session);
+        let is_new = self.config.conversation == 0;
+        if is_new && self.is_in_server() && self.stream.turn.open && self.state.sending.is_empty() {
+            let why = "Attnx went on with this chat in a new session";
+            let end = End::cut_short(why, self.stream.tail.unreturned(self.ctx.session));
+            self.end_run(format!("end/{}", self.st.agent.id), end);
+        }
         self.config.conversation = conversation;
         if replay {
             let again = self.stream.sent_again(self.state, self.config).await;
@@ -326,10 +340,37 @@ impl StreamStep<'_> {
             return;
         }
         self.placed(request);
-        if message.status == UNANSWERED && message.entry == 0 {
-            let steering = &mut self.state.steering;
-            steering.retain(|steered| steered.request != *request);
+        if message.status == UNANSWERED && message.entry == 0 && !self.drop_steer(request) {
+            self.never_began(message);
         }
+    }
+
+    /// Leaves the words of the request to the next run. False when it carried none into this one.
+    pub(super) fn drop_steer(&mut self, request: &str) -> bool {
+        self.placed(request);
+        let before = self.state.steering.len();
+        let steering = &mut self.state.steering;
+        steering.retain(|steered| steered.request != request);
+        steering.len() < before
+    }
+
+    /// Ends the run of words that the server stopped before it began with them, for which it names no end.
+    fn never_began(&mut self, message: &Message) {
+        let waits = self.state.running || !self.state.sending.is_empty();
+        if !self.is_in_server() || !self.stream.turn.open || waits {
+            return;
+        }
+        let end = match self.state.stopping {
+            true => End {
+                outcome: Outcome::INTERRUPTED,
+                ..End::default()
+            },
+            false => End::cut_short(
+                &*message.reason,
+                self.stream.tail.unreturned(self.ctx.session),
+            ),
+        };
+        self.end_run(format!("end/{}/{}", self.st.agent.id, self.end), end);
     }
 
     fn placed(&mut self, request: &str) {
@@ -474,7 +515,8 @@ impl StreamStep<'_> {
     }
 
     pub(super) fn starts_again_for_a_key(&self) -> bool {
-        self.state.background.is_empty()
+        !self.is_in_server()
+            && self.state.background.is_empty()
             && Provider::of(self.st.desired.model.id()).is_some_and(|of| {
                 !self.ctx.keys.iter().any(|key| key == of.id)
                     || !self
@@ -487,7 +529,10 @@ impl StreamStep<'_> {
 
     async fn starts_again_for_a_release(&self) -> bool {
         let kept = self.ctx.attnx.program.kept().await;
-        !kept.is_empty() && kept != self.ctx.release && self.state.background.is_empty()
+        !self.is_in_server()
+            && !kept.is_empty()
+            && kept != self.ctx.release
+            && self.state.background.is_empty()
     }
 
     pub(super) async fn pump(&mut self, ctx: &CancelCtx) -> Result<(), Error> {
@@ -591,7 +636,8 @@ impl Pumping for StreamStep<'_> {
     }
 
     async fn reconcile(&mut self, drift: Drift, _: bool, _: bool) -> Result<ReconcilePlan, Error> {
-        let starts_again = (drift.tools && self.state.background.is_empty())
+        let has_other_tools = drift.tools && !self.is_in_server();
+        let starts_again = (has_other_tools && self.state.background.is_empty())
             || self.starts_again_for_a_key()
             || self.starts_again_for_a_release().await;
         Ok(match starts_again {

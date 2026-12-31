@@ -11,9 +11,9 @@ use attn_harness::harness::{
     CallerResolver, Command, Conversation, ConversationRef, ConversationStore, Ending, Executable,
     FolderTrustReader, Harness, Health, Host, Kind, LaunchConversation, LaunchRequest, Lifetime,
     Models, OneShot, OneShotFailure, OneShotRequest, OneShotResult, Options, Planned, Provider,
-    Reason, RecoverPoint, Renamer, Resumable, SessionFacts, Signals, TerminalEvent, TerminalID,
-    TitleKind, Transcript, TranscriptWatcher, Trust, TurnStarts, VerdictAsk, apply_capability_env,
-    direct_command, user_env,
+    Reason, RecoverPoint, Released, Renamer, Resumable, SessionFacts, Signals, TerminalEvent,
+    TerminalID, TitleKind, Transcript, TranscriptWatcher, Trust, TurnStarts, VerdictAsk,
+    apply_capability_env, direct_command, user_env,
 };
 use attn_harness::{Error, RawJson};
 use attn_protocol::{Response, TranscriptActivityResult};
@@ -347,7 +347,7 @@ impl Adapter for CodexHarness {
         Box::pin(self.shared.setting_changed(key))
     }
 
-    fn released<'a>(&'a self, profile: &'a str) -> BoxFuture<'a, ()> {
+    fn released<'a>(&'a self, profile: &'a str, _: Released) -> BoxFuture<'a, ()> {
         Box::pin(server::release_if_idle(&self.shared, profile))
     }
 

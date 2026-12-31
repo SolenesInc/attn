@@ -9,12 +9,13 @@ import (
 type SocketDirKind string
 
 const (
+	AttnxServerSockets  SocketDirKind = "ax"
 	ClaudeModSockets    SocketDirKind = "cm"
 	CodexServerSockets  SocketDirKind = "cx"
 	OpenCodeViewSockets SocketDirKind = "oc"
 )
 
-var socketDirKinds = []SocketDirKind{ClaudeModSockets, CodexServerSockets, OpenCodeViewSockets}
+var socketDirKinds = []SocketDirKind{AttnxServerSockets, ClaudeModSockets, CodexServerSockets, OpenCodeViewSockets}
 
 func SocketDir(kind SocketDirKind, dataDir string) string {
 	sum := sha256.Sum256([]byte(dataDir))

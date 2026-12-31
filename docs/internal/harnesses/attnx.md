@@ -2,7 +2,9 @@
 
 attnx is attn's own agent, a Rust program from SolenesInc/attnx. It runs in a
 chat, behind `chat_agents_enabled` and `attnx_chat_enabled`. Rules for adding
-claims: [Harness behavior](../harnesses.md).
+claims: [Harness behavior](../harnesses.md). With `attnx_server_enabled` on, the
+chats use [one server for each profile](#one-server-for-each-profile) instead of
+an attnx of their own.
 
 ## Chat
 
@@ -191,3 +193,44 @@ the release binary in attn against a loopback OpenAI stand-in.
   any leading `/`, skips empty names, and records the skills as slash commands
   with `kind: "skill"`. An empty `skills` list clears earlier skills, and older
   attnx builds that send no `skills` message leave the list empty.
+
+## One server for each profile
+
+With `attnx_server_enabled` on, attn runs `attnx serve --socket <socket>
+--session <database>`, protocol 2, once for each profile on each machine. All
+claims here are of `[e9f35d7]`, which no release has yet. The tests build it
+with `scripts/lib/pinned-attnx.sh`. Live turn measured: no. Settings does not
+offer the setting, and with an older attnx the chats say to update it or to turn
+the setting off.
+
+- **What it serves:** the attnx chats of the profile, over one connection. The
+  chats of bots and routines keep an attnx of their own, because the server
+  offers the same tools to every chat.
+- **Its files:** `chat-databases/<profile>/attnx.db` in the data folder, and a
+  socket in a private folder under `/tmp`. The terminal
+  `attnx-server-<profile>` holds the process, so it outlives attn.
+- **Its life:** it starts with the first message, and attn stops it once nothing
+  has run for 15 minutes. attn puts another attnx in place only while nothing
+  runs. New keys, models and tools reach it at once, without a restart.
+- **After a crash:** attn starts it again and goes on with every chat from the
+  last `position`. attn stops the run of each chat that was at work and stored
+  nothing while the server ended 11 times in a row. Chats that stored an entry in
+  between go on. attn ends a server that gives no answer within 10 seconds, and
+  starts another.
+- **Its configuration:** an attn that cannot read the keys, as on an outpost
+  whose home is away, connects to a running server without them. The server
+  keeps those it has until attn can send them.
+- **Closing a chat** stops its run. Its background commands go on, and attnx may
+  start a run by itself when one ends.
+- **Words that nobody has read** go back to the message box only after attnx has
+  accepted the stop, or no longer has the conversation. attn replaces a server
+  that does not answer the stop within 10 seconds, but not one that refuses it.
+  Until a stop is accepted, the words stay with the chat and the chat says why.
+- **A damaged database** (exit code 10) is set aside beside the new one as
+  `attnx.db.corrupt-<time>`, and each chat goes on from attn's own log. One that a
+  newer attnx wrote (exit code 11) stays as it is, and the chats say to update
+  Attnx.
+- **Turning the setting on or off** moves a chat over with the next message that
+  starts its agent. The chat goes on from attn's own log.
+- **Deleting a profile** stops its server on the home and on each outpost, and
+  then removes its folder. attn goes on with an unfinished removal when it starts.

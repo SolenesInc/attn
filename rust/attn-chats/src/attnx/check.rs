@@ -70,6 +70,13 @@ fn test_server(address: &str, testing: bool) -> Result<Option<String>, Error> {
     Err(format!("{TEST_SERVER} requires a test instance and http://127.0.0.1:port").into())
 }
 
+/// The stand-in for every provider that this attn asks, in a test.
+pub(super) fn tested_with() -> Result<Option<String>, Error> {
+    let testing =
+        config::instance_label() != "default" || !config::harness_notebook_root().is_empty();
+    test_server(&config::env(TEST_SERVER), testing)
+}
+
 pub(super) enum Problem {
     Refused,
     MissingScopes,
@@ -87,9 +94,7 @@ struct Check<'a> {
 
 impl<'a> Check<'a> {
     async fn new(provider: &'a Provider, key: &'a str) -> Result<Self, Problem> {
-        let testing =
-            config::instance_label() != "default" || !config::harness_notebook_root().is_empty();
-        let server = test_server(&config::env(TEST_SERVER), testing).map_err(Problem::Config)?;
+        let server = tested_with().map_err(Problem::Config)?;
         let client = http::client(http::Proxies::of_environment(), |builder| {
             builder
                 .redirect(Policy::none())

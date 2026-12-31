@@ -7,8 +7,8 @@ use attn_harness::harness::{
     Adapter, AdapterFacts, AssistantWindow, Availability, CallerEnv, CallerResolver, Command,
     Conversation, ConversationRef, ConversationStore, Ending, Executable, Health, Host, Kind,
     LaunchConversation, LaunchRequest, Lifetime, Models, OneShot, Options,
-    PLUGIN_CONFIG_CHANGED_KEY, Planned, RecoverPoint, SessionFacts, TerminalEvent, TerminalID,
-    TerminalView, TranscriptUnavailable, direct_command,
+    PLUGIN_CONFIG_CHANGED_KEY, Planned, RecoverPoint, Released, SessionFacts, TerminalEvent,
+    TerminalID, TerminalView, TranscriptUnavailable, direct_command,
 };
 use attn_protocol::{HarnessModel, TranscriptActivityResult};
 use attn_rt::golang::{filepath, quote};
@@ -628,7 +628,7 @@ impl Adapter for OpenCode {
         })
     }
 
-    fn released<'a>(&'a self, profile: &'a str) -> BoxFuture<'a, ()> {
+    fn released<'a>(&'a self, profile: &'a str, _: Released) -> BoxFuture<'a, ()> {
         Box::pin(release_if_idle(&self.0, profile))
     }
 

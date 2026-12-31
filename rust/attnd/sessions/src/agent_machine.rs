@@ -8,6 +8,7 @@ use attn_git::foldertrust;
 use attn_git::foldertrust::Worked;
 use attn_git::git_executor::{GitTask, GitTaskKind};
 use attn_harness::Error;
+use attn_harness::harness::Released;
 use attn_harness::harness::{
     ConversationRef, Kind, LaunchOptions, LaunchRequest, Lifetime, Reason, Recovery, RunEnd,
     RunEndReason, StateAuthority, TerminalEvent, TitleKind, TurnStarts,
@@ -314,7 +315,8 @@ impl Daemon {
             let (d, profile) = (self.clone(), m.profile_id.clone());
             self.life.go("releaseLinksAfterLaunchAbort", async move {
                 for (_, _, adapter) in d.harnesses().adapters() {
-                    adapter.released(profile.as_str()).await;
+                    let ended = Released::SessionEnded;
+                    adapter.released(profile.as_str(), ended).await;
                 }
             });
             self.terminals.unexpect(terminal);

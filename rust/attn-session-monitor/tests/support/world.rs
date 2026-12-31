@@ -219,7 +219,7 @@ impl Adapter for TestAdapter {
         unimplemented!()
     }
 
-    fn released<'a>(&'a self, _: &'a str) -> BoxFuture<'a, ()> {
+    fn released<'a>(&'a self, _: &'a str, _: Released) -> BoxFuture<'a, ()> {
         unimplemented!()
     }
 

@@ -170,6 +170,7 @@ from_json! {
 
         pub(super) server: String,
         pub(super) why: String,
+        pub(super) reason: String,
 
         pub(super) usage: Usage,
 

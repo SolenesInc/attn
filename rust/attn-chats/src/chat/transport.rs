@@ -28,6 +28,7 @@ pub struct Started {
     pub out: Vec<String>,
     pub state: Option<Vec<u8>>,
     pub applied: Option<Applied>,
+    pub lost_session: String,
 }
 
 /// Whether a line reached the agent, or the agent can no longer be told.
@@ -233,6 +234,7 @@ impl AgentTransport for HarnessHostTransport {
                 out: spawn.out,
                 state: spawn.state,
                 applied: spawn.applied,
+                lost_session: spawn.lost_session,
             })
         })
     }

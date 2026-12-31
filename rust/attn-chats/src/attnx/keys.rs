@@ -1,4 +1,4 @@
-use super::check::Plan;
+use super::check::{Plan, tested_with};
 use crate::chat::{UNSUBSCRIBED, at_millis, limit_in_words, millis_of};
 use attn_foundation::setting::{
     ATTNX_ANTHROPIC_KEY, ATTNX_OPEN_AI_KEY, ATTNX_OPEN_CODE_KEY, Setting,
@@ -427,6 +427,23 @@ pub(super) fn only_from_attn() -> Vec<&'static str> {
         .into_iter()
         .chain(own)
         .collect()
+}
+
+/// What attn puts into the environment of attnx instead of what the person's shell has there: the name alone for what is
+/// taken away.
+pub(super) fn environment() -> Result<Vec<String>, Error> {
+    let own = only_from_attn().into_iter();
+    let Some(stand_in) = tested_with()? else {
+        return Ok(own.map(String::from).collect());
+    };
+    let own = own.map(|name| match name {
+        "OPENAI_BASE_URL" => format!("{name}={stand_in}/v1"),
+        "ANTHROPIC_BASE_URL" => format!("{name}={stand_in}"),
+        "ATTNX_OPENCODE_URL" => format!("{name}={stand_in}"),
+        "ATTNX_MODELS_URL" => format!("{name}={stand_in}/catalog"),
+        _ => name.into(),
+    });
+    Ok(own.collect())
 }
 
 fn limit_message(limits: &[ChatLimit], now: i64) -> Option<String> {

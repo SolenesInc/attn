@@ -2,31 +2,40 @@
 
 mod accounts;
 mod beside;
+mod caller;
 mod catalog;
 mod check;
 mod compaction;
 mod harness;
 mod items;
 mod keys;
+mod link;
 mod mapper;
+mod registry;
 mod releases;
+mod server;
 mod spawn;
 mod state;
 mod stream;
+mod transport;
 mod wire;
+mod wire_v2;
 
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, OnceLock, Weak};
 
 use attn_adapters::chatdef::Definition;
 use attn_harness::Error;
 use attn_harness::harness::{ChatAdapter, EnqueueNow, Host, Kind};
 use attn_rt::CancelCtx;
+use futures_util::future::BoxFuture;
 use tokio::sync::Mutex;
 
 use crate::chat::{self, Chats, Deps, Program};
 use accounts::Account;
 use mapper::Mapper;
 use releases::newest;
+use server::ProfileServers;
+use transport::Routed;
 
 /// The attnx of this machine, and what attn knows of it.
 struct Attnx {
@@ -41,6 +50,7 @@ struct Attnx {
     renew_catalog: OnceLock<EnqueueNow>,
     checked: parking_lot::Mutex<Option<check::CheckedPlan>>,
     reading: Mutex<()>,
+    servers: OnceLock<Weak<ProfileServers>>,
 }
 
 impl Attnx {
@@ -57,10 +67,7 @@ impl Attnx {
             "models" => vec![command, "--all"],
             _ => vec![command],
         };
-        let env: Vec<_> = keys::only_from_attn()
-            .into_iter()
-            .map(String::from)
-            .collect();
+        let env = keys::environment()?;
         let run = self.host.run_binary(ctx, &executable, &args, &env).await;
         run.ended?;
         Ok((executable, run.output))
@@ -77,6 +84,23 @@ impl Attnx {
     async fn models_changed(&self) {
         let (id, kind) = (self.def.id(), Some(Kind::Chat));
         self.host.invalidate_models(id, kind, "").await;
+        self.tell_servers().await;
+    }
+
+    fn tell_servers_soon(self: &Arc<Self>) {
+        let attnx = self.clone();
+        self.host.life().go("attnxServerTools", async move {
+            attnx.tell_servers().await;
+        });
+    }
+
+    /// Hands the servers of the profiles the keys, models and tools as they are now.
+    fn tell_servers(&self) -> BoxFuture<'_, ()> {
+        Box::pin(async {
+            if let Some(servers) = self.servers.get().and_then(Weak::upgrade) {
+                servers.config_changed(self.host.life().ctx()).await;
+            }
+        })
     }
 }
 
@@ -85,6 +109,7 @@ impl Attnx {
 pub struct Harness {
     chats: chat::Harness,
     attnx: Arc<Attnx>,
+    servers: Arc<ProfileServers>,
 }
 
 pub fn new(def: Definition, host: Arc<dyn Host>, deps: Deps) -> Arc<dyn ChatAdapter> {
@@ -104,11 +129,17 @@ impl Harness {
             renew_catalog: OnceLock::new(),
             checked: parking_lot::Mutex::default(),
             reading: Mutex::default(),
+            servers: OnceLock::new(),
         });
         let runs = attnx.clone();
         let mappers: chat::Mappers =
             Arc::new(move |chat| Box::new(Mapper::new(chat.clone(), runs.clone())));
-        let transport = Arc::new(chat::HarnessHostTransport::new(deps.hosts.clone()));
+        let servers = ProfileServers::new(attnx.clone());
+        let _ = attnx.servers.set(Arc::downgrade(&servers));
+        let transport = Arc::new(Routed {
+            own: chat::HarnessHostTransport::new(deps.hosts.clone()),
+            servers: servers.clone(),
+        });
         Harness {
             chats: chat::Harness::new(
                 def,
@@ -119,6 +150,7 @@ impl Harness {
                 Some(attnx.connections.clone()),
             ),
             attnx,
+            servers,
         }
     }
 }

@@ -16,8 +16,8 @@ use attn_harness::harness::{
     Adapter, AdapterFacts, AssistantWindow, Availability, Command, Conversation, ConversationRef,
     ConversationStore, Ending, HEALTH_HEALTHY, HEALTH_UNHEALTHY, Harness, Health, Host,
     Installation, LaunchConversation, LaunchRequest, Lifetime, Models, Options, Planned,
-    PluginDriver, PluginHost, Reason, RecoverPoint, Request, RunEnd, Runs, SessionFacts, Signals,
-    StateAuthority, TerminalEvent, no_compaction, no_model_discovery, typed_conversation,
+    PluginDriver, PluginHost, Reason, RecoverPoint, Released, Request, RunEnd, Runs, SessionFacts,
+    Signals, StateAuthority, TerminalEvent, no_compaction, no_model_discovery, typed_conversation,
 };
 use attn_harness::{Error, Named, cause};
 use attn_protocol::TranscriptActivityResult;
@@ -418,7 +418,7 @@ impl Adapter for PluginHarness {
         Box::pin(ready(()))
     }
 
-    fn released<'a>(&'a self, _: &'a str) -> BoxFuture<'a, ()> {
+    fn released<'a>(&'a self, _: &'a str, _: Released) -> BoxFuture<'a, ()> {
         Box::pin(ready(()))
     }
 

@@ -62,6 +62,6 @@ pub fn last_line(text: &str) -> &str {
 }
 
 /// Go's errors.Is(err, os.ErrNotExist).
-fn not_found(err: &Error) -> bool {
+pub fn not_found(err: &Error) -> bool {
     cause::<std::io::Error>(&**err).is_some_and(|err| err.kind() == ErrorKind::NotFound)
 }

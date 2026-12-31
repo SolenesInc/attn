@@ -1464,7 +1464,7 @@ impl Player {
             }
             "rename" => adapter.rename(session, text(step, "label")).await,
             "setting" => adapter.setting_changed(text(step, "key")).await,
-            "released" => adapter.released(profile).await,
+            "released" => adapter.released(profile, Released::SessionEnded).await,
             "app" => {
                 let handler = host.apps.lock()[text(step, "command")].clone();
                 let message = RawJson::new(step["message"].to_string());

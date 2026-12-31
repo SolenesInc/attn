@@ -1421,7 +1421,7 @@ impl Adapter for ReplayedAdapter {
         unimplemented!()
     }
 
-    fn released<'a>(&'a self, _: &'a str) -> BoxFuture<'a, ()> {
+    fn released<'a>(&'a self, _: &'a str, _: attn_harness::harness::Released) -> BoxFuture<'a, ()> {
         unimplemented!()
     }
 

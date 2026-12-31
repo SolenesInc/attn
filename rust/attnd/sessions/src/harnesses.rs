@@ -297,12 +297,12 @@ impl Daemon {
         None
     }
 
-    /// The adapter whose caller resolver gave out the credential.
-    pub fn credential_owner(&self, subject: &str) -> Option<Arc<dyn Adapter>> {
+    /// The adapter whose caller resolver gave out the credential, with the kind of the sessions it runs.
+    pub fn credential_owner(&self, subject: &str) -> Option<(Kind, Arc<dyn Adapter>)> {
         let owns = |resolver: &dyn CallerResolver| resolver.owns_credential(subject);
         let adapters = self.harnesses().adapters().into_iter();
-        let mut adapters = adapters.map(|(_, _, adapter)| adapter);
-        adapters.find(|adapter| adapter.caller_resolver().is_some_and(owns))
+        let mut adapters = adapters.map(|(_, kind, adapter)| (kind, adapter));
+        adapters.find(|(_, adapter)| adapter.caller_resolver().is_some_and(owns))
     }
 
     pub async fn run_ended(&self, adapter: &dyn Adapter, end: RunEnd) {

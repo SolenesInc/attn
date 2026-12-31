@@ -208,8 +208,9 @@ pub trait Adapter: Send + Sync {
 
     fn setting_changed<'a>(&'a self, key: &'a str) -> BoxFuture<'a, ()>;
 
-    /// No session of the profile uses the harness's server any more, unless one still does.
-    fn released<'a>(&'a self, profile: &'a str) -> BoxFuture<'a, ()>;
+    /// The harness's server of the profile may have nothing left to do, for that reason. It runs on while a session still uses
+    /// it. A deleted profile is told again at each deletion and each connection of an outpost.
+    fn released<'a>(&'a self, profile: &'a str, why: Released) -> BoxFuture<'a, ()>;
 
     fn stop(&self) -> BoxFuture<'_, ()>;
 
@@ -458,6 +459,14 @@ impl LaunchConversation {
             LaunchConversation::Is(id) => Some(id),
         }
     }
+}
+
+/// Why a harness's server may have nothing left to do for a profile.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Released {
+    SessionEnded,
+    /// Nothing of the profile comes back, so what the harness keeps for it can go.
+    ProfileDeleted,
 }
 
 /// A step of the daemon's start at which a harness brings back what it ran before.

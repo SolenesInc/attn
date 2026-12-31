@@ -211,7 +211,13 @@ impl Daemon {
     async fn agent_tools_for(&self, kind: &str, name: &str) -> Option<AgentTools> {
         let key = self.agent_key().await.ok()?;
         let url = format!("http://127.0.0.1:{}/mcp", self.ws_port);
-        Some(self.described_tools(url, key.sign(Subject { kind, name }), kind == CHAT))
+        let is_chat = match kind {
+            SERVER => self
+                .credential_owner(name)
+                .is_some_and(|(kind, _)| kind == Kind::Chat),
+            kind => kind == CHAT,
+        };
+        Some(self.described_tools(url, key.sign(Subject { kind, name }), is_chat))
     }
 
     pub async fn agent_tools_served(&self) -> bool {
@@ -287,7 +293,7 @@ impl Daemon {
             });
         }
         let server = self.credential_owner(name);
-        let server = server.ok_or_else(|| format!("attn holds no server at {name}"))?;
+        let (kind, server) = server.ok_or_else(|| format!("attn holds no server at {name}"))?;
         let resolver = server.caller_resolver();
         let resolver = resolver.ok_or_else(|| format!("attn holds no server at {name}"))?;
         let known = resolver.authenticate(name)?;
@@ -300,7 +306,7 @@ impl Daemon {
         };
         Ok(ToolCaller {
             who: known.who,
-            is_chat: false,
+            is_chat: kind == Kind::Chat,
             from,
         })
     }

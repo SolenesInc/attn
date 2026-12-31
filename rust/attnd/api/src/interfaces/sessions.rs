@@ -187,7 +187,7 @@ pub trait SessionsInterface {
     async fn recover_harnesses(&self, ctx: &CancelCtx, point: RecoverPoint);
     async fn terminal_event(&self, terminal: &str, event: TerminalEvent);
     async fn resolve_caller(&self, caller: &str) -> Option<ResolvedCaller>;
-    fn credential_owner(&self, subject: &str) -> Option<Arc<dyn Adapter>>;
+    fn credential_owner(&self, subject: &str) -> Option<(Kind, Arc<dyn Adapter>)>;
     async fn run_ended(&self, adapter: &dyn Adapter, end: RunEnd);
     fn run_route(&self, facts: &SessionFacts) -> Option<String>;
     async fn harness_owns_state(&self, session: &str) -> bool;
@@ -344,6 +344,7 @@ pub trait SessionsInterface {
     async fn server_owns(&self, id: &str) -> bool;
     async fn monitor_anchor(&self, id: &str) -> Option<attn_protocol::TerminalID>;
     async fn harness_released(&self, agent: &str, profile: &str);
+    fn harnesses_forget_profiles(&self, profiles: &[String]);
     async fn server_conversation(&self, id: &str) -> String;
     async fn hidden(&self, id: &str) -> bool;
     async fn runs_without_tile(&self, id: &str) -> bool;
