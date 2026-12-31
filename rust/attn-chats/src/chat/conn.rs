@@ -359,6 +359,11 @@ impl Step {
         self.head.ending.is_some() || self.batch.ending.is_some()
     }
 
+    /// Whether attn ends the agent with this step, for it has had nothing to do for long enough.
+    pub fn ends_rested(&self) -> bool {
+        !self.ending() && self.chat.has_rested(&self.still())
+    }
+
     pub fn stop(&mut self) {
         self.restart(false);
     }
@@ -756,6 +761,7 @@ impl Conn {
             ended,
         } = meta;
         let (awaits_answer, read) = (step.awaits_answer(), step.head.position);
+        let ends_rested = step.ends_rested();
         let mut batch = std::mem::take(&mut step.batch);
         batch.journal = journaled.map(|offset| Mark {
             host: self.agent.journal(),
@@ -764,13 +770,11 @@ impl Conn {
         (batch.passed, batch.answered) = (passed, std::mem::take(&mut step.answered));
         if !ended {
             batch.holding.get_or_insert_with(Vec::new);
-            let still = step.still();
-            if step.head.ending.is_none() && batch.ending.is_none() && self.chat.has_rested(&still)
-            {
+            if ends_rested {
                 let at = self.chat.wall();
                 batch.ending = Some(Ending { again: false, at });
             }
-            batch.still = Some(still);
+            batch.still = Some(step.still());
         }
         if ended {
             batch.journal_ended = self.agent.journal();

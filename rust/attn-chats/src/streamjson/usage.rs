@@ -39,9 +39,9 @@ impl Window {
 }
 
 impl Fx<'_> {
-    /// Asks how much of the plan is used, once the agent has nothing to do and no chat asked lately.
+    /// Asks how much of the plan is used, once the agent has nothing to do, goes on, and no chat asked lately.
     pub(super) async fn ask_usage(&mut self) {
-        if !self.rests() || self.s.asking_usage {
+        if !self.rests() || self.st.ends_rested() || self.s.asking_usage {
             return;
         }
         let harness = self.m.chat.harness();
