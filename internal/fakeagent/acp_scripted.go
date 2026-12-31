@@ -751,6 +751,10 @@ func (a *scriptedACP) handle(l acpLine) {
 	case l.Method == "session/prompt":
 		read, session, last := l.prompt()
 		read.Remembers = a.remembers(session)
+		select {
+		case <-a.cancel:
+		default:
+		}
 		a.tell(read)
 		a.sendStartup()
 		a.begins(session, last)
@@ -917,10 +921,6 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 	ended := func(reason string) {
 		a.closeUsage(session, map[string]any{"_claude/origin": map[string]any{"kind": "human"}, "_claude/model": ACPModel}, used, size)
 		a.reply(id, map[string]any{"stopReason": reason, "usage": map[string]any{"inputTokens": 10, "outputTokens": ACPTurnTokens - 10, "totalTokens": ACPTurnTokens}})
-	}
-	select {
-	case <-a.cancel:
-	default:
 	}
 	command, arg, _ := strings.Cut(words, " ")
 	if a.compacts(words) {
