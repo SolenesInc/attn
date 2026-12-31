@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: A bare ~ or machine:~ folder is refused as not found by module commands and subjects",
+  "at": "2026-12-31T04:51:26.356Z",
+  "detail": "Commit 89ab234695 (Use tagged file and folder subjects, s-nkwmmp). P1, checked at 9390e40a96.\n\nTrigger: pass ~ or <machine>:~ as a module folder subject or command argument, for example `attn module open files browser --subject studio:~`. Both path checks accept the bare ~, but inspect_folder uses from_home_folder (rust/attn-documents/src/files/local.rs:23-28), which strips only \"~/\", so it answers \"there is no folder at ~\".\n\nA fix needs: expand a bare ~ like expand_from_home (rust/attn-store/src/home_paths.rs:205-216) does, with a targeted test for ~ and <machine>:~.\n"
+}
