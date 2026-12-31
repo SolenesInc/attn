@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "5cd0884a8ac9bca0865922797508243e8e22ae1f",
+  "head": "c0192ad578ac4d449296d57dcb2c7c3b0cea6766",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 409.516,
+    "ranOn": "c0192ad578ac4d449296d57dcb2c7c3b0cea6766"
+  },
+  "noMediaReason": "One line of text in Settings loses its byte count; the note has a diagram of the change",
+  "recordings": []
+}
