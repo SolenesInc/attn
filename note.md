@@ -1,0 +1,19 @@
+## Why
+
+1. **Stale mode revert on shared-agent-mode refusal (`s-zhmf5b`):** Previously, `PickChange::OpenMode` stored the revert target in `Head::applied.permission_mode`. When a same-agent-mode switch (`yolo -> accept_edits` on Codex) was followed by a cross-agent-mode pick (`auto`), a concurrent reconcile step snapshotted `head.applied` with `"yolo"` and clobbered `head.applied.permission_mode` back to `"yolo"` via `Step::set_applied`, so refusing `"auto"` reverted the chat to `"yolo"` instead of `"accept_edits"`.
+2. **Empty agent started on `come_to_rest` racing failed go-back:** `Chat::come_to_rest` called `serve(ctx)` instead of `serve_stored(ctx)` on its `going_back` and `start_is_due` branches, which could start an empty agent after a failed go-back returned all queued inputs.
+3. **Flaky CI test `failed_go_back_returns_waiting_messages_behind_it`:** Manually driving `exit_agent` raced attn's stop after go-back delivery, and a synchronous `stage.tell(in-after)` could deadlock if `session/rewind` started holding `chat.state` before `in-after` ran.
+
+## What changed
+
+- **Mode pick revert target & confirmation rules:** Moved the revert target into `Head::mode_pick.before` (`ModePick`) and replaced `Applied::mode_tried` with `Applied::mode_tried_gen`. Mode requests carry the chat mode alongside the agent mode so older pick confirmations update `mode_pick.before` to the last confirmed chat mode (while Claude's non-final step 1 of the current pick leaves `before` untouched). Guarded `OpenMode` with `expected: Option<ModePick>` conflict checks and retry in `permission.rs`, changed `Batch::pick` to ordered `Batch::picks: Vec<PickChange>` so same-step older confirmations survive an unoffered-mode refusal, always emitted `ConfirmMode` so closed-pick confirmations update concurrently opened picks, and consolidated `mode_tried_gen` recording inside `Step::permission_mode_refused` to stop closed-pick two-step refusal retry loops.
+- **Empty agent guard:** `Chat::come_to_rest` calls `serve_stored(ctx)` for `going_back` and `start_is_due`.
+- **Test repair:** `failed_go_back_returns_waiting_messages_behind_it` sends both deliver orders with `"later": true`, waits for `session/rewind` before queuing `in-after`, and waits for its commit via `chat.wait` before answering rewind.
+- **Golden plays:** Re-recorded affected golden plays (`Applied::permission_mode` / `mode_tried` removed; internal mode request refs/inputs carry `chat_mode`). Zero client-visible rows changed.
+
+## Verification & review
+
+- Reviewed and approved by Reviewer delegate (`s-aqhrg4`, session `1245b381`) and Orchestrator (`Chat error handling`, session `9849c31a`) over `b56d661239..f2fe20f0f0`; rebased onto `origin/main` (`033ae5b5b9`) with byte-identical diff.
+- C1 (`late_press_codex_shared_agent_mode_refusal_reverts_to_current_not_stale_applied`): 30/30 pass (`c1-30x-fix-v3.txt`, confirmed by Reviewer).
+- Deterministic regression plays added and verified (10/10 each on 4 cores): `late_press_codex_shared_agent_mode_refusal_during_held_reconcile`, `late_press_claude_mode_pick_older_confirm_newer_refusal_and_restart`, `late_press_claude_mode_pick_conflict_retries_on_confirm_and_before_change`, `late_press_claude_two_step_restore_first_step_refusal_stops_retrying`, `late_press_acp_older_confirm_then_unoffered_newer_mode_in_same_step`, `late_press_claude_closed_pick_restore_step1_confirm_races_new_pick`, `come_to_rest_racing_failed_go_back_starts_no_empty_agent`, `failed_go_back_returns_waiting_messages_behind_it`.
+- `cargo fmt --check`, `cargo clippy --locked -p attn-harness -p attn-chats --tests -- -D warnings`, `attn-harness --test chatlog pick_guards_reject_stale_refusals_and_close_on_convergence_or_hold`, and compare-mode goldens (`codex_session`, `agy_session`, `asks`, `bot_chat_of_claude`, `whose_callers_leave::asks`) all pass.
