@@ -15,7 +15,7 @@ STORE = f"{REPO}/scripts/lib/rust-build-store.sh"
 
 DEBUG_INFO, ALL_SYMBOLS = ["-S"], []
 PROGRAMS = {
-    "attnd": ("rust-attnd", DEBUG_INFO),
+    "attnd": ("rust-attnd", ALL_SYMBOLS),
     "attn": ("attn", ALL_SYMBOLS),
     "attn-pty-host": ("attn-pty-host", ALL_SYMBOLS),
     "attn-app": ("attn-app", DEBUG_INFO),

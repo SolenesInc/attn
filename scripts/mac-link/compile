@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Compiles programs of attn for a Mac on a Linux machine, and keeps in KIT what a Mac needs to link them with
-# scripts/mac-link/link. The profiles are those of a release.
+# scripts/mac-link/link. The profiles are those of a nightly.
 set -euo pipefail
 
 usage="usage: scripts/mac-link/compile attnd|app|small KIT"
@@ -37,7 +37,7 @@ build() {
 case "$part" in
   attnd)
     go run ./cmd/promptgen
-    build rust --release -p attnd
+    build rust --profile public -p attnd
     ;;
   app)
     GHOSTTY_VT_GOOS=darwin GHOSTTY_VT_GOARCH=arm64 ./scripts/build-libghostty-vt.sh

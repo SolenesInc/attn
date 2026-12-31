@@ -135,7 +135,7 @@ jobs:
     env:
       VERSION: ${{ needs.choose.outputs.version }}
       RELEASE_TAG: ${{ needs.choose.outputs.tag }}
-      ATTN_RUST_ATTND_PROFILE: release
+      ATTN_RUST_ATTND_PROFILE: public
       ATTN_RUST_APP_PROFILE: release
       ATTN_RUST_CLI_PROFILE: public
     steps:

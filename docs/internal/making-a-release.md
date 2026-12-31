@@ -189,9 +189,10 @@ gh workflow run release-linux.yml -f version=0.16.0
 
 ## Build profiles
 
-The Linux programs and the Mac app's `attn` have the Cargo profile `public`. The
-Mac app's `attnd` keeps `release`, because `public` takes too long to build on
-GitHub's `macos-15` machine.
+The Linux programs and the Mac app's `attn` have the Cargo profile `public`. So
+does the `attnd` of a nightly's Mac app, which ARM Linux machines compile. In a
+full release, the Mac app's `attnd` keeps `release`, because GitHub's `macos-15`
+machine compiles it and `public` takes too long there.
 
 ## The Chromium engine in a release
 
