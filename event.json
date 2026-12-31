@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "rust-build-store_test.sh inherits CARGO_TERM_COLOR",
+  "at": "2026-12-31T10:20:37.597Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52943172013",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "b5bc1c310bafdd9fcd6fc10170726a53daba1f34"
+}
