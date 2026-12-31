@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "analytics mirror still reads snapshot, so it stamps session.state from the live view instead of the event",
+  "at": "2026-12-31T04:35:25.539Z",
+  "detail": "Commit c394f990c4 (Unify RuntimeRecord and RuntimeCore, s-5d93dw). P1, checked at 9390e40a96.\n\nWhere: rust/attnd/home/src/analytics_mirror.rs:111-128, against rust/attn-harness/src/runtime.rs:458-476. 84bde72632 edited adjacent lines and missed it too.\n\nTrigger: the durable analytics-mirror consumer handles a session.state.changed (or other session_runtime_fact) after the session has moved on, such as a quick working -> waiting_input or a backlog after a restart.\n\nEffect: the payload now carries \"core\" and never \"snapshot\", so state_at_event always falls back to the live view. Mirrored records are silently stamped with a later session.state.\n\nA fix needs: read the carried state with carried_core(event) (and the pre-upgrade \"snapshot\" if replaying old bus_events matters), remove the snapshot-only decoder, and add a test that a delayed record keeps its event-time state.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "rust/attnd/home/src/analytics_mirror.rs",
+    "line": 111
+  },
+  "culprit": "c394f990c4bc1630618001cbdda05e353d8dca63"
+}
