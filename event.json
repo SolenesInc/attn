@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Startup recovery overwrites pending_approval and waiting_input with replayed working PTY signal before seeding recovered evidence",
+  "at": "2026-12-31T08:18:58.892Z",
+  "severity": "p0",
+  "source": "agent",
+  "location": {
+    "path": "rust/attn-session-monitor/src/evidence.rs",
+    "line": 696
+  },
+  "culprit": "f1d13eabed6366457dc23bf3487d7345fcb3ed69"
+}
