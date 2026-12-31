@@ -1580,6 +1580,14 @@ async fn late_press_claude_model_refusal_replaces_line_sets_pick_failure_and_cle
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn late_press_claude_model_pick_during_a_run_leaves_the_chat_idle_after_it() {
+    let mut stage = Stage::new("claude", None);
+    play::late_press::claude_model_pick_during_a_run_leaves_the_chat_idle_after_it(&mut stage)
+        .await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn late_press_claude_two_step_mode_refusal_and_mid_turn_mode_bar() {
     let mut stage = Stage::new("claude", None);
     play::late_press::claude_two_step_mode_refusal_restores_once_and_mid_turn_mode_bar_survives_end(

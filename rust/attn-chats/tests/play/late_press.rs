@@ -248,6 +248,86 @@ async fn await_claude_ready(stage: &mut Stage, seen: &mut usize, init_model: &st
     }
 }
 
+fn claude_command_output(text: &str, command: &str, args: &str) -> Value {
+    json!({
+        "type": "user",
+        "message": {
+            "role": "user",
+            "content": format!("<local-command-stdout>{text}</local-command-stdout>"),
+        },
+        "session_id": SESSION,
+        "parent_tool_use_id": null,
+        "isReplay": true,
+        "local_command_run": {"command": command, "args": args},
+    })
+}
+
+async fn deliver_and_run(stage: &mut Stage, input: &str) -> Value {
+    let users = rows_of(stage, "user");
+    tell(
+        stage,
+        json!({"do": "deliver", "input": input, "text": "go on"}),
+    )
+    .await;
+    while rows_of(stage, "user") == users {
+        next(stage, "the message never began a run").await;
+    }
+    say_step(stage, claude_state("running")).await;
+    let tl = timeline(stage).await;
+    let rows = tl["rows"].as_array().unwrap();
+    let prompt = rows.iter().rfind(|row| row["_tag"] == "user").unwrap();
+    assert_eq!(tl["state"]["status"], "working", "{tl}");
+    assert!(prompt["at"].is_i64(), "{prompt}");
+    assert_eq!(tl["state"]["since"], prompt["at"], "{tl}");
+    tl
+}
+
+fn says(tl: &Value, text: &str) -> bool {
+    let rows = tl["rows"].as_array().unwrap();
+    let mut said = rows.iter().filter(|row| row["_tag"] == "assistant");
+    said.any(|row| row["text"].as_str().unwrap_or_default().contains(text))
+}
+
+pub async fn claude_model_pick_during_a_run_leaves_the_chat_idle_after_it(stage: &mut Stage) {
+    let mut seen = 0;
+    await_claude_ready(stage, &mut seen, "claude-opus-5-6").await;
+    deliver_and_run(stage, "in-1").await;
+    tell(
+        stage,
+        json!({"do": "model", "harness": "claude", "model": "claude-sonnet-5-5"}),
+    )
+    .await;
+    say_step(stage, claude_ok_result("done")).await;
+    say_step(stage, claude_state("idle")).await;
+    let (switch, _) = await_control(stage, &mut seen, "set_model").await;
+    let echo = "Set model to `claude-sonnet-5-5`";
+    say_step(
+        stage,
+        claude_command_output(echo, "model", "claude-sonnet-5-5"),
+    )
+    .await;
+    say_step(stage, control_response_ok(&switch)).await;
+    let tl = timeline(stage).await;
+    assert_eq!(tl["state"]["status"], "idle", "{tl}");
+    assert!(tl["state"]["since"].is_null(), "{tl}");
+    assert_eq!(tl["state"]["model"]["model"], "claude-sonnet-5-5", "{tl}");
+    assert!(!says(&tl, echo), "{tl}");
+
+    deliver_and_run(stage, "in-2").await;
+    let typed = "Set model to `claude-haiku-5-5`";
+    say_step(
+        stage,
+        claude_command_output(typed, "model", "claude-haiku-5-5"),
+    )
+    .await;
+    let tl = timeline(stage).await;
+    assert!(says(&tl, typed), "{tl}");
+    say_step(stage, claude_ok_result("done")).await;
+    say_step(stage, claude_state("idle")).await;
+    let tl = timeline(stage).await;
+    assert_eq!(tl["state"]["status"], "idle", "{tl}");
+}
+
 pub async fn claude_late_model_refusal_replaces_line_sets_pick_failure_and_clears(
     stage: &mut Stage,
 ) {
