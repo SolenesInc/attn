@@ -7,6 +7,7 @@ run-name: ${{ github.ref_name }}
 
 env:
   GH_TOKEN: ${{ github.token }}
+  KILN: local
 
 on:
   workflow_dispatch:

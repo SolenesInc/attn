@@ -8,6 +8,7 @@ run-name: ${{ github.ref_name == 'rehearsal/nightly' && 'Rehearsal of a nightly'
 
 env:
   GH_TOKEN: ${{ github.token }}
+  KILN: local
 
 on:
   push:
@@ -37,6 +38,8 @@ jobs:
 
       - name: Set up Blood
         uses: anomalyco/blood/.github/actions/setup-blood@5e39bf1df33b6f948a10ad29dc8060682bf0233d # v0.0.26
+        with:
+          cache: 'false'
 
       - name: Choose the commit and the version
         id: choose
@@ -83,6 +86,7 @@ jobs:
       - name: Set up Go and Zig
         uses: ./.github/actions/setup-toolchains
         with:
+          cache: 'false'
           go: 'true'
           go-cache: 'false'
           zig: 'true'
@@ -145,6 +149,7 @@ jobs:
       - name: Set up Go and Node.js
         uses: ./.github/actions/setup-toolchains
         with:
+          cache: 'false'
           go: 'true'
           go-cache: 'false'
           node: 'true'
@@ -285,6 +290,8 @@ jobs:
 
       - name: Set up Blood
         uses: anomalyco/blood/.github/actions/setup-blood@5e39bf1df33b6f948a10ad29dc8060682bf0233d # v0.0.26
+        with:
+          cache: 'false'
 
       # A draft that a failed night left has no tag yet.
       - name: Delete the nightlies of more than 30 days ago

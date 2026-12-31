@@ -61,6 +61,9 @@ INSTANCE_SELECT_UNSET = $(foreach var,$(INSTANCE_ROUTING_VARS),-u $(var)) -u ATT
 WARN_LEAKED_ROUTING = leaked=""; for var in $(INSTANCE_ROUTING_VARS); do if printenv "$$var" >/dev/null; then leaked="$$leaked $$var"; fi; done; if [ -n "$$leaked" ]; then ui_row "routing" warn "ignoring inherited env:$$leaked" "this shell still routes elsewhere; select with attn instance-env"; fi
 VERSION ?= $(shell bash ./scripts/version.sh)
 CHANNEL ?= source
+ifeq ($(CHANNEL),release)
+export KILN := local
+endif
 RELEASE_SOURCE ?= https://github.com/SolenesInc/attn/releases/download
 REPOSITORY_PATH ?= $(CURDIR)
 BUILD_TIME ?= $(shell date -u +"%Y-%m-%dT%H:%M:%SZ")

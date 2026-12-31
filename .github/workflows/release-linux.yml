@@ -7,6 +7,7 @@ run-name: ${{ inputs.tag || format('{0} Linux candidate', inputs.version) }}
 
 env:
   GH_TOKEN: ${{ github.token }}
+  KILN: local
   VERSION: ${{ inputs.version }}
   RELEASE_TAG: ${{ inputs.tag }}
   PROGRAMS: /tmp/release-linux
@@ -65,6 +66,7 @@ jobs:
       - name: Set up Go and Zig
         uses: ./.github/actions/setup-toolchains
         with:
+          cache: 'false'
           go: 'true'
           zig: 'true'
 

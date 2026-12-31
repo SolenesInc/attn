@@ -3,10 +3,18 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 work="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/attn-rust-build-store-test.XXXXXX")" && pwd -P)"
-trap 'rm -rf "$work"' EXIT
+proxy_pid=""
+cleanup() {
+  if [[ -n "$proxy_pid" ]]; then
+    kill "$proxy_pid" 2>/dev/null || true
+    wait "$proxy_pid" 2>/dev/null || true
+  fi
+  rm -rf "$work"
+}
+trap cleanup EXIT
 export XDG_CACHE_HOME="$work/cache with spaces"
 store="$XDG_CACHE_HOME/attn/rust-builds"
-unset ATTN_BUILD_STORE_LIMIT_GB ATTN_COLOR ATTN_MAKE_UI ATTN_RUST_APP_PROFILE ATTN_RUST_ATTND_PROFILE ATTN_RUST_CLI_PROFILE CARGO_INCREMENTAL CARGO_PROFILE_DEV_BUILD_OVERRIDE_DEBUG CARGO_PROFILE_DEV_DEBUG CARGO_TERM_COLOR CI CLICOLOR CLICOLOR_FORCE KILN KILN_HOME KILN_SERVER KILN_PRIORITY NO_COLOR V
+unset ATTN_BUILD_STORE_LIMIT_GB ATTN_COLOR ATTN_MAKE_UI ATTN_RUST_APP_PROFILE ATTN_RUST_ATTND_PROFILE ATTN_RUST_CLI_PROFILE CARGO_INCREMENTAL CARGO_PROFILE_DEV_BUILD_OVERRIDE_DEBUG CARGO_PROFILE_DEV_DEBUG CARGO_TERM_COLOR CI CLICOLOR CLICOLOR_FORCE KILN KILN_CI_PROXY KILN_HOME KILN_SERVER KILN_PRIORITY NO_COLOR V
 PATH="$(IFS=:; rest=""; for d in $PATH; do [[ -n "$d" && ! -x "$d/kiln" ]] && rest="${rest:+$rest:}$d"; done; printf '%s' "$rest")"
 export PATH
 
@@ -393,7 +401,10 @@ mkdir -p "$work/kiln-bin" "$work/kiln-home"
 printf 'https://kiln-test.invalid\n' > "$work/kiln-home/server"
 printf 'test-key\n' > "$work/kiln-home/key"
 printf 'image = "ubuntu-24.04"\nroot = ".."\n' > "$work/second/cli/kiln.toml"
+printf 'image = "ubuntu-24.04"\nroot = ".."\n' > "$work/repo/cli/kiln.toml"
 printf 'image = "ubuntu-24.04"\nroot = ".."\n' > "$work/repo/rust/kiln.toml"
+printf 'image = "ubuntu-24.04"\nroot = ".."\n' > "$work/repo/pty-host/kiln.toml"
+mkdir -p "$work/repo/third_party/ghostty-vt/linux_amd64/"{lib,include}
 cat > "$work/kiln-bin/cargo" <<'SH'
 #!/usr/bin/env bash
 if [[ "${KILN:-}" == local ]]; then
@@ -410,6 +421,14 @@ cat > "$work/kiln-bin/kiln" <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail
 printf 'kiln %s | CWD=%s | KILN=%s | COLOR=%s | DEV_DEBUG=%s | OVERRIDE_DEBUG=%s | INCR=%s\n' "$*" "$(pwd -P)" "${KILN:-}" "${CARGO_TERM_COLOR:-}" "${CARGO_PROFILE_DEV_DEBUG:-}" "${CARGO_PROFILE_DEV_BUILD_OVERRIDE_DEBUG:-}" "${CARGO_INCREMENTAL:-}" >> "$KILN_TEST_LOG"
+if [[ -n "${KILN_CI_PROXY:-}" && "${KILN:-}" != local ]]; then
+  python3 - "$KILN_CI_PROXY" <<'PY'
+import sys, urllib.request
+req = urllib.request.Request(sys.argv[1].rstrip("/") + "/v1/find", data=b"{}", method="POST")
+with urllib.request.urlopen(req, timeout=5) as resp:
+    resp.read()
+PY
+fi
 [[ "$1" == cargo ]] || exit 2
 shift
 target_dir="" profile="debug" cross="" bin_name=""
@@ -536,6 +555,7 @@ out_dir="$target_dir/$profile"
 mkdir -p "$out_dir"
 name="${bin_name:-attn}"
 [[ "$name" != attnd ]] || name=attnd
+[[ "$(basename "$(pwd -P)")" != pty-host ]] || name=attn-pty-host
 cat > "$out_dir/$name" <<BIN
 #!/usr/bin/env bash
 echo "from-kiln:${KILN_TEST_MODE:-ready}:${cross:-host}"
@@ -663,6 +683,71 @@ attnd_linux_cross="$(KILN_HOME="$work/kiln-home" KILN_TEST_MODE=ready PATH="$wor
 printf 'fn main() { println!("kiln public"); }\n' > "$work/repo/rust/attnd/src/main.rs"
 KILN_HOME="$work/kiln-home" KILN_TEST_MODE=ready PATH="$work/kiln-bin:$PATH" ATTN_RUST_ATTND_PROFILE=public bash "$work/repo/scripts/lib/rust-build-store.sh" provide rust-attnd >/dev/null 2> "$work/kiln.log"
 [[ "$(kiln_calls)" == 0 ]] || { echo 'public profile attnd unexpectedly asked kiln' >&2; cat "$KILN_TEST_LOG" >&2; exit 1; }
+
+# Release/public kiln proxy isolation: with KILN_CI_PROXY pointing at a local HTTP listener,
+# a release-profile attn-pty-host build hits the proxy when KILN is unset (positive control),
+# while KILN=local (release workflows / CHANNEL=release) and public profile make zero proxy requests.
+proxy_ready="$work/proxy.ready"
+proxy_log="$work/proxy.requests"
+: > "$proxy_log"
+mkfifo "$proxy_ready"
+"$real_python" - "$proxy_ready" "$proxy_log" <<'PY' &
+from http.server import BaseHTTPRequestHandler, HTTPServer
+import sys
+
+ready_path, log_path = sys.argv[1], sys.argv[2]
+
+class Handler(BaseHTTPRequestHandler):
+    def do_POST(self):
+        length = int(self.headers.get("Content-Length", "0"))
+        if length:
+            self.rfile.read(length)
+        with open(log_path, "a", encoding="utf-8") as f:
+            f.write(f"POST {self.path}\n")
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b"ok\n")
+
+    def log_message(self, format, *args):
+        pass
+
+server = HTTPServer(("127.0.0.1", 0), Handler)
+with open(ready_path, "w", encoding="utf-8") as f:
+    f.write(f"{server.server_address[1]}\n")
+    f.flush()
+server.serve_forever()
+PY
+proxy_pid=$!
+read -r proxy_port < "$proxy_ready"
+proxy_url="http://127.0.0.1:$proxy_port"
+proxy_requests() { wc -l < "$proxy_log" | tr -d ' '; }
+
+printf 'key=%s\n' "$(bash -c "source \"$work/repo/scripts/lib/libghostty-vt.sh\" && vt_key")" > "$work/repo/ghostty-vt-native.lock"
+: > "$proxy_log"
+pty_pos_args=(provide attn-pty-host)
+[[ "$(uname -s)-$(uname -m)" != Linux-aarch64 ]] || pty_pos_args+=(--target x86_64-unknown-linux-gnu)
+pty_proxy="$(KILN_HOME="$work/kiln-home" KILN_CI_PROXY="$proxy_url" KILN_TEST_MODE=ready PATH="$work/kiln-bin:$PATH" \
+  bash "$work/repo/scripts/lib/rust-build-store.sh" "${pty_pos_args[@]}" 2> "$work/kiln.log")" || { cat "$work/kiln.log"; exit 1; }
+[[ "$("$pty_proxy")" == from-kiln:ready:* && "$(proxy_requests)" -ge 1 ]] || { echo "positive control did not hit KILN_CI_PROXY ($(proxy_requests) requests)" >&2; cat "$work/kiln.log" >&2; exit 1; }
+
+printf 'pub fn message() -> &'"'"'static str { "local-release" }\n' > "$work/repo/pty-host/dep/src/lib.rs"
+: > "$proxy_log"
+pty_local="$(KILN=local KILN_HOME="$work/kiln-home" KILN_CI_PROXY="$proxy_url" KILN_TEST_MODE=ready PATH="$work/kiln-bin:$PATH" \
+  bash "$work/repo/scripts/lib/rust-build-store.sh" provide attn-pty-host 2> "$work/kiln.log")" || { cat "$work/kiln.log"; exit 1; }
+[[ "$("$pty_local")" == 'local-release format' && "$(proxy_requests)" -eq 0 ]] || { echo "KILN=local release attn-pty-host hit KILN_CI_PROXY ($(proxy_requests) requests)" >&2; cat "$work/kiln.log" "$proxy_log" >&2; exit 1; }
+
+printf 'fn main() { println!("public-no-proxy"); }\n' > "$work/repo/cli/attn/src/main.rs"
+: > "$proxy_log"
+cli_public="$(ATTN_RUST_CLI_PROFILE=public KILN_HOME="$work/kiln-home" KILN_CI_PROXY="$proxy_url" KILN_TEST_MODE=ready PATH="$work/kiln-bin:$PATH" \
+  bash "$work/repo/scripts/lib/rust-build-store.sh" provide attn 2> "$work/kiln.log")" || { cat "$work/kiln.log"; exit 1; }
+[[ "$("$cli_public")" == 'public-no-proxy' && "$(proxy_requests)" -eq 0 ]] || { echo "public profile attn hit KILN_CI_PROXY ($(proxy_requests) requests)" >&2; cat "$work/kiln.log" "$proxy_log" >&2; exit 1; }
+
+[[ "$(env -u KILN make -f "$root/Makefile" --no-print-directory CHANNEL=release -s --eval='print-kiln:; @printf "%s" "$$KILN"' print-kiln)" == local ]] || { echo 'Makefile CHANNEL=release did not export KILN=local' >&2; exit 1; }
+[[ -z "$(env -u KILN make -f "$root/Makefile" --no-print-directory CHANNEL=source -s --eval='print-kiln:; @printf "%s" "$$KILN"' print-kiln)" ]] || { echo 'Makefile CHANNEL=source unexpectedly forced KILN' >&2; exit 1; }
+
+kill "$proxy_pid" 2>/dev/null || true
+wait "$proxy_pid" 2>/dev/null || true
+proxy_pid=""
 
 # Terminal color preservation through kiln: PTY stderr sets CARGO_TERM_COLOR=always for kiln
 # (preserving ANSI output and parsing worker names from colored lines), while non-TTY and

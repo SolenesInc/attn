@@ -7,6 +7,7 @@ run-name: ${{ inputs.tag || format('{0} candidate', inputs.version) }}
 
 env:
   GH_TOKEN: ${{ github.token }}
+  KILN: local
 
 on:
   workflow_call:
@@ -58,9 +59,7 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-          cache-dependency-path: |
-            go.sum
-            go-cgo-cflags
+          cache: false
 
       - name: Stamp the version
         run: echo "$VERSION" >VERSION

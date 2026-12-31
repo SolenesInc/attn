@@ -1,5 +1,8 @@
 name: Ingest image
 
+env:
+  KILN: local
+
 on:
   push:
     branches: [main]
@@ -28,6 +31,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+          cache: false
 
       - name: Build attn-ingest
         run: CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o cmd/attn-ingest/attn-ingest ./cmd/attn-ingest

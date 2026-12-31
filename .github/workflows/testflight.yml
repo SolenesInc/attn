@@ -1,5 +1,8 @@
 name: TestFlight
 
+env:
+  KILN: local
+
 on:
   push:
     branches: [main]
@@ -70,6 +73,7 @@ jobs:
       - name: Set up Node.js
         uses: ./.github/actions/setup-toolchains
         with:
+          cache: 'false'
           node: 'true'
 
       - name: Install pnpm
@@ -82,12 +86,6 @@ jobs:
         with:
           toolchain: '1.100.0'
           targets: aarch64-apple-ios
-
-      - name: Cache the tile library's Rust build
-        uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: phone-ios
-          workspaces: native
 
       - name: Build, sign and upload
         env:

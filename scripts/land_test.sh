@@ -162,7 +162,9 @@ git config user.name 'Landing Test'
 git config user.email 'landing@example.invalid'
 git config core.hooksPath /dev/null
 git switch -qc work
-mkdir -p internal/example internal/removed scripts/lib internal/protocol/schema internal/prompts
+mkdir -p internal/example internal/removed scripts/lib internal/protocol/schema internal/prompts .github/actions/setup-toolchains .github/workflows
+cp "$root/.github/actions/setup-toolchains/action.yml" .github/actions/setup-toolchains/action.yml
+cp "$root/.github/workflows/release-linux.yml" .github/workflows/release-linux.yml
 printf 'package example\n' >internal/example/example.go
 printf 'package example\n' >internal/example/other.go
 printf 'package removed\n' >internal/removed/removed.go
@@ -171,6 +173,7 @@ printf 'baseline\n' >README.md
 cp "$root/scripts/landing-tests" scripts/landing-tests
 cp "$root/scripts/check-cloud-relay-privacy" scripts/check-cloud-relay-privacy
 cp "$root/scripts/check-agent-docs" scripts/check-agent-docs
+cp "$root/scripts/check-release-workflows" scripts/check-release-workflows
 cp "$root/scripts/check-no-new-go" scripts/check-no-new-go
 cat >scripts/native-clippy-on-linux <<EOF
 #!/usr/bin/env bash

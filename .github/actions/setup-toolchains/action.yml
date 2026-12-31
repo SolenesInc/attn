@@ -3,8 +3,13 @@ description: >-
   Install Go from go.mod, and Node.js and Zig from .tool-versions. setup-go and
   setup-node spend the repository's hourly API quota on their version
   manifests whenever the runner lacks the version, so the installed toolchains
-  are restored from the Actions cache first and both actions find them locally.
+  are restored from the Actions cache first and both actions find them locally
+  unless cache is 'false'.
 inputs:
+  cache:
+    description: Restore and save toolchains and Go caches in the Actions cache.
+    required: false
+    default: 'true'
   go:
     description: Install Go.
     required: false
@@ -35,7 +40,7 @@ runs:
 
     - name: Restore Go toolchain
       id: go
-      if: inputs.go == 'true'
+      if: inputs.go == 'true' && inputs.cache == 'true'
       uses: actions/cache/restore@v4
       with:
         path: ${{ runner.tool_cache }}/go/${{ steps.pins.outputs.go }}
@@ -46,7 +51,7 @@ runs:
       uses: actions/setup-go@v5
       with:
         go-version: ${{ steps.pins.outputs.go }}
-        cache: ${{ inputs.go-cache }}
+        cache: ${{ inputs.cache == 'true' && inputs.go-cache == 'true' }}
         cache-dependency-path: |
           go.sum
           go-cgo-cflags
@@ -61,7 +66,8 @@ runs:
 
     - name: Save Go toolchain
       if: >-
-        inputs.go == 'true' && steps.go.outputs.cache-hit != 'true' &&
+        inputs.go == 'true' && inputs.cache == 'true' &&
+        steps.go.outputs.cache-hit != 'true' &&
         github.event_name == 'push' &&
         github.ref == 'refs/heads/main'
       uses: actions/cache/save@v4
@@ -71,7 +77,7 @@ runs:
 
     - name: Restore Node.js toolchain
       id: node
-      if: inputs.node == 'true'
+      if: inputs.node == 'true' && inputs.cache == 'true'
       uses: actions/cache/restore@v4
       with:
         path: ${{ runner.tool_cache }}/node/${{ steps.pins.outputs.node }}
@@ -85,7 +91,8 @@ runs:
 
     - name: Save Node.js toolchain
       if: >-
-        inputs.node == 'true' && steps.node.outputs.cache-hit != 'true' &&
+        inputs.node == 'true' && inputs.cache == 'true' &&
+        steps.node.outputs.cache-hit != 'true' &&
         github.event_name == 'push' &&
         github.ref == 'refs/heads/main'
       uses: actions/cache/save@v4

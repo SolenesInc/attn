@@ -1,0 +1,455 @@
+#!/usr/bin/env python3
+"""Guard release and publish workflows against Actions cache poisoning (P1-2) and kiln pickup (P1-3)."""
+
+from pathlib import Path
+import re
+import sys
+
+EXPLICIT_RELEASE_WORKFLOWS = {
+    "app-distribution.yml",
+    "testflight.yml",
+    "ingest-image.yml",
+}
+RELEASE_FILENAME_RE = re.compile(r"(^|[-_])(release|publish)([-_.]|$)", re.IGNORECASE)
+BLOCK_SCALAR_RE = re.compile(r"^[|>][0-9+-]*\s*(#.*)?$")
+STEP_SCALAR_CACHE_ACTIONS = {
+    "actions/setup-node",
+    "actions/setup-java",
+    "actions/setup-python",
+}
+
+
+def strip_inline_comment(value: str) -> str:
+    in_single = False
+    in_double = False
+    for idx, ch in enumerate(value):
+        if ch == "'" and not in_double:
+            in_single = not in_single
+        elif ch == '"' and not in_single:
+            in_double = not in_double
+        elif ch == "#" and not in_single and not in_double:
+            if idx == 0 or value[idx - 1].isspace():
+                return value[:idx].rstrip()
+    return value.rstrip()
+
+
+def unquote(value: str) -> str:
+    value = value.strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+        return value[1:-1]
+    return value
+
+
+def split_key_value(text: str):
+    in_single = False
+    in_double = False
+    for idx, ch in enumerate(text):
+        if ch == "'" and not in_double:
+            in_single = not in_single
+        elif ch == '"' and not in_single:
+            in_double = not in_double
+        elif ch == ":" and not in_single and not in_double:
+            if idx + 1 == len(text) or text[idx + 1].isspace():
+                return text[:idx].strip(), text[idx + 1 :].strip()
+    return None, None
+
+
+def parse_block_lines(raw_lines):
+    """Yield (line_no, indent, text, block_value_or_none) while skipping comments and consuming block scalars."""
+    entries = []
+    i = 0
+    n = len(raw_lines)
+    while i < n:
+        raw = raw_lines[i]
+        stripped = raw.lstrip(" ")
+        if not stripped or stripped.startswith("#"):
+            i += 1
+            continue
+        indent = len(raw) - len(stripped)
+        line_no = i + 1
+        body = stripped.rstrip("\r\n")
+        check_part = body[2:].lstrip(" ") if body.startswith("- ") else body
+        key, val = split_key_value(check_part)
+        if key is not None and val is not None and BLOCK_SCALAR_RE.match(val):
+            block_indent = indent
+            if body.startswith("- "):
+                block_indent = indent + (len(body) - len(body[2:].lstrip(" ")))
+            i += 1
+            collected = []
+            while i < n:
+                nxt = raw_lines[i]
+                nxt_stripped = nxt.lstrip(" ")
+                if not nxt_stripped.strip():
+                    collected.append("")
+                    i += 1
+                    continue
+                nxt_indent = len(nxt) - len(nxt_stripped)
+                if nxt_indent <= block_indent:
+                    break
+                collected.append(nxt_stripped.rstrip("\r\n"))
+                i += 1
+            joined = " ".join(part.strip() for part in collected if part.strip())
+            entries.append((line_no, indent, body, joined))
+        else:
+            entries.append((line_no, indent, body, None))
+            i += 1
+    return entries
+
+
+def parse_mapping(entries, start, min_indent):
+    """Parse flat key->(val, line_no) mapping at min_indent."""
+    result = {}
+    i = start
+    while i < len(entries):
+        line_no, indent, body, block_val = entries[i]
+        if indent < min_indent:
+            break
+        if indent > min_indent or body.startswith("- "):
+            i += 1
+            continue
+        key, raw_val = split_key_value(body)
+        if key is not None:
+            val = block_val if block_val is not None else unquote(strip_inline_comment(raw_val))
+            result[key] = (val, line_no)
+        i += 1
+    return result, i
+
+
+def parse_steps(entries, start, list_indent):
+    steps = []
+    i = start
+    while i < len(entries):
+        line_no, indent, body, block_val = entries[i]
+        if indent < list_indent:
+            break
+        if indent == list_indent and body.startswith("- "):
+            step = {
+                "line": line_no,
+                "name": "",
+                "uses": "",
+                "if": "",
+                "with": {},
+                "env": {},
+                "run": "",
+            }
+            item_text = body[2:].lstrip(" ")
+            item_indent = indent + (len(body) - len(item_text))
+            key, raw_val = split_key_value(item_text)
+            if key in ("name", "uses", "if", "run"):
+                step[key] = block_val if block_val is not None else unquote(strip_inline_comment(raw_val))
+            i += 1
+            while i < len(entries):
+                s_line, s_indent, s_body, s_block = entries[i]
+                if s_indent < item_indent:
+                    break
+                if s_indent == list_indent and s_body.startswith("- "):
+                    break
+                if s_indent > item_indent:
+                    i += 1
+                    continue
+                s_key, s_raw = split_key_value(s_body)
+                if s_key in ("name", "uses", "if", "run"):
+                    step[s_key] = s_block if s_block is not None else unquote(strip_inline_comment(s_raw))
+                    i += 1
+                elif s_key in ("with", "env"):
+                    i += 1
+                    if i < len(entries) and entries[i][1] > s_indent:
+                        mapping, i = parse_mapping(entries, i, entries[i][1])
+                        step[s_key] = mapping
+                else:
+                    i += 1
+            steps.append(step)
+        else:
+            i += 1
+    return steps, i
+
+
+def parse_workflow(path: Path):
+    raw_lines = path.read_text(encoding="utf-8").splitlines()
+    entries = parse_block_lines(raw_lines)
+    top_env = {}
+    top_permissions = {}
+    jobs = {}
+    i = 0
+    while i < len(entries):
+        line_no, indent, body, _ = entries[i]
+        if indent != 0:
+            i += 1
+            continue
+        key, _ = split_key_value(body)
+        if key == "env":
+            i += 1
+            if i < len(entries) and entries[i][1] > 0:
+                top_env, i = parse_mapping(entries, i, entries[i][1])
+        elif key == "permissions":
+            i += 1
+            if i < len(entries) and entries[i][1] > 0:
+                top_permissions, i = parse_mapping(entries, i, entries[i][1])
+        elif key == "jobs":
+            i += 1
+            if i < len(entries) and entries[i][1] > 0:
+                job_indent = entries[i][1]
+                while i < len(entries) and entries[i][1] >= job_indent:
+                    j_line, j_indent, j_body, _ = entries[i]
+                    if j_indent != job_indent:
+                        i += 1
+                        continue
+                    j_name, _ = split_key_value(j_body)
+                    if not j_name:
+                        i += 1
+                        continue
+                    job = {"line": j_line, "env": {}, "permissions": {}, "uses": "", "steps": []}
+                    i += 1
+                    while i < len(entries) and entries[i][1] > job_indent:
+                        f_line, f_indent, f_body, f_block = entries[i]
+                        f_key, f_raw = split_key_value(f_body)
+                        if f_key == "env":
+                            i += 1
+                            if i < len(entries) and entries[i][1] > f_indent:
+                                job["env"], i = parse_mapping(entries, i, entries[i][1])
+                        elif f_key == "permissions":
+                            i += 1
+                            if i < len(entries) and entries[i][1] > f_indent:
+                                job["permissions"], i = parse_mapping(entries, i, entries[i][1])
+                        elif f_key == "uses":
+                            job["uses"] = f_block if f_block is not None else unquote(strip_inline_comment(f_raw))
+                            i += 1
+                        elif f_key == "steps":
+                            i += 1
+                            if i < len(entries) and entries[i][1] > f_indent:
+                                job["steps"], i = parse_steps(entries, i, entries[i][1])
+                        else:
+                            i += 1
+                    jobs[j_name] = job
+        else:
+            i += 1
+    return {"env": top_env, "permissions": top_permissions, "jobs": jobs}
+
+
+def parse_composite_action(path: Path):
+    raw_lines = path.read_text(encoding="utf-8").splitlines()
+    entries = parse_block_lines(raw_lines)
+    inputs = {}
+    steps = []
+    i = 0
+    while i < len(entries):
+        _, indent, body, _ = entries[i]
+        if indent != 0:
+            i += 1
+            continue
+        key, _ = split_key_value(body)
+        if key == "inputs":
+            i += 1
+            if i < len(entries) and entries[i][1] > 0:
+                in_indent = entries[i][1]
+                while i < len(entries) and entries[i][1] >= in_indent:
+                    _, i_indent, i_body, _ = entries[i]
+                    if i_indent != in_indent:
+                        i += 1
+                        continue
+                    in_name, _ = split_key_value(i_body)
+                    i += 1
+                    if in_name and i < len(entries) and entries[i][1] > in_indent:
+                        inputs[in_name], i = parse_mapping(entries, i, entries[i][1])
+        elif key == "runs":
+            i += 1
+            while i < len(entries) and entries[i][1] > 0:
+                _, r_indent, r_body, _ = entries[i]
+                r_key, _ = split_key_value(r_body)
+                if r_key == "steps":
+                    i += 1
+                    if i < len(entries) and entries[i][1] > r_indent:
+                        steps, i = parse_steps(entries, i, entries[i][1])
+                else:
+                    i += 1
+        else:
+            i += 1
+    return {"inputs": inputs, "steps": steps}
+
+
+def is_release_workflow(path: Path, parsed) -> bool:
+    name = path.name
+    if name in EXPLICIT_RELEASE_WORKFLOWS or RELEASE_FILENAME_RE.search(name):
+        return True
+    if parsed["permissions"].get("packages", ("", 0))[0] == "write":
+        return True
+    for job in parsed["jobs"].values():
+        if job["permissions"].get("packages", ("", 0))[0] == "write":
+            return True
+        for step in job["steps"]:
+            if step["uses"] == "./.github/actions/apple-signing":
+                return True
+            run_text = step["run"]
+            if "gh release " in run_text:
+                return True
+            for env_key in step["env"]:
+                if env_key in ("ANDROID_UPLOAD_KEYSTORE", "ASC_API_KEY", "APPLE_CERTIFICATE"):
+                    return True
+    return False
+
+
+def action_slug(uses: str) -> str:
+    return uses.split("@", 1)[0].strip()
+
+
+def composite_action_uses_cache(repo: Path, uses: str) -> list[str]:
+    action_dir = repo / uses.removeprefix("./")
+    for fname in ("action.yml", "action.yaml"):
+        candidate = action_dir / fname
+        if candidate.is_file():
+            parsed = parse_composite_action(candidate)
+            hits = []
+            for step in parsed["steps"]:
+                slug = action_slug(step["uses"])
+                if slug == "actions/cache" or slug.startswith("actions/cache/") or "rust-cache" in slug:
+                    hits.append(step["uses"])
+                elif step["uses"].startswith("./.github/actions/"):
+                    hits.extend(composite_action_uses_cache(repo, step["uses"]))
+            return hits
+    return []
+
+
+def check_setup_toolchains(repo: Path) -> list[str]:
+    errors = []
+    action_path = repo / ".github/actions/setup-toolchains/action.yml"
+    rel = ".github/actions/setup-toolchains/action.yml"
+    if not action_path.is_file():
+        return [f"{rel}: missing file"]
+    parsed = parse_composite_action(action_path)
+    cache_input = parsed["inputs"].get("cache")
+    if not cache_input:
+        errors.append(f"{rel}: missing inputs.cache (default 'true')")
+    else:
+        default_val, line_no = cache_input.get("default", ("", 1))
+        if default_val != "true":
+            errors.append(f"{rel}:{line_no}: inputs.cache default must be 'true', got {default_val!r}")
+    for step in parsed["steps"]:
+        slug = action_slug(step["uses"])
+        line = step["line"]
+        if slug == "actions/cache" or slug.startswith("actions/cache/"):
+            if "inputs.cache == 'true'" not in step["if"]:
+                errors.append(
+                    f"{rel}:{line}: {step['uses']} must be gated on inputs.cache == 'true' (if: {step['if']!r})"
+                )
+        elif slug == "actions/setup-go":
+            cache_val, c_line = step["with"].get("cache", ("", line))
+            if cache_val != "false" and "inputs.cache == 'true'" not in cache_val:
+                errors.append(
+                    f"{rel}:{c_line}: actions/setup-go cache must be false or gated on inputs.cache == 'true' (got {cache_val!r})"
+                )
+        elif slug == "mlugg/setup-zig":
+            use_cache, c_line = step["with"].get("use-cache", ("", line))
+            if use_cache != "false" and "inputs.cache == 'true'" not in use_cache:
+                errors.append(
+                    f"{rel}:{c_line}: mlugg/setup-zig use-cache must be false or gated on inputs.cache == 'true'"
+                )
+        elif slug in STEP_SCALAR_CACHE_ACTIONS:
+            cache_val, c_line = step["with"].get("cache", ("", line))
+            if cache_val and cache_val != "false" and "inputs.cache == 'true'" not in cache_val:
+                errors.append(f"{rel}:{c_line}: {slug} enables cache without gating on inputs.cache == 'true'")
+    return errors
+
+
+def check_workflow(repo: Path, path: Path, parsed) -> list[str]:
+    errors = []
+    rel = path.relative_to(repo).as_posix()
+
+    kiln_val, kiln_line = parsed["env"].get("KILN", ("", 1))
+    if kiln_val != "local":
+        errors.append(f"{rel}:{kiln_line}: workflow env must set KILN: local (got {kiln_val!r})")
+    if "KILN_CI_PROXY" in parsed["env"]:
+        _, proxy_line = parsed["env"]["KILN_CI_PROXY"]
+        errors.append(f"{rel}:{proxy_line}: release/publish workflow must not set KILN_CI_PROXY")
+
+    for job_name, job in parsed["jobs"].items():
+        if "KILN" in job["env"] and job["env"]["KILN"][0] != "local":
+            val, j_line = job["env"]["KILN"]
+            errors.append(f"{rel}:{j_line}: job '{job_name}' overrides KILN to {val!r} instead of 'local'")
+        if "KILN_CI_PROXY" in job["env"]:
+            _, j_line = job["env"]["KILN_CI_PROXY"]
+            errors.append(f"{rel}:{j_line}: job '{job_name}' must not set KILN_CI_PROXY")
+
+        for step in job["steps"]:
+            s_line = step["line"]
+            if "KILN" in step["env"] and step["env"]["KILN"][0] != "local":
+                val, e_line = step["env"]["KILN"]
+                errors.append(f"{rel}:{e_line}: step overrides KILN to {val!r} instead of 'local'")
+            if "KILN_CI_PROXY" in step["env"]:
+                _, e_line = step["env"]["KILN_CI_PROXY"]
+                errors.append(f"{rel}:{e_line}: step must not set KILN_CI_PROXY")
+
+            uses = step["uses"]
+            if not uses:
+                continue
+            slug = action_slug(uses)
+
+            if slug == "actions/cache" or slug.startswith("actions/cache/"):
+                errors.append(f"{rel}:{s_line}: cache action '{uses}' is forbidden in release/publish workflows")
+            elif "rust-cache" in slug:
+                errors.append(f"{rel}:{s_line}: Rust cache action '{uses}' is forbidden in release/publish workflows")
+            elif uses == "./.github/actions/setup-toolchains":
+                cache_val, _ = step["with"].get("cache", ("", s_line))
+                if cache_val != "false":
+                    errors.append(
+                        f"{rel}:{s_line}: ./.github/actions/setup-toolchains must pass cache: 'false' (got {cache_val!r})"
+                    )
+            elif uses.startswith("./.github/actions/"):
+                hits = composite_action_uses_cache(repo, uses)
+                if hits:
+                    errors.append(
+                        f"{rel}:{s_line}: local action '{uses}' uses Actions cache ({', '.join(hits)})"
+                    )
+            elif slug.endswith("/setup-blood"):
+                cache_val, _ = step["with"].get("cache", ("", s_line))
+                if cache_val != "false":
+                    errors.append(
+                        f"{rel}:{s_line}: setup-blood must pass cache: 'false' (got {cache_val!r})"
+                    )
+            elif slug == "actions/setup-go":
+                cache_val, _ = step["with"].get("cache", ("", s_line))
+                if cache_val != "false":
+                    errors.append(
+                        f"{rel}:{s_line}: actions/setup-go defaults to cache: true; must pass cache: false (got {cache_val!r})"
+                    )
+            elif slug == "mlugg/setup-zig":
+                use_cache, _ = step["with"].get("use-cache", ("", s_line))
+                if use_cache != "false":
+                    errors.append(
+                        f"{rel}:{s_line}: mlugg/setup-zig must pass use-cache: false (got {use_cache!r})"
+                    )
+            elif slug in STEP_SCALAR_CACHE_ACTIONS:
+                cache_val, _ = step["with"].get("cache", ("", s_line))
+                if cache_val and cache_val != "false":
+                    errors.append(f"{rel}:{s_line}: {slug} must not enable Actions cache (cache: {cache_val!r})")
+
+    return errors
+
+
+def main() -> int:
+    repo = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path(__file__).resolve().parent.parent
+    workflows_dir = repo / ".github/workflows"
+    if not workflows_dir.is_dir():
+        print(f"check-release-workflows: missing {workflows_dir}", file=sys.stderr)
+        return 1
+
+    errors = check_setup_toolchains(repo)
+    checked = 0
+    for wf in sorted(list(workflows_dir.glob("*.yml")) + list(workflows_dir.glob("*.yaml"))):
+        parsed = parse_workflow(wf)
+        if is_release_workflow(wf, parsed):
+            checked += 1
+            errors.extend(check_workflow(repo, wf, parsed))
+
+    if checked == 0:
+        errors.append("check-release-workflows: found no release/publish workflows to check")
+
+    if errors:
+        print("check-release-workflows: release/publish workflow hardening failed:", file=sys.stderr)
+        for err in errors:
+            print(f"  {err}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
