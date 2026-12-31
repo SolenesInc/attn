@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: an approval answered while attn was down came back pending",
+  "at": "2026-12-31T20:56:25.353Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/53026420028",
+  "repairs": "3de367cb23"
+}
