@@ -318,6 +318,9 @@ impl Daemon {
         if let Some(engine) = running.take_if(|engine| !fits(engine)) {
             self.stop_notebook_engine(&engine).await;
         }
+        if wanted.is_home {
+            self.set_home_notebook_folders(&wanted.listed);
+        }
         if !states.leaving.is_empty() {
             self.forget_attnsync_tables(&states.leaving).await?;
         }
@@ -388,9 +391,7 @@ impl Daemon {
             list_home_folders(state, &listed, &epoch);
             Ok(())
         };
-        self.change_notebook_state(change).await?;
-        self.set_home_notebook_folders(&wanted.listed);
-        Ok(())
+        self.change_notebook_state(change).await
     }
 
     fn notebook_folder_states(&self) -> FolderStates {
