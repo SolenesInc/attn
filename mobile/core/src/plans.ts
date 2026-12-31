@@ -213,7 +213,7 @@ type Block = RootContent & { children?: Array<RootContent> }
 
 const wordsOf = (node: Nodes) =>
   new Set(
-    textOf(node)
+    (node.type === 'tableRow' ? node.children.map(textOf).join(' ') : textOf(node))
       .toLowerCase()
       .match(/[\p{L}\p{N}]+/gu) ?? [],
   )

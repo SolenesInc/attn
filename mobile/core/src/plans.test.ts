@@ -84,6 +84,13 @@ describe('a revised plan', () => {
     expect(changedWords(shown.root, 'old')).toEqual(['14'])
     expect(changedWords(shown.root, 'new')).toEqual(['30'])
   })
+
+  it('changes only the cell of a table that the revision changed', () => {
+    const table = (who: string) => `| Boat | Seats | Who |\n|---|---|---|\n| Heron | 4 | ${who} |\n`
+    const { shown } = revisedPlan(table('Everyone'), table('Adults'))
+    expect(changedWords(shown.root, 'old')).toEqual(['Everyone'])
+    expect(changedWords(shown.root, 'new')).toEqual(['Adults'])
+  })
 })
 
 describe('the part that a mark is on', () => {

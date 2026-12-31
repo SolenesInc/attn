@@ -4,7 +4,9 @@ mod table_generated;
 use super::{Run, Stop, print_stdout};
 use crate::client::Reply;
 use crate::command::{self, Command, Family, Parsed};
-use attn_protocol::{ReviewAnswerResult, ReviewCheckResult, ReviewProblem, ReviewStartResult};
+use attn_protocol::{
+    ReviewAnswerResult, ReviewCheckResult, ReviewProblem, ReviewReplyResult, ReviewStartResult,
+};
 use std::fmt::Write as _;
 
 struct Review;
@@ -125,6 +127,14 @@ impl Family for Review {
                 }
                 print_stdout(&problem_lines(&checked.problems, ""));
                 return Err(Stop(1));
+            }
+            "reply" => {
+                let replied: ReviewReplyResult = command::decode(run, self, cmd, &result)?;
+                print_stdout(&if replied.needs_user {
+                    format!("answered {}, which needs the user\n", replied.mark)
+                } else {
+                    format!("answered {}, settled\n", replied.mark)
+                });
             }
             _ => {
                 let answered: ReviewAnswerResult = command::decode(run, self, cmd, &result)?;

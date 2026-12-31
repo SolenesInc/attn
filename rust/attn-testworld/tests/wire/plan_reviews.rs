@@ -93,8 +93,9 @@ fn marks_reach_the_tender_once_and_its_answers_reach_the_phone() {
     send(&phone, &plan, "r5", &next);
     let told = run.prompted();
     assert!(told.contains("m3") && !told.contains("m1"), "{told}");
-    let answer = json!({"mark": "m3", "text": "It is gone."});
-    let _: Value = cli.run_as(&worker, "review reply", answer);
+    let typed = ["review", "reply", "m3", "-m", "It is gone."];
+    let ran = w.attn_in_terminal(w.home(), &w.terminal(&worker), &typed);
+    assert_eq!(ran.stdout, "answered m3, settled\n", "{}", ran.stderr);
     let late = send(&phone, &plan, "r6", &first);
     assert_eq!(late["error"], Value::Null, "{late}");
     let held = |request: &str| -> Vec<String> {
