@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "An approval answered while attn was down showed as pending after restart",
+  "at": "2026-12-31T20:56:29.563Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/53026420028",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "3de367cb239bc3a451f9e2d8a2d164aa78a39340"
+}
