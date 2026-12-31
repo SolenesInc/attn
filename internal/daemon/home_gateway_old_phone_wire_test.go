@@ -19,6 +19,7 @@ import (
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/protocol/homegateway"
+	"github.com/victorarias/attn/internal/testworld"
 )
 
 var recordOldPhone = flag.Int("record-old-phone", 0, "write testdata/old_phones/api-<N>.jsonl for a new Home Gateway api; a recording that exists stays frozen")
@@ -181,6 +182,7 @@ func startOldPhoneConversation(t *testing.T) *oldPhoneConversation {
 	w.Launched(session)
 	awaitClaudeAtItsPrompt(app, session)
 	shell := w.Spawn(app, shellHarness, w.Path("shell"))
+	testworld.AwaitSession(app, shell, func(s protocol.Session) bool { return protocol.Deref(s.StateReason) == "at_prompt" })
 	asked, err := cli.AskOpen(protocol.SessionID(session), "", cacheAsk, "", w.Path("shop"))
 	if err != nil {
 		t.Fatalf("ask: %v", err)
