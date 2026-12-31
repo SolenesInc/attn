@@ -15,9 +15,16 @@ permissions:
 jobs:
   native:
     name: Native clippy
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
       - name: Cargo clippy
         uses: ./.github/actions/native-clippy
+        with:
+          kiln-ci-proxy: ${{ github.event_name == 'push' && 'https://kiln-ci-proxy.caketroll.cloud' || '' }}
+          kiln-ci-verify-keys: e25bc178e0665983249e77cd6d550ee1fca8f177dce79ebf3763adce64bb5dd5,19f16742beb8f4b8f50b3e10295c76b6fbb7e5152a17cbd0d018c8157d191291,2b4057c880edca1b3156031573c22412a5aad2c7cc16dc8541dfd618e338d87b

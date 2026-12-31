@@ -1,11 +1,27 @@
 name: Native clippy
 description: Set up a runner to build the native workspace, and run clippy on it. CI's Native job and the Native clippy workflow share it, so a landing's Linux clippy is the one CI runs. Its Rust cache is keyed by job id, so both name their job native.
+inputs:
+  kiln-ci-proxy:
+    description: Optional kiln CI proxy URL for picking up pre-built Linux native clippy results
+    required: false
+    default: ''
+  kiln-ci-verify-keys:
+    description: Comma-separated 64-hex Ed25519 worker public signing keys for kiln CI pickup
+    required: false
+    default: ''
 runs:
   using: composite
   steps:
     - uses: ./.github/actions/setup-native
 
+    - name: Set up kiln for CI build pickup
+      if: inputs.kiln-ci-proxy != '' && runner.os == 'Linux' && runner.arch == 'X64'
+      uses: ./.github/actions/setup-kiln
+
     - name: Cargo clippy
       shell: bash
       working-directory: native
+      env:
+        KILN_CI_PROXY: ${{ inputs.kiln-ci-proxy }}
+        KILN_CI_VERIFY_KEYS: ${{ inputs.kiln-ci-verify-keys }}
       run: cargo clippy --color never --locked --workspace --all-targets -- -D warnings
