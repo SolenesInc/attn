@@ -542,6 +542,23 @@ impl Daemon {
             if delay.is_zero() {
                 continue;
             }
+            let mut staging = self.home.updates.staging_home.watch();
+            if *staging.borrow_and_update() {
+                let ended = tokio::select! {
+                    biased;
+                    _ = dial.ctx.done() => Redial::Ended,
+                    () = dial.retry.notified() => Redial::Woke,
+                    _ = staging.wait_for(|staging| !*staging) => Redial::Due,
+                };
+                match ended {
+                    Redial::Ended => return,
+                    Redial::Woke => {
+                        retry_delay = RECONNECT_INTERVAL;
+                        continue;
+                    }
+                    Redial::Due => {}
+                }
+            }
             match wait_for_redial(&dial.ctx, &self.clock, &dial.retry, delay).await {
                 Redial::Ended => return,
                 Redial::Woke => retry_delay = RECONNECT_INTERVAL,

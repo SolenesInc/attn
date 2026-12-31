@@ -192,6 +192,21 @@ pub struct StagedHome {
     build: Build,
 }
 
+struct HomeStagingGuard(Arc<Daemon>);
+
+impl HomeStagingGuard {
+    fn begin(daemon: &Arc<Daemon>) -> Self {
+        daemon.home.updates.staging_home.set(true);
+        Self(daemon.clone())
+    }
+}
+
+impl Drop for HomeStagingGuard {
+    fn drop(&mut self) {
+        self.0.home.updates.staging_home.set(false);
+    }
+}
+
 #[methods]
 impl Daemon {
     fn beside_the_socket(&self, name: &str) -> String {
@@ -483,9 +498,11 @@ impl Daemon {
         self.set_update_row(&run, app).await;
         self.set_update_row(&run, staging(&home, "connecting"))
             .await;
+        let staging_guard = HomeStagingGuard::begin(self);
         let (d, destination) = (self.clone(), destination.to_string());
         self.life.go("updateHome", async move {
-            d.run_home_update(run, &destination, home).await;
+            d.run_home_update(run, &destination, home, staging_guard)
+                .await;
         });
         Ok(self.latest_update_run().await)
     }
@@ -495,9 +512,13 @@ impl Daemon {
         run: UpdateRun,
         destination: &str,
         home: UpdateRunOutpost,
+        staging_guard: HomeStagingGuard,
     ) {
         let own = self.bridge_identity().build;
-        let row = match self.push_to_home(&run, destination, &home, &own).await {
+        let row = match self
+            .push_to_home(&run, destination, &home, &own, staging_guard)
+            .await
+        {
             Ok(()) => UpdateRunOutpost {
                 state: UPDATE_OUTPOST_DONE.into(),
                 build: own.to_string(),
@@ -542,6 +563,7 @@ impl Daemon {
         destination: &str,
         home: &UpdateRunOutpost,
         own: &Build,
+        staging_guard: HomeStagingGuard,
     ) -> Result<(), Fault> {
         let ctx = self.life.ctx();
         let (limited, _limit) = ctx.with_timeout(build_timeout_from_env());
@@ -566,7 +588,7 @@ impl Daemon {
             ..home.clone()
         };
         self.set_update_row(run, switching).await;
-        self.switch_home(ctx, &staged).await
+        self.switch_home(ctx, &staged, staging_guard).await
     }
 
     async fn stage_home_and_fleet(
@@ -685,11 +707,17 @@ impl Daemon {
         bridge.is_some_and(|conn| conn.peer().build == self.bridge_identity().build)
     }
 
-    async fn switch_home(&self, ctx: &CancelCtx, home: &StagedHome) -> Result<(), Fault> {
+    async fn switch_home(
+        &self,
+        ctx: &CancelCtx,
+        home: &StagedHome,
+        staging_guard: HomeStagingGuard,
+    ) -> Result<(), Fault> {
         if self.home_runs_this_build() {
             return Ok(());
         }
         self.switch_home_binaries(ctx, home).await?;
+        drop(staging_guard);
         self.redial_home();
         self.await_home_on_this_build(ctx).await
     }

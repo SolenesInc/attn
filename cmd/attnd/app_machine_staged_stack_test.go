@@ -247,8 +247,12 @@ func TestAnAppMachineThatInstalledWithItsHomeAwayStagesTheHomesOutpostBeforeTheH
 		t.Fatalf("update start with the home away: %+v", result)
 	}
 
+	mark := w.homeApp.EventCount()
 	w.ssh.Restore("home")
 	redial := w.stack.FireTimers(bridge.RetryTimer)
+	testworld.AwaitSince(w.homeApp, mark, protocol.EventUpdateChanged, func(m protocol.UpdateChangedMessage) bool {
+		return m.Run.InstallKind == "fleet" && (m.Run.Phase == protocol.UpdatePhaseStaging || m.Run.Phase == protocol.UpdatePhaseApplying)
+	})
 	release := homeStaged.Take()
 	w.requireStagedNotSwitched(t)
 	run := w.home.App().Initial.UpdateRun

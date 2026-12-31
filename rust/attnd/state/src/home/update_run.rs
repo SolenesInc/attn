@@ -1,4 +1,24 @@
 use attn_links::bridge::Identity;
+use tokio::sync::watch;
+
+/// Whether this machine is staging a build for its home while the home still runs its old build.
+pub struct StagingHome(watch::Sender<bool>);
+
+impl Default for StagingHome {
+    fn default() -> Self {
+        Self(watch::Sender::new(false))
+    }
+}
+
+impl StagingHome {
+    pub fn set(&self, staging: bool) {
+        self.0.send_replace(staging);
+    }
+
+    pub fn watch(&self) -> watch::Receiver<bool> {
+        self.0.subscribe()
+    }
+}
 
 /// What the daemon keeps of updates while it runs.
 #[derive(Default)]
@@ -17,4 +37,5 @@ pub struct Updates {
     pub bridged: tokio::sync::Notify,
     /// Wakes the same one when the home answers that its daemon still starts.
     pub home_starting: tokio::sync::Notify,
+    pub staging_home: StagingHome,
 }
