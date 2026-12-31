@@ -585,11 +585,19 @@ func TestAttentionFactsCarryOpenToolReasonAndConsistentTurnFromCanonicalSnapshot
 		w.advance(0)
 
 		applying := w.PauseAt(pausepoint.MonitorViewApplying + ":" + string(protocol.SessionStatePendingApproval))
-		if err := cli.RecordNotification(terminal, protocol.HookTurnApproval, "permission_prompt"); err != nil {
-			t.Fatal(err)
-		}
+		notifyErr := make(chan error, 1)
+		go func() {
+			notifyErr <- cli.RecordNotification(terminal, protocol.HookTurnApproval, "permission_prompt")
+		}()
 		applying.Await()
-		defer applying.Release()
+		released := false
+		release := func() {
+			if !released {
+				released = true
+				applying.Release()
+			}
+		}
+		defer release()
 
 		facts, raw := attentionFactsOf(t, cli, "s1")
 		if facts.State != string(protocol.SessionStatePendingApproval) || !facts.TurnOwed {
@@ -597,6 +605,10 @@ func TestAttentionFactsCarryOpenToolReasonAndConsistentTurnFromCanonicalSnapshot
 		}
 		if facts.OpenTool == nil || facts.OpenTool.Reason != string(sessionstate.ReasonApprovalOpen) {
 			t.Fatalf("open_tool = %+v (raw=%s), want reason=%q", facts.OpenTool, raw, sessionstate.ReasonApprovalOpen)
+		}
+		release()
+		if err := <-notifyErr; err != nil {
+			t.Fatal(err)
 		}
 	})
 }
