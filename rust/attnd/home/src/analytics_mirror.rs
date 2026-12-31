@@ -109,19 +109,8 @@ impl Daemon {
 
     /// The state that the event carries, or else the one that the session has now.
     async fn state_at_event(&self, session: &str, event: &Event) -> Option<String> {
-        #[derive(Default, Deserialize)]
-        #[serde(default)]
-        struct Carried {
-            snapshot: Option<Snapshot>,
-        }
-        #[derive(Default, Deserialize)]
-        #[serde(default)]
-        struct Snapshot {
-            state: String,
-        }
-        let carried: Carried = serde_json::from_str(&event.payload).unwrap_or_default();
-        let state = match carried.snapshot {
-            Some(snapshot) => snapshot.state,
+        let state = match self.carried_core(event) {
+            Some(core) => core.state,
             None => self.session_runtime_view(session).await?.record.core.state,
         };
         Some(state).filter(|state| !state.is_empty())

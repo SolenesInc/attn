@@ -49,17 +49,6 @@ const STOPPED: &str = "stopped";
 const HOLDS_AGENTS: &str =
     "the home is moving to another machine, and nothing starts until the move ends";
 
-gojson::from_json! {
-    /// What the fact of a changed state carries of the state that it changed to.
-    struct StateChanged {
-        snapshot: Option<ChangedTo>,
-    }
-
-    struct ChangedTo {
-        state: String,
-    }
-}
-
 /// An agent that the move waits for.
 #[derive(Clone)]
 pub struct MoveAgent {
@@ -277,10 +266,8 @@ impl Daemon {
                             .session(&event.subject)
                             .await
                     {
-                        let changed = d.decode_fact::<Option<StateChanged>>(&event);
-                        let told = changed.flatten().and_then(|changed| changed.snapshot);
-                        let works = match told {
-                            Some(told) => works(&told.state),
+                        let works = match d.carried_core(&event) {
+                            Some(core) => works(&core.state),
                             None => d.session_automation_works(&session).await,
                         };
                         if !works {

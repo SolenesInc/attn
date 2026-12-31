@@ -1,4 +1,5 @@
 mod agent_tools_hints;
+mod analytics_mirror;
 mod attnx_chat;
 mod attnx_keys;
 mod automations_after_stop;
@@ -32,6 +33,7 @@ mod failed_and_stopped_words;
 mod failed_chat;
 mod garden_pages;
 mod go_back;
+mod home_move_wrap_up;
 mod idle_compaction;
 mod late_terminal_state;
 mod mcp;
