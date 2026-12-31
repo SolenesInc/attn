@@ -1,13 +1,13 @@
 //! Which asks an agent may read, amend and withdraw: its own, and those of the agents below it.
 
+use std::io;
 use std::sync::Arc;
 
 use attn_asks::ask;
-use attn_foundation::command::HandlerError;
+use attn_foundation::command::{CommandError, RefusalCode};
 use attn_foundation::protocol::RefusedError;
 use attn_foundation::who::{Actor, Address, Party};
 use attn_garden::inbox::Message;
-use attn_protocol::go_values::{REFUSAL_INVALID_INPUT, REFUSAL_WRONG_STATE};
 use attn_protocol::{
     AskCloseResult, AskGetMessage, AskListResult, AskReadMessage, AskShowResult, OverseenAsk,
     SessionID,
@@ -55,8 +55,13 @@ pub struct Held {
     roles: Vec<Address>,
 }
 
-fn unreachable(id: &str) -> HandlerError {
-    format!("{id} is not an open ask of this session or of an agent it oversees, nor one that closed in the last day").into()
+fn unreachable(id: &str) -> CommandError {
+    CommandError::internal(
+        "",
+        io::Error::other(format!(
+            "{id} is not an open ask of this session or of an agent it oversees, nor one that closed in the last day"
+        )),
+    )
 }
 
 #[methods]
@@ -123,7 +128,7 @@ impl Daemon {
                 self.send_to_client(&from.client, &read);
                 return;
             }
-            Err(err) => Err(err.into()),
+            Err(err) => Err(CommandError::internal("read ask", err)),
         };
         match shown {
             Ok(shown) if shown.shown_in(&from.profile) => read.ask = Some(shown.wire),
@@ -133,7 +138,7 @@ impl Daemon {
         self.send_to_client(&from.client, &read);
     }
 
-    pub(super) async fn ask_list(&self, session: &str) -> Result<AskListResult, HandlerError> {
+    pub(super) async fn ask_list(&self, session: &str) -> Result<AskListResult, CommandError> {
         let live = match self.store.session_profile_id(session).await {
             Ok(profile) => self.store.for_profile(&profile).session(session).await,
             Err(_) => None,
@@ -170,7 +175,7 @@ impl Daemon {
         &self,
         session: &str,
         id: &str,
-    ) -> Result<(ShownAsk, Reach), HandlerError> {
+    ) -> Result<(ShownAsk, Reach), CommandError> {
         let (shown, reach) = self.reachable_ask(session, id).await?;
         if reach == Reach::OfSameBot {
             return Err(unreachable(id));
@@ -179,7 +184,7 @@ impl Daemon {
             let refusal = format!(
                 "{id} is no longer open; read what became of it with `{{attn ask show {id}}}`"
             );
-            return Err(RefusedError::new(REFUSAL_WRONG_STATE, refusal).into());
+            return Err(RefusedError::new(RefusalCode::WrongState.as_str(), refusal).into());
         }
         Ok((shown, reach))
     }
@@ -188,7 +193,7 @@ impl Daemon {
         &self,
         session: &str,
         id: &str,
-    ) -> Result<(ShownAsk, Reach), HandlerError> {
+    ) -> Result<(ShownAsk, Reach), CommandError> {
         let profile = self.store.session_profile_id(session).await;
         let store = self
             .store
@@ -213,9 +218,10 @@ impl Daemon {
         &self,
         session: &str,
         id: &str,
-    ) -> Result<AskShowResult, HandlerError> {
+    ) -> Result<AskShowResult, CommandError> {
         let (shown, reach) = self.reachable_ask(session, id).await?;
-        let outcome = ask::outcome(&shown.wire)?;
+        let outcome = ask::outcome(&shown.wire)
+            .map_err(|err| CommandError::internal("format ask outcome", io::Error::other(err)))?;
         let asker = self.asker_of(&shown.stored).await.map(Party::actor);
         Ok(AskShowResult {
             outcome: some_text(&outcome),
@@ -232,7 +238,7 @@ impl Daemon {
         session: &str,
         id: &str,
         reason: &str,
-    ) -> Result<AskCloseResult, HandlerError> {
+    ) -> Result<AskCloseResult, CommandError> {
         let (shown, reach) = self.reachable_open_ask(session, id).await?;
         let id = shown.stored.id.clone();
         let reason = reason.trim();
@@ -240,12 +246,13 @@ impl Daemon {
             let refusal = format!(
                 "{id} is not your ask. Say why you withdraw it, and attn tells its asker: {{attn ask close {id} -m \"<why>\"}}"
             );
-            return Err(RefusedError::new(REFUSAL_INVALID_INPUT, refusal).into());
+            return Err(RefusedError::new(RefusalCode::InvalidInput.as_str(), refusal).into());
         }
         let store = self.store.for_profile(&shown.profile);
         store
             .close_ask(&id, vec![Event::new(ASK_CLOSED, &id)])
-            .await?;
+            .await
+            .map_err(|err| CommandError::internal("close ask", err))?;
         if reach == Reach::Overseen {
             let by = self.party_of_session(session).await.actor();
             self.tell_withdrawn_ask(by, session, &shown.stored, reason)
@@ -255,9 +262,12 @@ impl Daemon {
         Ok(AskCloseResult { id })
     }
 
-    pub(super) async fn ask_list_in(&self, profile: &str) -> Result<AskListResult, HandlerError> {
+    pub(super) async fn ask_list_in(&self, profile: &str) -> Result<AskListResult, CommandError> {
         if profile.is_empty() {
-            return Err("no profile selected".into());
+            return Err(CommandError::internal(
+                "",
+                io::Error::other("no profile selected"),
+            ));
         }
         let asked = self.shown_asks().await.into_iter();
         let open = asked.filter(|asked| {
@@ -272,14 +282,19 @@ impl Daemon {
         })
     }
 
-    async fn open_ask_in(&self, profile: &str, id: &str) -> Result<ShownAsk, HandlerError> {
-        let unreachable = || format!("{id} is not an open ask in this profile");
+    async fn open_ask_in(&self, profile: &str, id: &str) -> Result<ShownAsk, CommandError> {
+        let unreachable = || {
+            CommandError::internal(
+                "",
+                io::Error::other(format!("{id} is not an open ask in this profile")),
+            )
+        };
         let store = self.store.for_profile(profile);
         let stored = store.get_open_ask(id.trim()).await;
         let shown = self.read_ask(stored.map_err(|_| unreachable())?).await?;
         match shown.shown_in(profile) && !shown.stored.is_kept_from_user() {
             true => Ok(shown),
-            false => Err(unreachable().into()),
+            false => Err(unreachable()),
         }
     }
 
@@ -287,7 +302,7 @@ impl Daemon {
         &self,
         profile: &str,
         id: &str,
-    ) -> Result<AskShowResult, HandlerError> {
+    ) -> Result<AskShowResult, CommandError> {
         let shown = self.open_ask_in(profile, id).await?;
         let asker = self.asker_of(&shown.stored).await.map(Party::actor);
         Ok(AskShowResult {
@@ -304,19 +319,20 @@ impl Daemon {
         id: &str,
         reason: &str,
         by: Actor,
-    ) -> Result<AskCloseResult, HandlerError> {
+    ) -> Result<AskCloseResult, CommandError> {
         let shown = self.open_ask_in(profile, id).await?;
         let id = shown.stored.id.clone();
         let reason = reason.trim();
         if reason.is_empty() {
             let refusal =
                 format!("say why you withdraw {id} in {{reason}}, and attn tells its asker");
-            return Err(RefusedError::new(REFUSAL_INVALID_INPUT, refusal).into());
+            return Err(RefusedError::new(RefusalCode::InvalidInput.as_str(), refusal).into());
         }
         let store = self.store.for_profile(profile);
         store
             .close_ask(&id, vec![Event::new(ASK_CLOSED, &id)])
-            .await?;
+            .await
+            .map_err(|err| CommandError::internal("close ask", err))?;
         self.tell_withdrawn_ask(by, "", &shown.stored, reason).await;
         self.announce_closed_asks(std::slice::from_ref(&id)).await;
         Ok(AskCloseResult { id })

@@ -108,6 +108,7 @@ pub struct World {
 #[derive(Debug)]
 pub struct Ran {
     pub accepted: bool,
+    pub exit_code: Option<i32>,
     pub stdout: String,
     pub stderr: String,
 }
@@ -431,6 +432,7 @@ impl World {
         let ran = attn.wait_with_output().unwrap();
         Ran {
             accepted: ran.status.success(),
+            exit_code: ran.status.code(),
             stdout: String::from_utf8(ran.stdout).unwrap(),
             stderr: String::from_utf8(ran.stderr).unwrap(),
         }

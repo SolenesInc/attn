@@ -3,11 +3,10 @@ use std::sync::Arc;
 
 use attn_asks::ask;
 use attn_asks::ask::Place;
-use attn_foundation::command::HandlerError;
+use attn_foundation::command::{CommandError, RefusalCode};
 use attn_foundation::config::user_home_dir;
 use attn_foundation::machinename::HOME_NAME;
 use attn_foundation::protocol::RefusedError;
-use attn_protocol::go_values::{REFUSAL_INVALID_INPUT, REFUSAL_WRONG_STATE};
 use attn_protocol::{AskReference, TerminalShellMessage, TerminalShellResult};
 use attn_rt::CancelCtx;
 use attn_rt::golang::filepath::join;
@@ -44,29 +43,39 @@ impl Daemon {
         place: Place<'_>,
         written_in: &str,
         amended: &str,
-    ) -> Result<Vec<AskReference>, HandlerError> {
-        let machines = self.machine_names().await?;
+    ) -> Result<Vec<AskReference>, CommandError> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "calls legacy interface DaemonInterface::machine_names"
+        )]
+        let machines = self
+            .machine_names()
+            .await
+            .map_err(|err| CommandError::from_legacy("read machines", err))?;
         let mut references = ask::references(subject, &machines, place).map_err(|err| {
             RefusedError::new(
-                REFUSAL_INVALID_INPUT,
+                RefusalCode::InvalidInput.as_str(),
                 format!("the subject: {}", err.message),
             )
         })?;
         for reference in &mut references {
             reference.line = 0;
         }
-        let in_markdown = ask::references(markdown, &machines, place)?;
+        let in_markdown = ask::references(markdown, &machines, place)
+            .map_err(|err| CommandError::usage(err.to_string()))?;
         if written_in != place.base_dir {
             let there = Place {
                 base_dir: written_in,
                 ..place
             };
-            if !same_files(&ask::references(markdown, &machines, there)?, &in_markdown) {
+            let there_refs = ask::references(markdown, &machines, there)
+                .map_err(|err| CommandError::usage(err.to_string()))?;
+            if !same_files(&there_refs, &in_markdown) {
                 let refusal = format!(
                     "the user's view resolves the ask's links against {}, where {amended} was opened; name each file the amendment links by its absolute path",
                     place.base_dir
                 );
-                return Err(RefusedError::new(REFUSAL_INVALID_INPUT, refusal).into());
+                return Err(RefusedError::new(RefusalCode::InvalidInput.as_str(), refusal).into());
             }
         }
         references.extend(in_markdown);
@@ -89,7 +98,9 @@ impl Daemon {
                             reference.text,
                             self.outpost_name(&host).await
                         );
-                        return Err(RefusedError::new(REFUSAL_WRONG_STATE, refusal).into());
+                        return Err(
+                            RefusedError::new(RefusalCode::WrongState.as_str(), refusal).into()
+                        );
                     }
                 };
                 homes.insert(host.clone(), home);
@@ -99,7 +110,7 @@ impl Daemon {
         Ok(references)
     }
 
-    pub(super) async fn machine_home(self: &Arc<Self>, host: &str) -> Result<String, HandlerError> {
+    pub(super) async fn machine_home(self: &Arc<Self>, host: &str) -> Result<String, String> {
         if host == self.store.machine_id() {
             return user_home_dir().ok_or_else(|| "$HOME is not defined".into());
         }
@@ -107,7 +118,10 @@ impl Daemon {
             host: host.into(),
             ..TerminalShellMessage::new()
         };
-        let shell: TerminalShellResult = self.call(&CancelCtx::background(), asked).await?;
+        let shell: TerminalShellResult = self
+            .call(&CancelCtx::background(), asked)
+            .await
+            .map_err(|err| err.to_string())?;
         match shell.home.is_empty() {
             true => Err("it has no home folder".into()),
             false => Ok(shell.home),

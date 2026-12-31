@@ -37,7 +37,7 @@ func TestAnAgentAsksAndTheAskSurvivesADaemonRestartUntilWithdrawnThenAsksAboutAS
 	if listed := inSession("", "ask", "list"); listed.Code != 0 || listed.Stdout != id+"  Which store keeps the cache?\n" {
 		t.Errorf("after a daemon restart, attn ask list exited %d and printed %q, stderr %q", listed.Code, listed.Stdout, listed.Stderr)
 	}
-	refused(t, inSession(":::question\nWhich?\n", "ask"), 1, "ask: line 1: question block has no closing :::")
+	refused(t, inSession(":::question\nWhich?\n", "ask"), 2, "ask: line 1: question block has no closing :::")
 	refused(t, inSession("", "ask"), 1, "ask: pipe the markdown on stdin, or pass --file")
 
 	if withdrawn := inSession("", "ask", "close", id, "--session", session); withdrawn.Code != 0 || withdrawn.Stdout != "Withdrew "+id+".\n" {

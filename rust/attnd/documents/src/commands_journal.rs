@@ -1,8 +1,9 @@
+use std::io;
 use std::sync::Arc;
 
 use attn_documents::livedoc::{Author, Edit, diff};
 use attn_documents::notebook;
-use attn_foundation::command::{Caller, HandlerError, JournalAppendArgs, usage};
+use attn_foundation::command::{Caller, CommandError, JournalAppendArgs};
 use attn_protocol::{JournalAppendResult, SessionID};
 use attn_rt::golang;
 use attn_rt::golang::filepath;
@@ -20,17 +21,17 @@ impl Daemon {
         self: &Arc<Self>,
         caller: &Caller,
         args: JournalAppendArgs,
-    ) -> Result<JournalAppendResult, HandlerError> {
+    ) -> Result<JournalAppendResult, CommandError> {
         let entry = args.text.trim();
         if entry.is_empty() {
-            return Err(usage("{text} is required").into());
+            return Err(CommandError::usage("{text} is required"));
         }
         let mut date = args.date.trim().to_owned();
         if date.is_empty() {
             date = golang::rfc3339_local(self.clock.wall())[..10].to_owned();
         }
         let appended = self.append_to_journal(&caller.session, &date, entry).await;
-        appended.map_err(|err| format!("journal append: {err}").into())
+        appended.map_err(|err| CommandError::internal("journal append", io::Error::other(err)))
     }
 
     async fn append_to_journal(

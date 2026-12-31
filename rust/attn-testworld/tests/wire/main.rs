@@ -56,6 +56,7 @@ mod outposts;
 mod paused_chat;
 mod phone_logos;
 mod pi_go_back;
+mod pilot_command_refusals;
 mod plan_reviews;
 mod plugin_modules;
 mod profile_instructions;

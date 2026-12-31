@@ -1,3 +1,4 @@
+use std::io;
 use std::sync::Arc;
 
 use attn_documents::attndoc;
@@ -6,9 +7,8 @@ use attn_documents::livedoc::{
     ThreadKind, ThreadMessage, diff,
 };
 use attn_foundation::command::{
-    CODE_NOT_COLLABORATOR, CODE_PASSAGE_NOT_FOUND, CODE_PASSAGE_NOT_UNIQUE, CODE_STALE_STAMP,
-    CODE_THREAD_NOT_FOUND, Caller, DocCommentArgs, DocEditArgs, DocReplyArgs, DocThreadsArgs,
-    HandlerError, Refusal,
+    Caller, CommandError, DocCommentArgs, DocEditArgs, DocReplyArgs, DocThreadsArgs, Refusal,
+    RefusalCode,
 };
 use attn_foundation::{command, setting};
 use attn_protocol::{DocCommentResult, DocEditResult, DocReplyResult, DocThreadsResult, SessionID};
@@ -55,7 +55,7 @@ impl AgentEditPolicy {
 #[derive(Debug)]
 pub enum DocError {
     Refused(Refusal),
-    Failed(String),
+    Failed { op: &'static str, message: String },
 }
 
 impl DocError {
@@ -63,53 +63,68 @@ impl DocError {
         DocError::Refused(command::usage(message))
     }
 
-    pub fn refused(code: &'static str, message: String) -> DocError {
-        DocError::Refused(command::refuse(code, message))
+    pub fn refused(code: RefusalCode, message: String) -> DocError {
+        DocError::Refused(command::refuse(code.as_str(), message))
+    }
+
+    pub fn failed(op: &'static str, message: String) -> DocError {
+        DocError::Failed { op, message }
     }
 }
 
 impl From<String> for DocError {
-    fn from(err: String) -> DocError {
-        DocError::Failed(err)
+    fn from(message: String) -> DocError {
+        DocError::Failed { op: "", message }
     }
 }
 
 impl From<LoadError> for DocError {
     fn from(err: LoadError) -> DocError {
-        DocError::Failed(err.into())
+        DocError::Failed {
+            op: "",
+            message: err.into(),
+        }
     }
 }
 
-impl From<HandlerError> for DocError {
-    fn from(err: HandlerError) -> DocError {
-        match err.downcast::<Refusal>() {
-            Ok(refusal) => DocError::Refused(*refusal),
-            Err(err) => DocError::Failed(err.to_string()),
+impl From<attnd_base::garden::error::Error> for DocError {
+    fn from(err: attnd_base::garden::error::Error) -> DocError {
+        match CommandError::from(err) {
+            CommandError::Refusal(refusal) => DocError::Refused(refusal),
+            other => DocError::Failed {
+                op: "",
+                message: other.to_refusal().message,
+            },
         }
     }
 }
 
 impl DocError {
-    pub fn of(self, command: &str) -> DocError {
+    pub fn of(self, command: &'static str) -> DocError {
         match self {
-            DocError::Failed(err) => DocError::Failed(format!("{command}: {err}")),
-            refused => refused,
+            DocError::Failed { op: "", message } => DocError::Failed {
+                op: command,
+                message,
+            },
+            other => other,
         }
     }
 }
 
-impl From<DocError> for HandlerError {
-    fn from(err: DocError) -> HandlerError {
+impl From<DocError> for CommandError {
+    fn from(err: DocError) -> CommandError {
         match err {
-            DocError::Refused(refusal) => refusal.into(),
-            DocError::Failed(message) => message.into(),
+            DocError::Refused(refusal) => CommandError::Refusal(refusal),
+            DocError::Failed { op, message } => {
+                CommandError::internal(op, io::Error::other(message))
+            }
         }
     }
 }
 
 fn not_collaborator(path: &str) -> DocError {
     DocError::refused(
-        CODE_NOT_COLLABORATOR,
+        RefusalCode::NotCollaborator,
         format!("this session is not invited to an active Collab session on {path}"),
     )
 }
@@ -139,14 +154,14 @@ fn stored_collab(row: &LiveDocCollab) -> Option<Collab> {
 pub fn unique_passage(text: &str, needle: &str, display: &str) -> Result<usize, DocError> {
     let Some(start) = text.find(needle) else {
         return Err(DocError::refused(
-            CODE_PASSAGE_NOT_FOUND,
+            RefusalCode::PassageNotFound,
             format!("{display} does not hold the passage"),
         ));
     };
     let step = needle.chars().next().map_or(0, char::len_utf8);
     if text[start + step..].contains(needle) {
         return Err(DocError::refused(
-            CODE_PASSAGE_NOT_UNIQUE,
+            RefusalCode::PassageNotUnique,
             format!("{display} holds the passage more than once"),
         ));
     }
@@ -318,7 +333,7 @@ impl Daemon {
         let mut matches = live.find_collabs_for_session(&who, path);
         match (matches.pop(), matches.is_empty()) {
             (Some(only), true) => Ok((only, who)),
-            (Some(_), false) => Err(DocError::Failed(format!(
+            (Some(_), false) => Err(DocError::from(format!(
                 "{path} matches multiple active Collab documents for this session"
             ))),
             (None, _) => Err(not_collaborator(path)),
@@ -378,7 +393,7 @@ impl Daemon {
                     let stamp = attndoc::stamp_bytes(actor.text().as_bytes());
                     if stamp != expected {
                         return Err(DocError::refused(
-                            CODE_STALE_STAMP,
+                            RefusalCode::StaleStamp,
                             format!("{display} changed (stamp {stamp}, expected {expected})"),
                         ));
                     }
@@ -531,7 +546,7 @@ impl Daemon {
                 let Some(at) = at.filter(is_shown) else {
                     let shown = actor.backing().display();
                     return Err(DocError::refused(
-                        CODE_THREAD_NOT_FOUND,
+                        RefusalCode::ThreadNotFound,
                         format!("no thread {thread_id} in {shown}"),
                     ));
                 };
@@ -579,7 +594,7 @@ impl Daemon {
         if let Some(answer) = open.await {
             return answer.map_err(|err| err.of("doc threads"));
         }
-        let failed = |err: String| DocError::Failed(err).of("doc threads");
+        let failed = |err: String| DocError::failed("doc threads", err);
         let row = self.store.live_doc(&backing.key()).await;
         let Some(row) = row.map_err(|err| failed(err.to_string()))? else {
             return Err(not_collaborator(&args.path));

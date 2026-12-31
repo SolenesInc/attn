@@ -4,17 +4,15 @@ use std::sync::Arc;
 
 use attn_documents::bot::Bot;
 use attn_foundation::command::{
-    AskAnswerToolArgs, AskPassToolArgs, Caller, HandlerError, Then, no_command, refuse, usage,
+    AskAnswerToolArgs, AskPassToolArgs, Caller, CommandError, RefusalCode, Then, no_command,
 };
 use attn_foundation::protocol::RefusedError;
-use attn_protocol::go_values::REFUSAL_WRONG_STATE;
 use attn_protocol::{AskAnswerCommandResult, AskPassResult, SessionID};
 use attn_rt::CancelCtx;
 use attn_store::Ask;
 
 use crate::prelude::*;
 use attnd_base::asks::ASK_GONE;
-use attnd_base::asks::answering::AnswerError;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
@@ -23,11 +21,9 @@ const ASK_ANSWER: &str = "ask_answer";
 
 const ASK_PASS: &str = "ask_pass";
 
-const NOT_OPEN: &str = "ask_not_open";
-
 pub fn register(f: &mut Features) {
-    f.catalog_legacy(ASK_ANSWER, Daemon::run_answer_worker);
-    f.catalog_legacy(ASK_PASS, Daemon::run_pass_worker);
+    f.catalog(ASK_ANSWER, Daemon::run_answer_worker);
+    f.catalog(ASK_PASS, Daemon::run_pass_worker);
 }
 
 #[methods]
@@ -37,27 +33,21 @@ impl Daemon {
         _: CancelCtx,
         caller: Caller,
         args: AskAnswerToolArgs,
-    ) -> Result<Then, HandlerError> {
+    ) -> Result<Then, CommandError> {
         let (bot, asked) = self
             .workers_question(&caller, ASK_ANSWER, &args.ask)
             .await?;
         let (answer, reason) = (args.answer.trim(), args.reason.trim());
         if answer.is_empty() {
-            return Err(usage("{answer} is empty").into());
+            return Err(CommandError::usage("{answer} is empty"));
         }
         if reason.is_empty() {
-            return Err(usage("{reason} is empty").into());
+            return Err(CommandError::usage("{reason} is empty"));
         }
         let id = asked.id.clone();
-        let answered = self
-            .answer_worker(&caller.profile, &bot, asked, answer, reason)
-            .await;
-        match answered {
-            Ok(()) => Then::answer(&AskAnswerCommandResult { id }),
-            Err(AnswerError::Gone) => Err(refuse(NOT_OPEN, ASK_GONE).into()),
-            Err(AnswerError::Invalid(why)) => Err(usage(why).into()),
-            Err(AnswerError::Failed(err)) => Err(err),
-        }
+        self.answer_worker(&caller.profile, &bot, asked, answer, reason)
+            .await?;
+        Then::answer(&AskAnswerCommandResult { id })
     }
 
     async fn run_pass_worker(
@@ -65,11 +55,16 @@ impl Daemon {
         _: CancelCtx,
         caller: Caller,
         args: AskPassToolArgs,
-    ) -> Result<Then, HandlerError> {
+    ) -> Result<Then, CommandError> {
         let (bot, asked) = self.workers_question(&caller, ASK_PASS, &args.ask).await?;
         let id = asked.id.clone();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "calls legacy interface CrewInterface::pass_on"
+        )]
         self.pass_on(&SessionID::new(&caller.session), &bot, asked)
-            .await?;
+            .await
+            .map_err(|err| CommandError::from_legacy("pass worker question", err))?;
         Then::answer(&AskPassResult { id })
     }
 
@@ -80,7 +75,7 @@ impl Daemon {
         caller: &Caller,
         command: &str,
         id: &str,
-    ) -> Result<(Bot, Ask), HandlerError> {
+    ) -> Result<(Bot, Ask), CommandError> {
         let bot = match caller.launch_tool(command) {
             Some(_) => self.bot_running(&caller.session).await,
             None => None,
@@ -88,7 +83,7 @@ impl Daemon {
         let bot = bot.ok_or_else(|| no_command(command))?;
         let id = id.trim();
         if id.is_empty() {
-            return Err(usage("{ask} is required").into());
+            return Err(CommandError::usage("{ask} is required"));
         }
         let stored = self.store.for_profile(&caller.profile).get_ask(id).await;
         let mut asked = stored.ok().filter(|asked| asked.bot == bot.id);
@@ -105,10 +100,10 @@ impl Daemon {
         }
         let Some(asked) = asked else {
             let refusal = format!("{id} is not an open question of one of your workers");
-            return Err(RefusedError::new(REFUSAL_WRONG_STATE, refusal).into());
+            return Err(RefusedError::new(RefusalCode::WrongState.as_str(), refusal).into());
         };
         match asked.reply {
-            Some(_) => Err(refuse(NOT_OPEN, ASK_GONE).into()),
+            Some(_) => Err(CommandError::refuse(RefusalCode::AskNotOpen, ASK_GONE)),
             None => Ok((bot, asked)),
         }
     }

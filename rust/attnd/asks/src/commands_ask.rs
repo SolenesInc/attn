@@ -1,13 +1,14 @@
+use std::io;
 use std::sync::Arc;
 
 use attn_asks::ask;
 use attn_foundation::command::{
-    AskAmendArgs, AskAnswerArgs, AskArgs, AskCloseArgs, AskListArgs, AskShowArgs, CODE_NOT_ALLOWED,
-    Caller, HandlerError, Refusal, TellArgs, Then, refuse, usage,
+    AskAmendArgs, AskAnswerArgs, AskArgs, AskCloseArgs, AskListArgs, AskShowArgs, Caller,
+    CommandError, Refusal, RefusalCode, TellArgs, Then,
 };
 use attn_foundation::protocol::RefusedError;
 use attn_foundation::who::Actor;
-use attn_protocol::go_values::{ASK_MAX_IMAGE_BYTES, REFUSAL_WRONG_STATE};
+use attn_protocol::go_values::ASK_MAX_IMAGE_BYTES;
 use attn_protocol::{
     AskAmendMessage, AskAnswer, AskAnswerCommandResult, AskAnswerMessage, AskImage, AskOpenMessage,
     AskPart, Response, SessionID,
@@ -19,22 +20,21 @@ use base64::prelude::{BASE64_STANDARD, Engine};
 use serde::Serialize;
 
 use crate::prelude::*;
-use attnd_base::asks::ASK_GONE;
-use attnd_base::asks::answering::{AnswerError, Answerer};
+use attnd_base::asks::answering::Answerer;
 use attnd_base::asks::reading::some_text;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
 
 pub fn register(f: &mut Features) {
-    f.catalog_legacy(
+    f.catalog(
         "ask",
         |d: Arc<Daemon>, ctx, caller, args: AskArgs| async move {
             d.run_ask(&ctx, &caller, args, refuse_without_questions)
                 .await
         },
     );
-    f.catalog_legacy(
+    f.catalog(
         "tell",
         |d: Arc<Daemon>, ctx, caller, args: TellArgs| async move {
             let args = AskArgs {
@@ -47,7 +47,7 @@ pub fn register(f: &mut Features) {
             d.run_ask(&ctx, &caller, args, refuse_questions).await
         },
     );
-    f.catalog_legacy(
+    f.catalog(
         "ask list",
         |d: Arc<Daemon>, _, caller: Caller, _: AskListArgs| async move {
             Then::answer(&match caller.client {
@@ -56,7 +56,7 @@ pub fn register(f: &mut Features) {
             })
         },
     );
-    f.catalog_legacy(
+    f.catalog(
         "ask show",
         |d: Arc<Daemon>, _, caller: Caller, args: AskShowArgs| async move {
             Then::answer(&match caller.client {
@@ -65,14 +65,14 @@ pub fn register(f: &mut Features) {
             })
         },
     );
-    f.catalog_legacy(
+    f.catalog(
         "ask amend",
         |d: Arc<Daemon>, ctx, caller, args: AskAmendArgs| async move {
             d.run_ask_amend(&ctx, &caller, args).await
         },
     );
-    f.catalog_legacy("ask answer", Daemon::run_ask_answer);
-    f.catalog_legacy(
+    f.catalog("ask answer", Daemon::run_ask_answer);
+    f.catalog(
         "ask close",
         |d: Arc<Daemon>, _, caller: Caller, args: AskCloseArgs| async move {
             let (ask, reason) = (&args.ask[..], &args.reason[..]);
@@ -88,46 +88,54 @@ pub fn register(f: &mut Features) {
     );
 }
 
-fn refuse_without_questions(parts: &[AskPart]) -> Result<(), HandlerError> {
+fn refuse_without_questions(parts: &[AskPart]) -> Result<(), CommandError> {
     match ask::awaits_answer(parts) {
         true => Ok(()),
-        false => Err(usage("this ask has no question block, so the user cannot tell what you need. If you need notes or an answer, add a `:::question-text` block. If you only want to inform them, use `{attn tell}`").into()),
+        false => Err(CommandError::usage(
+            "this ask has no question block, so the user cannot tell what you need. If you need notes or an answer, add a `:::question-text` block. If you only want to inform them, use `{attn tell}`",
+        )),
     }
 }
 
-fn refuse_questions(parts: &[AskPart]) -> Result<(), HandlerError> {
+fn refuse_questions(parts: &[AskPart]) -> Result<(), CommandError> {
     match ask::awaits_answer(parts) {
         false => Ok(()),
-        true => Err(usage("this holds a question block, and the user can dismiss what you tell them without an answer. To ask them something, use `{attn ask}`").into()),
+        true => Err(CommandError::usage(
+            "this holds a question block, and the user can dismiss what you tell them without an answer. To ask them something, use `{attn ask}`",
+        )),
     }
 }
 
-fn read_ask_images(fs: &Fs, paths: &[String]) -> Result<Vec<AskImage>, String> {
+fn read_ask_images(fs: &Fs, paths: &[String]) -> Result<Vec<AskImage>, CommandError> {
     let mut total = 0;
     for path in paths {
         let info = fs.metadata(path).map_err(|err| {
             let err = os_error(&err);
-            format!("the ask shows the image {path}, which cannot be read: {err}")
+            CommandError::usage(format!(
+                "the ask shows the image {path}, which cannot be read: {err}"
+            ))
         })?;
         if !info.is_file() {
-            return Err(format!(
+            return Err(CommandError::usage(format!(
                 "the ask shows the image {path}, which is not a file"
-            ));
+            )));
         }
         total += info.len();
     }
     if total > ASK_MAX_IMAGE_BYTES as u64 {
-        return Err(format!(
+        return Err(CommandError::usage(format!(
             "an ask's images are copied with it and hold at most max_ask_image_bytes={} ({} MiB) together; these {} images hold {total} bytes. Show fewer or smaller images",
             ASK_MAX_IMAGE_BYTES,
             ASK_MAX_IMAGE_BYTES >> 20,
             paths.len()
-        ));
+        )));
     }
     let images = paths.iter().map(|path| {
         let data = fs.read(path).map_err(|err| {
             let err = os_error(&err);
-            format!("the ask shows the image {path}, which cannot be read: open {path}: {err}")
+            CommandError::usage(format!(
+                "the ask shows the image {path}, which cannot be read: open {path}: {err}"
+            ))
         })?;
         Ok(AskImage {
             path: path.clone(),
@@ -145,7 +153,7 @@ impl Daemon {
         subject: &str,
         parts: &[AskPart],
         base_dir: &str,
-    ) -> Result<Option<Vec<AskImage>>, HandlerError> {
+    ) -> Result<Option<Vec<AskImage>>, CommandError> {
         let paths = ask::shown_images(subject, parts, base_dir)?;
         let images = files::outside(move |fs| read_ask_images(fs, &paths)).await?;
         Ok(Some(images).filter(|images| !images.is_empty()))
@@ -156,13 +164,15 @@ impl Daemon {
         ctx: &CancelCtx,
         caller: &Caller,
         args: AskArgs,
-        refuse: fn(&[AskPart]) -> Result<(), HandlerError>,
-    ) -> Result<Then, HandlerError> {
+        refuse: fn(&[AskPart]) -> Result<(), CommandError>,
+    ) -> Result<Then, CommandError> {
         if args.markdown.trim().is_empty() {
-            return Err(usage("there is no markdown; write it in {markdown}").into());
+            return Err(CommandError::usage(
+                "there is no markdown; write it in {markdown}",
+            ));
         }
         let base_dir = self.ask_base_dir(caller, &args.base_dir).await?;
-        let parts = ask::parse(&args.markdown, self.clock.wall())?;
+        let parts = ask::parse(&args.markdown, self.clock.wall()).map_err(CommandError::usage)?;
         refuse(&parts)?;
         let message = AskOpenMessage {
             session_id: SessionID::new(&caller.session),
@@ -179,11 +189,17 @@ impl Daemon {
         }
         self.refuse_ask_while_idle()?;
         let answer = self.ask_on_home(ctx, &caller.session, &message).await?;
-        Then::answer(
-            &answer
-                .ask_open_result
-                .ok_or(answer.error.unwrap_or_default())?,
-        )
+        let opened = answer.ask_open_result.ok_or_else(|| {
+            CommandError::internal(
+                "open ask on home",
+                io::Error::other(
+                    answer
+                        .error
+                        .unwrap_or_else(|| "home returned no ask".into()),
+                ),
+            )
+        })?;
+        Then::answer(&opened)
     }
 
     async fn run_ask_answer(
@@ -191,19 +207,19 @@ impl Daemon {
         _: CancelCtx,
         caller: Caller,
         args: AskAnswerArgs,
-    ) -> Result<Then, HandlerError> {
+    ) -> Result<Then, CommandError> {
         let Some(client) = &caller.client else {
             let refusal =
                 "only external clients answer asks with a command; the user answers in the app";
-            return Err(refuse(CODE_NOT_ALLOWED, refusal).into());
+            return Err(CommandError::refuse(RefusalCode::NotAllowed, refusal));
         };
         let id = args.ask.trim();
         if id.is_empty() {
-            return Err(usage("{ask} is required").into());
+            return Err(CommandError::usage("{ask} is required"));
         }
         let answers: Option<Vec<AskAnswer>> = match &args.answers {
             Some(answers) => serde_json::from_str(answers.get())
-                .map_err(|err| usage(format!("{{answers}}: {err}")))?,
+                .map_err(|err| CommandError::usage(format!("{{answers}}: {err}")))?,
             None => None,
         };
         let message = AskAnswerMessage {
@@ -218,15 +234,9 @@ impl Daemon {
             actor: &by,
             as_user: args.as_user,
         };
-        let answered = self
-            .answer_ask(&message, &caller.profile, Some(answerer))
-            .await;
-        match answered {
-            Ok(()) => Then::answer(&AskAnswerCommandResult { id: id.into() }),
-            Err(AnswerError::Gone) => Err(refuse("ask_not_open", ASK_GONE).into()),
-            Err(AnswerError::Invalid(why)) => Err(usage(why).into()),
-            Err(AnswerError::Failed(err)) => Err(err),
-        }
+        self.answer_ask(&message, &caller.profile, Some(answerer))
+            .await?;
+        Then::answer(&AskAnswerCommandResult { id: id.into() })
     }
 
     async fn run_ask_amend(
@@ -234,12 +244,14 @@ impl Daemon {
         ctx: &CancelCtx,
         caller: &Caller,
         args: AskAmendArgs,
-    ) -> Result<Then, HandlerError> {
+    ) -> Result<Then, CommandError> {
         if args.markdown.trim().is_empty() {
-            return Err(usage("the amendment has no markdown; write it in {markdown}").into());
+            return Err(CommandError::usage(
+                "the amendment has no markdown; write it in {markdown}",
+            ));
         }
         let base_dir = self.ask_base_dir(caller, &args.base_dir).await?;
-        let parts = ask::parse(&args.markdown, self.clock.wall())?;
+        let parts = ask::parse(&args.markdown, self.clock.wall()).map_err(CommandError::usage)?;
         let message = AskAmendMessage {
             session_id: SessionID::new(&caller.session),
             ask_id: args.ask.trim().into(),
@@ -253,11 +265,17 @@ impl Daemon {
         }
         self.refuse_ask_while_idle()?;
         let answer = self.ask_on_home(ctx, &caller.session, &message).await?;
-        Then::answer(
-            &answer
-                .ask_amend_result
-                .ok_or(answer.error.unwrap_or_default())?,
-        )
+        let amended = answer.ask_amend_result.ok_or_else(|| {
+            CommandError::internal(
+                "amend ask on home",
+                io::Error::other(
+                    answer
+                        .error
+                        .unwrap_or_else(|| "home returned no ask".into()),
+                ),
+            )
+        })?;
+        Then::answer(&amended)
     }
 
     /// The home's answer to an ask of an agent on this outpost. A refusal comes back as the caller's own.
@@ -266,8 +284,15 @@ impl Daemon {
         ctx: &CancelCtx,
         session: &str,
         message: &M,
-    ) -> Result<Response, HandlerError> {
-        let answer = self.ask_home(ctx, session, message).await?;
+    ) -> Result<Response, CommandError> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "calls legacy interface attnd_api::machines::forward::ask_home"
+        )]
+        let answer = self
+            .ask_home(ctx, session, message)
+            .await
+            .map_err(|err| CommandError::from_legacy("", err))?;
         match answer.command_refusal {
             Some(refusal) if !answer.ok => Err(Refusal {
                 code: refusal.code,
@@ -276,19 +301,22 @@ impl Daemon {
                 arguments: false,
             }
             .into()),
-            _ if !answer.ok => Err(answer.error.unwrap_or_default().into()),
+            _ if !answer.ok => Err(CommandError::internal(
+                "",
+                io::Error::other(answer.error.unwrap_or_default()),
+            )),
             _ => Ok(answer),
         }
     }
 
-    fn refuse_ask_while_idle(&self) -> Result<(), HandlerError> {
+    fn refuse_ask_while_idle(&self) -> Result<(), CommandError> {
         match self.role.idle_reason() {
-            Some(idle) => Err(RefusedError::new(REFUSAL_WRONG_STATE, idle).into()),
+            Some(idle) => Err(RefusedError::new(RefusalCode::WrongState.as_str(), idle).into()),
             None => Ok(()),
         }
     }
 
-    async fn ask_base_dir(&self, caller: &Caller, given: &str) -> Result<String, HandlerError> {
+    async fn ask_base_dir(&self, caller: &Caller, given: &str) -> Result<String, CommandError> {
         if !given.is_empty() {
             return Ok(given.into());
         }
@@ -304,6 +332,8 @@ impl Daemon {
                 return Ok(local.into_string());
             }
         }
-        Err("this caller has no session folder to resolve the ask's images against; name each image by its absolute path".into())
+        Err(CommandError::usage(
+            "this caller has no session folder to resolve the ask's images against; name each image by its absolute path",
+        ))
     }
 }

@@ -159,7 +159,7 @@ fn register_block_docs(f: &mut Features) {
 
 macro_rules! catalog {
     ($f:expr, $($name:literal => $run:ident),+ $(,)?) => {
-        $($f.catalog_legacy($name, |d, _, caller: Caller, args| async move {
+        $($f.catalog($name, |d, _, caller: Caller, args| async move {
             Then::answer(&d.$run(&caller, args).await?)
         });)+
     };
@@ -167,7 +167,7 @@ macro_rules! catalog {
 
 macro_rules! catalog_until_the_caller_leaves {
     ($f:expr, $($name:literal => $run:ident),+ $(,)?) => {
-        $($f.catalog_legacy($name, |d, ctx: CancelCtx, caller: Caller, args| async move {
+        $($f.catalog($name, |d, ctx: CancelCtx, caller: Caller, args| async move {
             Then::answer(&d.$run(&ctx, &caller, args).await?)
         });)+
     };

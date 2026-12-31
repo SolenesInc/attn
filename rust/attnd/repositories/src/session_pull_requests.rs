@@ -1,15 +1,15 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::io;
 use std::sync::Arc;
 
 use attn_asks::automation;
-use attn_foundation::command::HandlerError;
+use attn_foundation::command::{CommandError, HandlerError, RefusalCode};
 use attn_foundation::protocol::RefusedError;
 use attn_foundation::who::{Address, MemberKey, Party};
 use attn_garden::garden::{Seed, closed};
 use attn_git::prreadiness::{
     Mode, REASON_CLOSED, REASON_MERGED, STATE_CLOSED, STATE_MERGED, validate_config,
 };
-use attn_protocol::go_values::REFUSAL_NOT_FOUND;
 use attn_protocol::{
     PullRequestCreatedMessage, PullRequestLinkKind, PullRequestLinkMessage, PullRequestLinkResult,
     PullRequestWatchMode, Session, SessionID, SessionPullRequest,
@@ -196,6 +196,10 @@ fn failed(doing: String) -> impl FnOnce(StoreError) -> HandlerError {
     move |err| err.context(doing).into()
 }
 
+fn store_failed(doing: String) -> impl FnOnce(StoreError) -> CommandError {
+    move |err| CommandError::internal("", err.context(doing))
+}
+
 #[methods]
 impl Daemon {
     /// The pull requests of a session, or those that a seed watches.
@@ -204,12 +208,15 @@ impl Daemon {
         caller: &SessionID,
         session: &SessionID,
         seed: &str,
-    ) -> Result<Vec<SessionPullRequest>, HandlerError> {
+    ) -> Result<Vec<SessionPullRequest>, CommandError> {
         if !self
             .session_known_to(caller.as_str(), session.as_str())
             .await
         {
-            return Err(format!("unknown session {session}").into());
+            return Err(CommandError::internal(
+                "",
+                io::Error::other(format!("unknown session {session}")),
+            ));
         }
         if seed.is_empty() {
             let addresses = self.inbox_role_addresses(session.as_str()).await;
@@ -221,7 +228,9 @@ impl Daemon {
             .id;
         let address = Address::tender_of(&*seed);
         let watched = self.store.pull_request_watches_to(address.clone()).await;
-        let watched = watched.map_err(failed(format!("pull requests watched for seed {seed}")))?;
+        let watched = watched.map_err(store_failed(format!(
+            "pull requests watched for seed {seed}"
+        )))?;
         let (watches, records): (Vec<_>, Vec<_>) =
             watched.into_iter().map(|w| (w.watch, w.record)).unzip();
         Ok(wire_pull_requests(
@@ -250,18 +259,20 @@ impl Daemon {
         &self,
         session: &str,
         seed: &str,
-    ) -> Result<Seed, HandlerError> {
+    ) -> Result<Seed, CommandError> {
         let profile = self.store.session_profile_id(session).await;
         let known = match profile {
             Ok(profile) => self.store.for_profile(&profile).session(session).await,
             Err(_) => None,
         };
-        let session = known.ok_or_else(|| format!("unknown session {session}"))?;
+        let session = known.ok_or_else(|| {
+            CommandError::internal("", io::Error::other(format!("unknown session {session}")))
+        })?;
         let (seed, _) = self.read_seed(seed).await?;
         if seed.profile_id != session.profile_id {
             let id = &seed.id;
             return Err(RefusedError::new(
-                REFUSAL_NOT_FOUND,
+                RefusalCode::NotFound.as_str(),
                 format!("no seed {id} is planted here; `{{attn seed ls}}` lists the garden"),
             )
             .into());
@@ -275,8 +286,8 @@ impl Daemon {
         seed: &str,
         mode: &Mode,
         reviewer: &str,
-    ) -> Result<(), HandlerError> {
-        validate_config(mode, reviewer)?;
+    ) -> Result<(), CommandError> {
+        validate_config(mode, reviewer).map_err(|err| CommandError::usage(err.to_string()))?;
         let address = self.pull_request_watch_address(rec, seed).await?;
         let (mode, now, pr_id) = (mode.clone(), self.clock.now(), &rec.pr_id);
         let watching = self.store.watch_pull_request(
@@ -289,7 +300,7 @@ impl Daemon {
         );
         let watching = watching.await;
         let (recorded, changed) =
-            watching.map_err(failed(format!("watch pull request {pr_id}")))?;
+            watching.map_err(store_failed(format!("watch pull request {pr_id}")))?;
         if changed {
             self.kick_inbox(&address);
             self.publish_membership_changed(pr_id, &rec.session_id)
@@ -306,17 +317,19 @@ impl Daemon {
         &self,
         rec: &SessionPullRequestRecord,
         seed: &str,
-    ) -> Result<Address, HandlerError> {
+    ) -> Result<Address, CommandError> {
         if !seed.is_empty() {
             let seed = self
                 .seed_of_session_profile(rec.session_id.as_str(), seed)
                 .await?;
             if closed(&seed.status) {
                 let (id, status) = (seed.id, seed.status);
-                return Err(format!(
-                    "seed {id} is {status}; a closed seed cannot watch a pull request"
-                )
-                .into());
+                return Err(CommandError::internal(
+                    "",
+                    io::Error::other(format!(
+                        "seed {id} is {status}; a closed seed cannot watch a pull request"
+                    )),
+                ));
             }
             return Ok(Address::tender_of(seed.id));
         }
@@ -337,7 +350,7 @@ impl Daemon {
         &self,
         rec: &SessionPullRequestRecord,
         seed: &str,
-    ) -> Result<(), HandlerError> {
+    ) -> Result<(), CommandError> {
         let (seed, pr_id) = (
             self.seed_of_session_profile(rec.session_id.as_str(), seed)
                 .await?
@@ -347,8 +360,11 @@ impl Daemon {
         let stopped = self
             .stop_pull_request_watch(&Address::tender_of(&*seed), pr_id)
             .await;
-        if !stopped.map_err(failed(format!("unwatch pull request {pr_id}")))? {
-            return Err(format!("seed {seed} is not watching pull request {pr_id}").into());
+        if !stopped.map_err(store_failed(format!("unwatch pull request {pr_id}")))? {
+            return Err(CommandError::internal(
+                "",
+                io::Error::other(format!("seed {seed} is not watching pull request {pr_id}")),
+            ));
         }
         Ok(())
     }
@@ -389,7 +405,7 @@ impl Daemon {
     pub async fn unwatch_session_pull_request(
         &self,
         rec: &SessionPullRequestRecord,
-    ) -> Result<(), HandlerError> {
+    ) -> Result<(), CommandError> {
         let (session, pr_id) = (&rec.session_id, &rec.pr_id);
         let addresses = self.inbox_role_addresses(session.as_str()).await;
         let mut changed = false;
@@ -398,10 +414,15 @@ impl Daemon {
                 .store
                 .stop_pull_request_watch(address.clone(), pr_id)
                 .await;
-            changed |= stopped.map_err(failed(format!("unwatch pull request {pr_id}")))?;
+            changed |= stopped.map_err(store_failed(format!("unwatch pull request {pr_id}")))?;
         }
         if !changed {
-            return Err(format!("session {session} is not watching pull request {pr_id}").into());
+            return Err(CommandError::internal(
+                "",
+                io::Error::other(format!(
+                    "session {session} is not watching pull request {pr_id}"
+                )),
+            ));
         }
         addresses
             .iter()
@@ -434,16 +455,23 @@ impl Daemon {
     async fn link_pull_request(
         self: &Arc<Self>,
         link: PullRequestLinkMessage,
-    ) -> Result<bool, HandlerError> {
+    ) -> Result<bool, CommandError> {
         let ctx = CancelCtx::background();
-        let linked: PullRequestLinkResult = self.call(&ctx, link).await?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "calls legacy interface attnd_api::daemon::route::call"
+        )]
+        let linked: PullRequestLinkResult = self
+            .call(&ctx, link)
+            .await
+            .map_err(|err| CommandError::from_legacy("link pull request", err))?;
         Ok(linked.applied)
     }
 
     pub async fn record_session_pull_request(
         self: &Arc<Self>,
         rec: &SessionPullRequestRecord,
-    ) -> Result<(), HandlerError> {
+    ) -> Result<(), CommandError> {
         let link = PullRequestLinkMessage {
             session_id: rec.session_id.clone(),
             kind: PullRequestLinkKind::Record,
@@ -455,9 +483,12 @@ impl Daemon {
         };
         if !self.link_pull_request(link).await? {
             let pr_id = &rec.pr_id;
-            return Err(
-                format!("record pull request {pr_id}: monitor view was not applied").into(),
-            );
+            return Err(CommandError::internal(
+                "",
+                io::Error::other(format!(
+                    "record pull request {pr_id}: monitor view was not applied"
+                )),
+            ));
         }
         Ok(())
     }
@@ -466,7 +497,7 @@ impl Daemon {
         self: &Arc<Self>,
         session: &SessionID,
         pr_id: &str,
-    ) -> Result<(), HandlerError> {
+    ) -> Result<(), CommandError> {
         let link = PullRequestLinkMessage {
             session_id: session.clone(),
             kind: PullRequestLinkKind::Forget,
@@ -474,10 +505,12 @@ impl Daemon {
             ..PullRequestLinkMessage::default()
         };
         if !self.link_pull_request(link).await? {
-            return Err(format!(
-                "forget pull request {pr_id}: the session's monitor could not save it"
-            )
-            .into());
+            return Err(CommandError::internal(
+                "",
+                io::Error::other(format!(
+                    "forget pull request {pr_id}: the session's monitor could not save it"
+                )),
+            ));
         }
         Ok(())
     }
@@ -485,7 +518,7 @@ impl Daemon {
     pub async fn forget_session_pull_request(
         self: &Arc<Self>,
         rec: &SessionPullRequestRecord,
-    ) -> Result<(), HandlerError> {
+    ) -> Result<(), CommandError> {
         let (session, pr_id) = (&rec.session_id, &rec.pr_id);
         self.forget_monitor_pull_request(session, pr_id).await?;
         let addresses = self.inbox_role_addresses(session.as_str()).await;
@@ -495,7 +528,7 @@ impl Daemon {
                 .store
                 .forget_session_pull_request(session.as_str(), address, pr_id)
                 .await;
-            let removed = removed.map_err(failed(format!("forget pull request {pr_id}")))?;
+            let removed = removed.map_err(store_failed(format!("forget pull request {pr_id}")))?;
             forgotten |= removed.is_some();
             for other in removed.unwrap_or_default() {
                 if other != *session && self.session_is_live(other.as_str()).await {
@@ -504,7 +537,12 @@ impl Daemon {
             }
         }
         if !forgotten {
-            return Err(format!("session {session} has no pull request {pr_id} recorded").into());
+            return Err(CommandError::internal(
+                "",
+                io::Error::other(format!(
+                    "session {session} has no pull request {pr_id} recorded"
+                )),
+            ));
         }
         addresses
             .iter()
@@ -525,18 +563,25 @@ impl Daemon {
         caller: &SessionID,
         session: &SessionID,
         url: &str,
-    ) -> Result<SessionPullRequestRecord, HandlerError> {
+    ) -> Result<SessionPullRequestRecord, CommandError> {
         let session = SessionID::new(session.as_str().trim());
         if session.is_empty() {
-            return Err("pull request report needs a session id".into());
+            return Err(CommandError::internal(
+                "",
+                io::Error::other("pull request report needs a session id"),
+            ));
         }
         if !self
             .session_known_to(caller.as_str(), session.as_str())
             .await
         {
-            return Err(format!("unknown session {session}").into());
+            return Err(CommandError::internal(
+                "",
+                io::Error::other(format!("unknown session {session}")),
+            ));
         }
-        Ok(record_of_url(&session, url)?)
+        record_of_url(&session, url)
+            .map_err(|err| CommandError::internal("", io::Error::other(err)))
     }
 
     async fn pull_request_created(

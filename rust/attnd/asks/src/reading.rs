@@ -1,9 +1,10 @@
 //! An ask as the clients see it, and who gets its answer.
 
+use std::io;
 use std::time::UNIX_EPOCH;
 
 use attn_asks::ask;
-use attn_foundation::command::HandlerError;
+use attn_foundation::command::CommandError;
 use attn_foundation::who::Address;
 use attn_protocol::{AskPart, AskReply, AttachmentOwner};
 use attn_rt::files;
@@ -27,17 +28,25 @@ pub async fn awaits_answer(asked: &Ask) -> bool {
 
 #[methods]
 impl Daemon {
-    pub async fn read_ask(&self, stored: Ask) -> Result<ShownAsk, HandlerError> {
+    pub async fn read_ask(&self, stored: Ask) -> Result<ShownAsk, CommandError> {
         let to_user_at = match &stored.passed_at[..] {
             "" => &stored.created_at,
             passed_at => passed_at,
         };
         let opened_at = parse_rfc3339(to_user_at).ok_or_else(|| {
             let at = quote(to_user_at);
-            format!("ask {} opened at {at}, which is no time", stored.id)
+            CommandError::internal(
+                "read ask",
+                io::Error::other(format!(
+                    "ask {} opened at {at}, which is no time",
+                    stored.id
+                )),
+            )
         })?;
         let markdown = stored.markdown.clone();
-        let parts = files::run(move |_| ask::read(&markdown, opened_at)).await?;
+        let parts = files::run(move |_| ask::read(&markdown, opened_at))
+            .await
+            .map_err(|err| CommandError::internal("read ask", io::Error::other(err)))?;
         self.describe_ask(stored, parts).await
     }
 
@@ -45,7 +54,7 @@ impl Daemon {
         &self,
         stored: Ask,
         mut parts: Vec<AskPart>,
-    ) -> Result<ShownAsk, HandlerError> {
+    ) -> Result<ShownAsk, CommandError> {
         let mut references = self.wire_references(&stored.references);
         for amendment in &stored.amendments {
             parts.push(AskPart {
@@ -94,7 +103,11 @@ impl Daemon {
                 kind: attn_protocol::AttachmentOwnerKind::Ask,
                 id: stored.id.clone(),
             };
-            let files = self.store.owned_attachments(&profile, &owner).await?;
+            let files = self
+                .store
+                .owned_attachments(&profile, &owner)
+                .await
+                .map_err(|err| CommandError::internal("read ask attachments", err))?;
             if !files.is_empty() {
                 wire.reply = Some(AskReply {
                     attachments: Some(files),
