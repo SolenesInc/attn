@@ -632,7 +632,7 @@ impl Daemon {
             });
         }
         let wait = TerminalWaitBlockMessage {
-            until: "prompt".into(),
+            until: attn_protocol::TerminalWaitUntil::Prompt,
             after_block_id: typed.last_block_id,
             ..TerminalWaitBlockMessage::new()
         };
@@ -674,14 +674,14 @@ impl Daemon {
     ) -> Result<Then, HandlerError> {
         let caller = self.terminal_caller(&caller.session).await?;
         let mode = match &*a.mode {
-            "" => "screen".into(),
-            _ => a.mode,
+            "" => attn_protocol::TerminalReadMode::Screen,
+            _ => attn_protocol::TerminalReadMode::from_wire(a.mode),
         };
         if let Some(lines) = a.lines {
             if lines < 1 {
                 return Err(usage(format!("{{lines}} must be positive; got {lines}")).into());
             }
-            if mode != "scrollback" {
+            if mode != attn_protocol::TerminalReadMode::Scrollback {
                 return Err(usage("{lines} reads the scrollback only").into());
             }
         }
@@ -705,16 +705,22 @@ impl Daemon {
         a: TerminalWaitArgs,
     ) -> Result<Then, HandlerError> {
         let caller = self.terminal_caller(&caller.session).await?;
-        if !matches!(&*a.until, "prompt" | "exit") {
-            return Err(usage("{until} must be prompt or exit").into());
-        }
+        let until = match attn_protocol::TerminalWaitUntil::parse_known(&a.until) {
+            Some(
+                until @ (attn_protocol::TerminalWaitUntil::Prompt
+                | attn_protocol::TerminalWaitUntil::Exit),
+            ) => until,
+            _ => return Err(usage("{until} must be prompt or exit").into()),
+        };
         let (ctx, _done) = terminal_deadline(ctx, &a.timeout)?;
         let target = self.terminal_target(&caller, &a.terminal).await?;
         let typed = self.terminals.typed.lock().get(&target.terminal).cloned();
-        let wait = match typed.filter(|typed| a.until == "prompt" && typed.may_still_finish()) {
+        let wait = match typed.filter(|typed| {
+            until == attn_protocol::TerminalWaitUntil::Prompt && typed.may_still_finish()
+        }) {
             Some(typed) => typed.finished_when(),
             None => TerminalWaitBlockMessage {
-                until: a.until,
+                until,
                 ..TerminalWaitBlockMessage::new()
             },
         };
@@ -730,7 +736,7 @@ impl Daemon {
         target: &Target,
         mut wait: TerminalWaitBlockMessage,
     ) -> Result<TerminalWaitResult, HandlerError> {
-        if wait.until == "prompt" && !target.is_shell() {
+        if wait.until == attn_protocol::TerminalWaitUntil::Prompt && !target.is_shell() {
             return Err("prompt rule: wait --until prompt requires a shell; use wait --until exit for an agent".into());
         }
         wait.terminal_id = target.terminal.clone();

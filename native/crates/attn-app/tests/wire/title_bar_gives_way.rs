@@ -73,7 +73,8 @@ fn started(mut message: InitialStateMessage, module: Option<ModuleSourceEvent>, 
     let settings = message.settings.get_or_insert_default();
     settings.insert("modules_enabled".into(), "true".into());
     if let Some(module) = &module {
-        let sidebar = (module.screens.iter()).find(|screen| screen.place == "sidebar");
+        let sidebar = (module.screens.iter())
+            .find(|screen| screen.place == attn_protocol::ModulePlace::Sidebar);
         if let Some(sidebar) = sidebar {
             let named = format!("{}/{}", module.module, sidebar.name);
             settings.insert("sidebar.screen".into(), named);
@@ -270,9 +271,9 @@ fn taking(name: &str, at: &str, steps: &str, own: &str) -> ModuleSourceEvent {
         files: [("bar.luau".to_owned(), script)].into(),
         screens: vec![ModuleScreen {
             name: "bar".into(),
-            place: "title-bar".into(),
+            place: attn_protocol::ModulePlace::TitleBar,
             script: Some("bar.luau".into()),
-            at: Some(at.into()),
+            at: Some(attn_protocol::ModuleAt::from_wire(at)),
             ..ModuleScreen::default()
         }],
         ..ModuleSourceEvent::new()
@@ -524,10 +525,10 @@ fn listing(start: &str) -> ModuleSourceEvent {
         opens: None,
         title: None,
         name: name.into(),
-        place: place.into(),
+        place: attn_protocol::ModulePlace::from_wire(place),
         script: Some(format!("{name}.luau")),
         surface: None,
-        at: at.map(Into::into),
+        at: at.map(attn_protocol::ModuleAt::from_wire),
         ..ModuleScreen::default()
     };
     ModuleSourceEvent {

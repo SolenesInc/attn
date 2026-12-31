@@ -1008,7 +1008,7 @@ pub(super) fn draw_the_ask(world: &mut World) {
         files: BTreeMap::from([("choice.luau".to_owned(), DRAWS_THE_ASK.to_owned())]),
         screens: vec![ModuleScreen {
             name: "choice".into(),
-            place: "tile".into(),
+            place: attn_protocol::ModulePlace::Tile,
             script: Some("choice.luau".into()),
             ..ModuleScreen::default()
         }],

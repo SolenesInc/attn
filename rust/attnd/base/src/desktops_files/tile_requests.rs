@@ -20,7 +20,7 @@ const KEY_NAMES: &[&str] = &[
 
 pub fn tile_press_request(args: TilePressArgs) -> Result<TileRequestMessage, Refusal> {
     let mut request = TileRequestMessage {
-        action: "press".into(),
+        action: attn_protocol::TileAction::Press,
         ..TileRequestMessage::default()
     };
     if !args.keys.is_empty() {

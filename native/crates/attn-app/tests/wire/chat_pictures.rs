@@ -323,7 +323,7 @@ fn switch_profile(world: &mut World, profile: &str, (pane_id, session): (&str, &
                 desktop_id: desktop,
                 pane_id: pane_id.into(),
                 session_id: session.into(),
-                kind: "chat".into(),
+                kind: attn_protocol::LayoutPaneKind::Chat,
                 ..DesktopPane::default()
             }],
             revision: 2,
@@ -545,7 +545,7 @@ fn an_agents_shot_of_a_chat_out_of_view_waits_for_its_pictures() {
     });
     world.open_desktop();
     world.daemon.emit(TileRequestMessage {
-        action: "shot".into(),
+        action: attn_protocol::TileAction::Shot,
         request_id: "chat".into(),
         desktop_id: "work/desktop_1".into(),
         tile_id: "c".into(),

@@ -119,7 +119,7 @@ fn the_notes_module(version: i64, said: &str) -> ModuleSourceEvent {
         screens: vec![
             ModuleScreen {
                 name: "notes".into(),
-                place: "sidebar".into(),
+                place: attn_protocol::ModulePlace::Sidebar,
                 script: Some("notes.luau".into()),
                 surface: None,
                 ..ModuleScreen::default()
@@ -128,10 +128,10 @@ fn the_notes_module(version: i64, said: &str) -> ModuleSourceEvent {
                 opens: None,
                 title: None,
                 name: "save".into(),
-                place: "title-bar".into(),
+                place: attn_protocol::ModulePlace::TitleBar,
                 script: Some("save.luau".into()),
                 surface: None,
-                at: Some("end".into()),
+                at: Some(attn_protocol::ModuleAt::End),
                 ..ModuleScreen::default()
             },
         ],
@@ -261,7 +261,7 @@ fn the_reply_module() -> ModuleSourceEvent {
         files: BTreeMap::from([("reply.luau".to_owned(), REPLY.to_owned())]),
         screens: vec![ModuleScreen {
             name: "reply".into(),
-            place: "sidebar".into(),
+            place: attn_protocol::ModulePlace::Sidebar,
             script: Some("reply.luau".into()),
             surface: None,
             ..ModuleScreen::default()
@@ -394,7 +394,7 @@ fn a_module_screen_draws_in_the_persons_colour_scheme_and_its_overrides_and_foll
         files: BTreeMap::from([("inked.luau".to_owned(), INKED.to_owned())]),
         screens: vec![ModuleScreen {
             name: "inked".into(),
-            place: "sidebar".into(),
+            place: attn_protocol::ModulePlace::Sidebar,
             script: Some("inked.luau".into()),
             surface: None,
             ..ModuleScreen::default()
@@ -559,7 +559,7 @@ fn a_list_whose_rows_ignore_the_cursor_shows_that_it_has_the_keyboard() {
         files: BTreeMap::from([("plain.luau".to_owned(), PLAIN_ROWS.to_owned())]),
         screens: vec![ModuleScreen {
             name: "plain".into(),
-            place: "tile".into(),
+            place: attn_protocol::ModulePlace::Tile,
             script: Some("plain.luau".into()),
             ..ModuleScreen::default()
         }],
@@ -835,7 +835,7 @@ fn a_second_module_s_title_bar_button_runs_its_command_and_its_field_outlasts_a_
             result: Some(ModuleCommandRunResult {
                 command: request["command"].as_str().unwrap_or_default().into(),
                 module: request["module"].as_str().unwrap_or_default().into(),
-                outcome: "ok".into(),
+                outcome: attn_protocol::ModuleCommandOutcome::Ok,
                 run_id: run.as_str().unwrap_or_default().into(),
                 ..ModuleCommandRunResult::default()
             }),
@@ -869,7 +869,7 @@ fn a_second_module_s_title_bar_button_runs_its_command_and_its_field_outlasts_a_
             result: Some(ModuleCommandRunResult {
                 command: request["command"].as_str().unwrap_or_default().into(),
                 module: request["module"].as_str().unwrap_or_default().into(),
-                outcome: "unknown".into(),
+                outcome: attn_protocol::ModuleCommandOutcome::Unknown,
                 reason: Some("the program ended before it answered".into()),
                 run_id: request["run_id"].as_str().unwrap_or_default().into(),
                 ..ModuleCommandRunResult::default()
@@ -1028,7 +1028,7 @@ fn a_module_screens_keys_hear_typed_composed_and_pasted_text_and_a_pasted_pictur
         files: BTreeMap::from([("draft.luau".to_owned(), HEARS_TEXT.to_owned())]),
         screens: vec![ModuleScreen {
             name: "draft".into(),
-            place: "tile".into(),
+            place: attn_protocol::ModulePlace::Tile,
             script: Some("draft.luau".into()),
             surface: None,
             ..ModuleScreen::default()
@@ -1071,7 +1071,7 @@ fn typing_after_a_picture_is_pasted_into_a_module_screens_field_goes_on_into_the
         files: BTreeMap::from([("paste.luau".to_owned(), PASTE_REPLY.to_owned())]),
         screens: vec![ModuleScreen {
             name: "paste".into(),
-            place: "tile".into(),
+            place: attn_protocol::ModulePlace::Tile,
             script: Some("paste.luau".into()),
             surface: None,
             ..ModuleScreen::default()
@@ -1122,7 +1122,7 @@ fn at_the_notes_field() -> World {
             result: Some(ModuleCommandRunResult {
                 command: request["command"].as_str().unwrap_or_default().into(),
                 module: request["module"].as_str().unwrap_or_default().into(),
-                outcome: "ok".into(),
+                outcome: attn_protocol::ModuleCommandOutcome::Ok,
                 run_id: request["run_id"].as_str().unwrap_or_default().into(),
                 ..ModuleCommandRunResult::default()
             }),
@@ -1306,10 +1306,10 @@ fn the_probe_module(version: i64, script: &str) -> ModuleSourceEvent {
         opens: None,
         title: None,
         name: name.into(),
-        place: place.into(),
+        place: attn_protocol::ModulePlace::from_wire(place),
         script: Some(format!("{name}.luau")),
         surface: None,
-        at: at.map(str::to_owned),
+        at: at.map(attn_protocol::ModuleAt::from_wire),
         ..ModuleScreen::default()
     };
     ModuleSourceEvent {
@@ -1571,7 +1571,7 @@ fn the_chats_module() -> ModuleSourceEvent {
         files: BTreeMap::from([("chats.luau".to_owned(), CHATS.to_owned())]),
         screens: vec![ModuleScreen {
             name: "chats".into(),
-            place: "tile".into(),
+            place: attn_protocol::ModulePlace::Tile,
             script: Some("chats.luau".into()),
             surface: None,
             ..ModuleScreen::default()
@@ -1643,10 +1643,10 @@ fn the_watch_module() -> ModuleSourceEvent {
         opens: None,
         title: None,
         name: name.into(),
-        place: place.into(),
+        place: attn_protocol::ModulePlace::from_wire(place),
         script: Some(format!("{name}.luau")),
         surface: None,
-        at: at.map(str::to_owned),
+        at: at.map(attn_protocol::ModuleAt::from_wire),
         ..ModuleScreen::default()
     };
     ModuleSourceEvent {
@@ -1779,10 +1779,10 @@ fn the_runs_module() -> ModuleSourceEvent {
             opens: None,
             title: None,
             name: "runs".into(),
-            place: "title-bar".into(),
+            place: attn_protocol::ModulePlace::TitleBar,
             script: Some("runs.luau".into()),
             surface: None,
-            at: Some("end".into()),
+            at: Some(attn_protocol::ModuleAt::End),
             ..ModuleScreen::default()
         }],
         ..ModuleSourceEvent::new()
@@ -1801,7 +1801,7 @@ fn a_module_command_s_outcome_names_its_run_whether_the_home_answered_or_the_con
             result: Some(ModuleCommandRunResult {
                 command: request["command"].as_str().unwrap_or_default().into(),
                 module: request["module"].as_str().unwrap_or_default().into(),
-                outcome: "ok".into(),
+                outcome: attn_protocol::ModuleCommandOutcome::Ok,
                 run_id: request["run_id"].as_str().unwrap_or_default().into(),
                 ..ModuleCommandRunResult::default()
             }),
@@ -1874,7 +1874,7 @@ fn the_programs_module() -> ModuleSourceEvent {
         files: BTreeMap::from([("panel.luau".to_owned(), PROGRAMS.to_owned())]),
         screens: vec![ModuleScreen {
             name: "panel".into(),
-            place: "tile".into(),
+            place: attn_protocol::ModulePlace::Tile,
             script: Some("panel.luau".into()),
             ..ModuleScreen::default()
         }],
@@ -1889,7 +1889,7 @@ fn programs_of(profile: &str, module: &str, states: &[(&str, &str)]) -> ModulePr
         programs: (states.iter())
             .map(|(program, state)| ModuleScreenProgram {
                 program: (*program).into(),
-                state: (*state).into(),
+                state: attn_protocol::ModuleProgramStatus::from_wire(*state),
             })
             .collect(),
         ..ModuleProgramsEvent::new()
@@ -1981,7 +1981,7 @@ fn titled_module(module: &str, title: &str, screens: &[(&str, Option<&str>)]) ->
             .map(|(name, title)| ModuleScreen {
                 name: (*name).into(),
                 title: title.map(str::to_owned),
-                place: "tile".into(),
+                place: attn_protocol::ModulePlace::Tile,
                 script: Some("still.luau".into()),
                 surface: None,
                 ..ModuleScreen::default()

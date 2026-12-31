@@ -340,7 +340,7 @@ pub(crate) fn open(state: &mut State, tx: &mut Tx) {
             desktop_id,
             tile_id,
             tile_kind: KIND.into(),
-            edge: "right".into(),
+            edge: attn_protocol::LayoutDockEdge::Right,
             tile_share: Some(TILE_SHARE),
             ..DesktopDockTileMessage::new()
         },

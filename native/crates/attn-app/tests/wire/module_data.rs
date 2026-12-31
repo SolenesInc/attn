@@ -30,7 +30,7 @@ fn the_tasks_module() -> ModuleSourceEvent {
         ]),
         screens: vec![ModuleScreen {
             name: "tasks".into(),
-            place: "tile".into(),
+            place: attn_protocol::ModulePlace::Tile,
             script: Some("tasks.luau".into()),
             surface: None,
             ..ModuleScreen::default()
@@ -262,7 +262,7 @@ fn the_inbox_module() -> ModuleSourceEvent {
         files: BTreeMap::from([("inbox.luau".to_owned(), INBOX.to_owned())]),
         screens: vec![ModuleScreen {
             name: "inbox".into(),
-            place: "sidebar".into(),
+            place: attn_protocol::ModulePlace::Sidebar,
             script: Some("inbox.luau".into()),
             ..ModuleScreen::default()
         }],
@@ -396,7 +396,7 @@ return {
         files: BTreeMap::from([("inbox.luau".to_owned(), WRITER.to_owned())]),
         screens: vec![ModuleScreen {
             name: "inbox".into(),
-            place: "sidebar".into(),
+            place: attn_protocol::ModulePlace::Sidebar,
             script: Some("inbox.luau".into()),
             ..ModuleScreen::default()
         }],

@@ -133,7 +133,7 @@ fn start(setup: Setup) -> World {
                 pane_id: "p1".into(),
                 runtime_id: "r1".into(),
                 session_id: "s1".into(),
-                kind: "agent".into(),
+                kind: attn_protocol::LayoutPaneKind::Agent,
                 ..DesktopPane::default()
             }],
             revision: 1,

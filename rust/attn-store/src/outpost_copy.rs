@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, HashSet};
 
-use attn_protocol::{CopyRow, SessionID};
+use attn_protocol::{CopyRow, CopyTable, SessionID};
 use attn_rt::golang;
 use rusqlite::types::{Value, ValueRef};
 use rusqlite::{Connection, OptionalExtension, Params, params_from_iter};
@@ -9,11 +9,6 @@ use crate::error::{Doing, Result, StoreError};
 use crate::mirror_db::MirrorTable;
 use crate::sql::Sql;
 use crate::store::Store;
-
-pub(crate) const SESSIONS: &str = "sessions";
-pub(crate) const SETTINGS: &str = "settings";
-pub(crate) const TERMINAL_BINDINGS: &str = "terminal_bindings";
-pub(crate) const APPROVAL_RULES: &str = "approval_rules";
 
 /// Copies for an outpost, and the entries to acknowledge once it has them.
 #[derive(Debug, Clone, Default)]
@@ -57,33 +52,33 @@ pub(crate) fn current_copy_rows(
     entry: &OutboxEntry,
     carried: &HashSet<SessionID>,
 ) -> Result<Vec<CopyRow>> {
-    let (table, key) = (entry.table.as_str(), entry.key.as_str());
-    let row = match table {
-        SETTINGS => copy_row(
+    let key = entry.key.as_str();
+    let row = match CopyTable::parse_known(entry.table.as_str()) {
+        Some(CopyTable::Settings) => copy_row(
             home,
-            table,
+            CopyTable::Settings,
             key,
             "SELECT * FROM settings WHERE key = ?",
             [key],
         )?,
-        SESSIONS => copy_row(
+        Some(CopyTable::Sessions) => copy_row(
             home,
-            table,
+            CopyTable::Sessions,
             key,
             "SELECT * FROM sessions WHERE id = ? AND host = ? AND closed_at = ''",
             [key, host],
         )?,
-        APPROVAL_RULES => copy_row(
+        Some(CopyTable::ApprovalRules) => copy_row(
             home,
-            table,
+            CopyTable::ApprovalRules,
             key,
             "SELECT * FROM approval_rules WHERE id = ?",
             [key],
         )?,
-        TERMINAL_BINDINGS => {
+        Some(CopyTable::TerminalBindings) => {
             let row = copy_row(
                 home,
-                table,
+                CopyTable::TerminalBindings,
                 key,
                 "SELECT b.* FROM terminal_bindings b JOIN sessions s ON s.id = b.session_id WHERE b.terminal_id = ? AND s.host = ? AND s.closed_at = ''",
                 [key, host],
@@ -98,18 +93,18 @@ pub(crate) fn current_copy_rows(
             }
             let owner = copy_row(
                 home,
-                SESSIONS,
+                CopyTable::Sessions,
                 &session,
                 "SELECT * FROM sessions WHERE id = ? AND closed_at = ''",
                 [&session],
             )?;
             return Ok(vec![owner, row]);
         }
-        unknown => {
+        Some(CopyTable::Unrecognized(_)) | None => {
             return Err(StoreError::new(format!(
                 "outpost outbox entry {} names unknown table {}",
                 entry.id,
-                golang::quote(unknown)
+                golang::quote(&entry.table)
             )));
         }
     };
@@ -118,7 +113,7 @@ pub(crate) fn current_copy_rows(
 
 pub(crate) fn copy_row(
     home: &Connection,
-    table: &str,
+    table: CopyTable,
     key: &str,
     query: &str,
     params: impl Params,
@@ -132,7 +127,7 @@ pub(crate) fn copy_row(
         })
         .optional()?;
     Ok(CopyRow {
-        table: table.into(),
+        table,
         key: key.into(),
         columns,
         seq: 0,

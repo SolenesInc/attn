@@ -57,7 +57,6 @@ impl From<StoreError> for AddVentError {
 
 pub(crate) const VENT_COLUMNS: &str = "id, profile_id, session_id, kind, turn, text, context, created_at, withdrawn_at, dismissed_at, planted_seed_id, sent_at, EXISTS (SELECT 1 FROM analytics_outbox WHERE stream = 'vent' AND seq = vents.outbox_seq AND sent_at IS NULL)";
 const VENT_STREAM: &str = "vent";
-const KIND_ATTN: &str = "attn";
 const DELETE_UNSENT_RECORD: &str = "DELETE FROM analytics_outbox WHERE stream = ? AND sent_at IS NULL AND seq = (SELECT outbox_seq FROM vents WHERE id = ?)";
 
 fn not_found() -> StoreError {
@@ -77,7 +76,7 @@ fn vent_row(row: &Row) -> rusqlite::Result<(Vent, String)> {
         id: row.get(0)?,
         profile_id: row.get(1)?,
         session_id: row.get(2)?,
-        kind: row.get(3)?,
+        kind: VentKind::from_wire(row.get::<String>(3)?),
         turn: row.get(4)?,
         text: row.get(5)?,
         context: VentContext::default(),
@@ -118,7 +117,7 @@ impl Store {
                 let taken: String = tx.value(
                     "INSERT INTO vents (id, profile_id, session_id, kind, turn, text, context, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (session_id, turn) WHERE withdrawn_at IS NULL DO UPDATE SET id = id RETURNING id",
-                    params![vent.id, vent.profile_id, vent.session_id, vent.kind, vent.turn, vent.text, context, golang::sortable(created)],
+                    params![vent.id, vent.profile_id, vent.session_id, vent.kind.as_str(), vent.turn, vent.text, context, golang::sortable(created)],
                 )?;
                 if taken != vent.id {
                     return Ok(Some(taken));
@@ -203,10 +202,10 @@ impl Store {
                     .value("SELECT sent_at FROM vents WHERE id = ?", [&id])
                     .optional()?
                     .ok_or_else(not_found)?;
-                if sent.is_some() && kind != KIND_ATTN {
+                if sent.is_some() && kind != VentKind::Attn.as_str() {
                     return Err(already_sent());
                 }
-                if kind != KIND_ATTN {
+                if kind != VentKind::Attn.as_str() {
                     tx.exec(DELETE_UNSENT_RECORD, params![VENT_STREAM, id])?;
                     tx.exec("UPDATE vents SET outbox_seq = NULL WHERE id = ?", [&id])?;
                 }
@@ -340,7 +339,7 @@ impl Store {
                     .value(
                         "SELECT sent_at FROM vents WHERE id = ? AND kind = ? AND withdrawn_at IS NULL AND NOT EXISTS (
 		SELECT 1 FROM analytics_outbox WHERE stream = ? AND seq = vents.outbox_seq AND sent_at IS NULL)",
-                        params![id, KIND_ATTN, VENT_STREAM],
+                        params![id, VentKind::Attn.as_str(), VENT_STREAM],
                     )
                     .optional()?;
                 match sent {

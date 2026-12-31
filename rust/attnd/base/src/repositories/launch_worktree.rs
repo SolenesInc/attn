@@ -67,9 +67,13 @@ pub enum WorktreeStep {
     AfterCreate(String),
 }
 
-pub fn step(kind: &str, label: String, does: WorktreeStep) -> (LaunchStep, WorktreeStep) {
+pub fn step(
+    kind: attn_protocol::LaunchStepKind,
+    label: String,
+    does: WorktreeStep,
+) -> (LaunchStep, WorktreeStep) {
     let step = LaunchStep {
-        kind: kind.into(),
+        kind,
         label,
         ..LaunchStep::default()
     };

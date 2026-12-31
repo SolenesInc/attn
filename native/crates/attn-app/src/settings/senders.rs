@@ -153,8 +153,8 @@ fn mcp_endpoint(url: &str, t: &Tokens) -> SettingItem {
 }
 
 fn paired_sender(sender: &PairedSender, t: &Tokens) -> SettingItem {
-    let kind_label = match sender.kind.as_deref() {
-        Some("mcp") => "MCP client",
+    let kind_label = match sender.kind {
+        Some(attn_protocol::ClientKind::Mcp) => "MCP client",
         _ => "Paired sender",
     };
     let used = sender.last_used_at.as_deref().map_or_else(

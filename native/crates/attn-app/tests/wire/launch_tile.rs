@@ -15,9 +15,9 @@ const STARTED: &str = "2026-11-12T09:00:00Z";
 
 fn step(kind: &str, label: &str, state: &str) -> LaunchStep {
     LaunchStep {
-        kind: kind.into(),
+        kind: attn_protocol::LaunchStepKind::from_wire(kind),
         label: label.into(),
-        state: state.into(),
+        state: attn_protocol::LaunchStepState::from_wire(state),
         started_at: (state != "pending").then(|| STARTED.into()),
         finished_at: (state == "done" || state == "failed")
             .then(|| "2026-11-12T09:00:00.150Z".into()),
@@ -558,7 +558,7 @@ fn a_launching_tile_on_another_desktop_does_not_tick_while_hidden() {
             pane_id: "t2".into(),
             runtime_id: "r2".into(),
             session_id: "s2".into(),
-            kind: "agent".into(),
+            kind: attn_protocol::LayoutPaneKind::Agent,
             title: "idle".into(),
         }],
         ..Desktop::default()

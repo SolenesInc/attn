@@ -53,7 +53,7 @@ fn runs_of(script: &str) -> ModuleSourceEvent {
         files: BTreeMap::from([("runs.luau".to_owned(), script.to_owned())]),
         screens: vec![ModuleScreen {
             name: "runs".into(),
-            place: "sidebar".into(),
+            place: attn_protocol::ModulePlace::Sidebar,
             script: Some("runs.luau".into()),
             surface: None,
             ..ModuleScreen::default()
@@ -436,7 +436,7 @@ return {
         files: BTreeMap::from([("tile.luau".to_owned(), FORWARD.to_owned())]),
         screens: vec![ModuleScreen {
             name: "tile".into(),
-            place: "tile".into(),
+            place: attn_protocol::ModulePlace::Tile,
             script: Some("tile.luau".into()),
             ..ModuleScreen::default()
         }],

@@ -272,7 +272,7 @@ fn dock(state: &mut State, page: TileKey, closed: Closed, tx: &mut Tx) {
             desktop_id,
             tile_id: TILE_ID.into(),
             tile_kind: KIND.into(),
-            edge: "right".into(),
+            edge: attn_protocol::LayoutDockEdge::Right,
             ..DesktopDockTileMessage::new()
         },
         move |state, answer, tx| match answer.outcome() {

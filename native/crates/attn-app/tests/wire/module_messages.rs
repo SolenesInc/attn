@@ -77,7 +77,7 @@ fn board(script: &str) -> World {
         files: BTreeMap::from([("board.luau".to_owned(), script.to_owned())]),
         screens: vec![ModuleScreen {
             name: "board".into(),
-            place: "tile".into(),
+            place: attn_protocol::ModulePlace::Tile,
             script: Some("board.luau".into()),
             ..ModuleScreen::default()
         }],
@@ -121,7 +121,7 @@ fn agent_presses(world: &mut World, with: TileRequestMessage) {
         request_id: "press".into(),
         desktop_id: "d1".into(),
         tile_id: "module-tile".into(),
-        action: "press".into(),
+        action: attn_protocol::TileAction::Press,
         ..with
     });
     let answer = answer.expect("the window answers the agent");

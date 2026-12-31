@@ -77,7 +77,7 @@ fn the_probe_module(version: i64, script: &str) -> ModuleSourceEvent {
             .iter()
             .map(|(name, place)| ModuleScreen {
                 name: (*name).into(),
-                place: (*place).into(),
+                place: attn_protocol::ModulePlace::from_wire(*place),
                 script: Some(format!("{name}.luau")),
                 ..ModuleScreen::default()
             })

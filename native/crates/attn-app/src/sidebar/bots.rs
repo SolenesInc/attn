@@ -406,7 +406,7 @@ fn confirm_remove(state: &mut State, tx: &mut Tx) {
         },
         move |state: &mut State, answer: Answer, tx: &mut Tx| {
             match answer.parse::<attn_protocol::CommandOutcomeEvent>() {
-                Some(said) if said.outcome == "ok" => {
+                Some(said) if said.outcome == attn_protocol::CommandOutcome::Ok => {
                     close_bot_page_tiles(state, &bot_id, tx);
                 }
                 Some(said) => {

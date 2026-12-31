@@ -32,7 +32,7 @@ fn tables(profile: &str, title: &str) -> ModuleSourceEvent {
         screens: vec![ModuleScreen {
             name: "grid".into(),
             title: Some("Grid".into()),
-            place: "tile".into(),
+            place: attn_protocol::ModulePlace::Tile,
             script: Some("grid.luau".into()),
             ..ModuleScreen::default()
         }],
@@ -74,7 +74,7 @@ fn ended(request: &Request, outcome: &str, reason: Option<&str>, result: Option<
         result: Some(ModuleCommandRunResult {
             command: request["command"].as_str().unwrap_or_default().into(),
             module: request["module"].as_str().unwrap_or_default().into(),
-            outcome: outcome.into(),
+            outcome: attn_protocol::ModuleCommandOutcome::from_wire(outcome),
             reason: reason.map(str::to_owned),
             result,
             run_id: request["run_id"].as_str().unwrap_or_default().into(),

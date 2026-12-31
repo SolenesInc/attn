@@ -16,7 +16,7 @@ pub(crate) fn pane(id: &str, runtime: &str) -> DesktopPane {
         pane_id: id.into(),
         runtime_id: runtime.into(),
         title: format!("Agent {id}"),
-        kind: "agent".into(),
+        kind: attn_protocol::LayoutPaneKind::Agent,
         ..DesktopPane::default()
     }
 }
@@ -153,7 +153,7 @@ pub(crate) fn row(world: &mut World, y: usize) -> String {
 #[test]
 fn a_chat_pane_holds_no_terminal_so_the_app_sizes_and_attaches_none() {
     let chat = DesktopPane {
-        kind: "chat".into(),
+        kind: attn_protocol::LayoutPaneKind::Chat,
         session_id: "s1".into(),
         ..pane("c1", "")
     };

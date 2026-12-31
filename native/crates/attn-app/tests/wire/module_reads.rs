@@ -50,7 +50,7 @@ fn the_files_module() -> ModuleSourceEvent {
         files: BTreeMap::from([("table.luau".to_owned(), TABLE.to_owned())]),
         screens: vec![ModuleScreen {
             name: "table".into(),
-            place: "tile".into(),
+            place: attn_protocol::ModulePlace::Tile,
             script: Some("table.luau".into()),
             ..ModuleScreen::default()
         }],

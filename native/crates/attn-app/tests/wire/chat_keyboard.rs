@@ -42,7 +42,7 @@ fn vim_chats() -> World {
             desktop_id: desktop.id.clone(),
             pane_id: "e".into(),
             session_id: "sess-term".into(),
-            kind: "agent".into(),
+            kind: attn_protocol::LayoutPaneKind::Agent,
             runtime_id: "rt-term".into(),
             ..DesktopPane::default()
         });

@@ -198,7 +198,7 @@ fn world_recently(
                 runtime_id: "rt-p1".into(),
                 session_id: "s-p1".into(),
                 title: "Agent p1".into(),
-                kind: "agent".into(),
+                kind: attn_protocol::LayoutPaneKind::Agent,
             }],
             profile_id: "work".into(),
             ..Desktop::default()

@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use attn_protocol::{CopyRow, SessionID};
+use attn_protocol::{CopyRow, CopyTable, SessionID};
 use attn_rt::bus::{Event, log};
 use attn_rt::files::Fs;
 use attn_rt::golang::{self, quote};
@@ -12,9 +12,7 @@ use rusqlite::{Connection, params};
 
 use crate::error::{Doing, Result, StoreError};
 use crate::files::Files;
-use crate::outpost_copy::{
-    OutboxBatch, SESSIONS, TERMINAL_BINDINGS, copy_row, copy_seq, current_copy_rows, query_outbox,
-};
+use crate::outpost_copy::{OutboxBatch, copy_row, copy_seq, current_copy_rows, query_outbox};
 use crate::sql::{Row, Sql};
 use crate::store::{Shared, in_memory};
 
@@ -169,7 +167,7 @@ impl HomeStore {
             let seq = copy_seq(files.home())?;
             let row = copy_row(
                 files.home(),
-                SESSIONS,
+                CopyTable::Sessions,
                 &session,
                 "SELECT * FROM sessions WHERE id = ? AND closed_at = ''",
                 [&session],
@@ -181,7 +179,7 @@ impl HomeStore {
                     ("session_id".to_string(), session.into()),
                 ];
                 rows.push(CopyRow {
-                    table: TERMINAL_BINDINGS.into(),
+                    table: CopyTable::TerminalBindings,
                     key: terminal,
                     columns: Some(columns.into()),
                     seq: 0,
@@ -304,7 +302,7 @@ fn outbox_batch(home: &Connection, host: &str, budget: usize) -> Result<OutboxBa
             break;
         }
         size = grown;
-        let sessions = rows.iter().filter(|row| row.table == SESSIONS);
+        let sessions = rows.iter().filter(|row| row.table == CopyTable::Sessions);
         carried.extend(sessions.map(|row| row.key.clone()));
         batch.ids.push(entry.id);
         batch.rows.append(&mut rows);

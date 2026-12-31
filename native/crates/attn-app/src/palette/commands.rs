@@ -564,7 +564,7 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
                 .describe("Put the module's screen in a tile on this desktop, or go to the tile that shows it"),
             );
         }
-        if screen.place == "sidebar"
+        if screen.place == attn_protocol::ModulePlace::Sidebar
             && crate::setting::on(&facts.settings, crate::sidebar::queue::QUEUE_MODE)
         {
             let shown =
@@ -1291,7 +1291,10 @@ fn shelf_commands(facts: &attn_client::Facts) -> Vec<Command> {
             .describe("Put attn's own shelf back in the title bar")
     });
     (crate::module::screens(facts).into_iter())
-        .filter(|screen| screen.place == "shelf" && shown.as_ref() != Some(&screen.named()))
+        .filter(|screen| {
+            screen.place == attn_protocol::ModulePlace::Shelf
+                && shown.as_ref() != Some(&screen.named())
+        })
         .map(|screen| {
             pick(
                 &format!("module-shelf-{}", screen.named()),

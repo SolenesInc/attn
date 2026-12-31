@@ -151,7 +151,9 @@ fn a_started_program_runs_the_new_files_after_an_install_and_an_undo() {
         event.module == "feed" && event.version == 1
     });
     app.await_event("module_programs", |event: &ModuleProgramsEvent| {
-        event.module == "feed" && event.programs.len() == 1 && event.programs[0].state == "started"
+        event.module == "feed"
+            && event.programs.len() == 1
+            && event.programs[0].state == attn_protocol::ModuleProgramStatus::Started
     });
     let mut pid = await_pid(&app);
 
@@ -204,18 +206,26 @@ fn a_started_program_runs_the_new_files_after_an_install_and_an_undo() {
         app.await_event("module_programs", |event: &ModuleProgramsEvent| {
             event.module == "feed"
                 && event.programs.len() == 1
-                && event.programs[0].state == "started"
+                && event.programs[0].state == attn_protocol::ModuleProgramStatus::Started
         });
         let listed = programs_map(&cli);
         let prog = &listed["adapter"];
-        assert_eq!(prog.state, "starting", "{what}: {prog:?}");
+        assert_eq!(
+            prog.state,
+            attn_protocol::ModuleProgramState::Starting,
+            "{what}: {prog:?}"
+        );
         assert_eq!(prog.pid, Some(pid), "{what}: {prog:?}");
 
         let _ = OpenOptions::new().write(true).open(&gate).unwrap();
         let held = ended.held();
         let listed = programs_map(&cli);
         let prog = &listed["adapter"];
-        assert_eq!(prog.state, "starting", "{what} after exit: {prog:?}");
+        assert_eq!(
+            prog.state,
+            attn_protocol::ModuleProgramState::Starting,
+            "{what} after exit: {prog:?}"
+        );
         assert_eq!(prog.pid, None, "{what} after exit: {prog:?}");
 
         let again: ModuleInstallResult = cli.run("module reload", json!({"module": "feed"}));
@@ -229,7 +239,11 @@ fn a_started_program_runs_the_new_files_after_an_install_and_an_undo() {
         assert_eq!(got_note.trim(), note, "{what}");
         let listed = programs_map(&cli);
         let prog = &listed["adapter"];
-        assert_eq!(prog.state, "running", "{what}: {prog:?}");
+        assert_eq!(
+            prog.state,
+            attn_protocol::ModuleProgramState::Running,
+            "{what}: {prog:?}"
+        );
         assert_eq!(prog.pid, Some(next), "{what}: {prog:?}");
         pid = next;
     }
@@ -238,7 +252,10 @@ fn a_started_program_runs_the_new_files_after_an_install_and_an_undo() {
     w.restart();
     let (app, cli) = (w.app(), w.client());
     let restarted = await_connected_put(&app, "pid");
-    assert_eq!(programs_map(&cli)["adapter"].state, "running");
+    assert_eq!(
+        programs_map(&cli)["adapter"].state,
+        attn_protocol::ModuleProgramState::Running
+    );
     assert_eq!(programs_map(&cli)["adapter"].pid, Some(restarted));
 
     let stop_req = ModuleProgramSetMessage {
@@ -254,7 +271,10 @@ fn a_started_program_runs_the_new_files_after_an_install_and_an_undo() {
         |r: &ModuleProgramSetResultEvent| r.request_id == stop_req.request_id,
     );
     assert!(stopped.success, "{stopped:?}");
-    assert_eq!(stopped.program.unwrap().state, "stopped");
+    assert_eq!(
+        stopped.program.unwrap().state,
+        attn_protocol::ModuleProgramState::Stopped
+    );
 
     let start_req = ModuleProgramSetMessage {
         module: "feed".into(),
@@ -307,14 +327,16 @@ fn modules_start_a_new_program_in_the_version_that_adds_it_and_leave_a_stopped_o
         let listed = programs_map(cli);
         assert_eq!(listed.len(), others.len() + 1, "{after}: {listed:?}");
         assert_eq!(
-            listed["one"].state, "stopped",
+            listed["one"].state,
+            attn_protocol::ModuleProgramState::Stopped,
             "{after}: {:?}",
             listed["one"]
         );
         assert_eq!(listed["one"].pid, None, "{after}: {:?}", listed["one"]);
         for other in others {
             assert_eq!(
-                listed[*other].state, "running",
+                listed[*other].state,
+                attn_protocol::ModuleProgramState::Running,
                 "{after}: {other} {:?}",
                 listed[*other]
             );

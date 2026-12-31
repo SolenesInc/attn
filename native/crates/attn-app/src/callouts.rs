@@ -1,7 +1,8 @@
 use crate::reads::Reads as _;
 use attn_client::Reply;
 use attn_protocol::{
-    CalloutAnchorsRequestMessage, CalloutResultMessage, CalloutShowRequestMessage, CalloutStep,
+    CalloutAnchor, CalloutAnchorsRequestMessage, CalloutResultMessage, CalloutShowRequestMessage,
+    CalloutStep,
 };
 use attn_ui::blocks::{Inline, Stack, pointing_ring};
 use attn_ui::system::{Type, keys_hint, words};
@@ -16,16 +17,16 @@ const CARD: &str = "callout";
 const CARD_WIDTH: f32 = 300.0;
 const GAP: f32 = 14.0;
 
-const FIXED: [&str; 9] = [
-    "sidebar",
-    "home",
-    "commands",
-    "garden",
-    "asks",
-    "desktops",
-    "queue",
-    "crew",
-    "settings-button",
+const FIXED: [CalloutAnchor; 9] = [
+    CalloutAnchor::Sidebar,
+    CalloutAnchor::Home,
+    CalloutAnchor::Commands,
+    CalloutAnchor::Garden,
+    CalloutAnchor::Asks,
+    CalloutAnchor::Desktops,
+    CalloutAnchor::Queue,
+    CalloutAnchor::Crew,
+    CalloutAnchor::SettingsButton,
 ];
 
 pub(crate) struct Callout {
@@ -55,43 +56,43 @@ impl Callout {
     }
 }
 
-fn fixed_keys(state: &State, anchor: &str) -> Vec<String> {
+fn fixed_keys(state: &State, anchor: &CalloutAnchor) -> Vec<String> {
     let home = state
         .facts
         .home_desktop()
         .map(|home| format!("sidebar.desktop.{}", home.id));
-    home.filter(|_| anchor == "home")
+    home.filter(|_| *anchor == CalloutAnchor::Home)
         .into_iter()
         .chain(static_keys(anchor).iter().map(|k| (*k).to_owned()))
         .collect()
 }
 
-fn static_keys(anchor: &str) -> &'static [&'static str] {
+fn static_keys(anchor: &CalloutAnchor) -> &'static [&'static str] {
     match anchor {
-        "sidebar" => &["sidebar", "rail", "queue-bar"],
-        "home" => &["sidebar.home", "rail.home"],
-        "commands" => &["titlebar.commands"],
-        "garden" => &["titlebar.garden"],
-        "asks" => &["titlebar.asks"],
-        "desktops" => &[
+        CalloutAnchor::Sidebar => &["sidebar", "rail", "queue-bar"],
+        CalloutAnchor::Home => &["sidebar.home", "rail.home"],
+        CalloutAnchor::Commands => &["titlebar.commands"],
+        CalloutAnchor::Garden => &["titlebar.garden"],
+        CalloutAnchor::Asks => &["titlebar.asks"],
+        CalloutAnchor::Desktops => &[
             "sidebar.desktops",
             "queue.desktops",
             "rail.desktops",
             "queue-bar.desktops",
         ],
-        "queue" => &["sidebar.queue", "queue-bar.pill"],
-        "settings-button" => &["home.settings"],
+        CalloutAnchor::Queue => &["sidebar.queue", "queue-bar.pill"],
+        CalloutAnchor::SettingsButton => &["home.settings"],
         _ => &[],
     }
 }
 
-fn is_fixed(anchor: &str) -> bool {
-    anchor != "agent" && anchor != "desktop"
+fn is_fixed(anchor: &CalloutAnchor) -> bool {
+    !matches!(anchor, CalloutAnchor::Agent | CalloutAnchor::Desktop)
 }
 
 fn step_keys(state: &State, step: &CalloutStep) -> Vec<String> {
-    match step.anchor.as_str() {
-        "agent" => {
+    match &step.anchor {
+        CalloutAnchor::Agent => {
             let id = step.session_id.clone().unwrap_or_default();
             let mut keys: Vec<String> = crate::sidebar::queue_rows(state)
                 .into_iter()
@@ -108,7 +109,7 @@ fn step_keys(state: &State, step: &CalloutStep) -> Vec<String> {
             keys.push(format!("sidebar.session.{id}"));
             keys
         }
-        "desktop" => vec![format!(
+        CalloutAnchor::Desktop => vec![format!(
             "sidebar.desktop.{}",
             step.desktop_id.clone().unwrap_or_default()
         )],
@@ -141,8 +142,8 @@ pub(crate) fn receive(state: &mut State, reply: &Reply, tx: &mut Tx) -> bool {
 
 fn result(
     request_id: String,
-    on_screen: Vec<String>,
-    missing: Vec<String>,
+    on_screen: Vec<CalloutAnchor>,
+    missing: Vec<CalloutAnchor>,
 ) -> CalloutResultMessage {
     CalloutResultMessage {
         request_id,
@@ -163,7 +164,7 @@ fn showing(state: &State, profile: &str) -> bool {
 fn on_screen(
     state: &State,
     tx: &mut Tx,
-    then: impl FnOnce(&mut State, Vec<String>, &mut Tx) + 'static,
+    then: impl FnOnce(&mut State, Vec<CalloutAnchor>, &mut Tx) + 'static,
 ) {
     let keys: Vec<(usize, String)> = FIXED
         .iter()
@@ -184,7 +185,7 @@ fn on_screen(
             .iter()
             .zip(shown)
             .filter(|(_, shown)| *shown)
-            .map(|(anchor, _)| (*anchor).to_owned())
+            .map(|(anchor, _)| anchor.clone())
             .collect();
         then(state, anchors, tx);
     });
@@ -201,7 +202,7 @@ fn answer_anchors(state: &mut State, request: CalloutAnchorsRequestMessage, tx: 
 }
 
 fn answer_show(state: &mut State, request: CalloutShowRequestMessage, tx: &mut Tx) {
-    let mut anchors: Vec<String> = Vec::new();
+    let mut anchors: Vec<CalloutAnchor> = Vec::new();
     for step in &request.steps {
         if !anchors.contains(&step.anchor) {
             anchors.push(step.anchor.clone());
@@ -216,7 +217,7 @@ fn answer_show(state: &mut State, request: CalloutShowRequestMessage, tx: &mut T
     }
     on_screen(state, tx, move |state, shown, tx| {
         let request_id = request.request_id.clone();
-        let missing: Vec<String> = anchors
+        let missing: Vec<CalloutAnchor> = anchors
             .into_iter()
             .filter(|a| is_fixed(a) && !shown.contains(a))
             .collect();
@@ -268,11 +269,11 @@ fn reveal(state: &mut State, tx: &mut Tx) {
         return;
     };
     let step = callout.step().clone();
-    if !matches!(step.anchor.as_str(), "agent" | "desktop") {
+    if !matches!(step.anchor, CalloutAnchor::Agent | CalloutAnchor::Desktop) {
         return;
     }
     if crate::sidebar::queue_flow(state) {
-        if step.anchor == "agent" {
+        if step.anchor == CalloutAnchor::Agent {
             if let Some(session) = step.session_id.as_deref()
                 && crate::sidebar::queue_automations(state)
                     .finished
@@ -299,7 +300,7 @@ fn reveal(state: &mut State, tx: &mut Tx) {
         .into_iter()
         .find(|k| k.starts_with("sidebar."))
     {
-        if step.anchor == "agent"
+        if step.anchor == CalloutAnchor::Agent
             && let Some(session) = step.session_id.as_deref()
             && crate::sidebar::automations(state)
                 .finished
@@ -324,10 +325,16 @@ fn advance(state: &mut State, tx: &mut Tx) {
     }
     let step = callout.step().clone();
     state.window.callout = None;
-    if let Some(session) = step.session_id.filter(|_| step.anchor == "agent") {
+    if let Some(session) = step
+        .session_id
+        .filter(|_| step.anchor == CalloutAnchor::Agent)
+    {
         state.window.leave_overlay(crate::focus::Overlay::Callout);
         crate::sidebar::open_agent(state, &session, tx);
-    } else if let Some(desktop) = step.desktop_id.filter(|_| step.anchor == "desktop") {
+    } else if let Some(desktop) = step
+        .desktop_id
+        .filter(|_| step.anchor == CalloutAnchor::Desktop)
+    {
         state.window.leave_overlay(crate::focus::Overlay::Callout);
         crate::dispatch::run(state, Action::GoToDesktop { desktop }, tx);
     } else if state
@@ -525,7 +532,10 @@ fn card(state: &State, callout: &Callout, unanchored: bool, t: &Tokens) -> El {
                 .key("callout.end"),
         );
     let missing = unanchored.then(|| {
-        let label = step.label.clone().unwrap_or_else(|| step.anchor.clone());
+        let label = step
+            .label
+            .clone()
+            .unwrap_or_else(|| step.anchor.as_str().to_owned());
         small(format!("{label} isn't on screen"), t.text_secondary).key("callout.unanchored")
     });
     let (next, hint) = if callout.released {

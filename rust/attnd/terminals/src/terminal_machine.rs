@@ -88,7 +88,7 @@ impl Daemon {
     ) -> Result<TerminalText, PartError> {
         let read = self
             .backend
-            .read_text(&ctx, &m.terminal_id, &m.mode, m.lines);
+            .read_text(&ctx, &m.terminal_id, m.mode.as_str(), m.lines);
         let read = read.await?;
         Ok(TerminalText {
             text: read.text,
@@ -108,7 +108,7 @@ impl Daemon {
         m: TerminalWaitBlockMessage,
     ) -> Result<TerminalWaitResult, PartError> {
         let params = WaitBlockParams {
-            until: m.until,
+            until: m.until.as_str().to_owned(),
             first_prompt: m.first_prompt.unwrap_or_default(),
             after_line_id: m.after_line_id.unwrap_or_default() as u64,
             past_prompts: m.past_prompts.unwrap_or_default() as u64,

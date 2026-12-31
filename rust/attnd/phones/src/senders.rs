@@ -138,22 +138,28 @@ pub fn register(f: &mut Features) {
 }
 
 /// The kind that a message names, or the one to take when it names none.
-fn client_kind<'a>(named: &'a Option<String>, unnamed: &'a str) -> Result<&'a str, String> {
-    match named.as_deref().unwrap_or_default() {
-        "" => Ok(unnamed),
-        kind @ (CLIENT_KIND_SENDER | CLIENT_KIND_MCP) => Ok(kind),
-        other => Err(format!(
+fn client_kind<'a>(
+    named: &'a Option<attn_protocol::ClientKind>,
+    unnamed: &'a str,
+) -> Result<&'a str, String> {
+    match named.as_ref() {
+        None => Ok(unnamed),
+        Some(attn_protocol::ClientKind::Unrecognized(other)) if other.is_empty() => Ok(unnamed),
+        Some(kind @ (attn_protocol::ClientKind::Sender | attn_protocol::ClientKind::Mcp)) => {
+            Ok(kind.as_str())
+        }
+        Some(other) => Err(format!(
             "unknown client kind {}; expected {} or {}",
-            quote(other),
+            quote(other.as_str()),
             quote(CLIENT_KIND_SENDER),
             quote(CLIENT_KIND_MCP)
         )),
     }
 }
 
-fn pair_command(kind: &Option<String>) -> &'static str {
-    match kind.as_deref() {
-        Some(CLIENT_KIND_MCP) => "attn client pair",
+fn pair_command(kind: &Option<attn_protocol::ClientKind>) -> &'static str {
+    match kind {
+        Some(attn_protocol::ClientKind::Mcp) => "attn client pair",
         _ => "attn send pair",
     }
 }
@@ -295,7 +301,7 @@ impl Daemon {
             name: name.into(),
             code: new_code(),
             requested_at: rfc3339_nano(self.clock.wall()),
-            kind: Some(kind.into()),
+            kind: Some(attn_protocol::ClientKind::from_wire(kind)),
         };
         let mut pending = self.phones.senders.0.lock().await;
         if let Some(waiting) = &*pending {
@@ -345,7 +351,7 @@ impl Daemon {
             id: Uuid::new_v4().to_string(),
             profile_id: profile_id.clone(),
             name: request.name.clone(),
-            kind: kind.clone(),
+            kind: kind.as_str().to_owned(),
             created_at: rfc3339(self.clock.wall()),
             ..Client::default()
         };
@@ -398,8 +404,8 @@ impl Daemon {
                 .client_name_taken(name)
                 .await?
             {
-                let noun = match waiting.request.kind.as_deref() {
-                    Some(CLIENT_KIND_MCP) => "an MCP client",
+                let noun = match waiting.request.kind {
+                    Some(attn_protocol::ClientKind::Mcp) => "an MCP client",
                     _ => "a sender",
                 };
                 let (profile, name) = (quote(&profile.name), quote(name));

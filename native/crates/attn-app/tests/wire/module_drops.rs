@@ -64,7 +64,7 @@ fn module(version: i64) -> ModuleSourceEvent {
         files: BTreeMap::from([("drops.luau".to_owned(), DROPS.to_owned())]),
         screens: vec![ModuleScreen {
             name: "drops".into(),
-            place: "sidebar".into(),
+            place: attn_protocol::ModulePlace::Sidebar,
             script: Some("drops.luau".into()),
             surface: None,
             ..ModuleScreen::default()

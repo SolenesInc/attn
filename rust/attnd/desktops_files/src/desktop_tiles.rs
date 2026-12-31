@@ -271,7 +271,7 @@ impl Daemon {
                 params: m.tile_params.unwrap_or_default().trim().into(),
                 session_id: m.tile_session_id.unwrap_or_default().trim().into(),
                 anchor_id: m.anchor_id.unwrap_or_default(),
-                edge: m.edge,
+                edge: m.edge.as_str().to_owned(),
                 share: m.tile_share.unwrap_or_default(),
                 keep_active: false,
             };

@@ -403,7 +403,7 @@ fn beside_an_active(other: DesktopPane, agent: &str) -> World {
         desktop_id: "work/desktop_1".into(),
         pane_id: "c".into(),
         session_id: SESSION.into(),
-        kind: "chat".into(),
+        kind: attn_protocol::LayoutPaneKind::Chat,
         ..DesktopPane::default()
     };
     world.daemon.emit(ProfileArrangementChangedMessage {
@@ -437,7 +437,7 @@ fn beside_an_active_chat() -> World {
         desktop_id: "work/desktop_1".into(),
         pane_id: "a".into(),
         session_id: OTHER.into(),
-        kind: "chat".into(),
+        kind: attn_protocol::LayoutPaneKind::Chat,
         ..DesktopPane::default()
     };
     let mut world = beside_an_active(other, "opencode");
@@ -457,7 +457,7 @@ fn beside_an_active_terminal() -> World {
         pane_id: "a".into(),
         runtime_id: "r1".into(),
         session_id: OTHER.into(),
-        kind: "agent".into(),
+        kind: attn_protocol::LayoutPaneKind::Agent,
         ..DesktopPane::default()
     };
     let mut world = beside_an_active(other, "shell");

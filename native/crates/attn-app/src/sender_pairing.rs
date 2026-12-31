@@ -166,8 +166,8 @@ pub(crate) fn view(state: &State, t: &Tokens, layers: &mut Vec<El>) {
     let prompt = &state.window.sender_pairing;
     let deciding = prompt.deciding;
     let profile = profile_name(state);
-    let (title, lead, hint) = match request.kind.as_deref() {
-        Some("mcp") => {
+    let (title, lead, hint) = match request.kind {
+        Some(attn_protocol::ClientKind::Mcp) => {
             let target = profile.map_or_else(
                 || "the selected profile".to_owned(),
                 |name| format!("profile “{name}”"),

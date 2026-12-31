@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use attn_foundation::setting::{self, Class};
-use attn_protocol::{CopyRow, SessionID};
+use attn_protocol::{CopyRow, CopyTable, SessionID};
 use attn_rt::golang::{self, quote};
 use attn_rt::{CancelCtx, pausepoint};
 use rusqlite::Connection;
@@ -10,10 +10,7 @@ use rusqlite::Connection;
 use crate::error::{Doing, Result, StoreError};
 use crate::files::{Files, begin};
 use crate::mirror_db::{MIRROR_TABLES, MirrorTable, load_mirror_state, wipe_mirror};
-use crate::outpost_copy::{
-    APPROVAL_RULES, SESSIONS, SETTINGS, TERMINAL_BINDINGS, delete_mirrored_sessions, table_columns,
-    upsert_copy_row,
-};
+use crate::outpost_copy::{delete_mirrored_sessions, table_columns, upsert_copy_row};
 use crate::session_ledger::finalize_session_cost_in;
 use crate::sql::Sql;
 use crate::store::Shared;
@@ -24,10 +21,10 @@ const COPY_BATCH_STAGED: &str = "copy-batch-staged";
 #[derive(Clone)]
 pub struct MirrorStore(pub(crate) Arc<Shared>);
 
-fn mirror_table(copy_table: &str) -> Option<&'static MirrorTable> {
+fn mirror_table(copy_table: &CopyTable) -> Option<&'static MirrorTable> {
     MIRROR_TABLES
         .iter()
-        .find(|table| table.copy_table == Some(copy_table))
+        .find(|table| table.copy_table.as_ref() == Some(copy_table))
 }
 
 /// The rows of one message in the order they are applied: what a row refers to is there before it.
@@ -44,19 +41,21 @@ impl<'a> Sorted<'a> {
     fn of(rows: &'a [CopyRow]) -> Result<Sorted<'a>> {
         let mut sorted = Sorted::default();
         for row in rows {
-            match row.table.as_str() {
-                SESSIONS if row.columns.is_none() => sorted.deleted_sessions.push(&row.key),
-                SESSIONS => sorted.sessions.push(row),
-                TERMINAL_BINDINGS => sorted.bindings.push(row),
-                SETTINGS if setting::class_of(&row.key) != Class::Home => {
+            match &row.table {
+                CopyTable::Sessions if row.columns.is_none() => {
+                    sorted.deleted_sessions.push(&row.key)
+                }
+                CopyTable::Sessions => sorted.sessions.push(row),
+                CopyTable::TerminalBindings => sorted.bindings.push(row),
+                CopyTable::Settings if setting::class_of(&row.key) != Class::Home => {
                     return Err(StoreError::new(format!(
                         "cannot copy machine setting {}",
                         row.key
                     )));
                 }
-                SETTINGS => sorted.settings.push(row),
-                APPROVAL_RULES => sorted.rules.push(row),
-                unknown => {
+                CopyTable::Settings => sorted.settings.push(row),
+                CopyTable::ApprovalRules => sorted.rules.push(row),
+                CopyTable::Unrecognized(unknown) => {
                     return Err(StoreError::new(format!(
                         "copy row names unknown table {}",
                         quote(unknown)
@@ -175,7 +174,8 @@ impl Files<'_> {
         {
             let seen = self.store.copied_session_seq.lock();
             rows.retain(|row| {
-                row.table != SESSIONS || row.seq >= seen.get(&row.key).copied().unwrap_or_default()
+                row.table != CopyTable::Sessions
+                    || row.seq >= seen.get(&row.key).copied().unwrap_or_default()
             });
         }
         let sorted = Sorted::of(&rows)?;
@@ -190,7 +190,7 @@ impl Files<'_> {
         if resets_analytics {
             clear_analytics_outbox(self.home())?;
         }
-        for row in rows.iter().filter(|row| row.table == SESSIONS) {
+        for row in rows.iter().filter(|row| row.table == CopyTable::Sessions) {
             let mut seen = self.store.copied_session_seq.lock();
             let newest = seen.entry(row.key.clone()).or_default();
             *newest = row.seq.max(*newest);

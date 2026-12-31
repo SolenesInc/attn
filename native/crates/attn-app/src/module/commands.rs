@@ -1483,7 +1483,7 @@ pub(crate) fn outcome_of(answer: Answer) -> Result<(), String> {
     if matches!(&answer, Answer::Reply(reply) if reply.event == "command_outcome")
         && let Some(said) = answer.parse::<CommandOutcomeEvent>()
     {
-        return if said.outcome == "ok" {
+        return if said.outcome == attn_protocol::CommandOutcome::Ok {
             Ok(())
         } else {
             Err(said.reason.unwrap_or_default())

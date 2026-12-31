@@ -6,12 +6,10 @@ use crate::client::Reply;
 use crate::command::{self, Command, Family, Parsed};
 use attn::go::tabwriter;
 use attn_protocol::go_values::{FEATURES, SETTINGS, Setting};
-use attn_protocol::{SettingEntry, SettingsListResult};
+use attn_protocol::{SettingEntry, SettingScope, SettingsListResult};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::io::Read as _;
-
-const SCOPE_PROFILE: &str = "profile";
 
 struct Settings;
 
@@ -192,7 +190,7 @@ fn pattern_matches(pattern: &str, key: &str) -> bool {
 fn settings_table(result: &SettingsListResult) -> String {
     let mut out = String::new();
     for entry in &result.entries {
-        let mut scope = if entry.scope == SCOPE_PROFILE {
+        let mut scope = if entry.scope == SettingScope::Profile {
             format!("profile {}", result.profile.as_deref().unwrap_or(""))
                 .trim()
                 .to_string()

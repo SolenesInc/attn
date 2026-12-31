@@ -45,8 +45,8 @@ pub enum Shows {
 
 impl Pane {
     fn read(sent: &attn_protocol::DesktopPane) -> Pane {
-        let shows = match (sent.kind.as_str(), sent.runtime_id.as_str()) {
-            ("chat", _) => Shows::Chat,
+        let shows = match (&sent.kind, sent.runtime_id.as_str()) {
+            (attn_protocol::LayoutPaneKind::Chat, _) => Shows::Chat,
             (_, "") => Shows::Starting,
             (_, terminal) => Shows::Terminal(terminal.to_owned()),
         };
@@ -85,7 +85,7 @@ impl Desktop {
     /// Whether this is its profile's Home desktop, which the daemon lists only while
     /// surfaces and modules are both on.
     pub fn is_home(&self) -> bool {
-        self.sent.kind == "home"
+        self.sent.kind == attn_protocol::DesktopKind::Home
     }
 }
 
@@ -180,7 +180,8 @@ pub struct Facts {
     pub module_data: Arc<BTreeMap<String, Arc<ModuleData>>>,
     /// Each program's state as screens read it, by module and then program, for the selected
     /// profile.
-    pub module_programs: Arc<BTreeMap<String, BTreeMap<String, String>>>,
+    pub module_programs:
+        Arc<BTreeMap<String, BTreeMap<String, attn_protocol::ModuleProgramStatus>>>,
     /// Load problems of modules in the selected profile, by module.
     pub module_problems: Arc<BTreeMap<String, Vec<ModuleLoadProblem>>>,
     pub desktops: Arc<Vec<Desktop>>,
@@ -370,7 +371,9 @@ impl ModuleSource {
     }
 }
 
-fn states(programs: Vec<ModuleScreenProgram>) -> BTreeMap<String, String> {
+fn states(
+    programs: Vec<ModuleScreenProgram>,
+) -> BTreeMap<String, attn_protocol::ModuleProgramStatus> {
     (programs.into_iter())
         .map(|program| (program.program, program.state))
         .collect()

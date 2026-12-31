@@ -497,7 +497,7 @@ impl Daemon {
         match ran.await {
             Ok(ran) => {
                 event.success = true;
-                event.outcome = Some(ran.outcome.into());
+                event.outcome = Some(attn_protocol::ModuleCommandOutcome::from_wire(ran.outcome));
                 event.reason = Some(ran.reason).filter(|reason| !reason.is_empty());
             }
             Err(err) => event.error = Some(err.to_string()),

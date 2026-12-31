@@ -44,7 +44,7 @@ fn notes() -> ModuleSourceEvent {
         files: BTreeMap::from([("pinned.luau".to_owned(), PINNED.to_owned())]),
         screens: vec![ModuleScreen {
             name: "pinned".into(),
-            place: "chat".into(),
+            place: attn_protocol::ModulePlace::Chat,
             script: Some("pinned.luau".into()),
             ..ModuleScreen::default()
         }],
@@ -263,7 +263,7 @@ fn a_card_whose_screen_is_not_a_chat_screen_or_whose_modules_are_off_shows_its_t
     let mut world = start_with(Daemon::scripted(), chat_session(None), with_modules);
     world.open_desktop();
     let mut tile = notes();
-    tile.screens[0].place = "tile".into();
+    tile.screens[0].place = attn_protocol::ModulePlace::Tile;
     world.daemon.emit(tile);
     seed_arrives(&mut world);
     emit(&mut world, 1, true, timeline(rows(), idle()));

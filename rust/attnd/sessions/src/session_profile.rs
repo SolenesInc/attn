@@ -39,8 +39,10 @@ impl LaunchPlacement {
         LaunchPlacement {
             desktop_id: given(&asked.desktop_id),
             anchor_pane_id: given(&asked.anchor_pane_id),
-            direction: match asked.direction.as_deref() {
-                Some(DIRECTION_HORIZONTAL) => DIRECTION_HORIZONTAL.into(),
+            direction: match asked.direction {
+                Some(attn_protocol::LayoutSplitDirection::Horizontal) => {
+                    DIRECTION_HORIZONTAL.into()
+                }
                 _ => DIRECTION_VERTICAL.into(),
             },
             ask_id: given(&asked.ask_id),

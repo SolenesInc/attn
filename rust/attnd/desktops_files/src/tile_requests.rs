@@ -7,7 +7,7 @@ use attn_foundation::command::{
     CODE_APP_UNAVAILABLE, CODE_BAD_CAPTURE, CODE_NOT_SHOWN, CODE_REFUSED, CODE_WRITE_FAILED,
     Caller, HandlerError, Refusal, refuse,
 };
-use attn_protocol::{TileRequestMessage, TileResultMessage, TileShotWriteMessage};
+use attn_protocol::{TileRefusal, TileRequestMessage, TileResultMessage, TileShotWriteMessage};
 use attn_rt::golang::{decode_base64, duration_string, png};
 use attn_rt::receive::{From, Holds, PartError, Recovery, Rules, everyone};
 use attn_rt::{CancelCtx, files};
@@ -28,15 +28,13 @@ use attnd_state::daemon::websocket::WsClient;
 const TILE_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Why a window does not draw a tile. A later one says more about the tile, because each window that is asked gives its own.
-const REFUSALS: &[&str] = &["not_shown", OTHER_DESKTOP, WINDOW_HIDDEN, COVERED, TERMINAL];
-
-const OTHER_DESKTOP: &str = "other_desktop";
-
-const WINDOW_HIDDEN: &str = "window_hidden";
-
-const COVERED: &str = "covered";
-
-const TERMINAL: &str = "terminal";
+const REFUSALS: &[TileRefusal] = &[
+    TileRefusal::NotShown,
+    TileRefusal::OtherDesktop,
+    TileRefusal::WindowHidden,
+    TileRefusal::Covered,
+    TileRefusal::Terminal,
+];
 
 pub fn register(f: &mut Features) {
     f.commands.app(
@@ -52,9 +50,9 @@ pub fn register(f: &mut Features) {
     f.commands.machine(false, Daemon::write_tile_shot);
 }
 
-fn not_drawn(target: &str, desktops: &str, why: &str) -> String {
+fn not_drawn(target: &str, desktops: &str, why: &TileRefusal) -> String {
     match why {
-        OTHER_DESKTOP => {
+        TileRefusal::OtherDesktop => {
             let on_users = match target.contains('/') {
                 true => ". {attn module open} puts the screen on the user's desktop",
                 false => "",
@@ -63,13 +61,13 @@ fn not_drawn(target: &str, desktops: &str, why: &str) -> String {
                 "attn draws only the tiles of the desktop the user is on, and {target} is on {desktops}{on_users}"
             )
         }
-        WINDOW_HIDDEN => format!(
+        TileRefusal::WindowHidden => format!(
             "attn's window is hidden, minimized or covered, so it does not draw {target}. Try again when the user has the window on screen"
         ),
-        COVERED => format!(
+        TileRefusal::Covered => format!(
             "Home, a panel or a dialog covers the user's desktop in attn's window, so it does not draw {target}. Try again when the user is back on the desktop"
         ),
-        TERMINAL => format!(
+        TileRefusal::Terminal => format!(
             "{target} is a terminal out of the user's view, and attn draws a terminal only in view. {{attn terminal read}} returns its text"
         ),
         _ => format!(
@@ -160,7 +158,7 @@ impl Daemon {
         }
         Err(failed.unwrap_or_else(|| {
             let desktops = desktops.join(" and ");
-            refuse(CODE_NOT_SHOWN, not_drawn(target, &desktops, REFUSALS[why]))
+            refuse(CODE_NOT_SHOWN, not_drawn(target, &desktops, &REFUSALS[why]))
         }))
     }
 

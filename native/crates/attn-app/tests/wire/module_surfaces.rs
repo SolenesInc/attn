@@ -24,7 +24,7 @@ fn the_board_module() -> ModuleSourceEvent {
         files: BTreeMap::from([("module.toml".to_owned(), MANIFEST.to_owned())]),
         screens: vec![ModuleScreen {
             name: "board".into(),
-            place: "sidebar".into(),
+            place: attn_protocol::ModulePlace::Sidebar,
             script: None,
             surface: Some("board".into()),
             ..ModuleScreen::default()
@@ -79,7 +79,7 @@ fn a_surface_screen_draws_its_modules_data_and_a_press_runs_the_modules_own_comm
             result: Some(ModuleCommandRunResult {
                 command: request["command"].as_str().unwrap_or_default().into(),
                 module: request["module"].as_str().unwrap_or_default().into(),
-                outcome: "refused".into(),
+                outcome: attn_protocol::ModuleCommandOutcome::Refused,
                 reason: Some("the board is full".into()),
                 run_id: request["run_id"].as_str().unwrap_or_default().into(),
                 ..ModuleCommandRunResult::default()
@@ -198,7 +198,7 @@ fn a_session_surface_tile_draws_and_sends_surface_action_without_running_a_modul
         message(attn_protocol::SurfaceActionResultEvent {
             request_id: request["request_id"].as_str().map(str::to_owned),
             success: true,
-            outcome: Some("ok".into()),
+            outcome: Some(attn_protocol::ModuleCommandOutcome::Ok),
             ..attn_protocol::SurfaceActionResultEvent::default()
         })
     });
@@ -252,7 +252,7 @@ fn an_agents_clicks_work_in_a_sessions_surface_and_what_they_send_names_the_agen
     world.daemon.on("surface_action", |_| {
         message(attn_protocol::SurfaceActionResultEvent {
             success: true,
-            outcome: Some("ok".into()),
+            outcome: Some(attn_protocol::ModuleCommandOutcome::Ok),
             ..attn_protocol::SurfaceActionResultEvent::default()
         })
     });
@@ -269,7 +269,7 @@ fn an_agents_clicks_work_in_a_sessions_surface_and_what_they_send_names_the_agen
             .bounds(Target::key("tile.tile-surface-sf-demo01.script"))
             .expect("the tile shows");
         let answer = world.agent_asks(TileRequestMessage {
-            action: "press".into(),
+            action: attn_protocol::TileAction::Press,
             request_id: id.into(),
             desktop_id: "d1".into(),
             tile_id: "tile-surface-sf-demo01".into(),
@@ -377,7 +377,7 @@ fn a_late_answer_keeps_newer_typing_and_a_refused_pick_goes_back_in_a_modules_su
                 result: Some(ModuleCommandRunResult {
                     command: "agent.open".into(),
                     module: "board".into(),
-                    outcome: outcome.into(),
+                    outcome: attn_protocol::ModuleCommandOutcome::from_wire(outcome),
                     reason: reason.map(str::to_owned),
                     ..ModuleCommandRunResult::default()
                 }),
@@ -399,7 +399,7 @@ fn a_late_answer_keeps_newer_typing_and_a_refused_pick_goes_back_in_a_sessions_s
         |outcome, reason| {
             message(attn_protocol::SurfaceActionResultEvent {
                 success: true,
-                outcome: Some(outcome.into()),
+                outcome: Some(attn_protocol::ModuleCommandOutcome::from_wire(outcome)),
                 reason: reason.map(str::to_owned),
                 ..attn_protocol::SurfaceActionResultEvent::default()
             })
@@ -448,7 +448,7 @@ fn a_session_surface_linked_from_an_ask_draws_beside_the_question() {
         message(attn_protocol::SurfaceActionResultEvent {
             request_id: request["request_id"].as_str().map(str::to_owned),
             success: true,
-            outcome: Some("ok".into()),
+            outcome: Some(attn_protocol::ModuleCommandOutcome::Ok),
             ..attn_protocol::SurfaceActionResultEvent::default()
         })
     });

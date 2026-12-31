@@ -37,7 +37,7 @@ fn plain_vent() -> Vent {
     Vent {
         id: "v-new".into(),
         session_id: "s1".into(),
-        kind: "attn".into(),
+        kind: attn_protocol::VentKind::Attn,
         text: "`attn seed tend s-f68sja` refused: held by a session that ended two hours ago."
             .into(),
         created_at: "2026-10-24T14:02:11Z".into(),
@@ -139,7 +139,7 @@ fn serve_vents(daemon: &Daemon, vents: Vents) {
             .iter_mut()
             .filter(|v| v.id == vent_id(r))
         {
-            v.send = send.then(|| "queued".into());
+            v.send = send.then_some(attn_protocol::VentSend::Queued);
         }
         vec![
             message(SetVentSendResultMessage {
@@ -163,7 +163,7 @@ fn serve_vents(daemon: &Daemon, vents: Vents) {
             if kind == "tools" {
                 v.send = None;
             }
-            v.kind = kind.clone();
+            v.kind = attn_protocol::VentKind::from_wire(&kind);
         }
         vec![
             message(SetVentKindResultMessage {
@@ -638,7 +638,7 @@ fn with_sharing_off_every_vent_is_kept_here_and_x_does_nothing() {
 #[test]
 fn a_vent_queued_earlier_waits_for_sharing_and_x_keeps_it_here() {
     let queued = Vent {
-        send: Some("queued".into()),
+        send: Some(attn_protocol::VentSend::Queued),
         ..plain_vent()
     };
     let mut world = sharing(&[("analytics.share_vents", "true")], status(), vec![queued]);
@@ -696,7 +696,7 @@ fn x_sends_a_vent_x_again_keeps_it_and_u_undoes() {
 #[test]
 fn a_tool_vent_stays_here_until_s_files_it_under_attn_and_u_puts_it_back_in_the_queue() {
     let tools = Vent {
-        kind: "tools".into(),
+        kind: attn_protocol::VentKind::Tools,
         ..plain_vent()
     };
     let mut world = sharing(

@@ -87,7 +87,7 @@ fn desktop_of(app: &App) -> Desktop {
         .as_ref()
         .expect("desktops")
         .iter()
-        .find(|d| d.kind != "home")
+        .find(|d| d.kind != attn_protocol::DesktopKind::Home)
         .expect("one desktop")
         .clone()
 }
@@ -174,7 +174,7 @@ fn dock_tile(app: &App, desktop: &Desktop, tile_id: &str, params: &str) {
     let msg = DesktopDockTileMessage {
         anchor_id: Some(anchor),
         desktop_id: desktop.id.clone(),
-        edge: "right".into(),
+        edge: attn_protocol::LayoutDockEdge::Right,
         request_id: req_id.clone(),
         tile_id: tile_id.into(),
         tile_kind: "module".into(),
@@ -457,7 +457,7 @@ fn open_and_module_open_subject_write_tagged_subjects_and_route_home_and_outpost
 
     let ran_module: ModuleCommandRunResult =
         cli.run("module run", json!({"module": "browse", "command": "ping"}));
-    assert_eq!(ran_module.outcome, "ok");
+    assert_eq!(ran_module.outcome, attn_protocol::ModuleCommandOutcome::Ok);
     assert_eq!(ran_module.result, Some(json!({"where": "home"})));
 
     let home_tile_call: Value = cli.run_in(
@@ -549,7 +549,10 @@ fn open_and_module_open_subject_write_tagged_subjects_and_route_home_and_outpost
         offline_run.error
     );
     let offline_result = offline_run.result.expect("offline run result");
-    assert_eq!(offline_result.outcome, "refused");
+    assert_eq!(
+        offline_result.outcome,
+        attn_protocol::ModuleCommandOutcome::Refused
+    );
     assert!(
         offline_result
             .reason

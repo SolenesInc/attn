@@ -243,7 +243,7 @@ fn mcp_client_pairing_shows_mcp_copy_and_sends_captured_expected_profile_id() {
         request: Some(SenderPairingRequest {
             id: "pair-mcp-1".into(),
             name: "claude-code".into(),
-            kind: Some("mcp".into()),
+            kind: Some(attn_protocol::ClientKind::Mcp),
             code: "7319".into(),
             requested_at: "2026-11-02T10:00:00Z".into(),
         }),
@@ -325,7 +325,7 @@ fn profile_change_refusal_refreshes_expected_profile_id_and_allows_retry() {
         request: Some(SenderPairingRequest {
             id: "pair-mcp-retry".into(),
             name: "claude-code".into(),
-            kind: Some("mcp".into()),
+            kind: Some(attn_protocol::ClientKind::Mcp),
             code: "8842".into(),
             requested_at: "2026-11-02T10:00:00Z".into(),
         }),

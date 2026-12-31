@@ -2,7 +2,7 @@ use attn_protocol::OnboardingPath;
 use attn_rt::golang::filepath;
 use attn_transcript::prompts::{cut_at_rune, render_text};
 
-use super::{CHARTER_FILE_NAME, MAX_HANDOFF_BYTES, ONBOARDING_TOUR};
+use super::{CHARTER_FILE_NAME, MAX_HANDOFF_BYTES};
 
 pub const HANDOFFS_DIR_NAME: &str = "handoffs";
 pub const MAX_HELD_SEEDS: usize = 10;
@@ -93,7 +93,10 @@ impl Priming {
             ("notebook_root", &self.notebook_root),
             ("previous_chief", &self.previous_chief),
             ("onboarding", flag(!self.onboarding.is_empty())),
-            ("onboarding_tour", flag(self.onboarding == ONBOARDING_TOUR)),
+            (
+                "onboarding_tour",
+                flag(self.onboarding == OnboardingPath::Tour),
+            ),
             ("agent_tools", flag(self.agent_tools)),
         ];
         render_text("crew", "priming", &values)

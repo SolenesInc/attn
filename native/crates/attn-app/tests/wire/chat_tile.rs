@@ -48,7 +48,7 @@ fn desktop(tree: Value, revision: i64) -> Desktop {
             desktop_id: DESKTOP.into(),
             pane_id: "c".into(),
             session_id: SESSION.into(),
-            kind: "chat".into(),
+            kind: attn_protocol::LayoutPaneKind::Chat,
             ..DesktopPane::default()
         }],
         revision,
@@ -958,7 +958,7 @@ fn a_chat_in_its_own_window_stays_live_while_home_covers_the_desktop_it_left() {
 fn a_chat_on_the_home_desktop_in_front_is_followed() {
     let world = start_with(Daemon::scripted(), chat_session(None), |mut state| {
         for desktop in state.desktops.iter_mut().flatten() {
-            desktop.kind = "home".into();
+            desktop.kind = attn_protocol::DesktopKind::Home;
         }
         state.settings = Some([("modules_enabled".to_owned(), "true".to_owned())].into());
         state
@@ -1395,9 +1395,9 @@ fn older_rows_arriving_above_leave_the_row_being_read_where_it_stands() {
 fn a_chat_still_launching_is_watched_once_its_launch_ends() {
     let starting = SessionLaunch {
         steps: vec![LaunchStep {
-            kind: "harness".into(),
+            kind: attn_protocol::LaunchStepKind::Harness,
             label: "Start OpenCode".into(),
-            state: "running".into(),
+            state: attn_protocol::LaunchStepState::Running,
             ..LaunchStep::default()
         }],
         ..SessionLaunch::default()
@@ -2699,14 +2699,14 @@ fn two_panes(active: &str, revision: i64) -> Desktop {
                 desktop_id: DESKTOP.into(),
                 pane_id: "c".into(),
                 session_id: SESSION.into(),
-                kind: "chat".into(),
+                kind: attn_protocol::LayoutPaneKind::Chat,
                 ..DesktopPane::default()
             },
             DesktopPane {
                 desktop_id: DESKTOP.into(),
                 pane_id: "d".into(),
                 session_id: OTHER_SESSION.into(),
-                kind: "chat".into(),
+                kind: attn_protocol::LayoutPaneKind::Chat,
                 ..DesktopPane::default()
             },
         ],
@@ -3450,14 +3450,14 @@ fn the_palette_shows_compact_this_chat_only_while_a_chat_tile_is_active_and_send
                 desktop_id: DESKTOP.into(),
                 pane_id: "c".into(),
                 session_id: SESSION.into(),
-                kind: "chat".into(),
+                kind: attn_protocol::LayoutPaneKind::Chat,
                 ..DesktopPane::default()
             },
             DesktopPane {
                 desktop_id: DESKTOP.into(),
                 pane_id: "t".into(),
                 session_id: "sess-term".into(),
-                kind: "terminal".into(),
+                kind: attn_protocol::LayoutPaneKind::from_wire("terminal"),
                 ..DesktopPane::default()
             },
         ],
@@ -4960,7 +4960,7 @@ fn an_agents_picture_of_a_chat_leaves_it_where_the_person_scrolled_it_back_to() 
     let before = world.rect(&message);
 
     world.agent_asks(TileRequestMessage {
-        action: "shot".into(),
+        action: attn_protocol::TileAction::Shot,
         request_id: "picture".into(),
         desktop_id: DESKTOP.into(),
         tile_id: "c".into(),

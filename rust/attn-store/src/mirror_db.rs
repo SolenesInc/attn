@@ -2,11 +2,10 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use attn_protocol::SessionID;
+use attn_protocol::{CopyTable, SessionID};
 use rusqlite::{Connection, OptionalExtension};
 
 use crate::error::{Doing, Result};
-use crate::outpost_copy::{APPROVAL_RULES, SESSIONS, SETTINGS, TERMINAL_BINDINGS};
 use crate::sql::{Row, Sql};
 
 pub const MIRROR_DB_FILE_NAME: &str = "mirror.db";
@@ -14,14 +13,14 @@ pub const MIRROR_DB_FILE_NAME: &str = "mirror.db";
 pub(crate) struct MirrorTable {
     pub name: &'static str,
     /// The table's name in a copied row. What runs of a session is not copied: the outpost writes it.
-    pub copy_table: Option<&'static str>,
+    pub copy_table: Option<CopyTable>,
     pub primary_key: &'static str,
 }
 
 pub(crate) const MIRROR_TABLES: [MirrorTable; 5] = [
     MirrorTable {
         name: "terminal_bindings",
-        copy_table: Some(TERMINAL_BINDINGS),
+        copy_table: Some(CopyTable::TerminalBindings),
         primary_key: "terminal_id",
     },
     MirrorTable {
@@ -31,17 +30,17 @@ pub(crate) const MIRROR_TABLES: [MirrorTable; 5] = [
     },
     MirrorTable {
         name: "sessions",
-        copy_table: Some(SESSIONS),
+        copy_table: Some(CopyTable::Sessions),
         primary_key: "id",
     },
     MirrorTable {
         name: "approval_rules",
-        copy_table: Some(APPROVAL_RULES),
+        copy_table: Some(CopyTable::ApprovalRules),
         primary_key: "id",
     },
     MirrorTable {
         name: "settings",
-        copy_table: Some(SETTINGS),
+        copy_table: Some(CopyTable::Settings),
         primary_key: "key",
     },
 ];

@@ -309,7 +309,7 @@ impl Daemon {
             {
                 let mut state = run.state.lock();
                 let told = &mut state.result;
-                told.outcome = recorded.outcome;
+                told.outcome = recorded.outcome.as_str().to_owned();
                 told.reason = optional(&recorded.reason);
                 told.result = recorded.result.as_deref().and_then(kept_json);
                 if told.outcome.is_empty() {
@@ -363,7 +363,7 @@ impl Daemon {
                 command: name.into(),
                 program: of_program.clone(),
                 caller: by.into(),
-                outcome: String::new(),
+                outcome: attn_protocol::ModuleCommandOutcome::default(),
                 reason: String::new(),
                 result: None,
                 started_at: self.clock.now(),

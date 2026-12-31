@@ -1,7 +1,5 @@
 use super::enrollment;
-use super::send::{
-    CLIENT_KIND_MCP, CLIENT_KIND_SENDER, failed, pair_client, print_compact_list, usage,
-};
+use super::send::{failed, pair_client, print_compact_list, usage};
 use super::support::{
     bool_flag, client, has_help_flag, or_dash, parse_flags, parse_interspersed, string_flag,
 };
@@ -10,7 +8,7 @@ use attn::go::flag::FlagSet;
 use attn::go::json;
 use attn::go::quote::quote;
 use attn::go::tabwriter;
-use attn_protocol::{PairedSender, SenderListMessage, SenderUnpairMessage};
+use attn_protocol::{ClientKind, PairedSender, SenderListMessage, SenderUnpairMessage};
 use serde::Serialize;
 use std::fmt::Write as _;
 
@@ -104,13 +102,13 @@ pub(super) fn home_mcp_url(run: &Run<'_>, command: &str) -> Result<String, Stop>
     })
 }
 
-fn parse_kind(raw: &str) -> Result<Option<String>, String> {
+fn parse_kind(raw: &str) -> Result<Option<ClientKind>, String> {
     let kind = raw.trim();
     if kind.is_empty() {
         return Ok(None);
     }
-    match kind {
-        CLIENT_KIND_SENDER | CLIENT_KIND_MCP => Ok(Some(kind.to_string())),
+    match ClientKind::parse_known(kind) {
+        Some(kind @ (ClientKind::Sender | ClientKind::Mcp)) => Ok(Some(kind)),
         _ => Err(format!(
             "invalid --kind {}: expected sender or mcp",
             quote(kind.as_bytes())
@@ -139,9 +137,9 @@ fn format_client_table(clients: &[PairedSender]) -> String {
     for entry in clients {
         let kind = entry
             .kind
-            .as_deref()
-            .filter(|value| !value.is_empty())
-            .unwrap_or(CLIENT_KIND_SENDER);
+            .as_ref()
+            .filter(|value| !value.as_str().is_empty())
+            .unwrap_or(&ClientKind::Sender);
         let _ = writeln!(
             table,
             "{}\t{}\t{}\t{}\t{}",
@@ -167,7 +165,7 @@ fn pair(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
         run,
         "client pair",
         &name,
-        CLIENT_KIND_MCP,
+        ClientKind::Mcp,
         flags.bool("json"),
     )
 }
@@ -277,8 +275,8 @@ mod tests {
     fn parse_kind_accepts_empty_sender_and_mcp() {
         assert_eq!(parse_kind("").unwrap(), None);
         assert_eq!(parse_kind("  ").unwrap(), None);
-        assert_eq!(parse_kind("sender").unwrap(), Some("sender".to_string()));
-        assert_eq!(parse_kind("mcp").unwrap(), Some("mcp".to_string()));
+        assert_eq!(parse_kind("sender").unwrap(), Some(ClientKind::Sender));
+        assert_eq!(parse_kind("mcp").unwrap(), Some(ClientKind::Mcp));
         assert!(parse_kind("other").is_err());
     }
 
@@ -328,7 +326,7 @@ mod tests {
         );
         assert_eq!(
             parse_kind(flags.string("kind")).unwrap(),
-            Some("mcp".to_string())
+            Some(ClientKind::Mcp)
         );
         assert_eq!(flags.string("profile"), "work");
 
@@ -372,7 +370,7 @@ mod tests {
         assert_eq!(flags.string("profile"), "p-123");
         assert_eq!(
             parse_kind(flags.string("kind")).unwrap(),
-            Some("sender".to_string())
+            Some(ClientKind::Sender)
         );
         assert!(flags.bool("json"));
     }
@@ -395,7 +393,7 @@ mod tests {
             PairedSender {
                 id: "c-1".to_string(),
                 name: "claude-desktop".to_string(),
-                kind: Some("mcp".to_string()),
+                kind: Some(ClientKind::Mcp),
                 created_at: "2026-12-21T01:00:00Z".to_string(),
                 last_used_at: Some("2026-12-21T02:00:00Z".to_string()),
             },

@@ -233,7 +233,7 @@ fn a_timer_fills_nothing_and_takes_no_keyboard_while_the_palette_is_open() {
 fn an_agents_key_fills_the_window_as_the_persons_does() {
     let mut world = in_a_tile_beside_an_agent(module("stage", STAGE));
     let answer = world.agent_asks(TileRequestMessage {
-        action: "press".into(),
+        action: attn_protocol::TileAction::Press,
         request_id: "fill".into(),
         desktop_id: "d1".into(),
         tile_id: "module-tile".into(),
@@ -460,7 +460,7 @@ fn filling_over_another_screen() -> World {
     both.files.insert("covered.luau".into(), COVERED.into());
     both.screens.push(ModuleScreen {
         name: "covered".into(),
-        place: "tile".into(),
+        place: attn_protocol::ModulePlace::Tile,
         script: Some("covered.luau".into()),
         ..ModuleScreen::default()
     });
@@ -497,7 +497,7 @@ fn a_covered_screens_timer_takes_neither_the_window_nor_the_keyboard() {
 fn an_agents_press_in_a_covered_screen_takes_neither_the_window_nor_the_keyboard() {
     let mut world = filling_over_another_screen();
     let answer = world.agent_asks(TileRequestMessage {
-        action: "press".into(),
+        action: attn_protocol::TileAction::Press,
         request_id: "fill".into(),
         desktop_id: "d1".into(),
         tile_id: "covered".into(),

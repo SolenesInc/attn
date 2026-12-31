@@ -124,7 +124,7 @@ impl Shown {
             files: BTreeMap::from([("far.luau".to_owned(), script)]),
             screens: vec![ModuleScreen {
                 name: "far".into(),
-                place: place.into(),
+                place: attn_protocol::ModulePlace::from_wire(place),
                 script: Some("far.luau".into()),
                 ..ModuleScreen::default()
             }],
@@ -525,7 +525,7 @@ impl Next {
                             desktop_id: desktop.into(),
                             pane_id: tile.into(),
                             session_id: HOME_SESSION.into(),
-                            kind: "chat".into(),
+                            kind: attn_protocol::LayoutPaneKind::Chat,
                             ..DesktopPane::default()
                         }],
                         revision: 2,
@@ -579,7 +579,7 @@ fn holds_only_its_chat(shown: &mut Shown, next: Next, opens: &Opens) -> Result<(
     }
 
     shown.world.daemon.emit(TileRequestMessage {
-        action: "shot".into(),
+        action: attn_protocol::TileAction::Shot,
         request_id: "covered".into(),
         desktop_id: desktop.into(),
         tile_id: tile.into(),

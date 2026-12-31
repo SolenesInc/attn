@@ -57,7 +57,7 @@ fn a_plugins_module_program_waits_for_a_start_and_stops_when_the_plugin_changes_
     let [program] = &listed.programs[..] else {
         panic!("the module lists {:?}, want its adapter", listed.programs);
     };
-    assert_eq!((&*program.state, program.pid), ("stopped", None));
+    assert_eq!((program.state.as_str(), program.pid), ("stopped", None));
 
     start_adapter(&app, &cli, "v1");
     let ended = w.pause_every("module-program-ended");
@@ -151,7 +151,9 @@ fn turn_modules_off(app: &App, while_it_stops: impl FnOnce()) {
 
 fn await_program(app: &App, state: &str) {
     app.await_event(PROGRAMS, |event: &ModuleProgramsEvent| {
-        event.module == MODULE && event.programs.len() == 1 && event.programs[0].state == state
+        event.module == MODULE
+            && event.programs.len() == 1
+            && event.programs[0].state.as_str() == state
     });
 }
 

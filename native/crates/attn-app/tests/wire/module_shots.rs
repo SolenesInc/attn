@@ -40,7 +40,7 @@ enum DrawnBy {
 fn the_module(drawn_by: DrawnBy) -> ModuleSourceEvent {
     let screen = ModuleScreen {
         name: "board".into(),
-        place: "tile".into(),
+        place: attn_protocol::ModulePlace::Tile,
         ..ModuleScreen::default()
     };
     ModuleSourceEvent {
@@ -94,7 +94,7 @@ fn crashed_beside_an_agent(drawn_by: DrawnBy, theme: &str) -> World {
         profile_id: "work".into(),
         programs: vec![ModuleScreenProgram {
             program: "feed".into(),
-            state: "crashed".into(),
+            state: attn_protocol::ModuleProgramStatus::Crashed,
         }],
         ..ModuleProgramsEvent::new()
     });
@@ -119,7 +119,7 @@ fn shot(world: &mut World) -> image::RgbaImage {
         world,
         "shot",
         TileRequestMessage {
-            action: "shot".into(),
+            action: attn_protocol::TileAction::Shot,
             ..TileRequestMessage::new()
         },
     );
@@ -143,7 +143,7 @@ fn press_at(world: &mut World, id: &str, target: Target) {
         world,
         id,
         TileRequestMessage {
-            action: "press".into(),
+            action: attn_protocol::TileAction::Press,
             at: Some(TilePoint {
                 x: f64::from(x + w / 2.0),
                 y: f64::from(y + h / 2.0),
@@ -325,7 +325,7 @@ fn press_keys(world: &mut World, id: &str, keys: &[&str]) {
         world,
         id,
         TileRequestMessage {
-            action: "press".into(),
+            action: attn_protocol::TileAction::Press,
             keys: Some(keys.iter().map(|&key| key.to_owned()).collect()),
             ..TileRequestMessage::new()
         },
@@ -416,7 +416,7 @@ fn a_press_beyond_the_windows_edge_runs_the_handler_and_takes_no_keyboard() {
             world,
             "add",
             TileRequestMessage {
-                action: "press".into(),
+                action: attn_protocol::TileAction::Press,
                 at: Some(add),
                 ..TileRequestMessage::new()
             },
@@ -427,7 +427,7 @@ fn a_press_beyond_the_windows_edge_runs_the_handler_and_takes_no_keyboard() {
             world,
             "nothing",
             TileRequestMessage {
-                action: "press".into(),
+                action: attn_protocol::TileAction::Press,
                 at: Some(TilePoint { x: 600.0, y: 700.0 }),
                 ..TileRequestMessage::new()
             },
@@ -478,7 +478,7 @@ fn a_tile_in_its_own_window_is_pictured_and_pressed_while_nobody_is_there() {
         &mut world,
         "add",
         TileRequestMessage {
-            action: "press".into(),
+            action: attn_protocol::TileAction::Press,
             at: Some(TilePoint {
                 x: f64::from(x - left + w / 2.0),
                 y: f64::from(y - top + h / 2.0),
@@ -502,7 +502,7 @@ fn a_press_out_of_view_is_answered_once_whenever_the_person_covers_the_desktop()
     for frames in 0.. {
         let mut world = drawn_with(FAR, ONE_TILE);
         world.daemon.emit(TileRequestMessage {
-            action: "press".into(),
+            action: attn_protocol::TileAction::Press,
             request_id: "add".into(),
             desktop_id: "d1".into(),
             tile_id: "module-tile".into(),
@@ -532,7 +532,7 @@ fn a_shot_still_waiting_when_its_tile_moves_to_its_own_window_is_refused() {
     let mut world = drawn_with(WAITS, ONE_TILE);
     world.daemon.on("file_open", |_| Vec::<Value>::new());
     let waiting = world.agent_asks(TileRequestMessage {
-        action: "shot".into(),
+        action: attn_protocol::TileAction::Shot,
         request_id: "late".into(),
         desktop_id: "d1".into(),
         tile_id: "module-tile".into(),
@@ -566,7 +566,7 @@ fn a_tile_drawn_for_an_agent_shows_nothing_and_takes_no_click_drop_or_tab_of_the
     let before = window(&mut world);
 
     world.daemon.emit(TileRequestMessage {
-        action: "shot".into(),
+        action: attn_protocol::TileAction::Shot,
         request_id: "late".into(),
         desktop_id: "d1".into(),
         tile_id: "module-tile".into(),

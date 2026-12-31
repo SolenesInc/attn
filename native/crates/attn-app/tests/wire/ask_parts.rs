@@ -42,7 +42,7 @@ fn helper(script: &str) -> ModuleSourceEvent {
         files: BTreeMap::from([("choice.luau".to_owned(), script.to_owned())]),
         screens: vec![ModuleScreen {
             name: "choice".into(),
-            place: "chat".into(),
+            place: attn_protocol::ModulePlace::Chat,
             script: Some("choice.luau".into()),
             ..ModuleScreen::default()
         }],

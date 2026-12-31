@@ -733,10 +733,10 @@ fn an_agent_on_an_outpost_creates_installs_reloads_and_forks_a_module() {
     let newest = shown_v2.module.versions.last().unwrap();
     assert_eq!(newest.version, 2);
     let maker = newest.made_by.as_ref().unwrap();
-    assert_eq!(maker.kind, "agent");
+    assert_eq!(maker.kind, attn_protocol::ModuleMakerKind::Agent);
     assert_eq!(maker.session_id.as_deref(), Some(session.as_str()));
     let src_v2 = shown_v2.module.source.as_ref().unwrap();
-    assert_eq!(src_v2.kind, "folder");
+    assert_eq!(src_v2.kind, attn_protocol::ModuleOriginKind::Folder);
     assert_eq!(src_v2.machine.as_deref(), Some("studio"));
     assert_eq!(src_v2.path.as_deref(), Some(copied.to_str().unwrap()));
 
@@ -811,7 +811,10 @@ fn an_agent_on_an_outpost_creates_installs_reloads_and_forks_a_module() {
     assert_eq!(tool_installed.module, "feed");
     assert_eq!(tool_installed.version, 4);
     assert!(tool_installed.made && tool_installed.ran);
-    assert_eq!(tool_installed.source.kind, "folder");
+    assert_eq!(
+        tool_installed.source.kind,
+        attn_protocol::ModuleOriginKind::Folder
+    );
     assert_eq!(tool_installed.source.machine.as_deref(), Some("studio"));
     assert_eq!(
         tool_installed.source.path.as_deref(),
@@ -823,7 +826,7 @@ fn an_agent_on_an_outpost_creates_installs_reloads_and_forks_a_module() {
     let newest_v4 = shown_v4.module.versions.last().unwrap();
     assert_eq!(newest_v4.version, 4);
     let maker_v4 = newest_v4.made_by.as_ref().unwrap();
-    assert_eq!(maker_v4.kind, "agent");
+    assert_eq!(maker_v4.kind, attn_protocol::ModuleMakerKind::Agent);
     assert_eq!(maker_v4.session_id.as_deref(), Some(session.as_str()));
 
     expected_files.insert("bin/fetch*".into(), v4_fetch.as_bytes().to_vec());
@@ -928,7 +931,7 @@ fn module_install_update_fork_and_restore_from_git_repositories() {
     assert!(installed.previous_source.is_none());
     assert_eq!(installed.has_tile_screen, Some(true));
     assert_eq!(installed.started, vec!["worker"]);
-    assert_eq!(installed.source.kind, "git");
+    assert_eq!(installed.source.kind, attn_protocol::ModuleOriginKind::Git);
     assert_eq!(installed.source.url.as_deref(), Some(repo_url.as_str()));
     assert_eq!(installed.source.r#ref, None);
     assert_eq!(installed.source.commit.as_deref(), Some(c1.as_str()));
@@ -1053,7 +1056,10 @@ fn module_install_update_fork_and_restore_from_git_repositories() {
     .unwrap();
     let local_install: ModuleInstallResult = cli.run("module install", json!({"source": fork_dir}));
     assert_eq!(local_install.version, 6);
-    assert_eq!(local_install.source.kind, "folder");
+    assert_eq!(
+        local_install.source.kind,
+        attn_protocol::ModuleOriginKind::Folder
+    );
     assert_eq!(
         local_install
             .previous_source
@@ -1085,7 +1091,10 @@ fn module_install_update_fork_and_restore_from_git_repositories() {
 
     let cred_url = server.url_with_credentials("alice", "s3cr3t-tok", "pulse.git");
     let cred_install: ModuleInstallResult = cli.run("module install", json!({"source": cred_url}));
-    assert_eq!(cred_install.source.kind, "git");
+    assert_eq!(
+        cred_install.source.kind,
+        attn_protocol::ModuleOriginKind::Git
+    );
     let recorded_url = cred_install.source.url.as_deref().unwrap();
     assert!(recorded_url.contains("REDACTED"));
     assert!(!recorded_url.contains("s3cr3t-tok"));

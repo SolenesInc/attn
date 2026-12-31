@@ -373,9 +373,9 @@ fn each_semantic_channel_triggers_on_transition_and_respects_exclusions() {
     let mut s4_launch = session("s4", "launching");
     s4_launch.launch = Some(SessionLaunch {
         steps: vec![LaunchStep {
-            kind: "terminal".into(),
+            kind: attn_protocol::LaunchStepKind::Terminal,
             label: "Start Claude".into(),
-            state: "failed".into(),
+            state: attn_protocol::LaunchStepState::Failed,
             error: Some("spawn failed".into()),
             ..LaunchStep::default()
         }],

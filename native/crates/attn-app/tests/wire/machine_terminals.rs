@@ -34,7 +34,7 @@ fn pane(id: &str, runtime: &str, session: &str) -> DesktopPane {
         pane_id: id.into(),
         runtime_id: runtime.into(),
         session_id: session.into(),
-        kind: "shell".into(),
+        kind: attn_protocol::LayoutPaneKind::from_wire("shell"),
         ..DesktopPane::default()
     }
 }
@@ -495,7 +495,7 @@ fn one_hidden() -> (InitialStateMessage, InitialStateMessage) {
                 "d1",
                 1,
                 DesktopPane {
-                    kind: "agent".into(),
+                    kind: attn_protocol::LayoutPaneKind::Agent,
                     ..pane("t-agent", "rl", "agent")
                 },
                 false,
@@ -853,7 +853,7 @@ fn a_peek_at_this_machines_shelved_agent_reads_and_replies_on_its_own_daemon() {
             panes: leaves
                 .iter()
                 .map(|id| DesktopPane {
-                    kind: "agent".into(),
+                    kind: attn_protocol::LayoutPaneKind::Agent,
                     ..pane(id, &format!("r-{id}"), id)
                 })
                 .collect(),

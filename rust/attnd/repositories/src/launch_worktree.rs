@@ -14,7 +14,7 @@ use attn_git::{Error, Result, disk};
 use attn_machine::jobs::{Failure, HandlerConfig};
 use attn_protocol::{
     CreateWorktreeFromBranchMessage, CreateWorktreeMessage, GetRepoInfoMessage,
-    GetRepoInfoResultMessage, LaunchStep, LaunchWorktree, WorktreeCreation,
+    GetRepoInfoResultMessage, LaunchStep, LaunchStepKind, LaunchWorktree, WorktreeCreation,
 };
 use attn_rt::golang::filepath;
 use attn_rt::{CancelCtx, files};
@@ -37,12 +37,6 @@ use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::{Features, Runs};
 
 const LAUNCH_WORKTREE_MADE: &str = "launch-worktree-made-crash";
-
-const STEP_REPOSITORY: &str = "repository";
-
-const STEP_WORKTREE: &str = "worktree";
-
-const STEP_WORKTREE_HOOK: &str = "worktree_hook";
 
 pub fn register(f: &mut Features) {
     let config = HandlerConfig {
@@ -108,25 +102,37 @@ impl Daemon {
             let on = format!(" on {}", self.outpost_name(launch.host).await);
             if !launch.found_repository {
                 let label = format!("Read {name}{on}");
-                steps.push(step(STEP_REPOSITORY, label, WorktreeStep::ReadRepository));
+                steps.push(step(
+                    LaunchStepKind::Repository,
+                    label,
+                    WorktreeStep::ReadRepository,
+                ));
             }
-            steps.push(step(STEP_WORKTREE, make + &on, WorktreeStep::Make));
+            steps.push(step(
+                LaunchStepKind::Worktree,
+                make + &on,
+                WorktreeStep::Make,
+            ));
             return steps;
         }
         if !launch.found_repository {
             let label = format!("Read {name}");
-            steps.push(step(STEP_REPOSITORY, label, WorktreeStep::ReadRepository));
+            steps.push(step(
+                LaunchStepKind::Repository,
+                label,
+                WorktreeStep::ReadRepository,
+            ));
         }
         for plugin in &launch.worktree.before_create {
             let label = format!("Run {plugin} before creating the worktree");
             let does = WorktreeStep::BeforeCreate(plugin.clone());
-            steps.push(step(STEP_WORKTREE_HOOK, label, does));
+            steps.push(step(LaunchStepKind::WorktreeHook, label, does));
         }
-        steps.push(step(STEP_WORKTREE, make, WorktreeStep::Make));
+        steps.push(step(LaunchStepKind::Worktree, make, WorktreeStep::Make));
         for plugin in &launch.worktree.after_create {
             let label = format!("Run {plugin} after creating the worktree");
             let does = WorktreeStep::AfterCreate(plugin.clone());
-            steps.push(step(STEP_WORKTREE_HOOK, label, does));
+            steps.push(step(LaunchStepKind::WorktreeHook, label, does));
         }
         steps
     }

@@ -20,7 +20,7 @@ pub(super) fn about_module() -> ModuleSourceEvent {
         files: BTreeMap::from([("attn.luau".to_owned(), ABOUT_LUAU.to_owned())]),
         screens: vec![ModuleScreen {
             name: "attn".into(),
-            place: "tile".into(),
+            place: attn_protocol::ModulePlace::Tile,
             script: Some("attn.luau".into()),
             ..ModuleScreen::default()
         }],

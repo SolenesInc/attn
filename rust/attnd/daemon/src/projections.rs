@@ -213,7 +213,7 @@ impl Daemon {
         let panes = desktop.panes.into_iter().map(|pane| DesktopPane {
             pane_id: pane.pane_id,
             desktop_id: desktop.id.clone(),
-            kind: pane.kind,
+            kind: attn_protocol::LayoutPaneKind::from_wire(pane.kind),
             session_id: pane.session_id,
             runtime_id: pane.runtime_id,
             title: pane.title,
@@ -227,7 +227,7 @@ impl Daemon {
             id: desktop.id,
             profile_id: desktop.profile_id,
             name: desktop.name,
-            kind: desktop.kind,
+            kind: attn_protocol::DesktopKind::from_wire(desktop.kind),
             order_key: desktop.order_key,
             active_pane_id: desktop.active_pane_id,
             revision: desktop.revision,

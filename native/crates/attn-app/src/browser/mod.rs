@@ -3168,7 +3168,7 @@ pub(crate) fn open_beside(
                 tile_kind: KIND.into(),
                 tile_params: Some(url),
                 anchor_id: leaf,
-                edge: "right".into(),
+                edge: attn_protocol::LayoutDockEdge::Right,
                 ..DesktopDockTileMessage::new()
             },
             refused,
@@ -3238,7 +3238,7 @@ pub(crate) fn open_for_address(state: &mut State, tx: &mut Tx) {
             desktop_id: desktop,
             tile_id: TILE_ID.into(),
             tile_kind: KIND.into(),
-            edge: "right".into(),
+            edge: attn_protocol::LayoutDockEdge::Right,
             ..DesktopDockTileMessage::new()
         },
         Refused::Prefixed("Could not open the browser"),

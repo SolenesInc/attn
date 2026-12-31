@@ -88,13 +88,21 @@ pub(super) fn forget(state: &mut State) {
 
 fn apply(state: &mut State, doc: &Document, after: After, cause: Cause, tx: &mut Tx) {
     let routing = doc.routing.clone();
-    send(state, doc.text(), "json", routing, after, cause, tx);
+    send(
+        state,
+        doc.text(),
+        attn_protocol::BroutFormat::Json,
+        routing,
+        after,
+        cause,
+        tx,
+    );
 }
 
 fn send(
     state: &mut State,
     text: String,
-    format: &str,
+    format: attn_protocol::BroutFormat,
     routing: Vec<String>,
     after: After,
     cause: Cause,
@@ -107,7 +115,6 @@ fn send(
     page.applying = true;
     page.refused = None;
     page.ignored.clear();
-    let format = format.to_owned();
     tx.instant();
     state.ask(
         move |request_id| BroutApplyMessage {
@@ -391,7 +398,15 @@ fn import(_: &mut State, tx: &mut Tx) {
         let cause = Cause::at("settings.brout.import", tx);
         match chosen {
             Ok(Some(path)) => match std::fs::read_to_string(&path) {
-                Ok(text) => send(state, text, "toml", Vec::new(), After::Import, cause, tx),
+                Ok(text) => send(
+                    state,
+                    text,
+                    attn_protocol::BroutFormat::Toml,
+                    Vec::new(),
+                    After::Import,
+                    cause,
+                    tx,
+                ),
                 Err(why) => {
                     let why = format!("Cannot read {}: {why}", path.display());
                     refuse(state, Spot::Page, why, cause, tx);

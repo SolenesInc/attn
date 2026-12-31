@@ -80,7 +80,7 @@ impl InstructionSnapshot {
                     field("crew.previous_chief", &first_day.previous_chief);
                 }
                 if let Some(onboarding) = member.pending_onboarding() {
-                    field("crew.onboarding", onboarding);
+                    field("crew.onboarding", onboarding.as_str());
                 }
             }
             field("crew.charter", &self.crew_charter);

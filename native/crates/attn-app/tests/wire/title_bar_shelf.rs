@@ -122,9 +122,9 @@ fn a_module(name: &str, screens: &[(&str, &str, Option<&str>, &str)]) -> ModuleS
         screens: (screens.iter())
             .map(|(screen, place, at, _)| ModuleScreen {
                 name: (*screen).into(),
-                place: (*place).into(),
+                place: attn_protocol::ModulePlace::from_wire(*place),
                 script: Some(format!("{screen}.luau")),
-                at: at.map(Into::into),
+                at: at.map(attn_protocol::ModuleAt::from_wire),
                 ..ModuleScreen::default()
             })
             .collect(),
@@ -169,7 +169,8 @@ fn started_from(
     set: &[(&str, &str)],
 ) -> World {
     let sidebar = modules.iter().find_map(|module| {
-        let screen = (module.screens.iter()).find(|screen| screen.place == "sidebar")?;
+        let screen = (module.screens.iter())
+            .find(|screen| screen.place == attn_protocol::ModulePlace::Sidebar)?;
         Some(format!("{}/{}", module.module, screen.name))
     });
     let settings = state.settings.get_or_insert_default();

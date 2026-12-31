@@ -66,7 +66,7 @@ fn drawn_by(script: &str, state: InitialStateMessage) -> World {
         files: BTreeMap::from([("both.luau".to_owned(), script.to_owned())]),
         screens: vec![ModuleScreen {
             name: "choice".into(),
-            place: "tile".into(),
+            place: attn_protocol::ModulePlace::Tile,
             script: Some("both.luau".into()),
             ..ModuleScreen::default()
         }],
@@ -77,7 +77,7 @@ fn drawn_by(script: &str, state: InitialStateMessage) -> World {
         profile_id: "work".into(),
         programs: vec![ModuleScreenProgram {
             program: "feed".into(),
-            state: "changed".into(),
+            state: attn_protocol::ModuleProgramStatus::Changed,
         }],
         ..ModuleProgramsEvent::new()
     });
@@ -130,7 +130,7 @@ fn at(point: &TilePoint) -> TileRequestMessage {
 
 fn agent_presses(world: &mut World, id: &str, request: TileRequestMessage) -> Value {
     let answer = world.agent_asks(TileRequestMessage {
-        action: "press".into(),
+        action: attn_protocol::TileAction::Press,
         request_id: id.into(),
         desktop_id: "d1".into(),
         tile_id: "choice-tile".into(),

@@ -601,7 +601,9 @@ pub(crate) fn spawn_then(
         kind,
         placement: Some(SessionPlacement {
             desktop_id: Some(target.desktop.clone()),
-            direction: Some(spawn.direction.wire().into()),
+            direction: Some(attn_protocol::LayoutSplitDirection::from_wire(
+                spawn.direction.wire(),
+            )),
             anchor_pane_id: target.anchor,
             ask_id: None,
             ask_command: None,

@@ -34,7 +34,7 @@ fn pane(desktop: &str, id: &str) -> DesktopPane {
         runtime_id: format!("rt-{id}"),
         session_id: format!("s-{id}"),
         title: format!("Agent {id}"),
-        kind: "agent".into(),
+        kind: attn_protocol::LayoutPaneKind::Agent,
     }
 }
 
@@ -1411,9 +1411,9 @@ fn a_failed_launch_whose_tile_stays_leaves_the_launcher_closed_and_remembers_the
             state: attn_protocol::SessionState::Launching,
             launch: Some(SessionLaunch {
                 steps: vec![LaunchStep {
-                    kind: "worktree_hook".into(),
+                    kind: attn_protocol::LaunchStepKind::WorktreeHook,
                     label: "Run deps after creating the worktree".into(),
-                    state: "failed".into(),
+                    state: attn_protocol::LaunchStepState::Failed,
                     error: Some("npm install failed".into()),
                     ..LaunchStep::default()
                 }],

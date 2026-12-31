@@ -22,7 +22,7 @@ fn placed(name: &str, source: &str, place: &str) -> ModuleSourceEvent {
         files: BTreeMap::from([("screen.luau".to_owned(), source.to_owned())]),
         screens: vec![ModuleScreen {
             name: "screen".into(),
-            place: place.into(),
+            place: attn_protocol::ModulePlace::from_wire(place),
             script: Some("screen.luau".into()),
             ..ModuleScreen::default()
         }],

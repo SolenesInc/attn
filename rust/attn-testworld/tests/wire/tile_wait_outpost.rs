@@ -74,7 +74,7 @@ fn an_agent_on_an_outpost_waits_for_an_event_of_a_home_tile_until_its_limit_or_t
 
     let dock = DesktopDockTileMessage {
         desktop_id,
-        edge: "right".into(),
+        edge: attn_protocol::LayoutDockEdge::Right,
         request_id: "dock-tile-files".into(),
         tile_id: "tile-files".into(),
         tile_kind: "module".into(),

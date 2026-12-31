@@ -303,7 +303,7 @@ fn agent_pane(desktop: &str, pane: &str, session: &str) -> DesktopPane {
         runtime_id: format!("r-{pane}"),
         session_id: session.into(),
         title: format!("Agent {pane}"),
-        kind: "agent".into(),
+        kind: attn_protocol::LayoutPaneKind::Agent,
     }
 }
 
@@ -3686,12 +3686,12 @@ fn callout(dark: bool) {
         from: "Fern".into(),
         steps: vec![
             CalloutStep {
-                anchor: "sidebar".into(),
+                anchor: attn_protocol::CalloutAnchor::Sidebar,
                 text: "Your agents wait here, the ones that need you first.".into(),
                 ..CalloutStep::default()
             },
             CalloutStep {
-                anchor: "garden".into(),
+                anchor: attn_protocol::CalloutAnchor::Garden,
                 text: "The garden holds the work they tend.".into(),
                 ..CalloutStep::default()
             },
@@ -3766,9 +3766,9 @@ const LAUNCH_WORKTREE: &str = "/home/me/projects/shop--brisk-heron";
 
 fn launch_step(kind: &str, label: &str, state: &str, started: &str, finished: &str) -> LaunchStep {
     LaunchStep {
-        kind: kind.into(),
+        kind: attn_protocol::LaunchStepKind::from_wire(kind),
         label: label.into(),
-        state: state.into(),
+        state: attn_protocol::LaunchStepState::from_wire(state),
         started_at: (!started.is_empty()).then(|| started.into()),
         finished_at: (!finished.is_empty()).then(|| finished.into()),
         ..LaunchStep::default()
@@ -3858,7 +3858,10 @@ fn launch_tile(
     beside: Option<Session>,
     edit: impl FnOnce(&mut InitialStateMessage),
 ) {
-    let running = launch.steps.iter().any(|s| s.state == "running");
+    let running = launch
+        .steps
+        .iter()
+        .any(|s| s.state == attn_protocol::LaunchStepState::Running);
     let mut state = initial(dark, pane("b"), Vec::new());
     let first = first_session(&mut state);
     first.label = "shop--brisk-heron".into();
@@ -4794,7 +4797,7 @@ fn analytics_populated(dark: bool, smallest: bool, chosen: Chosen) {
     let vent = |id: &str, label: &str, text: &str, done: bool| attn_protocol::Vent {
         id: id.into(),
         session_id: "s1".into(),
-        kind: "attn".into(),
+        kind: attn_protocol::VentKind::Attn,
         text: text.into(),
         created_at: "2026-11-19T14:02:11Z".into(),
         dismissed_at: done.then(|| "2026-11-19T15:00:00Z".into()),
@@ -7537,7 +7540,7 @@ fn settings_smallest_pages(dark: bool) {
                     attn_protocol::PairedSender {
                         id: id.into(),
                         name: name.into(),
-                        kind: kind.map(str::to_owned),
+                        kind: kind.map(attn_protocol::ClientKind::from_wire),
                         created_at: "2026-11-01T09:00:00Z".into(),
                         last_used_at: used.map(str::to_owned),
                     }
@@ -8422,7 +8425,7 @@ fn video_module() -> ModuleSourceEvent {
         )]),
         screens: vec![ModuleScreen {
             name: "player".into(),
-            place: "tile".into(),
+            place: attn_protocol::ModulePlace::Tile,
             script: Some("player.luau".into()),
             opens: Some(vec!["mp4".into(), "mov".into(), "m4v".into()]),
             ..ModuleScreen::default()
@@ -9767,7 +9770,7 @@ fn built_in_screen(
         files,
         screens: vec![ModuleScreen {
             name: screen.into(),
-            place: "tile".into(),
+            place: attn_protocol::ModulePlace::Tile,
             script: Some(format!("{screen}.luau")),
             ..ModuleScreen::default()
         }],
@@ -9849,7 +9852,7 @@ fn sidebar_bot_marks(dark: bool, module: bool) {
     ]);
     let shown = &mut state.desktops.get_or_insert_default()[0].panes[0];
     shown.session_id = "chat-atlas".into();
-    shown.kind = "chat".into();
+    shown.kind = attn_protocol::LayoutPaneKind::Chat;
     let settings = state.settings.get_or_insert_default();
     for on in ["modules_enabled", "chat_agents_enabled", "bots_enabled"] {
         settings.insert(on.into(), "true".into());
@@ -9867,7 +9870,7 @@ fn sidebar_bot_marks(dark: bool, module: bool) {
             "sessions",
             built_in_files!("sessions": "sessions.luau", "rules.luau", "desktops.luau", "groups.luau", "row.luau"),
         );
-        sessions.screens[0].place = "sidebar".into();
+        sessions.screens[0].place = attn_protocol::ModulePlace::Sidebar;
         world.daemon.emit(sessions);
         world.daemon.emit(SettingsUpdatedMessage {
             settings: Some(in_module),
@@ -10001,7 +10004,7 @@ fn bots_outside_their_list(dark: bool, stacked: bool) {
     let mut panes: Vec<DesktopPane> = bots
         .iter()
         .map(|(id, ..)| DesktopPane {
-            kind: "chat".into(),
+            kind: attn_protocol::LayoutPaneKind::Chat,
             ..agent_pane(DESKTOP, id, &format!("chat-{id}"))
         })
         .collect();
@@ -10260,7 +10263,7 @@ impl IrisChat {
             pane_id: "c".into(),
             session_id: IRIS_CHAT.into(),
             title: "Iris".into(),
-            kind: "chat".into(),
+            kind: attn_protocol::LayoutPaneKind::Chat,
             ..DesktopPane::default()
         });
         let settings = state.settings.get_or_insert_default();
@@ -10299,7 +10302,7 @@ impl IrisChat {
             script: Some("page.luau".into()),
             ..bots.screens[0].clone()
         });
-        bots.screens[0].place = "chat".into();
+        bots.screens[0].place = attn_protocol::ModulePlace::Chat;
         bots.screens.push(ModuleScreen {
             name: "question".into(),
             script: Some("question.luau".into()),
@@ -11300,7 +11303,7 @@ impl TwoBots {
                 pane_id: pane.into(),
                 session_id: format!("chat-{id}"),
                 title: title.into(),
-                kind: "chat".into(),
+                kind: attn_protocol::LayoutPaneKind::Chat,
                 ..DesktopPane::default()
             })
             .into();
@@ -11315,7 +11318,7 @@ impl TwoBots {
             "exchange",
             built_in_files!("bots": "exchange.luau", "question.luau"),
         );
-        bots.screens[0].place = "chat".into();
+        bots.screens[0].place = attn_protocol::ModulePlace::Chat;
         bots.screens.push(ModuleScreen {
             name: "question".into(),
             script: Some("question.luau".into()),
@@ -11663,7 +11666,7 @@ fn home_desktop(dark: bool) {
     });
     let home = format!("{PROFILE}/home");
     state.desktops.get_or_insert_default().push(Desktop {
-        kind: "home".into(),
+        kind: attn_protocol::DesktopKind::Home,
         name: String::new(),
         ..desktop(&home, "0", tree, vec![])
     });
@@ -11799,7 +11802,7 @@ fn tiles_of_a_lost_machine(dark: bool) {
             profile_id: PROFILE.into(),
             programs: vec![attn_protocol::ModuleScreenProgram {
                 program: "cities".into(),
-                state: "started".into(),
+                state: attn_protocol::ModuleProgramStatus::Started,
             }],
             ..attn_protocol::ModuleProgramsEvent::new()
         });
@@ -12499,7 +12502,7 @@ fn chat_beside_answering(
             pane_id: "c".into(),
             session_id: "chat".into(),
             title: "Chat about the parser".into(),
-            kind: "chat".into(),
+            kind: attn_protocol::LayoutPaneKind::Chat,
             ..DesktopPane::default()
         });
         desktops[0].active_pane_id = "c".into();
@@ -13291,7 +13294,7 @@ fn chat_with_tree(dark: bool, width: f32, status: &str) -> World {
             pane_id: "c".into(),
             session_id: "chat".into(),
             title: "Chat about the importer".into(),
-            kind: "chat".into(),
+            kind: attn_protocol::LayoutPaneKind::Chat,
             ..DesktopPane::default()
         }];
         desktop.active_pane_id = "c".into();
@@ -13824,7 +13827,7 @@ fn chat_tile_opening(dark: bool) {
             desktop_id: DESKTOP.into(),
             pane_id: "c".into(),
             session_id: "chat".into(),
-            kind: "chat".into(),
+            kind: attn_protocol::LayoutPaneKind::Chat,
             ..DesktopPane::default()
         });
     }

@@ -824,7 +824,7 @@ impl World {
         request: attn_protocol::TileRequestMessage,
     ) -> Option<crate::daemon::Request> {
         let id = request.request_id.clone();
-        let points = request.action == "press" && request.keys.is_none();
+        let points = request.action == attn_protocol::TileAction::Press && request.keys.is_none();
         self.daemon.emit(request);
         self.settle();
         if points {

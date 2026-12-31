@@ -4,7 +4,7 @@ mod table_generated;
 use super::{Run, Stop, print_stdout};
 use crate::client::Reply;
 use crate::command::{self, Command, Family, Parsed};
-use attn_protocol::OnboardingResult;
+use attn_protocol::{OnboardingPath, OnboardingResult};
 
 struct Onboarding;
 
@@ -14,17 +14,20 @@ pub fn run(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
 
 fn said(cmd: &Command, result: &OnboardingResult) -> String {
     let chief = &result.chief;
-    let mut out = match (cmd.name, result.pending.as_deref()) {
+    let mut out = match (cmd.name, result.pending.as_ref()) {
         ("done", _) => format!(
             "{chief}'s onboarding is done. `attn onboarding again` runs the full path again.\n"
         ),
         ("again", _) => format!(
             "{chief}'s onboarding is pending again, on the full path. The Chief's next session opens with it; a Chief in session can start it now.\n"
         ),
-        (_, None | Some("")) => format!(
+        (_, None) => format!(
             "{chief} has no onboarding pending. `attn onboarding again` runs the full path again.\n"
         ),
-        (_, Some("tour")) => format!(
+        (_, Some(OnboardingPath::Unrecognized(other))) if other.is_empty() => format!(
+            "{chief} has no onboarding pending. `attn onboarding again` runs the full path again.\n"
+        ),
+        (_, Some(OnboardingPath::Tour)) => format!(
             "{chief}'s onboarding is pending. It takes the tour, because the user used attn before the Chief.\n"
         ),
         _ => format!("{chief}'s onboarding is pending. It takes the full path.\n"),

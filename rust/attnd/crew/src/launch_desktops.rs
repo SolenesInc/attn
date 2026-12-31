@@ -23,7 +23,12 @@ pub fn register(f: &mut Features) {
         Daemon::launch_desktop_get,
         Holds,
         within_profile(|d: &Daemon, profile, m: &LaunchDesktopGetMessage| {
-            Box::pin(d.require_launch_desktop_in_profile(profile, &m.kind, &m.item_id, None))
+            Box::pin(d.require_launch_desktop_in_profile(
+                profile,
+                m.kind.as_str(),
+                &m.item_id,
+                None,
+            ))
         }),
         Recovery::Served,
         Rules {
@@ -45,7 +50,7 @@ pub fn register(f: &mut Features) {
                     .await?;
                 d.require_session_in_profile(profile, session).await?;
                 let setting = m.setting.as_ref();
-                d.require_launch_desktop_in_profile(profile, &m.kind, &m.item_id, setting)
+                d.require_launch_desktop_in_profile(profile, m.kind.as_str(), &m.item_id, setting)
                     .await
             })
         }),
@@ -119,7 +124,7 @@ pub fn wire_launch_setting(item: &attn_store::LaunchDesktopItem) -> LaunchDeskto
 pub(super) fn wire_launch_item(item: attn_store::LaunchDesktopItem) -> LaunchDesktopItem {
     LaunchDesktopItem {
         setting: wire_launch_setting(&item),
-        kind: item.kind,
+        kind: attn_protocol::LaunchDesktopKind::from_wire(item.kind),
         item_id: item.id,
         name: item.name,
         profile_id: item.profile_id,
@@ -178,7 +183,7 @@ impl Daemon {
     async fn launch_desktop_get(self: Arc<Self>, from: From<Self>, m: LaunchDesktopGetMessage) {
         let asked = LaunchDesktopAsk {
             scope: &from.profile,
-            kind: &m.kind,
+            kind: m.kind.as_str(),
             id: &m.item_id,
             ..LaunchDesktopAsk::default()
         };
@@ -190,7 +195,7 @@ impl Daemon {
     async fn launch_desktop_set(self: Arc<Self>, from: From<Self>, m: LaunchDesktopSetMessage) {
         let asked = LaunchDesktopAsk {
             scope: &from.profile,
-            kind: &m.kind,
+            kind: m.kind.as_str(),
             id: &m.item_id,
             setting: m.setting.as_ref(),
             reference: m.desktop_ref.as_deref(),

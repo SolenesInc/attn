@@ -522,7 +522,7 @@ mod tests {
                 runtime_id: "r1".into(),
                 session_id: "s1".into(),
                 title: "Agent t1".into(),
-                kind: "agent".into(),
+                kind: attn_protocol::LayoutPaneKind::Agent,
             }],
             ..attn_protocol::Desktop::default()
         });

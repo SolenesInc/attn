@@ -50,7 +50,7 @@ fn album(pages: &str) -> ModuleSourceEvent {
         files: BTreeMap::from([("album.luau".to_owned(), ALBUM.replace("PAGES", pages))]),
         screens: vec![ModuleScreen {
             name: "album".into(),
-            place: "sidebar".into(),
+            place: attn_protocol::ModulePlace::Sidebar,
             script: Some("album.luau".into()),
             ..ModuleScreen::default()
         }],

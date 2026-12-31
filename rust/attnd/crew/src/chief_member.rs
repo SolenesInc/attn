@@ -3,12 +3,9 @@ use std::sync::Arc;
 use attn_foundation::command::HandlerError;
 use attn_foundation::protocol::{RefusedError, cli_text};
 use attn_foundation::who::Party;
-use attn_garden::crew::{
-    CHIEF_ALIAS, CHIEF_NAME, COLLECTION_MEMBERS, FirstDay, Member, NAMESPACE, ONBOARDING_FULL,
-    ONBOARDING_TOUR,
-};
-use attn_protocol::SavedPath;
+use attn_garden::crew::{CHIEF_ALIAS, CHIEF_NAME, COLLECTION_MEMBERS, FirstDay, Member, NAMESPACE};
 use attn_protocol::go_values::REFUSAL_INVALID_INPUT;
+use attn_protocol::{OnboardingPath, SavedPath};
 use attn_rt::bus::Event;
 use attn_rt::docstore::EXPECT_ABSENT;
 use attn_rt::files;
@@ -119,12 +116,12 @@ impl Daemon {
         let previous = self.prefill_chief_from_legacy_session(&mut chief).await;
         let used = !previous.is_empty() || self.attn_used_before().await;
         let onboarding = if used {
-            ONBOARDING_TOUR
+            OnboardingPath::Tour
         } else {
-            ONBOARDING_FULL
+            OnboardingPath::Full
         };
         chief.first_day = Some(FirstDay {
-            onboarding: onboarding.into(),
+            onboarding: onboarding.clone(),
             previous_chief: previous.clone(),
         });
         chief.home = self.new_crew_home(profile, CHIEF_NAME).await?;

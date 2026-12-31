@@ -591,7 +591,7 @@ fn launch_tab(state: &State, member: &CrewMember, t: &Tokens) -> Vec<Block> {
     };
     let desktop = crate::launch_desktop::Field {
         key: format!("crew.launch.{}", member.id),
-        kind: "crew".into(),
+        kind: attn_protocol::LaunchDesktopKind::Crew,
         item_id: member.id.clone(),
         profile_id: member.profile_id.clone(),
         default_name: if member.name.is_empty() {

@@ -21,7 +21,7 @@ fn agent(desktop: &str, id: &str) -> DesktopPane {
         runtime_id: format!("r-{id}"),
         session_id: format!("s-{id}"),
         title: format!("Agent {id}"),
-        kind: "agent".into(),
+        kind: attn_protocol::LayoutPaneKind::Agent,
     }
 }
 
@@ -613,9 +613,9 @@ fn a_split_whose_launch_fails_on_its_tile_says_why_there_alone() {
             state: attn_protocol::SessionState::Launching,
             launch: Some(SessionLaunch {
                 steps: vec![LaunchStep {
-                    kind: "terminal".into(),
+                    kind: attn_protocol::LaunchStepKind::Terminal,
                     label: "Start shell".into(),
-                    state: "failed".into(),
+                    state: attn_protocol::LaunchStepState::Failed,
                     error: Some("no such directory: /work/a".into()),
                     ..LaunchStep::default()
                 }],
@@ -665,9 +665,9 @@ fn shell_session(id: &str, launch: Option<SessionLaunch>) -> Session {
 fn starting_shell(state: &str) -> SessionLaunch {
     SessionLaunch {
         steps: vec![LaunchStep {
-            kind: "terminal".into(),
+            kind: attn_protocol::LaunchStepKind::Terminal,
             label: "Start shell".into(),
-            state: state.into(),
+            state: attn_protocol::LaunchStepState::from_wire(state),
             error: (state == "failed").then(|| "no such directory: /work/a".into()),
             ..LaunchStep::default()
         }],
