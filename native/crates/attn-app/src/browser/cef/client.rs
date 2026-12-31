@@ -7,7 +7,7 @@ use super::super::AlertKind;
 use super::super::permissions::Devices;
 use super::pages::{Owner, pre_key};
 use super::session::BLANK;
-use super::{downloads, find, permissions};
+use super::{agent, downloads, find, permissions};
 
 pub(super) fn new(owner: Owner) -> Client {
     TabClient::new(owner)
@@ -464,6 +464,12 @@ handler! { wrap_life_span_handler!
                 self.owner.closing(browser);
             }
             1
+        }
+
+        fn on_before_close(&self, browser: Option<&mut Browser>) {
+            if let Some(browser) = browser {
+                agent::closed(browser);
+            }
         }
     }
 }

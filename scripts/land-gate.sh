@@ -22,7 +22,7 @@ export MBX_INCREMENTAL=1 MBX_SHARE_OUT_DIR=0 MBX_SHARE_WORKSPACE_ROOT=0
 export GOGC="${GOGC:-400}"
 
 base="${LAND_BASE:-origin/main}"
-native_paths='^native/|^internal/protocol/schema/|^cli/protocol/|^rust/attn-(livedoc|markdown|stamp)/|^internal/chromium/engine\.lock$'
+native_paths='^native/|^internal/protocol/schema/|^cli/protocol/|^rust/attn-(livedoc|markdown|processes|stamp)/|^internal/chromium/engine\.lock$'
 paths_of_group() { awk -v group="$1" '$1 == "group" && $2 == group { print $3 }' scripts/landing-tests; }
 rust_paths="$(paths_of_group rust)"
 app_paths="$(paths_of_group native)"

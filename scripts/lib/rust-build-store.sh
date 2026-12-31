@@ -104,7 +104,7 @@ load_recipe() {
     attn-app)
       workspace=native binary=attn-app
       load_app_profile -p attn-app
-      roots=("${app_workspace[@]}" native/rust/Cargo.toml native/rust/attn-{livedoc,markdown}/{Cargo.toml,src} native/rust/attn-stamp internal/modules/builtin internal/chromium/engine.lock
+      roots=("${app_workspace[@]}" native/rust/Cargo.toml native/rust/attn-{livedoc,markdown}/{Cargo.toml,src} native/rust/attn-{processes,stamp} internal/modules/builtin internal/chromium/engine.lock
         internal/colors/schemes ghostty-vt-native.lock ghostty-vt-wasm.lock scripts/snapshot-format.sh "$vt/lib" "$vt/include")
       ;;
     attn-cef-helper)

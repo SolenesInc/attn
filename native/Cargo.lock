@@ -114,6 +114,7 @@ dependencies = [
  "attn-client",
  "attn-livedoc",
  "attn-markdown",
+ "attn-processes",
  "attn-protocol",
  "attn-stamp",
  "attn-term",
@@ -234,6 +235,13 @@ dependencies = [
  "serde_json",
  "sha2",
  "stacker",
+]
+
+[[package]]
+name = "attn-processes"
+version = "0.0.0"
+dependencies = [
+ "libc",
 ]
 
 [[package]]

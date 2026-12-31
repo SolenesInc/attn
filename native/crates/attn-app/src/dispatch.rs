@@ -163,6 +163,7 @@ fn dispatch_global(state: &mut State, action: Action, tx: &mut Tx) -> Outcome {
         Action::OpenLauncherTips => crate::launcher::show_tips(state, tx),
         Action::BrowserOpenTile => crate::browser::open_for_address(state, tx),
         Action::BrowserDevTools => return Outcome::Unavailable,
+        Action::RestartBrowser => return Outcome::from_bool(crate::browser::restart(state, tx)),
         Action::NotebookOpenTile => crate::notebook::open_tile(state, tx),
         Action::ShowModuleScreen {
             module,

@@ -64,10 +64,6 @@ fn parent_of(fs: &Fs, pid: i32) -> Option<i32> {
     after.split_whitespace().nth(1)?.parse().ok()
 }
 
-pub fn child_arguments(_: i32) -> Vec<(i32, Vec<String>)> {
-    Vec::new()
-}
-
 #[expect(
     clippy::unused_async,
     reason = "matches the async signature of the macOS implementation"

@@ -63,6 +63,7 @@ use crate::requests::Refused;
 
 pub(crate) const KIND: &str = "browser";
 pub(crate) const CHROMIUM: &str = "browser_chromium_enabled";
+const RESTART: &str = "browser_restart_enabled";
 const TILE_ID: &str = attn_protocol::go_values::BROWSER_TILE_ID;
 
 const MAX_RESULT_BYTES: usize = 24 * 1024 * 1024;
@@ -2867,6 +2868,28 @@ pub(crate) fn press_page_key(state: &State, action: &crate::action::Action, tx: 
         PageKey::Zoom(toward) => host::with_host(|h| h.zoom(&page, toward)),
         PageKey::DevTools => return toggle_devtools(&page),
     }
+    true
+}
+
+/// Whether the person can restart the browser of the profile on screen.
+pub(crate) fn can_restart(state: &State) -> bool {
+    attn_client::setting::on(&state.facts.settings, RESTART) && host::chromium_runs()
+}
+
+/// Restarts the browser of the profile on screen; false when it cannot.
+pub(crate) fn restart(state: &mut State, tx: &mut Tx) -> bool {
+    if !can_restart(state) {
+        return false;
+    }
+    let profile = state.facts.profiles.selected.clone();
+    host::with_host(|h| h.restart(&profile));
+    for page in state.shared.browser.lock().pages.values_mut() {
+        if page.profile == profile {
+            page.shown = None;
+        }
+    }
+    place_again(state);
+    sync_focus(state, tx);
     true
 }
 

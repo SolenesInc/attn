@@ -215,7 +215,7 @@ jobs:
         if: "!cancelled() && steps.setup.outcome == 'success'"
         working-directory: rust
         run: |
-          for crate in attn-livedoc attn-markdown attn-stamp; do
+          for crate in attn-livedoc attn-markdown attn-processes attn-stamp; do
             cargo check --locked --all-targets -p "$crate"
           done
 

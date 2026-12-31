@@ -37,7 +37,8 @@ const PAINTED: &str = "new Promise(drew => {
 })";
 
 thread_local! {
-    static PENDING: RefCell<HashMap<i64, Done>> = RefCell::new(HashMap::new());
+    /// The calls Chromium has not answered, by id, each with its browser.
+    static PENDING: RefCell<HashMap<i64, (i32, Done)>> = RefCell::new(HashMap::new());
     static NEXT: Cell<i64> = const { Cell::new(1) };
     /// The browsers that an agent's input is on its way to, one entry per step.
     static ACTED_ON: RefCell<Vec<i32>> = const { RefCell::new(Vec::new()) };
@@ -78,13 +79,25 @@ impl Tools {
         }
         let id = NEXT.get();
         NEXT.set(id + 1);
-        PENDING.with_borrow_mut(|pending| pending.insert(id, Box::new(done)));
+        PENDING
+            .with_borrow_mut(|pending| pending.insert(id, (browser.identifier(), Box::new(done))));
         let message = json!({"id": id, "method": method, "params": params}).to_string();
         if host.send_dev_tools_message(Some(message.as_bytes())) != 1
-            && let Some(done) = PENDING.with_borrow_mut(|pending| pending.remove(&id))
+            && let Some((_, done)) = PENDING.with_borrow_mut(|pending| pending.remove(&id))
         {
             done(Err(format!("Chromium did not take {method}")));
         }
+    }
+}
+
+/// Fails the calls a closed browser left unanswered, as a page whose script hangs does. They hold
+/// the browser, and through it its profile.
+pub(super) fn closed(browser: &Browser) {
+    let gone = browser.identifier();
+    let left: Vec<_> =
+        PENDING.with_borrow_mut(|pending| (pending.extract_if(|_, (of, _)| *of == gone)).collect());
+    for (_, (_, done)) in left {
+        done(Err("the browser page is gone".into()));
     }
 }
 
@@ -98,7 +111,7 @@ wrap_dev_tools_message_observer! {
             };
             let done = (message.get("id").and_then(Value::as_i64))
                 .and_then(|id| PENDING.with_borrow_mut(|pending| pending.remove(&id)));
-            if let Some(done) = done {
+            if let Some((_, done)) = done {
                 done(match message.get("error") {
                     Some(error) => Err(error
                         .get("message")

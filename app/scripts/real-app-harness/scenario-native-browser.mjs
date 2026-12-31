@@ -124,8 +124,9 @@ try {
   await runner.step('launch_app', () => launchFreshAppAndConnect(client, observer));
   if (chromium) {
     await runner.step('relaunch_with_browser_tiles_on_chromium', async () => {
-      queueDaemonSettingRestore(observer, 'browser_chromium_enabled');
-      await writeDaemonSettings([{ key: 'browser_chromium_enabled', value: 'true' }], { wsUrl: options.wsUrl });
+      const on = ['browser_chromium_enabled', 'browser_restart_enabled'];
+      for (const key of on) queueDaemonSettingRestore(observer, key);
+      await writeDaemonSettings(on.map((key) => ({ key, value: 'true' })), { wsUrl: options.wsUrl });
       await client.launchFreshApp();
       await client.waitForReady(20_000);
     });
@@ -523,8 +524,69 @@ try {
   }
 
   if (chromium) {
+    const run = (script) => browser('command', 'execute_script', '--params', JSON.stringify({ script, args: [] }));
+    const restartBrowser = async () => {
+      await driver.pressKey('mod+shift+k');
+      await driver.typeInto(null, 'Restart browser');
+      await driver.waitFor({ key: 'palette.row.command:browser-restart' });
+      const before = requested.length;
+      await driver.pressKey('Enter');
+      return () => requested.slice(before);
+    };
+
+    await runner.step('restart_browser_brings_back_the_tabs_the_sign_in_and_what_each_tab_stored', async () => {
+      await browser('open', at('page'));
+      await waitFor('#page');
+      await run('document.cookie = "signed-in=for-the-session; path=/"; localStorage.setItem("both", "local"); sessionStorage.setItem("tab", "first"); return 1');
+      await browser('open', at('blank'));
+      await waitFor('#blank');
+      await browser('click', '--selector', '#blank');
+      await waitFor('#kept');
+      await observer.waitFor(() => leafOf(observer.desktop(desktop.id), TILE).tile_params === at('other') && tabs().some((tab) => tab.url === at('blank')), 'the link opens a tab the tile shows');
+      await run('sessionStorage.setItem("tab", "second"); return 1');
+      const kept = tabs().map((tab) => tab.id);
+      const since = await restartBrowser();
+      await observer.waitFor(() => since().includes('/other'), 'the shown tab loads its page again');
+      await waitFor('#kept');
+      const held = await run('return [sessionStorage.getItem("tab"), localStorage.getItem("both"), document.cookie].join(" ")');
+      runner.assert(held.includes('second local') && held.includes('signed-in=for-the-session'), 'the shown tab has its storage and the session cookie', held);
+      runner.assert(JSON.stringify(tabs().map((tab) => tab.id)) === JSON.stringify(kept), 'the tile keeps its tabs', { kept, now: tabs() });
+      await driver.click({ key: `tile.${TILE}.tabs.${desktop.id}.${tabs().findIndex((tab) => tab.url === at('blank'))}` });
+      await waitFor('#blank');
+      const behind = await run('return sessionStorage.getItem("tab")');
+      runner.assert(behind.includes('first'), 'the tab behind has its own storage once it shows', behind);
+    });
+
+    await runner.step('restart_browser_gets_past_a_network_helper_that_answers_nothing', async () => {
+      const { pid } = client.readManifest();
+      const networkHelper = async () => {
+        const { stdout } = await exec('pgrep', ['-P', String(pid), '-f', 'utility-sub-type=network']);
+        return Number(stdout.trim());
+      };
+      const stuck = await networkHelper();
+      await browser('open', at('chat#stuck'));
+      await waitText('Chat #stuck');
+      process.kill(stuck, 'SIGSTOP');
+      const since = await restartBrowser();
+      await observer.waitFor(() => since().includes('/chat'), 'the page loads through another helper');
+      await waitText('Chat #stuck');
+      runner.assert(await networkHelper() !== stuck, 'Chromium started another network helper');
+    });
+
+    await runner.step('restart_browser_lets_go_of_a_page_whose_script_never_ends', async () => {
+      await browser('open', at('page'));
+      await waitFor('#page');
+      await run('setTimeout(() => { const ask = new XMLHttpRequest(); ask.open("GET", "/hangs", false); ask.send(); for (;;); }); return 1');
+      await observer.waitFor(() => requested.includes('/hangs'), 'the script that never ends runs');
+      const began = Date.now();
+      const since = await restartBrowser();
+      await observer.waitFor(() => since().includes('/page'), 'the page loads again', 20_000);
+      const took = Date.now() - began;
+      runner.assert(took < 8_000, 'the page comes back before the restart gives up on the last context', { took });
+      await waitFor('#page');
+    });
+
     await runner.step('a_quit_for_a_log_out_ends_the_app_and_keeps_what_a_page_just_stored', async () => {
-      const run = (script) => browser('command', 'execute_script', '--params', JSON.stringify({ script, args: [] }));
       await browser('open', at('page'));
       await waitFor('#page');
       await run('localStorage.setItem("log-out", "kept"); return 1');

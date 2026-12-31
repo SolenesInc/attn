@@ -2,15 +2,15 @@ use std::ffi::{c_char, c_int, c_uint, c_void};
 use std::ptr;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use attn_processes::{Arguments, open_files, vnode_path};
 use attn_rt::files::Fs;
 use attn_rt::golang::text::os_error;
 
 use super::processes::{Process, Sample, UserNames};
 use super::{Capacity, CpuTicks, MemoryLevel, Pressure, ProcessPaths, Vitals};
-use crate::darwin::{Arguments, Kinfo, chars, kinfo, kinfo_all, number, text};
+use crate::darwin::{Kinfo, chars, kinfo, kinfo_all, number, text};
 
 const PROC_UID_ONLY: u32 = 4;
-const PROC_PIDFDVNODEPATHINFO: c_int = 2;
 const PATH_BYTES: usize = libc::PROC_PIDPATHINFO_MAXSIZE as usize;
 
 unsafe extern "C" {
@@ -266,55 +266,6 @@ fn own_pids() -> Option<Vec<libc::pid_t>> {
     None
 }
 
-fn open_files(pid: i32) -> Vec<libc::proc_fdinfo> {
-    let list = |into: *mut c_void, size: c_int| unsafe {
-        libc::proc_pidinfo(pid, libc::PROC_PIDLISTFDS, 0, into, size)
-    };
-    let one = size_of::<libc::proc_fdinfo>();
-    let size = list(ptr::null_mut(), 0);
-    if size <= 0 {
-        return Vec::new();
-    }
-    let mut fds: Vec<libc::proc_fdinfo> = Vec::with_capacity(size as usize / one + 16);
-    let room = fds.capacity() * one;
-    let got = list(fds.as_mut_ptr().cast(), room as c_int);
-    unsafe { fds.set_len(usize::try_from(got).unwrap_or_default() / one) };
-    fds
-}
-
-/// struct vnode_fdinfowithpath of sys/proc_info.h, which libc does not declare.
-#[repr(C)]
-struct FileInfo {
-    flags: u32,
-    status: u32,
-    offset: i64,
-    kind: i32,
-    guard: u32,
-    vnode: libc::vnode_info_path,
-}
-
-fn path_of(vnode: &libc::vnode_info_path) -> String {
-    text(
-        &vnode
-            .vip_path
-            .as_flattened()
-            .iter()
-            .map(|c| *c as u8)
-            .collect::<Vec<_>>(),
-    )
-}
-
-fn open_path(pid: i32, fd: &libc::proc_fdinfo) -> Option<String> {
-    if fd.proc_fdtype != libc::PROX_FDTYPE_VNODE as u32 {
-        return None;
-    }
-    let mut info: FileInfo = unsafe { std::mem::zeroed() };
-    let size = size_of::<FileInfo>() as c_int;
-    let into = (&raw mut info).cast();
-    let got = unsafe { libc::proc_pidfdinfo(pid, fd.proc_fd, PROC_PIDFDVNODEPATHINFO, into, size) };
-    (got == size).then(|| path_of(&info.vnode))
-}
-
 pub fn process_paths(_: &Fs) -> Result<Vec<ProcessPaths>, String> {
     let mut name: [c_char; PATH_BYTES] = [0; PATH_BYTES];
     let mut out = Vec::new();
@@ -331,11 +282,10 @@ pub fn process_paths(_: &Fs) -> Result<Vec<ProcessPaths>, String> {
             entry.name = chars(name.as_ptr());
         }
         let folders = pid_info::<libc::proc_vnodepathinfo>(pid, libc::PROC_PIDVNODEPATHINFO);
-        entry.paths.extend(folders.map(|at| path_of(&at.pvi_cdir)));
-        let open = open_files(pid);
         entry
             .paths
-            .extend(open.iter().filter_map(|fd| open_path(pid, fd)));
+            .extend(folders.map(|at| vnode_path(&at.pvi_cdir)));
+        entry.paths.extend(open_files(pid));
         out.push(entry);
     }
     Ok(out)

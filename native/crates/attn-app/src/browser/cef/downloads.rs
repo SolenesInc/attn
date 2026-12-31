@@ -32,6 +32,7 @@ struct Running {
     name: String,
     partial: PathBuf,
     callback: Option<DownloadItemCallback>,
+    cancelled: bool,
 }
 
 struct Pending {
@@ -365,6 +366,7 @@ fn start_running(key: Key, starting: Starting, home: &Path, callback: &BeforeDow
         name: starting.name,
         partial: partial.clone(),
         callback: starting.item_callback,
+        cancelled: false,
     };
     tell(Heard::Download(running.download(key.1, starting.state)));
     let folder = running.folder.clone();
@@ -413,9 +415,16 @@ pub(super) fn updated(
         return;
     }
     let at = CefString::from(&item.full_path()).to_string();
+    let mut late = None;
     let moved = RUNNING.with_borrow_mut(|all| {
         let running = all.get_mut(&key)?;
         running.callback = callback.cloned();
+        if running.cancelled
+            && item.is_in_progress() == 1
+            && let Some(callback) = callback
+        {
+            late = Some(callback.clone());
+        }
         let moved = !at.is_empty() && running.partial != Path::new(&at);
         if moved {
             running.partial = PathBuf::from(&at);
@@ -427,6 +436,9 @@ pub(super) fn updated(
     };
     if let Some(folder) = moved {
         note(&folder);
+    }
+    if let Some(callback) = late {
+        return callback.cancel();
     }
     if item.is_in_progress() == 1 {
         let told = RUNNING.with_borrow(|all| all[&key].download(key.1, progress(item)));
@@ -502,14 +514,29 @@ pub(super) fn confirm(profile: &str, id: u32, save: bool) {
 }
 
 pub(super) fn cancel(profile: &str, id: u32) {
-    let callback = RUNNING.with_borrow(|all| {
-        (all.iter())
-            .find(|((_, number), running)| *number == id && running.profile == profile)
-            .and_then(|(_, running)| running.callback.clone())
+    cancel_matching(|number, running| number == id && running.profile == profile);
+}
+
+/// A download that has not told of its progress yet has no callback, and is cancelled as it does.
+fn cancel_matching(matches: impl Fn(u32, &Running) -> bool) {
+    let callbacks: Vec<DownloadItemCallback> = RUNNING.with_borrow_mut(|all| {
+        (all.iter_mut())
+            .filter(|((_, id), running)| matches(*id, running))
+            .filter_map(|(_, running)| {
+                running.cancelled = true;
+                running.callback.clone()
+            })
+            .collect()
     });
-    if let Some(callback) = callback {
+    for callback in callbacks {
         callback.cancel();
     }
+}
+
+/// Stops the profile's downloads for good, so that the browsers they keep can close.
+pub(super) fn stop(profile: &str) {
+    discard_matching(|_, pending| pending.profile == profile);
+    cancel_matching(|_, running| running.profile == profile);
 }
 
 /// Stops every download as attn quits. Unconfirmed ones are discarded; confirmed ones keep their

@@ -452,6 +452,7 @@ name = "attn-machine"
 version = "0.0.0"
 dependencies = [
  "attn-foundation",
+ "attn-processes",
  "attn-protocol",
  "attn-rt",
  "attn-test-programs",
@@ -540,6 +541,13 @@ dependencies = [
  "tokio-tungstenite",
  "tokio-util",
  "zip",
+]
+
+[[package]]
+name = "attn-processes"
+version = "0.0.0"
+dependencies = [
+ "libc",
 ]
 
 [[package]]

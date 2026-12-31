@@ -1,7 +1,8 @@
 use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
 use std::ffi::c_void;
 use std::path::PathBuf;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
@@ -10,6 +11,7 @@ use objc2_app_kit::{NSApplication, NSEvent, NSEventModifierFlags, NSEventType};
 use objc2_foundation::NSPoint;
 
 type Waiting = Vec<Box<dyn FnOnce()>>;
+type Awaiting = Box<dyn FnOnce(bool)>;
 type BeforeQuit = Box<dyn FnOnce(Box<dyn FnOnce()>)>;
 
 const BEFORE_WAITING: usize = 1 << 5;
@@ -19,6 +21,7 @@ const BEFORE_WAITING: usize = 1 << 5;
 /// Event, 10 quits: at most 16 ms), and one more posted event 50 ms later woke it at once; so,
 /// inferred, AppKit drops Chromium's event as the menu closes.
 const WAKE_PUMP_SECONDS: f64 = 0.05;
+const LOOK_AGAIN_SECONDS: f64 = 0.02;
 
 const PANIC_EXIT: i32 = 101;
 
@@ -28,7 +31,8 @@ thread_local! {
     static PUMP_RETURNED: Cell<bool> = const { Cell::new(false) };
     static BEFORE_QUIT: RefCell<Option<BeforeQuit>> = const { RefCell::new(None) };
     static FLUSH_COOKIES: RefCell<Option<Box<dyn FnOnce()>>> = const { RefCell::new(None) };
-    static SHUTS_DOWN: Cell<bool> = const { Cell::new(true) };
+    static AWAITED: RefCell<HashMap<u64, Awaiting>> = RefCell::new(HashMap::new());
+    static UNENDING: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
 }
 
 /// Runs `initialize`, then Chromium's own pump nested in the app's run loop, from a one-shot
@@ -53,7 +57,7 @@ pub(super) fn start(
             rune::nested_loop(|| {
                 cef::run_message_loop();
                 PUMP_RETURNED.set(true);
-                if SHUTS_DOWN.get() {
+                if UNENDING.with_borrow(HashSet::is_empty) {
                     cef::shutdown();
                 }
                 if stopped_by_a_panic() {
@@ -100,6 +104,51 @@ pub(in crate::browser) fn after(seconds: f64, f: impl FnOnce() + 'static) {
     }
 }
 
+/// Something Chromium does once, on a thread of its own, that the main thread waits for.
+#[derive(Clone, Copy)]
+pub(super) struct Moment(u64);
+
+impl Moment {
+    pub(super) fn new() -> Self {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        Moment(NEXT.fetch_add(1, Ordering::Relaxed))
+    }
+
+    /// Runs `f` on the main thread with true once the moment comes, or with false when it has not
+    /// come `longest` seconds from now.
+    pub(super) fn wait(self, longest: f64, f: impl FnOnce(bool) + 'static) {
+        AWAITED.with_borrow_mut(|awaited| awaited.insert(self.0, Box::new(f)));
+        after(longest, move || self.settle(false));
+    }
+
+    pub(super) fn came(self) {
+        dispatch2::DispatchQueue::main().exec_async(move || self.settle(true));
+    }
+
+    fn settle(self, came: bool) {
+        if let Some(f) = AWAITED.with_borrow_mut(|awaited| awaited.remove(&self.0)) {
+            f(came);
+        }
+    }
+}
+
+/// Runs `then` with true once `holds` does, or with false when it has not `longest` seconds from
+/// now.
+pub(super) fn once(
+    longest: f64,
+    holds: impl Fn() -> bool + 'static,
+    then: impl FnOnce(bool) + 'static,
+) {
+    fn look(until: f64, holds: impl Fn() -> bool + 'static, then: impl FnOnce(bool) + 'static) {
+        let held = holds();
+        if held || now() >= until {
+            return then(held);
+        }
+        after(LOOK_AGAIN_SECONDS, move || look(until, holds, then));
+    }
+    look(now() + longest, holds, then);
+}
+
 extern "C" fn fired(_timer: *mut c_void, info: *mut c_void) {
     // SAFETY: `info` is the closure `after` leaked, and a one-shot timer fires once.
     let f = unsafe { Box::from_raw(info.cast::<Box<dyn FnOnce()>>()) };
@@ -143,7 +192,7 @@ pub fn stopped_by_a_panic() -> bool {
 }
 
 fn end_pump() {
-    if !SHUTS_DOWN.get()
+    if !UNENDING.with_borrow(HashSet::is_empty)
         && let Some(flush) = FLUSH_COOKIES.take()
     {
         flush();
@@ -197,12 +246,17 @@ extern "C" fn wake_pump(timer: *mut c_void, _info: *mut c_void) {
     }
 }
 
-/// Ends this run of the app without Chromium's shutdown, once an extension is added to a profile's
-/// `extensions.settings`: the shutdown clears the content settings of each extension listed
-/// there, which Chromium registers only as the profile loads, and crashes on one added since
-/// (7 of 7 quits on macvm). Chromium saves the addition about 10 s after it.
-pub(super) fn end_without_shutdown() {
-    SHUTS_DOWN.set(false);
+/// Keeps `profile`'s context for the rest of this run of the app, which then ends without
+/// Chromium's shutdown, once an extension is added to the profile's `extensions.settings`: ending
+/// the context clears the content settings of each extension listed there, which Chromium
+/// registers only as the profile loads, and crashes on one added since (7 of 7 quits on macvm).
+/// Chromium saves the addition about 10 s after it.
+pub(super) fn never_end(profile: &str) {
+    UNENDING.with_borrow_mut(|unending| unending.insert(profile.to_owned()));
+}
+
+pub(super) fn can_end(profile: &str) -> bool {
+    UNENDING.with_borrow(|unending| !unending.contains(profile))
 }
 
 /// Leaves the launch guard for the app's next start, which then keeps browser tiles on WebKit.

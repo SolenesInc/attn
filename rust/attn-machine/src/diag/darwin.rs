@@ -1,7 +1,8 @@
 use std::collections::HashMap;
-use std::ffi::{c_char, c_int, c_uint};
+use std::ffi::{c_char, c_uint};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use attn_processes::listed;
 use attn_rt::files::{self, Fs};
 use attn_rt::golang::text::PathError;
 use attn_rt::{CancelCtx, golang};
@@ -9,11 +10,8 @@ use serde::Deserialize;
 use serde_json::value::RawValue;
 
 use super::{Process, WebContentSplit};
-use crate::darwin::{Arguments, chars, number};
+use crate::darwin::{chars, number};
 use crate::run::combined_output;
-
-// kern.maxproc is 8000 on the Mac this was measured on, with 1021 running.
-const MAX_PROCESSES: usize = 16384;
 
 const NAME_BYTES: usize = libc::PROC_PIDPATHINFO_MAXSIZE as usize;
 
@@ -48,14 +46,6 @@ fn process_name(pid: i32) -> String {
     chars(name.as_ptr())
 }
 
-fn listed(list: impl FnOnce(*mut libc::c_void, c_int) -> c_int) -> Vec<i32> {
-    let mut pids = vec![0; MAX_PROCESSES];
-    let bytes = (MAX_PROCESSES * size_of::<i32>()) as c_int;
-    let count = list(pids.as_mut_ptr().cast(), bytes);
-    pids.truncate(usize::try_from(count).unwrap_or_default());
-    pids
-}
-
 type Responsible = unsafe extern "C" fn(libc::pid_t) -> libc::pid_t;
 
 /// The processes that macOS holds the app responsible for, wherever they were started. The call that tells is not in
@@ -71,17 +61,6 @@ pub fn processes_of(fs: &Fs, app: i32) -> Vec<Process> {
     let of_app = |pid: &i32| *pid != app && unsafe { responsible(*pid) } == app;
     let of_app = all.into_iter().filter(of_app);
     of_app.filter_map(|pid| read_process(fs, pid)).collect()
-}
-
-pub fn child_arguments(app: i32) -> Vec<(i32, Vec<String>)> {
-    let Some(mut arguments) = Arguments::new() else {
-        return Vec::new();
-    };
-    let children = listed(|into, bytes| unsafe { libc::proc_listchildpids(app, into, bytes) });
-    let children = children.into_iter();
-    children
-        .filter_map(|pid| Some((pid, arguments.of(pid).ok()?)))
-        .collect()
 }
 
 #[derive(Deserialize)]

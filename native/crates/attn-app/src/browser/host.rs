@@ -69,6 +69,11 @@ pub trait BrowserHost {
     fn toggle_devtools(&mut self, page: &PageId) {
         let _ = page;
     }
+    /// Restarts the browser of `profile` alone. Its pages come back with their tabs, sign-ins and
+    /// session storage, without what was typed in them, and its downloads stop.
+    fn restart(&mut self, profile: &str) {
+        let _ = profile;
+    }
     fn extensions_changed(&mut self, profile: &str) {
         let _ = profile;
     }
@@ -698,6 +703,11 @@ impl BrowserHost for Hosts {
     fn toggle_devtools(&mut self, page: &PageId) {
         self.host(page).toggle_devtools(page);
     }
+    fn restart(&mut self, profile: &str) {
+        if let Some(tiles) = &mut self.tiles {
+            tiles.restart(profile);
+        }
+    }
     fn extensions_changed(&mut self, profile: &str) {
         if self.tiles_started()
             && let Some(tiles) = &mut self.tiles
@@ -822,6 +832,11 @@ pub(super) fn choose_tile_engine(chromium_on: bool, profiles: &[String]) -> Opti
         slot.as_mut()
             .map(|hosts| hosts.choose(chromium_on, profiles))
     })
+}
+
+/// Whether Chromium runs, for browser tiles' pages or a profile's extensions.
+pub(super) fn chromium_runs() -> bool {
+    HOST.with_borrow(|slot| slot.as_ref().is_some_and(|hosts| hosts.tiles.is_some()))
 }
 
 /// Whether `page` runs on Chromium.
