@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: late_press two-step restore play, stage rested too early",
+  "at": "2026-12-31T06:04:30.859Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52908667280"
+}
