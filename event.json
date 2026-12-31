@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: idle compaction loses the waiting state",
+  "at": "2026-12-31T06:56:20.104Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52913971196",
+  "repairs": "4d6c9f367e"
+}
