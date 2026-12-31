@@ -17,7 +17,7 @@ The in-app browser shows a web page in a tile beside your agents, and you and th
 - **Agents:**
   - Agents run `attn browser` to open and act on a page. Their scripts have the same functions, without `browser_wait`.
   - Agents read `attn skill --reference browser` for the in-app browser.
-  - Agents have no way to see or reopen a closed tab, add an extension, import from Chrome, answer a camera or microphone question, or read or cancel a download.
+  - Agents have no way to see or reopen a closed tab, add an extension, import from Chrome, answer a camera or microphone question, read or cancel a download, or restart the browser ([palette.md](palette.md)).
 - **Triggers:** None.
 
 ## Differs
@@ -54,14 +54,14 @@ The in-app browser shows a web page in a tile beside your agents, and you and th
 These steps need a macOS VM ([macOS VM](../../../../docs/internal/macos-vm.md)), and the steps that say so need Chromium tiles. Serve every page from a local server.
 
 - **Open a tile:** press `browser.openTile` on a desktop with no browser tile. An empty one docks right of the active tile with keyboard focus in its address field. Press it again from a terminal: no second tile docks, and the address is selected. When the tile is popped out, the key brings its window forward.
-- **Links:** in a browser page, ⌘-click a link. The current page stays shown, and a tab opens behind it. A ⇧⌘-click there opens the link in the default browser, and on a web link in a terminal or a document, in the browser tile.
-- **Back and forward:** follow a link in a new browser tile, press back, and ⌘-click forward. The next page opens in a tab behind the current tab.
+- **Links:** in a browser page, ⌘-click a link. A tab opens behind the current page. A ⇧⌘-click there opens the link in the default browser, and on a web link in a terminal or a document, in the browser tile.
+- **Back and forward:** follow a link in a new browser tile, press back, and ⌘-click forward. The next page opens in a tab behind it.
 - **Tabs and a restart:** open three tabs, show the second tab, and relaunch the app. They return in the same order with the second shown, and any empty tab is gone.
-- **Close and reopen tabs:** open five tabs. In the strip and in the sidebar, close a tab behind the shown one with its × and one with a middle-click (system input). The shown page stays. Click in the page and press the key of `browser.reopenTab` (system input): the tabs return to their places, newest first, and then a notice says none is left. Close the tile, and the palette command brings it back whole. Also on Chromium.
+- **Close and reopen tabs:** open five tabs. In the strip and the sidebar, close a tab behind the shown one with its × and one with a middle-click (system input). The shown page stays. Click in the page and press the key of `browser.reopenTab` (system input): the tabs return to their places, newest first, and then a notice says none is left. Close the tile, and the palette command brings it back whole. Also on Chromium.
 - **Pinned tabs, favorites, and names:** pin the only tab, then run `attn browser open`. The new page opens in a second tab. `session.close` and a middle-click leave it open, and a notice says so. Rename the pinned tab, star a page, and rename the favorite. Another desktop's browser tile shows the favorites bar too, and both names survive a relaunch.
 - **Find:** press the find key in a long page (system input). The find bar counts and marks matches, and its buttons step through them. It stays closed on a page that handles the key itself.
 - **Pages that stay loaded:** have agents type in browser pages on eleven desktops, one after another. A command on the page that went unused longest fails once with "attn unloaded the browser tile's page to free memory", while the others still hold what was typed.
-- **A page out of sight:** serve a page that fades from red to blue when a script changes it. Go to another desktop, change the page with `attn browser command execute_script`, and take a screenshot. The screenshot is blue, and the desktop on screen stays the same.
+- **A page out of sight:** serve a page that fades from red to blue when a script changes it. Go to another desktop, change the page with `attn browser command execute_script`, and take a screenshot. It is blue, and the desktop on screen stays the same.
 - **The "Chromium browser tiles" switch:** turn it on. The line under it says that the tiles run on Chromium when attn next starts, and after a relaunch that they do. Within two seconds after pressing `app.quit`, no `attn-app Helper` process remains.
 - **DevTools (Chromium):** the window that `browser.devTools` opens follows the shown tab and closes when the tile closes.
 - **Passkeys (Chromium):** on a page at `http://localhost`, not `127.0.0.1`, press a button that calls `navigator.credentials.get`. Chromium's dialog offers a phone or tablet and a USB security key. Choose the phone, answer the Bluetooth question either way, and cancel. attn keeps running.

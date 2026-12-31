@@ -17,11 +17,11 @@ use attn_machine::analytics::{
 use attn_machine::courier::{self, Inflater};
 use attn_machine::daemonctl;
 use attn_machine::jobs::Failure;
+use attn_machine::machinehealth;
 use attn_machine::machinevitals::{ENV_VITALS, Sampler};
 use attn_machine::procreap::Entry;
 use attn_machine::statetrace::{Observation, Outcome, Ring};
 use attn_machine::supervise::{Exit, Process, start_command};
-use attn_machine::{diag, machinehealth};
 use attn_rt::files::here;
 use attn_rt::golang::{json, parse_rfc3339};
 use attn_rt::{CancelCtx, Clock};
@@ -416,30 +416,36 @@ fn chromium_helpers_are_grouped_by_the_role_chromium_started_them_for() {
     for (args, role) in [
         (
             &["--type=renderer", "--lang=en-US"][..],
-            Some(diag::ROLE_CHROMIUM_RENDERER),
+            Some(attn_processes::ROLE_CHROMIUM_RENDERER),
         ),
-        (&["--type=gpu-process"], Some(diag::ROLE_CHROMIUM_GPU)),
+        (
+            &["--type=gpu-process"],
+            Some(attn_processes::ROLE_CHROMIUM_GPU),
+        ),
         (
             &["--type=utility", network],
-            Some(diag::ROLE_CHROMIUM_NETWORK),
+            Some(attn_processes::ROLE_CHROMIUM_NETWORK),
         ),
         (
             &["--type=utility", storage],
-            Some(diag::ROLE_CHROMIUM_STORAGE),
+            Some(attn_processes::ROLE_CHROMIUM_STORAGE),
         ),
         (
             &["--type=utility", audio],
-            Some(diag::ROLE_CHROMIUM_UTILITY),
+            Some(attn_processes::ROLE_CHROMIUM_UTILITY),
         ),
-        (&["--type=utility"], Some(diag::ROLE_CHROMIUM_UTILITY)),
+        (
+            &["--type=utility"],
+            Some(attn_processes::ROLE_CHROMIUM_UTILITY),
+        ),
         (
             &[network, "--type=utility"],
-            Some(diag::ROLE_CHROMIUM_NETWORK),
+            Some(attn_processes::ROLE_CHROMIUM_NETWORK),
         ),
         (&["-l"], None),
         (&[], None),
     ] {
         let args: Vec<String> = args.iter().map(ToString::to_string).collect();
-        assert_eq!(diag::chromium_role(&args), role, "{args:?}");
+        assert_eq!(attn_processes::chromium_role(&args), role, "{args:?}");
     }
 }

@@ -553,6 +553,55 @@ fn with_chromium_off_a_browser_tile_offers_no_devtools_from_its_header_or_its_pa
     );
 }
 
+const RESTARTS: (&str, &str) = ("browser_restart_enabled", "true");
+
+fn offers_a_restart(world: &mut World) -> bool {
+    world
+        .daemon
+        .on("get_command_usage", |r| super::palette::history(r, vec![]));
+    press(world, Action::UiCommandPalette);
+    world.gesture(|app| app.type_text("Restart browser"));
+    let offered = offers(world, "palette.row.command:browser-restart");
+    super::palette::press(world, rune::Key::Escape);
+    super::palette::press(world, rune::Key::Escape);
+    offered
+}
+
+fn restart_browser(world: &mut World) {
+    world.gesture(|app| {
+        app.update(|state, tx| {
+            attn_app::dispatch(state, Action::RestartBrowser, tx);
+        })
+    });
+    world.settle();
+}
+
+#[test]
+fn restart_browser_restarts_the_profile_on_screen_and_shows_its_page_again() {
+    let (mut world, engines) = start_on_desktop(&[ON, RESTARTS]);
+    let page = tile_page(BROWSER);
+    page_says(&mut world, Heard::Focused { page: page.clone() });
+    let placed = engines.chromium.shown_of(&page);
+    assert!(placed.is_some(), "the page shows");
+    assert!(offers_a_restart(&mut world));
+
+    restart_browser(&mut world);
+    assert_eq!(engines.chromium.restarted(), ["work"]);
+    assert_eq!(engines.chromium.shown_of(&page), placed);
+    let asked = engines.chromium.of(&page);
+    assert!(asked.contains(&Asked::Focus(true)), "{asked:?}");
+}
+
+#[test]
+fn restart_browser_is_offered_only_when_turned_on_while_chromium_runs() {
+    for settings in [&[ON][..], &[RESTARTS][..]] {
+        let (mut world, engines) = start_on_desktop(settings);
+        assert!(!offers_a_restart(&mut world), "{settings:?}");
+        restart_browser(&mut world);
+        assert!(engines.chromium.restarted().is_empty(), "{settings:?}");
+    }
+}
+
 const DARK_READER: &str = "eimadpbcbfnmbkopoojfekhnkhdbieeh";
 const ONE_PASSWORD: &str = "aeblfdkhhhdcdjpifhhbdiojplfjncoa";
 

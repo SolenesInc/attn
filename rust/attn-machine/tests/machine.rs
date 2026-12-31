@@ -19,9 +19,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use attn_machine::diag::{
-    self, ROLE_CHROMIUM_RENDERER, ROLE_DAEMON, RoleMemories, Stats, boot_time, read_process,
-};
+use attn_machine::diag::{self, ROLE_DAEMON, RoleMemories, Stats, boot_time, read_process};
 use attn_machine::machinevitals::{
     PROCESS_WINDOW_TIMER, Processes, Sampler, WINDOW_TIMER, read_process_command,
     read_process_paths, signal,
@@ -226,7 +224,13 @@ fn memory_is_summed_by_role() {
     let roles = roles.sorted();
     let counts: Vec<_> = roles.iter().map(|role| (role.role, role.count)).collect();
     if cfg!(target_os = "macos") {
-        assert_eq!(counts, [(ROLE_CHROMIUM_RENDERER, 1), (ROLE_DAEMON, 2)]);
+        assert_eq!(
+            counts,
+            [
+                (attn_processes::ROLE_CHROMIUM_RENDERER, 1),
+                (ROLE_DAEMON, 2)
+            ]
+        );
     } else {
         assert_eq!(counts, [(ROLE_DAEMON, 2)]);
     }

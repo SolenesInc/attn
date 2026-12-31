@@ -547,6 +547,17 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
             .shortcut(Some(Action::BrowserFind)),
         );
     }
+    if crate::browser::can_restart(state) {
+        commands.push(
+            Command::new(
+                "browser-restart",
+                "Restart browser",
+                &["browser", "restart", "reload", "relaunch", "chromium", "stuck", "tab"],
+                Action::RestartBrowser,
+            )
+            .describe("This profile's tabs and sign-ins come back. What you typed in pages is lost, and downloads stop"),
+        );
+    }
     commands.push(
         Command::new(
             "notebook-tile",

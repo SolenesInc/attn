@@ -1,0 +1,11 @@
+[package]
+name = "attn-processes"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lints]
+workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "=0.2.191"

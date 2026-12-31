@@ -291,6 +291,7 @@ mkdir -p \
   "$work/repo/native/vendor/luau0-src/src" \
   "$work/repo/rust/attn-livedoc/src" \
   "$work/repo/rust/attn-markdown/src" \
+  "$work/repo/rust/attn-processes/src" \
   "$work/repo/rust/attn-stamp/src" \
   "$work/repo/internal/chromium" \
   "$work/repo/third_party/ghostty-vt/darwin_arm64/"{lib,include}
@@ -304,7 +305,7 @@ printf 'lock\n' > "$work/repo/ghostty-vt-wasm.lock"
 printf 'vt\n' > "$work/repo/third_party/ghostty-vt/darwin_arm64/lib/libghostty-vt.a"
 printf 'vt\n' > "$work/repo/third_party/ghostty-vt/darwin_arm64/include/vt.h"
 printf 'luau\n' > "$work/repo/native/vendor/luau0-src/src/lib.rs"
-for crate in attn-livedoc attn-markdown attn-stamp; do
+for crate in attn-livedoc attn-markdown attn-processes attn-stamp; do
   printf '[package]\nname = "%s"\nversion = "0.0.0"\nedition = "2021"\n' "$crate" > "$work/repo/rust/$crate/Cargo.toml"
   printf 'pub fn marker() {}\n' > "$work/repo/rust/$crate/src/lib.rs"
 done

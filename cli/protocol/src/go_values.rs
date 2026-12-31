@@ -182,6 +182,7 @@ pub const SETTINGS: &[Setting] = &[
     Setting { key: "artifacts_enabled", machine: false, secret: false, default: "true" },
     Setting { key: "desktop_audio_enabled", machine: false, secret: false, default: "" },
     Setting { key: "browser_chromium_enabled", machine: false, secret: false, default: "" },
+    Setting { key: "browser_restart_enabled", machine: false, secret: false, default: "" },
     Setting { key: "notebook_sync_state", machine: true, secret: false, default: "" },
     Setting { key: "notebook_sync_last_error", machine: true, secret: false, default: "" },
     Setting { key: "outpost_state", machine: true, secret: false, default: "" },
@@ -311,6 +312,7 @@ pub const FEATURES: &[Feature] = &[
     Feature { key: "artifacts_enabled", name: "Artifacts", summary: "Let agents publish web pages that asks link to.", note: "", group: "Interface", timing: "", stage: "on by default", applies: "Now", search: "artifacts pages html publish web prototype mockup" },
     Feature { key: "desktop_audio_enabled", name: "Desktop audio", summary: "Play sounds when an agent needs you.", note: "", group: "Interface", timing: "", stage: "off by default", applies: "Now", search: "sound sounds audio chime cue alert focus blurred volume pack subtle crisp system" },
     Feature { key: "browser_chromium_enabled", name: "Chromium browser tiles", summary: "Run browser tiles on Chromium instead of WebKit. Browser tiles move to it when attn next starts.", note: "", group: "Interface", timing: "", stage: "off by default", applies: "Now", search: "chromium chrome cef browser engine webkit extensions 1password" },
+    Feature { key: "browser_restart_enabled", name: "Restart browser", summary: "Offer Restart browser in the command palette while browser tiles run on Chromium. It restarts this profile's browser and opens its tabs again.", note: "", group: "Interface", timing: "", stage: "experimental", applies: "Now", search: "chromium browser restart stuck pages tabs loading" },
 ];
 
 pub struct AttnStackLeaf {

@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use attn_processes::{child_arguments, chromium_role};
 use attn_protocol::AppPerformance;
 use attn_rt::CancelCtx;
 use attn_rt::files::Fs;
@@ -13,11 +14,6 @@ pub const ROLE_APP: &str = "app";
 pub const ROLE_WEBKIT_CONTENT: &str = "webkit_content";
 pub const ROLE_WEBKIT_GPU: &str = "webkit_gpu";
 pub const ROLE_WEBKIT_NETWORKING: &str = "webkit_networking";
-pub const ROLE_CHROMIUM_RENDERER: &str = "chromium_renderer";
-pub const ROLE_CHROMIUM_GPU: &str = "chromium_gpu";
-pub const ROLE_CHROMIUM_NETWORK: &str = "chromium_network";
-pub const ROLE_CHROMIUM_STORAGE: &str = "chromium_storage";
-pub const ROLE_CHROMIUM_UTILITY: &str = "chromium_utility";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Process {
@@ -95,7 +91,7 @@ impl RoleMemories {
 
     /// The processes that Chromium runs for the app, on macOS.
     pub fn add_chromium_helpers(&mut self, fs: &Fs, app: i32) {
-        for (pid, args) in system::child_arguments(app) {
+        for (pid, args) in child_arguments(app) {
             let role = chromium_role(&args);
             if let Some((role, process)) = role.zip(read_process(fs, pid)) {
                 self.add(role, &process);
@@ -129,19 +125,5 @@ fn webkit_role(name: &str) -> Option<&'static str> {
         Some(ROLE_WEBKIT_NETWORKING)
     } else {
         None
-    }
-}
-
-/// The role that Chromium started a helper for, from its arguments.
-pub fn chromium_role(args: &[String]) -> Option<&'static str> {
-    let last = |flag: &str| args.iter().rev().find_map(|arg| arg.strip_prefix(flag));
-    let service = last("--utility-sub-type=").unwrap_or_default();
-    match last("--type=").unwrap_or_default() {
-        "" => None,
-        "renderer" => Some(ROLE_CHROMIUM_RENDERER),
-        "gpu-process" => Some(ROLE_CHROMIUM_GPU),
-        _ if service.starts_with("network.") => Some(ROLE_CHROMIUM_NETWORK),
-        _ if service.starts_with("storage.") => Some(ROLE_CHROMIUM_STORAGE),
-        _ => Some(ROLE_CHROMIUM_UTILITY),
     }
 }

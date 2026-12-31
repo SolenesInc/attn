@@ -20,6 +20,7 @@ The palette lets you search and run commands, or jump to agents and tiles, from 
 - **Profiles:** both lists and the palette's learned command history belong to one profile. Picking a profile switch from the palette counts in the profile where the user picked it.
 - **Harnesses:** the context cap command applies only to Claude Code and Codex. Shared Codex adds commands of its own ([shared-codex.md](shared-codex.md)).
 - **Settings:** commands from the profile's modules, and the questions that some of them ask in the palette, need `modules_enabled` ([modules.md](modules.md)). "Route <name>'s delegations…" needs an outpost ([machines.md](machines.md)). Pressing Escape inside that command's rows returns to the command list.
+- **Restart browser:** the command list offers it only on macOS, while Chromium runs and `browser_restart_enabled` is on. The tabs of the profile on screen load again with their sign-ins and stored data. Text typed in a page is lost, and running downloads are cancelled. When Chromium's network process, which all profiles share, does not answer, attn ends it, so other profiles' running requests and downloads fail too, and a sign-in from the last seconds can be lost.
 - **Keyboard:** pressing Escape closes the palette and returns focus to where it was before.
 - **Idle cost:** the palette exists only while open, and asks the daemon for command history once each time it opens.
 - **Accessibility:** the search field keeps keyboard focus and names the highlighted row as its active descendant, so VoiceOver reads rows like "Set up Chief (2 of 19)".
@@ -34,3 +35,7 @@ The palette lets you search and run commands, or jump to agents and tiles, from 
 - A missing command is usually conditional: it needs an agent on screen, an agent owed an attention turn, attention queue flow, or its feature. An experimental feature's toggle shows only when the search names that feature.
 - The shortcuts that open the palette do nothing while another dialog, Settings, the ledger, the fullscreen garden, the fullscreen notebook, or a snooze menu is open.
 - Using settle, snooze, or priority inside the palette requires a shortcut of one key press. When settle or snooze is bound to a sequence, the footer says so.
+
+## By hand
+
+- **Restart browser:** in a macOS VM ([macOS VM](../../../../docs/internal/macos-vm.md)) with Chromium tiles, sign in to a page with a session cookie, and store something in it. In a second profile, type in a page with `attn browser`, which keeps that page loaded. Restart the first profile's browser: its tabs come back signed in with what they stored, and the second profile's page still holds the typed text. Then stop the instance's own network process (a child of its app with `--utility-sub-type=network.mojom.NetworkService`) with `kill -STOP`, and restart again: pages load.

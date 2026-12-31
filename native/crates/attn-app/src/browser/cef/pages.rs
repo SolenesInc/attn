@@ -44,6 +44,7 @@ use super::super::{
     Placement, Seek, Step, Tab, chromium_claims_key, forget_tab, is_tracked_url, is_web_url, kept,
     page_alert_in_tab, page_edit, steps_find,
 };
+use super::run::Moment;
 use super::session::{self, Kept};
 use super::{agent, client, cookies, downloads, extensions, find, permissions, run};
 use crate::keymap::Zoom;
@@ -51,6 +52,11 @@ use crate::keymap::Zoom;
 /// The longest a quit without Chromium's shutdown waits for Chromium to write the profiles'
 /// cookies, as WebKit's save waits.
 const LONGEST_QUIT_FLUSH_SECONDS: f64 = 1.0;
+/// The longest a restart waits for Chromium's network helper to write a profile's cookies before
+/// it takes the helper for stuck. Ending a helper that is only slow costs every profile.
+const LONGEST_HELPER_ANSWER_SECONDS: f64 = 3.0;
+/// The longest a restart waits for Chromium to let go of a profile. Its pages come back either way.
+const LONGEST_RELEASE_SECONDS: f64 = 10.0;
 /// Chromium ignores a page's hides until it has once been visible, so an off-screen page's clip
 /// stays unhidden at no size, and only its pages' views hide.
 const NO_RECT: NSRect = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(0.0, 0.0));
@@ -78,17 +84,19 @@ thread_local! {
 struct Contexts {
     root: PathBuf,
     made: RefCell<HashMap<String, RequestContext>>,
+    /// The profiles whose Chromium restarts, each with what waits for its next context.
+    restarting: RefCell<HashMap<String, Vec<Box<dyn FnOnce()>>>>,
     loaded: extensions::Loaded,
 }
 
 handler! { wrap_completion_callback!
-    struct Flushed {
-        left: Arc<AtomicUsize>,
+    struct Written {
+        done: Arc<dyn Fn() + Send + Sync>,
     }
 
     impl CompletionCallback {
         fn on_complete(&self) {
-            self.left.fetch_sub(1, Ordering::Relaxed);
+            (self.done)();
         }
     }
 }
@@ -115,17 +123,57 @@ handler! { wrap_navigation_entry_visitor!
     }
 }
 
+/// Has Chromium write one profile's cookies, and runs `done` once it has, or at once when it takes
+/// no such request.
+fn write_cookies(context: &RequestContext, done: impl Fn() + Send + Sync + 'static) {
+    let done: Arc<dyn Fn() + Send + Sync> = Arc::new(done);
+    let asked = (context.cookie_manager(None))
+        .is_some_and(|cookies| cookies.flush_store(Some(&mut Written::new(done.clone()))) == 1);
+    if !asked {
+        done();
+    }
+}
+
+/// Ends Chromium's network helper, which serves every profile, and runs `then` once it is gone:
+/// a page that opens before Chromium finds it gone never loads. Chromium starts another. Only
+/// SIGKILL ends a helper that is stopped.
+fn end_network_helper(then: impl FnOnce() + 'static) {
+    let app = std::process::id().cast_signed();
+    let helpers: Vec<i32> = (attn_processes::child_arguments(app).into_iter())
+        .filter(|(_, args)| {
+            attn_processes::chromium_role(args) == Some(attn_processes::ROLE_CHROMIUM_NETWORK)
+        })
+        .map(|(pid, _)| pid)
+        .collect();
+    for pid in &helpers {
+        // SAFETY: a signal to a child of this process.
+        unsafe { libc::kill(*pid, libc::SIGKILL) };
+    }
+    let gone = move || {
+        let left = attn_processes::children(app);
+        !helpers.iter().any(|helper| left.contains(helper))
+    };
+    run::once(LONGEST_RELEASE_SECONDS, gone, move |_| then());
+}
+
+/// The files in `folder` that Chromium has open, in attn's process and its helpers.
+fn holders(folder: &Path) -> impl Iterator<Item = PathBuf> {
+    let app = std::process::id().cast_signed();
+    std::iter::once(app)
+        .chain(attn_processes::children(app))
+        .flat_map(attn_processes::open_files)
+        .map(PathBuf::from)
+        .filter(move |file| file.starts_with(folder))
+}
+
 impl Contexts {
     fn flush_cookies(&self) {
-        let left = Arc::new(AtomicUsize::new(0));
+        let left = Arc::new(AtomicUsize::new(self.made.borrow().len()));
         for context in self.made.borrow().values() {
-            let Some(cookies) = context.cookie_manager(None) else {
-                continue;
-            };
-            left.fetch_add(1, Ordering::Relaxed);
-            if cookies.flush_store(Some(&mut Flushed::new(left.clone()))) != 1 {
+            let left = left.clone();
+            write_cookies(context, move || {
                 left.fetch_sub(1, Ordering::Relaxed);
-            }
+            });
         }
         let run_loop = NSRunLoop::currentRunLoop();
         let deadline = NSDate::dateWithTimeIntervalSinceNow(LONGEST_QUIT_FLUSH_SECONDS);
@@ -162,6 +210,70 @@ impl Contexts {
             .borrow_mut()
             .insert(profile.to_owned(), made.clone());
         Some(made)
+    }
+
+    /// Runs `f`, which may ask for `profile`'s context, now or as the profile's restart ends.
+    fn once_open(&self, profile: &str, f: impl FnOnce() + 'static) {
+        if let Some(waiting) = self.restarting.borrow_mut().get_mut(profile) {
+            return waiting.push(Box::new(f));
+        }
+        f();
+    }
+
+    /// Holds back what asks for `profile`'s context until [`Contexts::replace`] has replaced it;
+    /// false when a restart holds it already.
+    fn hold(&self, profile: &str) -> bool {
+        let mut restarting = self.restarting.borrow_mut();
+        let starts = !restarting.contains_key(profile);
+        if starts {
+            restarting.insert(profile.to_owned(), Vec::new());
+        }
+        starts
+    }
+
+    /// Writes `profile`'s cookies and drops its context, whose pages the caller closes, then lets
+    /// what waits make the next one. A network helper that does not say it wrote the cookies is
+    /// stuck, and the next context would load nothing through it, so it is ended. A context that
+    /// cannot end stays, for the pages to open in again.
+    fn replace(self: Rc<Self>, profile: String) {
+        let written = Moment::new();
+        match self.made.borrow().get(&profile) {
+            Some(context) => write_cookies(context, move || written.came()),
+            None => written.came(),
+        }
+        written.wait(LONGEST_HELPER_ANSWER_SECONDS, move |answered| {
+            if answered {
+                return self.release(profile);
+            }
+            eprintln!("attn-app: Chromium's network helper does not answer, so attn ends it");
+            end_network_helper(move || self.release(profile));
+        });
+    }
+
+    fn release(self: Rc<Self>, profile: String) {
+        let folder = (self.folder(&profile)).and_then(|folder| folder.canonicalize().ok());
+        let Some(folder) = folder.filter(|_| run::can_end(&profile)) else {
+            return self.reopen(&profile);
+        };
+        self.loaded.lock().remove(&profile);
+        self.made.borrow_mut().remove(&profile);
+        run::once(
+            LONGEST_RELEASE_SECONDS,
+            move || holders(&folder).next().is_none(),
+            move |released| {
+                if !released {
+                    eprintln!("attn-app: Chromium still holds the last context of {profile}");
+                }
+                self.reopen(&profile);
+            },
+        );
+    }
+
+    fn reopen(&self, profile: &str) {
+        let waiting = self.restarting.borrow_mut().remove(profile);
+        for f in waiting.unwrap_or_default() {
+            f();
+        }
     }
 
     /// Writes `profile`'s extensions into its Chromium profile: now when it has loaded, else
@@ -696,6 +808,7 @@ fn make(shared: &Shared, index: usize) {
         )
     };
     let page = Rc::downgrade(shared);
+    let (of, named) = (contexts.clone(), profile.clone());
     let ask = move || {
         let Some(shared) = page.upgrade() else {
             return;
@@ -712,7 +825,7 @@ fn make(shared: &Shared, index: usize) {
                 tab.url.clone()
             }
         };
-        let Some(mut context) = contexts.of(&profile) else {
+        let Some(mut context) = of.of(&named) else {
             return;
         };
         let page = shared.borrow().serial;
@@ -729,9 +842,10 @@ fn make(shared: &Shared, index: usize) {
             eprintln!("attn-app: Chromium made no page for {url}");
         }
     };
+    let ask = move || run::when_ready(move || contexts.once_open(&profile, ask));
     match id {
-        PageId::Tile(tile) => session::once_left(&tile, move || run::when_ready(ask)),
-        PageId::Asks => run::when_ready(ask),
+        PageId::Tile(tile) => session::once_left(&tile, ask),
+        PageId::Asks => ask(),
     }
 }
 
@@ -1492,6 +1606,7 @@ impl ChromiumHost {
             contexts: Rc::new(Contexts {
                 root,
                 made: RefCell::new(HashMap::new()),
+                restarting: RefCell::default(),
                 loaded: extensions::Loaded::default(),
             }),
             pages: Pages::default(),
@@ -1828,6 +1943,26 @@ impl BrowserHost for ChromiumHost {
         }
     }
 
+    /// Opens each of the profile's pages again. That closes the page before it, which leaves its
+    /// session storage for the next one, whose browsers wait for the profile's next context.
+    fn restart(&mut self, profile: &str) {
+        if !self.contexts.hold(profile) {
+            return;
+        }
+        let (contexts, restarted) = (self.contexts.clone(), profile.to_owned());
+        run::when_ready(move || contexts.replace(restarted));
+        downloads::stop(profile);
+        let pages: Vec<PageId> = (self.pages.borrow().iter())
+            .filter(|(_, page)| page.borrow().profile == profile)
+            .map(|(id, _)| id.clone())
+            .collect();
+        for page in pages {
+            if let Some(open) = self.tabs(&page) {
+                self.open(&page, profile, &open.tabs, open.shown);
+            }
+        }
+    }
+
     fn keep_tiles(&mut self, profile: &str, tiles: &[TileKey]) {
         if let Some(folder) = self.contexts.folder(profile) {
             let tiles = tiles.to_vec();
@@ -1897,10 +2032,13 @@ impl BrowserHost for ChromiumHost {
         let (contexts, profile) = (self.contexts.clone(), profile.to_owned());
         let no_page = self.pages.borrow().is_empty();
         run::when_ready(move || {
-            contexts.extensions_changed(&profile);
-            if no_page {
-                run::settled();
-            }
+            let (of, named) = (contexts.clone(), profile.clone());
+            contexts.once_open(&profile, move || {
+                of.extensions_changed(&named);
+                if no_page {
+                    run::settled();
+                }
+            });
         });
     }
 
@@ -1908,13 +2046,14 @@ impl BrowserHost for ChromiumHost {
         let (contexts, profile) = (self.contexts.clone(), profile.to_owned());
         let no_page = self.pages.borrow().is_empty();
         run::when_ready(move || {
-            let store = contexts
-                .of(&profile)
-                .and_then(|context| context.cookie_manager(None));
-            cookies::add(store, profile, sites);
-            if no_page {
-                run::settled();
-            }
+            let (of, named) = (contexts.clone(), profile.clone());
+            contexts.once_open(&profile, move || {
+                let store = (of.of(&named)).and_then(|context| context.cookie_manager(None));
+                cookies::add(store, named, sites);
+                if no_page {
+                    run::settled();
+                }
+            });
         });
         true
     }

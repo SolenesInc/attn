@@ -73,6 +73,7 @@ pub(super) struct Engine {
     asked: Rc<RefCell<Vec<(PageId, Asked)>>>,
     refuse_tile_place: Rc<Cell<bool>>,
     extensions_changed: Rc<RefCell<Vec<String>>>,
+    restarted: Rc<RefCell<Vec<String>>>,
     cookies: Rc<RefCell<GivenCookies>>,
     kept: Rc<RefCell<HashSet<TileKey>>>,
     files: Rc<RefCell<Vec<FileAsked>>>,
@@ -93,6 +94,11 @@ enum FileAsked {
 }
 
 impl Engine {
+    /// The profiles whose browser the window restarted, in order.
+    pub(super) fn restarted(&self) -> Vec<String> {
+        self.restarted.borrow().clone()
+    }
+
     /// The profiles whose extensions the window asked the engine to write, in order.
     pub(super) fn extensions_changed(&self) -> Vec<String> {
         self.extensions_changed.borrow().clone()
@@ -394,6 +400,11 @@ impl BrowserHost for Scripted {
     }
     fn proposed(&mut self, page: &PageId, reply: u64, outcome: Result<(), String>) {
         self.note(page, Asked::Proposed(reply, outcome));
+    }
+    /// Its pages open again, placed nowhere and without the keyboard.
+    fn restart(&mut self, profile: &str) {
+        self.0.asked.borrow_mut().clear();
+        self.0.restarted.borrow_mut().push(profile.to_owned());
     }
     fn extensions_changed(&mut self, profile: &str) {
         self.0
