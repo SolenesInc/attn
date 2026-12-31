@@ -90,9 +90,13 @@ extensions, sites that use your camera or microphone, downloads, developer tools
 and a history of the pages you visit, which the address field suggests from.
 WebKit and Chromium keep separate sign-ins, so sign in to your sites again, or
 copy their logins from Google Chrome in **Settings → Browser**. There you also see
-the extensions of the profile you are in, and the sites you allowed or blocked
-from using the camera or microphone. Chromium runs in developer mode in a profile
-with extensions.
+your extensions, and the sites you allowed or blocked from using the camera or
+microphone. Chromium runs in developer mode in a profile with extensions.
+
+An extension you add runs in every profile, and each profile keeps its own data for
+it, such as its sign-in. To give a profile a list of its own, choose **Own for this
+profile** there. The list starts as a copy of the shared one. If you switch back to
+**Same as every profile**, attn keeps the profile's own list for next time.
 
 Enter in the address field opens an address, such as `bliss.co`, `localhost:3000` or
 `192.168.1.1`, and searches Google for anything else, as Chrome does. To search for

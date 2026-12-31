@@ -520,7 +520,7 @@ struct Hosts {
 }
 
 impl Hosts {
-    fn choose(&mut self, chromium_on: bool) -> TileEngine {
+    fn choose(&mut self, chromium_on: bool, profiles: &[String]) -> TileEngine {
         let Some(chromium) = self.chromium.take() else {
             return TileEngine::WebKit;
         };
@@ -538,6 +538,7 @@ impl Hosts {
             return TileEngine::Stopped;
         }
         super::extensions::sweep(&chromium.profiles);
+        super::extensions::gather(&chromium.profiles, profiles);
         for download in super::downloads::take_unfinished(&chromium.profiles) {
             hear(Heard::Download(download));
         }
@@ -815,9 +816,12 @@ fn take_down(guard: &std::path::Path) {
 }
 
 /// Picks the engine of browser tiles' pages for the rest of the app's run: Chromium when the
-/// person turned it on and the app's bundle carries its engine.
-pub(super) fn choose_tile_engine(chromium_on: bool) -> Option<TileEngine> {
-    HOST.with_borrow_mut(|slot| slot.as_mut().map(|hosts| hosts.choose(chromium_on)))
+/// person turned it on and the app's bundle carries its engine. `profiles` are attn's, by id.
+pub(super) fn choose_tile_engine(chromium_on: bool, profiles: &[String]) -> Option<TileEngine> {
+    HOST.with_borrow_mut(|slot| {
+        slot.as_mut()
+            .map(|hosts| hosts.choose(chromium_on, profiles))
+    })
 }
 
 /// Whether `page` runs on Chromium.
@@ -840,14 +844,19 @@ pub(super) fn chrome() -> Option<Chrome> {
     HOST.with_borrow(|slot| slot.as_ref()?.chrome.clone())
 }
 
+/// The folder of the list of extensions `profile` runs, its own or the shared one.
+pub fn extension_list(profile: &str) -> Option<PathBuf> {
+    chromium_profile(profile).map(|folder| super::extensions::list_of(&folder))
+}
+
 /// Starts Chromium, when browser tiles run on it, and writes `profile`'s extensions into its
 /// Chromium profile.
 pub fn extensions_changed(profile: &str) {
     with_host(|host| host.extensions_changed(profile));
 }
 
-/// Downloads extension `id` from the Chrome Web Store into `profile`'s Chromium profile, away
-/// from the main thread, and tells the app how it went.
+/// Downloads extension `id` from the Chrome Web Store into the list `profile` runs, away from
+/// the main thread, and tells the app how it went.
 pub fn add_extension(profile: &str, id: ExtensionId) -> Result<(), String> {
     fetch_extension(profile, id, super::extensions::add, |profile, result| {
         Heard::ExtensionAdded { profile, result }
@@ -870,32 +879,35 @@ fn fetch_extension(
     fetch: fn(&Path, &ExtensionId, &str) -> Result<Added, String>,
     told: fn(String, Result<Added, String>) -> Heard,
 ) -> Result<(), String> {
-    let folder = chromium_profile(profile).ok_or(NO_CHROMIUM)?;
+    let list = extension_list(profile).ok_or(NO_CHROMIUM)?;
     let version = super::engine::chromium_version().ok_or(NO_CHROMIUM)?;
     let profile = profile.to_owned();
     std::thread::spawn(move || {
-        let result = fetch(&folder, &id, version);
+        let result = fetch(&list, &id, version);
         tell_from_any_thread(told(profile, result));
     });
     Ok(())
 }
 
 pub fn keep_extension(profile: &str, id: &ExtensionId) -> Result<Added, String> {
-    super::extensions::keep(&chromium_profile(profile).ok_or(NO_CHROMIUM)?, id)
+    super::extensions::keep(&extension_list(profile).ok_or(NO_CHROMIUM)?, id)
 }
 
 pub fn discard_extension(profile: &str, id: &ExtensionId) {
-    if let Some(folder) = chromium_profile(profile) {
-        super::extensions::discard(&folder, id);
+    if let Some(list) = extension_list(profile) {
+        super::extensions::discard(&list, id);
     }
 }
 
-/// Takes extension `id` out of `profile`'s Chromium profile from Chromium's next start.
+/// Takes extension `id` out of the list `profile` runs from Chromium's next start.
 pub fn remove_extension(profile: &str, id: &ExtensionId) -> Result<(), String> {
-    let folder = chromium_profile(profile).ok_or(NO_CHROMIUM)?;
-    super::extensions::remove(&folder, id)?;
-    extensions_changed(profile);
-    Ok(())
+    super::extensions::remove(&extension_list(profile).ok_or(NO_CHROMIUM)?, id)
+}
+
+/// Switches `profile` between a list of extensions of its own and the shared one, from Chromium's
+/// next start.
+pub fn choose_extension_list(profile: &str, own: bool) -> Result<(), String> {
+    super::extensions::choose_list(&chromium_profile(profile).ok_or(NO_CHROMIUM)?, own)
 }
 
 const NO_CHROMIUM: &str = "This build of attn has no Chromium engine";

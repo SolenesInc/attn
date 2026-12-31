@@ -1,7 +1,7 @@
 //! Adding Chrome extensions to a profile, from Settings and from an extension's page in the
 //! Chrome Web Store. Only a press by the person adds one.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use attn_client::TileKey;
 use attn_ui::Tokens;
@@ -14,16 +14,58 @@ use super::{SharedBrowser, Tabs, TileEngine, host};
 use crate::State;
 use crate::app_store::AppStore;
 
-/// A profile's extensions, and how Chromium took them in this run of the app.
+/// The lists of extensions, and which list each profile runs.
 #[derive(Default)]
-pub(super) struct ProfileExtensions {
+pub(super) struct Lists {
+    shared: List,
+    own: HashMap<String, List>,
+    profiles: HashMap<String, Runs>,
+}
+
+#[derive(Default)]
+struct List {
     listed: Option<Vec<Added>>,
     adding: Option<ExtensionId>,
     /// Fetched from its store page, and not added until the person has read its own name.
     prepared: Option<Added>,
     failed: Option<(ExtensionId, String)>,
+}
+
+/// Which list a profile runs, and how Chromium took it in this run of the app.
+#[derive(Default)]
+struct Runs {
+    /// Whether the profile has a list of its own, once that was read.
+    own: Option<bool>,
     refused: Option<String>,
     waiting: HashSet<ExtensionId>,
+}
+
+impl Lists {
+    fn runs_own(&self, profile: &str) -> bool {
+        self.profiles
+            .get(profile)
+            .is_some_and(|runs| runs.own == Some(true))
+    }
+
+    fn of(&self, profile: &str) -> Option<&List> {
+        if self.runs_own(profile) {
+            self.own.get(profile)
+        } else {
+            Some(&self.shared)
+        }
+    }
+
+    fn of_mut(&mut self, profile: &str) -> &mut List {
+        if self.runs_own(profile) {
+            self.own.entry(profile.to_owned()).or_default()
+        } else {
+            &mut self.shared
+        }
+    }
+
+    fn runs_mut(&mut self, profile: &str) -> &mut Runs {
+        self.profiles.entry(profile.to_owned()).or_default()
+    }
 }
 
 /// What the bar on a tile asks the person.
@@ -34,18 +76,69 @@ pub(super) struct Asks {
     prepared: bool,
 }
 
-fn of<T>(
-    shared: &AppStore,
-    profile: &str,
-    read: impl FnOnce(&ProfileExtensions) -> T,
-) -> Option<T> {
-    (shared.browser.lock().unwrap().extensions.get(profile)).map(read)
+fn of<T>(shared: &AppStore, profile: &str, read: impl FnOnce(&List) -> T) -> Option<T> {
+    shared
+        .browser
+        .lock()
+        .unwrap()
+        .extensions
+        .of(profile)
+        .map(read)
 }
 
-fn change(state: &State, profile: &str, change: impl FnOnce(&mut ProfileExtensions)) {
+fn runs<T>(shared: &AppStore, profile: &str, read: impl FnOnce(&Runs) -> T) -> Option<T> {
+    let shared = shared.browser.lock().unwrap();
+    shared.extensions.profiles.get(profile).map(read)
+}
+
+fn change(state: &State, profile: &str, change: impl FnOnce(&mut List)) {
     super::share(state, |shared: &mut SharedBrowser| {
-        change(shared.extensions.entry(profile.to_owned()).or_default());
+        change(shared.extensions.of_mut(profile));
     });
+}
+
+fn change_runs(state: &State, profile: &str, change: impl FnOnce(&mut Runs)) {
+    super::share(state, |shared: &mut SharedBrowser| {
+        change(shared.extensions.runs_mut(profile));
+    });
+}
+
+/// Whether `profile` has a list of its own in place of the one that profiles share.
+pub(crate) fn runs_own(shared: &AppStore, profile: &str) -> bool {
+    shared.browser.lock().unwrap().extensions.runs_own(profile)
+}
+
+/// The profiles that run the list `profile` runs, `profile` among them.
+fn fellows(state: &State, profile: &str) -> Vec<String> {
+    if runs_own(&state.shared, profile) {
+        return vec![profile.to_owned()];
+    }
+    (state.facts.profiles.all.iter())
+        .map(|known| known.id.clone())
+        .filter(|id| !runs_own(&state.shared, id))
+        .collect()
+}
+
+/// Who an extension added to the list `profile` runs reaches, by name.
+pub(crate) fn reaches(state: &State, profile: &str) -> String {
+    let fellows = fellows(state, profile);
+    let names: Vec<&str> = (state.facts.profiles.all.iter())
+        .filter(|known| fellows.contains(&known.id))
+        .map(|known| known.name.as_str())
+        .collect();
+    match names.as_slice() {
+        [] => "this profile".to_owned(),
+        [one] => (*one).to_owned(),
+        [first @ .., last] => format!("{} and {last}", first.join(", ")),
+    }
+}
+
+/// Writes the list `profile` runs into each profile that runs it, so that one restart of attn is
+/// enough for all of them.
+fn settle_fellows(state: &State, profile: &str) {
+    for fellow in fellows(state, profile) {
+        host::extensions_changed(&fellow);
+    }
 }
 
 pub(crate) fn listed(shared: &AppStore, profile: &str) -> Vec<Added> {
@@ -67,24 +160,37 @@ pub(crate) fn failed(shared: &AppStore, profile: &str) -> Option<String> {
 }
 
 pub(crate) fn refused(shared: &AppStore, profile: &str, name: &str) -> Option<String> {
-    let why = of(shared, profile, |held| held.refused.clone()).flatten()?;
+    let why = runs(shared, profile, |held| held.refused.clone()).flatten()?;
     Some(format!("Chromium did not take {name}'s extensions: {why}"))
 }
 
 pub(crate) fn waits(shared: &AppStore, profile: &str, id: &ExtensionId) -> bool {
-    of(shared, profile, |held| held.waiting.contains(id)).unwrap_or_default()
+    runs(shared, profile, |held| held.waiting.contains(id)).unwrap_or_default()
 }
 
 pub(crate) fn list_again(state: &State, profile: &str) {
-    let listed = host::chromium_profile(profile)
-        .map(|folder| extensions::listed(&folder))
+    let listed = host::extension_list(profile)
+        .map(|list| extensions::listed(&list))
         .unwrap_or_default();
-    change(state, profile, |held| held.listed = Some(listed));
+    let known = state.facts.profiles.all.iter().map(|known| &*known.id);
+    let own: Vec<(&str, bool)> = (known.chain([profile]))
+        .map(|id| {
+            let at = host::chromium_profile(id);
+            (id, at.is_some_and(|at| extensions::has_own(&at)))
+        })
+        .collect();
+    super::share(state, |shared: &mut SharedBrowser| {
+        for (id, own) in own {
+            shared.extensions.runs_mut(id).own = Some(own);
+        }
+        shared.extensions.of_mut(profile).listed = Some(listed);
+    });
 }
 
 /// Lists the profile's extensions the first time they matter in this run.
 pub(crate) fn follow_profile(state: &State, profile: &str) {
-    if of(&state.shared, profile, |held| held.listed.is_some()) != Some(true) {
+    let read = runs(&state.shared, profile, |runs| runs.own.is_some()) == Some(true);
+    if !read || of(&state.shared, profile, |held| held.listed.is_some()) != Some(true) {
         list_again(state, profile);
     }
 }
@@ -125,7 +231,20 @@ pub(crate) fn remove(state: &State, profile: &str, id: &ExtensionId) {
     change(state, profile, |held| {
         held.failed = failed.map(|why| (id.clone(), why));
     });
+    settle_fellows(state, profile);
     list_again(state, profile);
+}
+
+/// Switches `profile` between a list of extensions of its own and the shared one.
+pub(crate) fn choose_list(state: &State, profile: &str, own: bool) -> Result<(), String> {
+    if adding(&state.shared, profile).is_some() {
+        return Ok(());
+    }
+    discard(state, profile);
+    host::choose_extension_list(profile, own)?;
+    list_again(state, profile);
+    host::extensions_changed(profile);
+    Ok(())
 }
 
 pub(super) fn ended(state: &mut State, profile: &str, result: Result<Added, String>) {
@@ -135,7 +254,7 @@ pub(super) fn ended(state: &mut State, profile: &str, result: Result<Added, Stri
     });
     list_again(state, profile);
     if let Ok(added) = result {
-        host::extensions_changed(profile);
+        settle_fellows(state, profile);
         crate::settings::extension_added(state, &added);
     }
 }
@@ -151,7 +270,7 @@ pub(super) fn prepared(state: &State, profile: &str, result: Result<Added, Strin
 }
 
 pub(super) fn settled(state: &State, profile: &str, result: Result<Vec<ExtensionId>, String>) {
-    change(state, profile, |held| match result {
+    change_runs(state, profile, |held| match result {
         Ok(waiting) => {
             held.refused = None;
             held.waiting.extend(waiting);
@@ -189,7 +308,7 @@ pub(super) fn follow(state: &State, page: &TileKey, tabs: &Tabs) -> bool {
 fn asks(shared: &SharedBrowser, page: &TileKey) -> Option<(String, Asks)> {
     let id = shared.offers.get(page)?.clone();
     let profile = shared.pages.get(page)?.profile.clone();
-    let prepared = (shared.extensions.get(&profile))
+    let prepared = (shared.extensions.of(&profile))
         .and_then(|held| held.prepared.as_ref())
         .is_some_and(|prepared| prepared.id == id);
     let page = page.clone();
@@ -231,7 +350,7 @@ fn said(state: &State, asked: &Asks, profile: &str, t: &Tokens) -> Option<Block>
     let shared = &state.shared;
     let (page, id) = (&asked.page, &asked.id);
     let key = format!("tile.{}.extension.{}", page.tile, page.desktop);
-    let into = crate::settings::profile_name(state);
+    let into = reaches(state, profile);
     let adding = adding(shared, profile);
     let agrees = |label: &'static str| {
         let asked = asked.clone();
@@ -246,7 +365,7 @@ fn said(state: &State, asked: &Asks, profile: &str, t: &Tokens) -> Option<Block>
     let held =
         (listed(shared, profile).into_iter()).find(|added| added.id == *id && !added.removed);
     if let Some(held) = held {
-        if let Some(why) = refused(shared, profile, into) {
+        if let Some(why) = refused(shared, profile, crate::settings::profile_name(state)) {
             return Some(Notice::error(key, why).build(t));
         }
         return waits(shared, profile, id).then(|| {

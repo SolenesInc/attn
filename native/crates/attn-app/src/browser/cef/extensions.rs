@@ -10,7 +10,9 @@ use cef::{
 use serde_json::Value;
 
 use super::super::Heard;
-use super::super::extensions::{ExtensionId, folder, kept, settled};
+use super::super::extensions::{
+    ExtensionId, drop_unused, folders, gathered, has_own, kept, list_of, settled,
+};
 use super::super::mac::tell;
 
 const SETTINGS: &str = "extensions.settings";
@@ -36,8 +38,10 @@ handler! { wrap_request_context_handler!
     impl RequestContextHandler {
         fn on_request_context_initialized(&self, request_context: Option<&mut RequestContext>) {
             self.loaded.lock().unwrap().insert(self.profile.clone());
-            if let Some(context) = request_context {
-                settle(context, &self.profile, &self.folder);
+            if let Some(context) = request_context
+                && settle(context, &self.profile, &self.folder)
+            {
+                drop_unused(&self.folder);
             }
         }
     }
@@ -47,10 +51,12 @@ pub(super) fn when_loaded(profile: &str, folder: PathBuf, loaded: Loaded) -> Req
     Settle::new(profile.to_owned(), folder, loaded)
 }
 
-/// Makes the profile's Chromium preferences load the extensions in its folder from Chromium's
-/// next start, and tells the app whether Chromium took them.
-pub(super) fn settle(context: &RequestContext, profile: &str, folder: &Path) {
-    let result = written(context, folder);
+/// Makes the profile's Chromium preferences load the extensions of its list from Chromium's
+/// next start, and tells the app whether Chromium took them. True when they already did.
+pub(super) fn settle(context: &RequestContext, profile: &str, folder: &Path) -> bool {
+    let written = written(context, folder);
+    let settled = matches!(written, Ok((_, false)));
+    let result = written.map(|(waiting, _)| waiting);
     if let Err(why) = &result {
         eprintln!("attn-app: Chromium did not take profile {profile}'s extensions: {why}");
     }
@@ -58,11 +64,18 @@ pub(super) fn settle(context: &RequestContext, profile: &str, folder: &Path) {
         profile: profile.to_owned(),
         result,
     });
+    settled
 }
 
-fn written(context: &RequestContext, profile: &Path) -> Result<Vec<ExtensionId>, String> {
-    let kept = kept(profile);
-    let settled = settled(&read(context, SETTINGS)?, &kept, &folder(profile));
+/// The extensions that wait for Chromium's next start, and whether the preferences changed.
+fn written(context: &RequestContext, profile: &Path) -> Result<(Vec<ExtensionId>, bool), String> {
+    if !has_own(profile) && !gathered(profile) {
+        return Err(
+            "the extensions added before could not be copied to the shared list".to_owned(),
+        );
+    }
+    let kept = kept(&list_of(profile));
+    let settled = settled(&read(context, SETTINGS)?, &kept, &folders(profile));
     if let Some(settings) = &settled.settings {
         write(context, SETTINGS, settings)?;
         if settled.lists_another {
@@ -73,7 +86,7 @@ fn written(context: &RequestContext, profile: &Path) -> Result<Vec<ExtensionId>,
     if read(context, DEVELOPER_MODE)? != developer {
         write(context, DEVELOPER_MODE, &developer)?;
     }
-    Ok(settled.waiting)
+    Ok((settled.waiting, settled.settings.is_some()))
 }
 
 fn read(context: &RequestContext, name: &str) -> Result<Value, String> {

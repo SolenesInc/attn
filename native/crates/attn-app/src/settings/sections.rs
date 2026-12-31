@@ -110,7 +110,7 @@ pub(crate) const GROUPS: &[Group] = &[
                 Section::Browser,
                 "Browser",
                 "",
-                "chromium browser tiles engine chrome webkit cef import from chrome import logins cookies sign-ins signed in chrome extensions web store 1password site permissions camera microphone browser history clear history address suggestions favorites",
+                "chromium browser tiles engine chrome webkit cef import from chrome import logins cookies sign-ins signed in chrome extensions web store 1password same as every profile own for this profile site permissions camera microphone browser history clear history address suggestions favorites",
             ),
             item(
                 Section::Hygiene,
