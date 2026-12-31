@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: bot-message tests read the start error before the turn ended",
+  "at": "2026-12-31T20:26:05.231Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/53022496222"
+}
