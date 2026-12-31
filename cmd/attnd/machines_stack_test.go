@@ -107,8 +107,8 @@ func TestMachinePsListsAnOutpostShellsProcessUnderItsSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	session := home.Spawn(app, fakeagent.Harness(protocol.SessionAgentShell), shop, func(m *protocol.SpawnSessionMessage) { m.Host = &pair.Host })
-	app.TypeLine(session, "sh -c 'echo started-$((1+1))-$$; exec sleep 31339'")
-	app.AwaitScreen(session, "started-2-")
+	app.TypeLine(session, "sh -c 'echo started-$((1+1)); read end' reader-31339")
+	app.AwaitScreen(session, "started-2")
 
 	listed := home.Attn("machine", "ps", "outpost", "--filter", "31339", "--json")
 	if listed.Code != 0 {
@@ -127,8 +127,8 @@ func TestMachinePsListsAnOutpostShellsProcessUnderItsSession(t *testing.T) {
 		t.Errorf("the group's totals are %d processes and %d bytes; want those of its one process, %v bytes", group.Count, group.Memory, group.Processes[0].Memory)
 	}
 	shown := home.Attn("machine", "ps", "outpost", "--filter", "31339")
-	if shown.Code != 0 || !strings.Contains(shown.Stdout, group.Owner.Name+" (session)") || !strings.Contains(shown.Stdout, "sleep 31339") {
-		t.Fatalf("attn machine ps outpost --filter 31339 printed (exit %d):\n%s%s\nwant the session's line and the sleep under it", shown.Code, shown.Stdout, shown.Stderr)
+	if shown.Code != 0 || !strings.Contains(shown.Stdout, group.Owner.Name+" (session)") || !strings.Contains(shown.Stdout, "reader-31339") {
+		t.Fatalf("attn machine ps outpost --filter 31339 printed (exit %d):\n%s%s\nwant the session's line and the reader under it", shown.Code, shown.Stdout, shown.Stderr)
 	}
 	t.Logf("attn machine ps outpost --filter 31339:\n%s", shown.Stdout)
 
