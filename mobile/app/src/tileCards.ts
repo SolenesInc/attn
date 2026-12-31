@@ -74,7 +74,7 @@ export const tileCards = (
   /** Keeps what a screen saves, or says that the phone cannot. */
   const keep = (instance: string, path: ReadonlyArray<string>, value: unknown): boolean => {
     const drawing = drawn.get(instance)
-    if (!drawing?.kept?.takes(path)) return false
+    if (!drawing?.kept?.takes(path, value)) return false
     try {
       drawing.kept.write(path, value, valueIn(drawing.seen, [drawing.module, ...path]))
       return true

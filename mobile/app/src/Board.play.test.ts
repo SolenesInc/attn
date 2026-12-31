@@ -97,6 +97,33 @@ describe('the Board on a phone', () => {
     ),
   )
 
+  it.effect('deletes a board with all its data on the computer before it says so', () =>
+    phone({ pairings: [personal] }, (w) =>
+      Effect.gen(function* () {
+        yield* opensPlan(w)
+        const answers = () => w.cardAnswers().map((answer) => (answer as { id: string }).id)
+        yield* asks(w, { id: 'd-1', path: ['boards', 'plan'] })
+        assert.deepStrictEqual(answers(), [], 'the computer has not deleted it yet')
+        assert.deepStrictEqual(w.disk(), [], 'a deletion never waits on the phone to happen later')
+        yield* w.replyTo(w.home(personal).request('module_write'), { event: 'module_result', outcome: 'ok' })
+        yield* w
+          .home(personal)
+          .moduleChanged({ module: 'draw', changes: [{ path: ['draw', 'boards', 'plan'] }] })
+        yield* asks(w, { id: 'd-2', path: ['items', 'plan'] }, { id: 'd-3', path: ['pages', 'plan'] })
+        assert.deepStrictEqual(
+          writes(w).map(({ path }) => path),
+          [
+            ['boards', 'plan'],
+            ['items', 'plan'],
+            ['pages', 'plan'],
+          ],
+        )
+        assert.deepStrictEqual(answers(), ['d-1'])
+        assert.deepStrictEqual(w.notices(), [])
+      }),
+    ),
+  )
+
   it.effect('sends what its screen still saves as the person leaves', () =>
     phone({ pairings: [personal] }, (w) =>
       Effect.gen(function* () {

@@ -175,6 +175,19 @@ describe('what a person draws on the phone', () => {
     ])
   })
 
+  it('is taken back from a board that is gone without a word', async () => {
+    const phone = setUp()
+    const kept = phone.open()
+    phone.connect(kept)
+    phone.put(['boards', 'plan'], undefined)
+    phone.home.set(keyOf(pen), { path: pen, value: stroke(1) })
+    kept.write(pen, undefined, stroke(1))
+    await settled()
+    expect(phone.read(pen)).toBeUndefined()
+    expect(phone.told).toEqual([])
+    expect(phone.disk.size).toBe(0)
+  })
+
   it('arrives after the new board and page that it is on', async () => {
     const phone = setUp([])
     const kept = phone.open()

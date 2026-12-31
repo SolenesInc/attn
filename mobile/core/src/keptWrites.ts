@@ -26,6 +26,8 @@ export type WriteOutcome = {
 /** Which data of a module a phone keeps, in the order to send it, and what must be there before a write makes sense. */
 export type Keeps = {
   readonly names: ReadonlyArray<string>
+  /** Whether a write goes to the home at once instead, and the screen hears only then that it is saved. */
+  readonly atOnce: (path: Path, value: unknown) => boolean
   readonly needs: (path: Path) => ReadonlyArray<Path>
   /** The data that a home withholds until it is wanted, which holds `path`. */
   readonly wants: (path: Path) => Path | null
@@ -160,7 +162,7 @@ export const keptWrites = (to: {
         forget(path)
         return false
       }
-      if (now(need) === undefined) {
+      if (value !== undefined && now(need) === undefined) {
         lose(key, entry, { why: 'gone' })
         return false
       }
@@ -244,7 +246,7 @@ export const keptWrites = (to: {
   }
 
   return {
-    takes: (path: Path) => keeps.names.includes(path[0]!),
+    takes: (path: Path, value: unknown) => keeps.names.includes(path[0]!) && !keeps.atOnce(path, value),
     /** Keeps a write of the person's over `seen`, what the screen had there from the home. It throws when the phone cannot keep it. */
     write: (path: Path, value: unknown, seen: unknown) => {
       const key = keyOf(path)

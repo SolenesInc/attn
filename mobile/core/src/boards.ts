@@ -63,10 +63,12 @@ export const pathsOf = ({ id, pages, isLast }: Board): ReadonlyArray<ReadonlyArr
 
 /**
  * What a phone keeps of the Board until the home has it: what a person draws, and the page and the board that it is on.
- * The first page of a board has the board's id, and the others start with it and a slash.
+ * The first page of a board has the board's id, and the others start with it and a slash. The deletion of a board, or of
+ * all that is on it, is never kept: it cannot be undone, so it must not happen later than the person sees it.
  */
 export const boardKeeps: Keeps = {
   names: ['boards', 'pages', 'items'],
+  atOnce: (path, value) => value === undefined && path.length === 2,
   needs: ([name, on = '', id = '']) => {
     const board = on.split('/')[0]!
     if (name === 'boards') return id === '' ? [] : [['boards', on]]
