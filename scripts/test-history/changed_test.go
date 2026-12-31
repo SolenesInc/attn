@@ -66,7 +66,7 @@ fn sleeps() {
 					`Testlowercase(t *testing.T) {}`, `Testlowercase(t *testing.T) { _ = t }`,
 					`TestInsideRawString(t *testing.T) {}`, `TestInsideRawString(t *testing.T) { edited }`,
 				).Replace(baseGo),
-				"p/testdata/fixture/f_test.go":       "package fixture\n\nimport \"testing\"\n\nfunc TestFixture(t *testing.T) {}\n",
+				"p/testdata/fixture/f_test.go":        "package fixture\n\nimport \"testing\"\n\nfunc TestFixture(t *testing.T) {}\n",
 				"rust/attn-testworld/tests/wire/s.rs": strings.Replace(baseTW, "1\n}", "2\n}", 1),
 			},
 			env:  []string{"GOOS=linux", "GOARCH=amd64"},
