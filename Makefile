@@ -419,7 +419,6 @@ check-rust:
 	$(UI_QUIET) feature-drift $(PYTHON_WITH_TOMLLIB) scripts/cargo-feature-drift rust
 	$(UI_QUIET) attnd-unit-tests scripts/check-attnd-unit-tests
 	$(UI_QUIET) attnd-crates scripts/check-attnd-crates
-	$(UI_QUIET) saved-paths scripts/rust-saved-paths
 	$(UI_QUIET) silent-drops ./scripts/blood run --release silentdrops.main
 	$(UI_QUIET) rust-guards ./scripts/blood run --release rustguards.main
 	$(UI_QUIET_IN) rust rustfmt cargo fmt --all -- --check

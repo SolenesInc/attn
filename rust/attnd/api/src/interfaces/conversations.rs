@@ -9,7 +9,7 @@ use attn_harness::Error;
 use attn_harness::harness::{Availability, Compaction, ConversationRef};
 use attn_machine::jobs::Runner;
 use attn_protocol::{
-    KeptConversation as WireKept, ReopenWorktreeResult, Session, SessionReopenResult,
+    KeptConversation as WireKept, ReopenWorktreeResult, SavedPath, Session, SessionReopenResult,
     TranscriptActivityResult, VentTranscript,
 };
 use attn_rt::CancelCtx;
@@ -71,7 +71,7 @@ pub trait ConversationsInterface {
         ctx: &CancelCtx,
         id: &str,
         host: &str,
-        directory: &str,
+        directory: &SavedPath,
     ) -> GitResult<Admission>;
     async fn lost_conversation(self: &Arc<Self>, id: &str) -> Option<String>;
     async fn reopen_session(

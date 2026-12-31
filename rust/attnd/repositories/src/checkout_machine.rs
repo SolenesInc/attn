@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use attn_foundation::command::HandlerError;
 use attn_garden::garden::Execution;
-use attn_git::checkout::{Admission, Inspector, Resolver, Target, Verdict};
+use attn_git::checkout::{Admission, Inspector, LocalPath, Resolver, Target, Verdict};
 use attn_git::checkout_coordinator::canonical;
 use attn_git::git::{Operation, generate_worktree_path};
 use attn_git::{Error, Result};
@@ -18,7 +18,6 @@ use attn_rt::{CancelCtx, CtxError};
 
 use crate::prelude::*;
 use crate::worktree_machine::DELEGATION;
-use attnd_base::daemon::machine_path::saved_here;
 use attnd_base::repositories::error_of;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
@@ -77,12 +76,12 @@ impl Daemon {
             && self
                 .repositories
                 .checkouts
-                .covering_restore(&cwd)
+                .covering_restore(cwd.as_str())
                 .await
                 .is_some()
         {
             return Ok(CheckoutInspection::new(
-                SavedPath::new(cwd),
+                SavedPath::new(cwd.into_string()),
                 PathPresence::Missing,
             ));
         }
@@ -99,9 +98,9 @@ impl Daemon {
         if let Some(err) = local.error() {
             return Err(err.clone());
         }
-        self.require_finished_checkout(&cwd).await?;
+        self.require_finished_checkout(cwd.as_str()).await?;
         let mut result =
-            CheckoutInspection::new(SavedPath::new(cwd.clone()), local.inspection().presence());
+            CheckoutInspection::new(SavedPath::new(cwd.as_str()), local.inspection().presence());
         if !local.present() {
             return Ok(result);
         }
@@ -113,17 +112,17 @@ impl Daemon {
                 let out = out.unwrap_or_else(|failed| failed.output);
                 String::from_utf8_lossy(&out).trim().to_string()
             };
-            let Ok(root) = client.repo_root(&ctx, &cwd).await else {
+            let Ok(root) = client.repo_root(&ctx, cwd.as_str()).await else {
                 return Ok(result);
             };
             result.repo_root = canonical(&root).await;
             let main_repo = client.resolve_main_repo_path(&ctx, &root).await;
             result.main_repo = canonical(&main_repo).await;
-            let below = filepath::rel(&result.repo_root, &cwd);
+            let below = filepath::rel(&result.repo_root, cwd.as_str());
             if let Some(below) = below.ok().filter(|below| below != ".") {
                 result.repository_subdir = below;
             }
-            result.branch = output(&cwd, &["symbolic-ref", "--short", "HEAD"]).await;
+            result.branch = output(cwd.as_str(), &["symbolic-ref", "--short", "HEAD"]).await;
             let repo = &result.main_repo;
             if let Ok(Some(id)) = client.origin_identity(&ctx, repo).await
                 && !id.name.is_empty()
@@ -206,10 +205,10 @@ impl Daemon {
             return self.route_checkout_inspect(ctx, msg).await;
         }
         let cwd = asked_folder(&msg).await?;
-        let key = self.shared_checkout_key(ctx, &cwd).await;
+        let key = self.shared_checkout_key(ctx, cwd.as_str()).await;
         self.repositories.checkouts.await_restore(ctx, key).await?;
         let local = Verdict::local(&cwd).await;
-        self.require_finished_checkout(&cwd).await?;
+        self.require_finished_checkout(cwd.as_str()).await?;
         match local.error() {
             Some(err) => Err(err.clone()),
             None => Ok(local.inspection().clone()),
@@ -252,9 +251,9 @@ impl Daemon {
             session_id: session.into(),
             machine: Some(host.into()),
             agent: agent.into(),
-            cwd: inspection.cwd.as_unverified_str().into(),
+            cwd: inspection.cwd.clone(),
             branch: inspection.branch.clone(),
-            repository_root: inspection.main_repo.clone(),
+            repository_root: SavedPath::new(inspection.main_repo.clone()),
             repository_subdir: inspection.repository_subdir.clone(),
             captured_at: rfc3339_nano(self.clock.wall()),
             ..Execution::default()
@@ -302,12 +301,14 @@ impl Daemon {
 }
 
 /// The folder that a request to this machine asks about.
-async fn asked_folder(msg: &CheckoutInspectMessage) -> Result<String> {
-    let path = saved_here(
-        msg.cwd.as_unverified_str(),
+async fn asked_folder(msg: &CheckoutInspectMessage) -> Result<LocalPath> {
+    let path = LocalPath::saved_here(
+        &msg.cwd,
         "the request came to the machine that it asks about",
     );
-    canonical_checkout_path(path).await
+    Ok(LocalPath::here(
+        canonical_checkout_path(path.as_str()).await?,
+    ))
 }
 
 async fn canonical_checkout_path(path: &str) -> Result<String> {

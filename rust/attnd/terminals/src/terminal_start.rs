@@ -5,7 +5,7 @@ use std::sync::Arc;
 use attn_foundation::config;
 use attn_foundation::launchenv::merge_environment;
 use attn_git::checkout;
-use attn_git::checkout::Ready;
+use attn_git::checkout::{LocalPath, Ready};
 use attn_harness::Error;
 use attn_harness::harness::{Ending, Lifetime, environ};
 use attn_machine::login_shell::user_login_shell;
@@ -238,10 +238,11 @@ impl Daemon {
         agent: Option<&AgentLaunch>,
         dir: &Ready,
     ) -> Result<(), Error> {
-        if let Ok(info) = self
-            .branch_at_launch(ctx, session.directory.as_unverified_str())
-            .await
-        {
+        let dir_here = LocalPath::saved_here(
+            &session.directory,
+            "start_on_machine runs on the session's machine",
+        );
+        if let Ok(info) = self.branch_at_launch(ctx, dir_here.as_str()).await {
             apply_branch_info(session, info);
         }
         self.seed_agent_monitor(session, &options, agent).await;

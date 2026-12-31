@@ -6,7 +6,7 @@ use std::time::SystemTime;
 use attn_foundation::launchcontract::UnattendedLaunchSpec;
 use attn_foundation::launchmodel::{LaunchModel, ModelChoice};
 use attn_machine::jobs::NewJob;
-use attn_protocol::{Session, SessionID, TerminalID};
+use attn_protocol::{SavedPath, Session, SessionID, TerminalID};
 use attn_rt::bus::Event;
 use attn_rt::gojson::{from_json, is_default, to_json};
 use attn_rt::{clock, gojson, golang};
@@ -767,7 +767,7 @@ impl Store {
         self.session_conversation(id).await.native_id
     }
 
-    pub async fn session_transcript_path(&self, id: &str) -> String {
+    pub async fn session_transcript_path(&self, id: &str) -> SavedPath {
         self.session_conversation(id).await.transcript_path
     }
 

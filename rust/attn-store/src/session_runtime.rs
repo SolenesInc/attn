@@ -8,7 +8,7 @@ use attn_harness::runtime::{
     decode_stored_json,
 };
 use attn_machine::jobs::NewJob;
-use attn_protocol::SessionID;
+use attn_protocol::{SavedPath, SessionID};
 use attn_rt::bus::Event;
 use attn_rt::golang;
 use attn_transcript::sessioncost::Checkpoint;
@@ -75,7 +75,7 @@ pub struct LoadedRuntime {
     pub home_id: String,
     pub agent: String,
     pub profile_id: String,
-    pub directory: String,
+    pub directory: SavedPath,
     pub kind: String,
     pub session_lifetime: String,
     pub started_at: Option<SystemTime>,
@@ -168,7 +168,7 @@ fn upsert_runtime(tx: &Connection, id: &str, record: &RuntimeRecord) -> Result<u
             stamp(core.last_seen),
             pull_requests,
             record.conversation.native_id,
-            record.conversation.transcript_path,
+            record.conversation.transcript_path.as_unverified_str(),
             core.live,
             background,
             core.notification_stop,
@@ -276,7 +276,7 @@ fn read_loaded_runtime(
         judged_through: time(43)?,
         conversation: ConversationObservation {
             native_id: text(39)?,
-            transcript_path: text(40)?,
+            transcript_path: SavedPath::new(text(40)?),
             forked: false,
         },
         run_record_extra: RunRecordExtra {
@@ -297,13 +297,13 @@ fn read_loaded_runtime(
         home_id,
         agent,
         profile_id: text(3)?,
-        directory: text(4)?,
+        directory: SavedPath::new(text(4)?),
         kind: text(5)?,
         session_lifetime: text(6)?,
         started_at: time(7)?,
         bound_conversation: ConversationObservation {
             native_id: text(8)?.trim().into(),
-            transcript_path: text(9)?.trim().into(),
+            transcript_path: SavedPath::new(text(9)?.trim()),
             forked: false,
         },
         pending_conversations: text(36)?,

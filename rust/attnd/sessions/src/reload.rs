@@ -266,7 +266,7 @@ impl Daemon {
                 protection.ctx(),
                 &session.id,
                 deref(&session.host),
-                session.directory.as_unverified_str(),
+                &session.directory,
             )
             .await?;
         let (mut msg, policy) = stored_intent_spawn(&session, intent, start, cols, rows);

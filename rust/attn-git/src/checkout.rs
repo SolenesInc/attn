@@ -1,5 +1,6 @@
 //! Whether a session can start in a folder.
 
+use std::fmt;
 use std::sync::Arc;
 
 use attn_protocol::{CheckoutInspectMessage, CheckoutInspection, PathPresence, SavedPath};
@@ -9,6 +10,90 @@ use attn_rt::{BoxFuture, CancelCtx, files};
 use crate::Result;
 use crate::disk;
 use crate::error::Error;
+
+/// A filesystem path verified to belong to this machine.
+///
+/// Unverified [`SavedPath`] values cannot coerce or convert into `LocalPath` or `&str`:
+///
+/// ```compile_fail,E0308
+/// use attn_protocol::Session;
+/// fn check_str(_: &str) {}
+/// let session = Session::default();
+/// check_str(&session.directory);
+/// ```
+///
+/// ```compile_fail,E0308
+/// use attn_git::checkout::LocalPath;
+/// use attn_protocol::Session;
+/// fn check_local(_: &LocalPath) {}
+/// let session = Session::default();
+/// check_local(&session.directory);
+/// ```
+///
+/// ```compile_fail,E0308
+/// use attn_git::checkout::Verdict;
+/// use attn_protocol::Session;
+/// async fn check(session: &Session) {
+///     let _ = Verdict::local(&session.directory).await;
+/// }
+/// ```
+///
+/// ```compile_fail,E0277
+/// use attn_git::checkout::LocalPath;
+/// use attn_protocol::SavedPath;
+/// let saved = SavedPath::new("/work");
+/// let _ = LocalPath::from(saved);
+/// ```
+///
+/// ```compile_fail,E0277
+/// use attn_git::checkout::LocalPath;
+/// use attn_protocol::SavedPath;
+/// let saved = SavedPath::new("/work");
+/// let _ = LocalPath::from(&saved);
+/// ```
+///
+/// Renamed [`CheckoutInspection`] variables still cannot read private presence fields:
+///
+/// ```compile_fail,E0616
+/// use attn_protocol::{CheckoutInspection, PathPresence, SavedPath};
+/// let raw = CheckoutInspection::new(SavedPath::new("/work"), PathPresence::Directory);
+/// let _ = !raw.exists;
+/// ```
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct LocalPath(String);
+
+impl LocalPath {
+    #[must_use]
+    pub fn here(path: impl Into<String>) -> Self {
+        Self(path.into())
+    }
+
+    #[must_use]
+    pub fn saved_here(path: &SavedPath, _why: &'static str) -> Self {
+        Self(path.as_unverified_str().to_string())
+    }
+
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    #[must_use]
+    pub fn into_string(self) -> String {
+        self.0
+    }
+}
+
+impl fmt::Display for LocalPath {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
 
 #[derive(Debug, Clone)]
 enum State {
@@ -57,15 +142,15 @@ impl Verdict {
     }
 
     /// Looks on this machine.
-    pub async fn local(path: &str) -> Verdict {
-        let looked = path.to_string();
+    pub async fn local(path: &LocalPath) -> Verdict {
+        let looked = path.as_str().to_string();
         let (state, presence) = match files::outside(move |fs| disk::stat(fs, &looked)).await {
             Err(err) if err.not_found() => (State::Missing, PathPresence::Missing),
             Err(err) => (State::Failed(Some(err)), PathPresence::Missing),
             Ok(info) if info.is_dir() => (State::Present, PathPresence::Directory),
             Ok(_) => (State::NotDirectory, PathPresence::NotDirectory),
         };
-        let inspection = CheckoutInspection::new(SavedPath::new(path), presence);
+        let inspection = CheckoutInspection::new(SavedPath::new(path.as_str()), presence);
         Verdict { state, inspection }
     }
 

@@ -4,7 +4,7 @@ use std::time::SystemTime;
 use attn_harness::harness::{Lifetime, Signals, TerminalID};
 use attn_harness::moment;
 use attn_harness::runtime::RuntimeRecord;
-use attn_protocol::SessionID;
+use attn_protocol::{SavedPath, SessionID};
 use attn_rt::CancelCtx;
 use attn_transcript::sessioncost::Checkpoint;
 use serde::{Deserialize, Serialize};
@@ -78,7 +78,7 @@ pub struct Launch {
     pub lifetime: Option<Lifetime>,
     #[serde(with = "moment", skip_serializing_if = "Option::is_none")]
     pub started_at: Option<SystemTime>,
-    pub directory: String,
+    pub directory: SavedPath,
     pub record: RuntimeRecord,
     pub cost: Checkpoint,
     #[serde(

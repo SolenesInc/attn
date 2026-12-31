@@ -168,7 +168,7 @@ fn insert_successor(tx: &Connection, succession: &Succession, at: &str) -> Resul
             succession.to,
             succession.label,
             succession.conversation.native_id,
-            succession.conversation.transcript_path,
+            succession.conversation.transcript_path.as_unverified_str(),
             agent_tools,
             agent_tools,
             at,
@@ -188,7 +188,7 @@ fn take_over(tx: &Connection, succession: &Succession, at: &str) -> Result<()> {
         params![
             at,
             succession.conversation.native_id,
-            succession.conversation.transcript_path,
+            succession.conversation.transcript_path.as_unverified_str(),
             succession.from,
             succession.from,
             to

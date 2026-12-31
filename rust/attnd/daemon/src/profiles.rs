@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use attn_git::checkout::LocalPath;
 use attn_git::checkout_coordinator::path_at_or_below;
 use attn_protocol::{
     ProfileCreateMessage, ProfileDeleteMessage, ProfileRenameMessage, ProfileSelectMessage,
@@ -15,7 +16,6 @@ use attn_store::{DeleteProfileFacts, SavedCheckout, StoreError};
 use crate::facts::PROFILE_CREATED;
 use crate::prelude::*;
 use attnd_base::daemon::facts::{ASK_CLOSED, PHONES_CHANGED, PROFILE_DELETED, PROFILE_RENAMED};
-use attnd_base::daemon::machine_path::saved_here;
 use attnd_base::daemon::profile_action::{ProfileActionOutcome, ProfileActionResult};
 use attnd_base::repositories::worktree_surface::normalized;
 use attnd_macros::methods;
@@ -228,8 +228,8 @@ impl Daemon {
         let mut worked_in: Vec<(String, String)> = Vec::new();
         for of in uses {
             if is_live(&of.profile) && self.is_here(&of.host) {
-                let directory = saved_here(&of.directory, "is_here read its host");
-                worked_in.push((of.profile, normalized(directory).await));
+                let directory = LocalPath::saved_here(&of.directory, "is_here read its host");
+                worked_in.push((of.profile, normalized(directory.as_str()).await));
             }
         }
         for session in self
@@ -238,9 +238,11 @@ impl Daemon {
             .sessions("")
             .await
         {
-            if is_live(&session.profile_id) && self.runs_here(&session).await {
-                let directory = self.local_directory(&session).await;
-                worked_in.push((session.profile_id, normalized(&directory).await));
+            if is_live(&session.profile_id)
+                && self.runs_here(&session).await
+                && let Some(directory) = self.local_directory(&session).await
+            {
+                worked_in.push((session.profile_id, normalized(directory.as_str()).await));
             }
         }
         let now = self.clock.wall();

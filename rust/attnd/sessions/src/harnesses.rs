@@ -198,7 +198,7 @@ impl Daemon {
         }
         let conversation = store.session_conversation(session).await;
         facts.conversation = conversation.native_id;
-        facts.path = conversation.transcript_path;
+        facts.path = conversation.transcript_path.into_unverified_string();
         let run = self.store.agent_driver_run(session).await;
         (facts.run, facts.run_owner, facts.route) = (run.run_id, run.plugin_name, run.route);
         facts

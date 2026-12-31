@@ -21,11 +21,11 @@ use std::sync::Arc;
 use attn_foundation::protocol::RefusedError;
 use attn_foundation::shortid;
 use attn_foundation::who::{Actor, Party};
-use attn_protocol::SessionID;
 use attn_protocol::go_values::{
     ID_ALPHABET, ID_BODY_LEN, MAX_BODY_BYTES, MAX_SLUG_CHARS, MAX_SLUG_WORDS, MAX_TITLE_CHARS,
     REFUSAL_INVALID_INPUT, REFUSAL_LIMIT,
 };
+use attn_protocol::{SavedPath, SessionID};
 use attn_rt::docstore::Schema;
 use attn_rt::gojson::{self, from_json, is_default, to_json};
 use attn_rt::golang::{self, quote, text::to_lower};
@@ -168,11 +168,11 @@ from_json! {
         #[serde(skip_serializing_if = "Option::is_none")]
         pub dispatcher: Option<Actor> as "golang::none_if_empty",
         #[serde(skip_serializing_if = "is_default")]
-        pub cwd: String,
+        pub cwd: SavedPath,
         #[serde(skip_serializing_if = "is_default")]
         pub agent: String,
         #[serde(skip_serializing_if = "is_default")]
-        pub repository_root: String,
+        pub repository_root: SavedPath,
         #[serde(skip_serializing_if = "is_default")]
         pub repository_subdir: String,
         #[serde(skip_serializing_if = "is_default")]

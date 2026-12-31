@@ -1,3 +1,4 @@
+use attn_git::checkout::LocalPath;
 use attn_protocol::Session;
 
 use crate::prelude::*;
@@ -38,13 +39,20 @@ impl Daemon {
                 .is_empty()
     }
 
-    /// The folder of a session of this machine, or "".
-    pub async fn local_directory(&self, session: &Session) -> String {
+    /// The folder of a session of this machine, or None when it is on an outpost or empty.
+    pub async fn local_directory(&self, session: &Session) -> Option<LocalPath> {
         let place = self.store.session_host(&session.id).await;
         let here = place.is_some_and(|(host, copied)| copied || self.is_here(&host));
-        match here && !session.id.is_empty() {
-            true => session.directory.trimmed().into_unverified_string(),
-            false => String::new(),
+        if !here || session.id.is_empty() {
+            return None;
         }
+        let trimmed = session.directory.trimmed();
+        if trimmed.is_empty() {
+            return None;
+        }
+        Some(LocalPath::saved_here(
+            &trimmed,
+            "session_host confirmed this machine",
+        ))
     }
 }

@@ -590,7 +590,10 @@ impl Daemon {
             .sessions("")
             .await
         {
-            let directory = normalized(&self.local_directory(&session).await).await;
+            let Some(dir) = self.local_directory(&session).await else {
+                continue;
+            };
+            let directory = normalized(dir.as_str()).await;
             for (root, path) in &roots {
                 if path_at_or_below(&directory, root) {
                     let sessions = by_path.entry(path.clone()).or_default();

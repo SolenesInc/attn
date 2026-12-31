@@ -92,10 +92,13 @@ impl Daemon {
             if let Some(state) = self.state_at_event(&session.id, event).await {
                 traits.state = state;
             }
-            let directory = self.local_directory(&session).await;
+            let repo = match self.local_directory(&session).await {
+                Some(directory) => repo_traits(directory.into_string()).await,
+                None => None,
+            };
             return Derived {
                 session: Some(traits),
-                repo: repo_traits(directory).await,
+                repo,
             };
         }
         if event.name.starts_with(WORKTREE_FACTS) && event.name != WORKTREE_SESSIONS_REMOVED {

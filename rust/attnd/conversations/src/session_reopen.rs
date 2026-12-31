@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use attn_adapters::plugin::registration::{AFTER_CREATE, BEFORE_CREATE};
 use attn_garden::garden::Execution;
-use attn_git::checkout::{Admission, Verdict};
+use attn_git::checkout::{Admission, LocalPath, Verdict};
 use attn_git::checkout_coordinator::{CheckoutKey, CheckoutLease, canonical, checkout_mutation};
 use attn_git::git::{Client, generate_worktree_path, repository_top};
 use attn_git::git_executor::{GitTask, GitTaskKind};
@@ -14,7 +14,7 @@ use attn_git::{Error, Result};
 use attn_harness::harness::{Availability, ConversationRef, DirMissing, Kind};
 use attn_protocol::{
     Command, ReopenInspectMessage, ReopenInspection, ReopenTarget, ReopenWorktreeMessage,
-    ReopenWorktreeResult, SessionLedgerEntry, SessionReopen,
+    ReopenWorktreeResult, SavedPath, SessionLedgerEntry, SessionReopen,
 };
 use attn_rt::golang::{duration_string, filepath, quote};
 use attn_rt::{CancelCtx, files};
@@ -22,7 +22,6 @@ use attn_store::SavedCheckout;
 
 use crate::prelude::*;
 use attnd_base::conversations::session_reopen::{NoReturn, WorktreeReturn};
-use attnd_base::daemon::machine_path::saved_here;
 use attnd_base::garden::continuations::NoAnswer;
 use attnd_base::plugins::worktree::{AfterCreate, BeforeCreate, changed_sources};
 use attnd_base::repositories::error_of;
@@ -147,11 +146,11 @@ impl SessionReopenVerdict {
         ReopenTarget {
             session_id: self.session_id.clone(),
             conversation: self.resume.clone(),
-            cwd: of.cwd.clone().into(),
+            cwd: of.cwd.clone(),
             agent: of.agent.clone(),
             kind: self.kind.clone(),
             branch: of.branch.clone(),
-            repository: of.repository_root.clone(),
+            repository: of.repository_root.as_unverified_str().to_string(),
             repository_subdir: of.repository_subdir.clone(),
         }
     }
@@ -210,7 +209,7 @@ pub async fn reopen_directory_inside_worktree(
         return Ok(worktree.into());
     }
     let candidate = canonical(&format!("{worktree}/{subdir}")).await;
-    if Verdict::local(&candidate).await.present() {
+    if Verdict::local(&LocalPath::here(&candidate)).await.present() {
         return Ok(candidate);
     }
     match root_allowed {
@@ -240,7 +239,11 @@ fn reopen_worktree_plan(
         }
     };
     Ok(ReopenWorktreePlan {
-        repository: verdict.execution.repository_root.trim().into(),
+        repository: LocalPath::saved_here(
+            &verdict.execution.repository_root.trimmed(),
+            "reopen runs on the session's machine",
+        )
+        .into_string(),
         branch: branch.into(),
         starting_from,
         path: verdict.recreate_path.clone(),
@@ -288,11 +291,15 @@ impl Daemon {
     pub async fn reopen_execution_from_ledger(&self, entry: &SessionLedgerEntry) -> Execution {
         let mut execution = self.garden_dispatch(&entry.id).await.unwrap_or_default();
         execution.session_id = entry.id.clone();
+        if execution.cwd.is_empty() {
+            execution.cwd = entry.directory.clone();
+        }
+        if execution.repository_root.is_empty() {
+            execution.repository_root = SavedPath::new(text(&entry.main_repo));
+        }
         for (at, known) in [
-            (&mut execution.cwd, entry.directory.as_unverified_str()),
-            (&mut execution.agent, &entry.agent),
+            (&mut execution.agent, entry.agent.as_str()),
             (&mut execution.branch, text(&entry.branch)),
-            (&mut execution.repository_root, text(&entry.main_repo)),
         ] {
             if at.is_empty() {
                 *at = known.into();
@@ -355,14 +362,17 @@ impl Daemon {
         verdict: &mut SessionReopenVerdict,
         conversation: std::result::Result<(), String>,
     ) -> Result<()> {
-        let repo = &verdict.execution.repository_root.trim().to_string();
+        let repo = LocalPath::saved_here(
+            &verdict.execution.repository_root.trimmed(),
+            "decide_missing_directory runs on the session's machine",
+        );
         let branch = &verdict.execution.branch.trim().to_string();
         if repo.is_empty() || branch.is_empty() {
             verdict.reason = NOT_OURS.into();
             return Ok(());
         }
         let inspecting = format!("inspect branch {branch} in {repo}");
-        let inspected = self.branch_availability(ctx, repo, branch).await;
+        let inspected = self.branch_availability(ctx, repo.as_str(), branch).await;
         let inspected = inspected.map_err(|err| err.within(&inspecting))?;
         verdict.inspection = inspected.clone();
         if inspected.repo_missing {
@@ -374,7 +384,7 @@ impl Daemon {
         let rows = self
             .store
             .across_profiles("saved checkouts by repo and branch during reopen inspection")
-            .saved_checkouts_for(repo, "", branch)
+            .saved_checkouts_for(repo.as_str(), "", branch)
             .await;
         let rows =
             rows.map_err(|err| Error::new(format!("read saved checkouts of {branch}: {err}")))?;
@@ -384,8 +394,9 @@ impl Daemon {
             return Ok(());
         };
         verdict.recreate_path = target.clone();
-        verdict.execution.repository_subdir = subdir_within(&target, &verdict.execution.cwd);
-        let there = Verdict::local(&target).await;
+        verdict.execution.repository_subdir =
+            subdir_within(&target, verdict.execution.cwd.as_unverified_str());
+        let there = Verdict::local(&LocalPath::here(&target)).await;
         verdict.reason = if let Some(err) = there.error() {
             format!("{GONE}, and {target} cannot be checked: {err}")
         } else if !there.missing() {
@@ -402,7 +413,7 @@ impl Daemon {
             )
         } else {
             return self
-                .decide_free_place(ctx, verdict, repo, &target, branch)
+                .decide_free_place(ctx, verdict, repo.as_str(), &target, branch)
                 .await;
         };
         Ok(())
@@ -512,8 +523,9 @@ impl Daemon {
             return self.saved_worktree_root(execution).await;
         }
         let here = "only the machine of the session looks for its worktree";
-        let cwd = normalized(saved_here(&execution.cwd, here)).await;
-        let repository = normalized(saved_here(&execution.repository_root, here)).await;
+        let cwd = normalized(LocalPath::saved_here(&execution.cwd, here).as_str()).await;
+        let repository =
+            normalized(LocalPath::saved_here(&execution.repository_root, here).as_str()).await;
         if cwd.is_empty() || repository.is_empty() {
             return None;
         }
@@ -533,7 +545,8 @@ impl Daemon {
             }
         }
         let parent = filepath::dir(&cwd);
-        let free = Verdict::local(&parent).await.present() && !inside_a_checkout(parent).await;
+        let free = Verdict::local(&LocalPath::here(&parent)).await.present()
+            && !inside_a_checkout(parent).await;
         free.then_some(cwd)
     }
 
@@ -571,7 +584,7 @@ impl Daemon {
             harness: verdict.execution.agent.trim().into(),
             session: verdict.execution.session_id.clone(),
             id: verdict.resume.clone(),
-            dir: verdict.execution.cwd.clone(),
+            dir: verdict.execution.cwd.as_unverified_str().to_string(),
             dir_missing,
             ..ConversationRef::default()
         };
@@ -656,11 +669,11 @@ impl Daemon {
             target: ReopenTarget {
                 session_id: execution.session_id.clone(),
                 conversation: conversation.into(),
-                cwd: execution.cwd.clone().into(),
+                cwd: execution.cwd.clone(),
                 agent: execution.agent.clone(),
                 kind,
                 branch: execution.branch.clone(),
-                repository: execution.repository_root.clone(),
+                repository: execution.repository_root.as_unverified_str().to_string(),
                 repository_subdir: execution.repository_subdir.clone(),
             },
         }
@@ -746,7 +759,7 @@ impl Daemon {
         ctx: &CancelCtx,
         id: &str,
         host: &str,
-        directory: &str,
+        directory: &SavedPath,
     ) -> Result<Admission> {
         let machine = self.store.wire_host(host).unwrap_or_default();
         if !machine.is_empty() {
@@ -754,10 +767,10 @@ impl Daemon {
                 clippy::disallowed_methods,
                 reason = "the machine that starts it looks at the folder with with_ready"
             )]
-            return Admission::recorded(id, &machine, directory);
+            return Admission::recorded(id, &machine, directory.as_unverified_str());
         }
-        let mut directory = directory.to_string();
-        let mut key = self.shared_checkout_key(ctx, &directory).await;
+        let mut directory = LocalPath::saved_here(directory, "wire_host confirmed this machine");
+        let mut key = self.shared_checkout_key(ctx, directory.as_str()).await;
         if (key.main_repo.is_empty() || key.branch.is_empty())
             && let Some(entry) = self
                 .store
@@ -765,7 +778,11 @@ impl Daemon {
                 .session_ledger_entry(id)
                 .await
         {
-            let known = CheckoutKey::of(&directory, text(&entry.repository), text(&entry.branch));
+            let known = CheckoutKey::of(
+                directory.as_str(),
+                text(&entry.repository),
+                text(&entry.branch),
+            );
             let known = CheckoutKey::default().merged(known).await;
             if key.main_repo.is_empty() {
                 key.main_repo = known.main_repo;
@@ -788,7 +805,7 @@ impl Daemon {
             let conversation = self.store.resume_session_id(id).await;
             let back = self.execution_return(&execution, &conversation).await;
             match self.return_to_worktree(ctx, back).await {
-                Ok(returned) => directory = returned.cwd,
+                Ok(returned) => directory = LocalPath::here(returned.cwd),
                 Err(NoReturn::Refused(_)) if self.kind_of(id).await == Kind::Chat => {
                     chat_without_folder = true;
                 }
@@ -798,7 +815,7 @@ impl Daemon {
                 }
             }
         }
-        self.require_finished_checkout(&directory).await?;
+        self.require_finished_checkout(directory.as_str()).await?;
         if !chat_without_folder {
             let there = Verdict::local(&directory).await;
             if let Some(err) = there.error() {
@@ -814,7 +831,7 @@ impl Daemon {
             clippy::disallowed_methods,
             reason = "its folder was looked at above, and a chat may start without one"
         )]
-        let start = Admission::recorded(id, "", &directory);
+        let start = Admission::recorded(id, "", directory.as_str());
         start
     }
 

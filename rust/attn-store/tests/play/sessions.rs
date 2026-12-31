@@ -92,7 +92,7 @@ fn given_runtime(given: &Fields) -> RuntimeRecord {
         judged_through: given.at("JudgedThrough"),
         conversation: ConversationObservation {
             native_id: given.text("ConversationNativeID"),
-            transcript_path: given.text("ConversationTranscriptPath"),
+            transcript_path: given.text("ConversationTranscriptPath").into(),
             forked: false,
         },
         run_record_extra: RunRecordExtra {

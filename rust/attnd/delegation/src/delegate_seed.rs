@@ -104,10 +104,22 @@ impl Daemon {
             return Ok(String::new());
         };
         let repo = match launch.inspection.main_repo.trim() {
-            "" => launch.inspection.cwd.as_unverified_str().trim(),
-            repo => repo,
+            "" if self.is_here(host) => {
+                let cwd = attn_git::checkout::LocalPath::saved_here(
+                    &launch.inspection.cwd.trimmed(),
+                    "is_here confirmed launch host is this machine",
+                );
+                self.place(host, cwd.as_str()).await
+            }
+            "" => attnd_base::garden::places::Place {
+                machine: self.machine_id_of(host),
+                path: match launch.inspection.cwd.trimmed() {
+                    cwd if cwd.is_empty() => String::new(),
+                    cwd => attn_rt::golang::filepath::clean(cwd.as_unverified_str()),
+                },
+            },
+            repo => self.place(host, repo).await,
         };
-        let repo = self.place(host, repo).await;
         Ok(self.bed_of_repo(&profile, &repo).await)
     }
 

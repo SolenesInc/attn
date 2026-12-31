@@ -7,6 +7,7 @@ use attn_documents::files::{Address, Content, Error, File, Info};
 use attn_foundation::filetypes;
 use attn_foundation::protocol::{FRAME_FILE_CHUNK, RequestFrame};
 use attn_foundation::setting::MODULES_ENABLED;
+use attn_git::checkout::LocalPath;
 use attn_harness::chatlog::Data;
 use attn_harness::harness::NoChat;
 use attn_links::bridge;
@@ -396,7 +397,11 @@ impl Daemon {
         if !files::run(move |_| link_targets(&text).contains(&target)).await {
             return Err(NOTHING_LINKS_IT.into());
         }
-        let directory = self.local_directory(&session).await;
+        let directory = self
+            .local_directory(&session)
+            .await
+            .map(LocalPath::into_string)
+            .unwrap_or_default();
         let path = chat_link_path(&directory, &msg.target).ok_or(NOTHING_LINKS_IT)?;
         Ok(ChatLinkPathResult { path })
     }

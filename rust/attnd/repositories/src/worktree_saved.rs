@@ -885,7 +885,10 @@ impl Daemon {
                 return Ok(SavedReturn::Refused(unsaved(path)));
             }
         }
-        if attn_git::checkout::Verdict::local(path).await.missing() {
+        if attn_git::checkout::Verdict::local(&attn_git::checkout::LocalPath::here(path))
+            .await
+            .missing()
+        {
             for row in rows {
                 if row.phase == SAVED_CHECKOUT_RESTORING {
                     let failed = format!("recording {path} as saved again failed");

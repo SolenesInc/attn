@@ -308,7 +308,7 @@ async fn load_runtime_record_reads_a_saved_runtime_bundle_in_one_load() {
     let loaded = store.load_runtime_record("rt-1").await.unwrap();
     assert!(loaded.session_known && loaded.runtime_known);
     assert_eq!(loaded.agent, "claude");
-    assert_eq!(loaded.directory, "/shop");
+    assert_eq!(loaded.directory, "/shop".into());
     assert_eq!(loaded.record.core, record.core);
     assert_eq!(loaded.record.judged_through, Some(t2));
     assert_eq!(loaded.record.conversation, record.conversation);

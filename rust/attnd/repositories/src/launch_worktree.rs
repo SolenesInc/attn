@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use attn_adapters::plugin::registration::{AFTER_CREATE, BEFORE_CREATE, CREATE_PROVIDER};
 use attn_foundation::crashpoint;
+use attn_git::checkout::LocalPath;
 use attn_git::checkout_coordinator::{
     CheckoutKey, CheckoutLease, LeaseKind, canonical, checkout_mutation, path_at_or_below,
 };
@@ -23,7 +24,6 @@ use crate::branch::default_starting_point;
 use crate::prelude::*;
 use crate::worktree_machine::NotAdopted;
 use attnd_api::repositories::launch_worktree::WorktreeLaunch;
-use attnd_base::daemon::machine_path::saved_here;
 use attnd_base::plugins::worktree::AfterCreate;
 use attnd_base::repositories::launch_worktree::{
     DROPPED_KIND, DroppedLaunch, LaunchedWorktree, WorktreeStep, step,
@@ -658,10 +658,9 @@ impl Daemon {
             if session.id != id
                 && place.is_some_and(|(host, copied)| copied || self.is_here(&host))
                 && path_at_or_below(
-                    &normalized(saved_here(
-                        session.directory.as_unverified_str(),
-                        "is_here read its host",
-                    ))
+                    &normalized(
+                        LocalPath::saved_here(&session.directory, "is_here read its host").as_str(),
+                    )
                     .await,
                     &wanted,
                 )

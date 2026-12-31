@@ -4,7 +4,7 @@ use attn_session_monitor::ConversationObservation;
 pub fn observed(moved: Move) -> (ConversationObservation, String) {
     let observation = ConversationObservation {
         native_id: moved.conversation,
-        transcript_path: moved.path,
+        transcript_path: moved.path.into(),
         forked: moved.forked,
     };
     (observation, moved.run)

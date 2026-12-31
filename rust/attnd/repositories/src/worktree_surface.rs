@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use std::time::SystemTime;
 
+use attn_git::checkout::LocalPath;
 use attn_git::checkout_coordinator::{canonical, path_at_or_below};
 use attn_git::git::expand_path;
 use attn_git::{Error, Result};
@@ -29,7 +30,6 @@ use crate::worktree_removal_preview::{Decider, own_view};
 use crate::worktree_sweep::{SWEEP_KIND, interval, wire_sweep_entry};
 use crate::worktree_sweep_start::{SweepStart, merged};
 use attnd_api::repositories::worktree_recovery::{of_client_profile, while_connected};
-use attnd_base::daemon::machine_path::saved_here;
 use attnd_base::repositories::worktree_recovery::WorktreeAccess;
 use attnd_base::repositories::worktree_surface::normalized;
 use attnd_macros::methods;
@@ -300,9 +300,11 @@ impl Daemon {
         let directories = &self.repositories.session_directories;
         let within = |dir: &str| roots.iter().any(|root| path_at_or_below(dir, root));
         for of in uses {
-            let directory = saved_here(&of.directory, "is_here read its host");
-            if self.is_here(&of.host) && within(&directories.canonical(directory).await) {
-                owners.add(&of.profile);
+            if self.is_here(&of.host) {
+                let directory = LocalPath::saved_here(&of.directory, "is_here read its host");
+                if within(&directories.canonical(directory.as_str()).await) {
+                    owners.add(&of.profile);
+                }
             }
         }
         for session in self
@@ -311,11 +313,11 @@ impl Daemon {
             .sessions("")
             .await
         {
-            if self.runs_here(&session).await {
-                let directory = self.local_directory(&session).await;
-                if within(&directories.canonical(&directory).await) {
-                    owners.add(&session.profile_id);
-                }
+            if self.runs_here(&session).await
+                && let Some(directory) = self.local_directory(&session).await
+                && within(&directories.canonical(directory.as_str()).await)
+            {
+                owners.add(&session.profile_id);
             }
         }
     }

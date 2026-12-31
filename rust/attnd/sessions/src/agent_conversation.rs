@@ -248,7 +248,10 @@ impl Daemon {
         observed: &ConversationObservation,
         transition: ConversationTransition,
     ) -> bool {
-        let (native, path) = (&*observed.native_id, &*observed.transcript_path);
+        let (native, path) = (
+            &*observed.native_id,
+            observed.transcript_path.as_unverified_str(),
+        );
         let mut payload = Map::new();
         if !path.is_empty() {
             payload.insert("transcript_path".into(), path.into());
@@ -332,12 +335,15 @@ impl Daemon {
             if !self.knows_harness(&session.agent) {
                 return true;
             }
-            let dir = self.local_directory(session).await;
-            let directory = Verdict::local(&dir).await;
-            let dir_missing = if dir.is_empty() {
-                DirMissing::Present
-            } else {
-                DirMissing::from_verdict_or_error(&directory)
+            let (dir, dir_missing) = match self.local_directory(session).await {
+                Some(dir) => {
+                    let directory = Verdict::local(&dir).await;
+                    (
+                        dir.into_string(),
+                        DirMissing::from_verdict_or_error(&directory),
+                    )
+                }
+                None => (String::new(), DirMissing::Present),
             };
             let conversation = ConversationRef {
                 harness: session.agent.clone(),

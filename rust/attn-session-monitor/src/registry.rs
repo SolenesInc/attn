@@ -12,7 +12,7 @@ use attn_harness::harness::{
 };
 use attn_harness::sessionstate::{ConversationEvidence, TerminalEvidence, clear_program_status};
 use attn_machine::statetrace::Ring;
-use attn_protocol::{SessionID, SessionState};
+use attn_protocol::{SavedPath, SessionID, SessionState};
 use attn_rt::clock::FuncTimer;
 use attn_rt::{CancelCtx, Clock, Lifetime};
 use attn_terminals::ptybackend::ExitInfo;
@@ -140,7 +140,7 @@ pub struct ClassifyRequest {
     pub session: SessionID,
     pub profile: String,
     pub agent: String,
-    pub directory: String,
+    pub directory: SavedPath,
     pub text: String,
     pub timeout: Duration,
 }
@@ -199,7 +199,7 @@ pub(crate) struct State {
     pub succeeds: Key,
     pub conversation: String,
     pub local_conversation: String,
-    pub directory: String,
+    pub directory: SavedPath,
     pub branch: BranchInfo,
     pub pull_requests: Arc<BTreeMap<String, PullRequest>>,
     pub sent_files: Arc<BTreeMap<String, FileReport>>,
@@ -288,7 +288,7 @@ impl State {
             succeeds: Key::default(),
             conversation: String::new(),
             local_conversation: String::new(),
-            directory: String::new(),
+            directory: SavedPath::default(),
             branch: BranchInfo::default(),
             pull_requests: Arc::default(),
             sent_files: Arc::default(),

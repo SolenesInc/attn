@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use attn_garden::garden::Execution;
-use attn_git::checkout::Verdict;
+use attn_git::checkout::{LocalPath, Verdict};
 use attn_git::checkout_coordinator::{CheckoutKey, LeaseKind, UNFINISHED_CHECKOUT};
 use attn_git::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use attn_git::{Error, Result};
@@ -20,7 +20,6 @@ use crate::session_reopen::{
     FETCH_RECREATE_AND_REOPEN, REOPEN, SessionReopenVerdict, other_head_registered_at,
     reopen_directory_inside_worktree, subdir_within,
 };
-use attnd_base::daemon::machine_path::saved_here;
 use attnd_base::pausepoints::{
     WORKTREE_RETURN_CLAIMING, WORKTREE_RETURN_FINISHED, WORKTREE_RETURN_STARTING,
 };
@@ -69,10 +68,10 @@ impl Daemon {
             execution: Execution {
                 session_id: target.session_id.clone(),
                 machine: Some(self.store.machine_id().into()),
-                cwd: target.cwd.as_unverified_str().into(),
+                cwd: target.cwd.clone(),
                 agent: target.agent.clone(),
                 branch: target.branch.clone(),
-                repository_root: target.repository.clone(),
+                repository_root: SavedPath::new(target.repository.clone()),
                 repository_subdir: target.repository_subdir.clone(),
                 ..Execution::default()
             },
@@ -108,11 +107,11 @@ impl Daemon {
     ) -> Result<SessionReopenVerdict> {
         let mut verdict = self.machine_reopen_verdict(target);
         verdict.branch_merged = branch_merged;
-        let cwd = target.cwd.as_unverified_str();
-        if !cwd.trim().is_empty() {
+        let cwd = LocalPath::saved_here(&target.cwd, "the home asked the machine of the session");
+        if !cwd.as_str().trim().is_empty() {
             let checkouts = &self.repositories.checkouts;
-            if checkouts.covering_restore(cwd).await.is_some() {
-                self.decide_while_put_back(&mut verdict, cwd, has_launch_intent)
+            if checkouts.covering_restore(cwd.as_str()).await.is_some() {
+                self.decide_while_put_back(&mut verdict, cwd.as_str(), has_launch_intent)
                     .await;
                 return Ok(verdict);
             }
@@ -202,16 +201,21 @@ impl Daemon {
         let (target, checkouts) = (&msg.target, &self.repositories.checkouts);
         let (id, action) = (&target.session_id, &msg.action);
         loop {
-            let target_cwd = target.cwd.as_unverified_str();
-            let named = CheckoutKey::of(target_cwd, &target.repository, &target.branch);
+            let target_cwd =
+                LocalPath::saved_here(&target.cwd, "the home asked the machine of the session");
+            let named = CheckoutKey::of(target_cwd.as_str(), &target.repository, &target.branch);
             let key = CheckoutKey::default().merged(named).await;
-            let shared = self.shared_checkout_key(ctx, target_cwd).await;
+            let shared = self.shared_checkout_key(ctx, target_cwd.as_str()).await;
             checkouts
                 .await_restore(ctx, key.merged(shared).await)
                 .await?;
             let decided = self.decide_reopen_here(ctx, target, true, false).await?;
             if !decided.pending.is_empty() {
-                if checkouts.covering_restore(target_cwd).await.is_some() {
+                if checkouts
+                    .covering_restore(target_cwd.as_str())
+                    .await
+                    .is_some()
+                {
                     continue;
                 }
                 return Err(Error::new(decided.pending).into());
@@ -270,13 +274,9 @@ impl Daemon {
         let checkouts = &self.repositories.checkouts;
         let claimed = checkouts.acquire_exclusive(ctx, key, LeaseKind::Restoring);
         let mut lease = claimed.await?;
-        self.require_finished_checkout_claimed(target.cwd.as_unverified_str())
-            .await?;
-        let cwd = saved_here(
-            target.cwd.as_unverified_str(),
-            "the home asked the machine of the session",
-        );
-        if Verdict::local(cwd).await.present() {
+        let cwd = LocalPath::saved_here(&target.cwd, "the home asked the machine of the session");
+        self.require_finished_checkout_claimed(cwd.as_str()).await?;
+        if Verdict::local(&cwd).await.present() {
             return Ok(already_there());
         }
         match self.prepare_restore_path_claimed(root).await? {
@@ -328,16 +328,16 @@ impl Daemon {
         };
         let root_allowed = msg.action != REOPEN;
         let cwd = reopen_directory_inside_worktree(&path, &verdict.execution, root_allowed);
-        verdict.execution.cwd = cwd.await?;
-        let cwd = saved_here(&verdict.execution.cwd, "this machine just put it back");
-        let missing = DirMissing::from_verdict(&Verdict::local(cwd).await);
+        verdict.execution.cwd = SavedPath::new(cwd.await?);
+        let cwd = LocalPath::saved_here(&verdict.execution.cwd, "this machine just put it back");
+        let missing = DirMissing::from_verdict(&Verdict::local(&cwd).await);
         if let Err(why) = self.reopen_conversation(&mut verdict, missing, true).await {
             let failed = format!("cannot reopen after restoring the worktree: {why}");
             return Err(Error::new(failed).into());
         }
         Ok(ReopenWorktreeResult {
             path,
-            cwd: verdict.execution.cwd,
+            cwd: verdict.execution.cwd.into_unverified_string(),
             refused: None,
         })
     }

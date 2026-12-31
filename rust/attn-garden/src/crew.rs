@@ -9,7 +9,7 @@ use std::sync::LazyLock;
 
 use attn_foundation::who::MemberKey;
 use attn_protocol::go_values::CREW_KEY_REF_PREFIX;
-use attn_protocol::{OnboardingPath, SessionID, SessionKind};
+use attn_protocol::{OnboardingPath, SavedPath, SessionID, SessionKind};
 use attn_rt::docstore::{Schema, validate_document_id};
 use attn_rt::files::Fs;
 use attn_rt::gojson::{self, from_json, is_default, to_json};
@@ -75,7 +75,7 @@ from_json! {
         /// Empty for a member whose home is in the data folder.
         #[serde(skip_serializing_if = "is_default", rename = "home_dir")]
         pub home: String,
-        pub cwd: String,
+        pub cwd: SavedPath,
         pub agent: String,
         #[serde(skip_serializing_if = "is_default")]
         pub kind: SessionKind,

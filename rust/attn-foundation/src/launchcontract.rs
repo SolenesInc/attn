@@ -1,3 +1,4 @@
+use attn_protocol::SavedPath;
 use attn_rt::golang::{quote, zero_if_null};
 use serde::{Deserialize, Serialize};
 
@@ -57,7 +58,7 @@ pub struct PreparedLaunchAttempt {
     pub args: Vec<String>,
     #[serde(deserialize_with = "zero_if_null")]
     pub env: Vec<String>,
-    pub cwd: String,
+    pub cwd: SavedPath,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub cleanup_dir: String,
     pub shell_path: String,

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use attn_foundation::crashpoint;
 use attn_foundation::who::Actor;
-use attn_git::checkout::Verdict;
+use attn_git::checkout::{LocalPath, Verdict};
 use attn_git::checkout_coordinator::{
     CheckoutKey, CheckoutLease, LeaseKind, canonical, checkout_mutation, path_at_or_below,
 };
@@ -584,7 +584,7 @@ impl Daemon {
             }
             SavedReturn::Nothing => {
                 self.require_finished_checkout_claimed(target).await?;
-                if asked.existing && Verdict::local(target).await.present() {
+                if asked.existing && Verdict::local(&LocalPath::here(target)).await.present() {
                     let there = self.read_worktree_from_git(ctx, target).await;
                     if there.is_some_and(|wt| wt.branch.trim() == branch) {
                         return Ok(Some(MadeWorktree::put_back(target, branch)));
@@ -603,7 +603,7 @@ impl Daemon {
         if let Some(moved) = self.check_saved_tip(ctx, &row).await? {
             return Err(Error::new(moved));
         }
-        if !Verdict::local(path).await.missing() {
+        if !Verdict::local(&LocalPath::here(path)).await.missing() {
             return Err(Error::new(format!(
                 "{path} is taken, so the saved worktree stays saved"
             )));
@@ -998,9 +998,29 @@ impl Daemon {
                 Some((_, true)) => String::new(),
                 Some((host, false)) => host,
             };
-            if !self.same_machine(&host, target)
-                || !path_at_or_below(&place(session.directory.as_unverified_str()).await, &wanted)
-            {
+            if !self.same_machine(&host, target) {
+                continue;
+            }
+            let directory = match here {
+                true => {
+                    let trimmed = session.directory.trimmed();
+                    if trimmed.is_empty() {
+                        String::new()
+                    } else {
+                        let local =
+                            LocalPath::saved_here(&trimmed, "same_machine matched this machine");
+                        normalized(local.as_str()).await
+                    }
+                }
+                false => {
+                    let trimmed = session.directory.trimmed();
+                    match trimmed.is_empty() {
+                        true => String::new(),
+                        false => filepath::clean(trimmed.as_unverified_str()),
+                    }
+                }
+            };
+            if !path_at_or_below(&directory, &wanted) {
                 continue;
             }
             let closing = self.close_session_of_deleted_worktree(&session.id, by.clone());
@@ -1037,7 +1057,10 @@ impl Daemon {
                 continue;
             }
             let directory = match here {
-                true => normalized(&self.local_directory(&session).await).await,
+                true => match self.local_directory(&session).await {
+                    Some(dir) => normalized(dir.as_str()).await,
+                    None => continue,
+                },
                 false if session.directory.trimmed().is_empty() => continue,
                 false => filepath::clean(session.directory.trimmed().as_unverified_str()),
             };

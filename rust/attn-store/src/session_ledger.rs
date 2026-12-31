@@ -6,7 +6,7 @@ use std::time::SystemTime;
 use attn_foundation::who::{Actor, or_nobody};
 use attn_foundation::{faultpoint, sessionref};
 use attn_protocol::{
-    SessionID, SessionLedgerEntry, SessionLedgerFacet, SessionLedgerFacets,
+    SavedPath, SessionID, SessionLedgerEntry, SessionLedgerFacet, SessionLedgerFacets,
     SessionLedgerProfileFacet,
 };
 use attn_rt::golang;
@@ -129,7 +129,7 @@ pub struct SessionLedgerPage {
 /// Where sessions of one profile were on one machine, and when last.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SessionDirectoryUse {
-    pub directory: String,
+    pub directory: SavedPath,
     pub host: String,
     pub profile: String,
     pub last_at: Option<SystemTime>,
@@ -251,7 +251,7 @@ fn directory_uses(conn: &Connection) -> Result<Vec<SessionDirectoryUse>> {
             last_at = last_at.max(at);
         }
         Ok(SessionDirectoryUse {
-            directory: row.get(0)?,
+            directory: SavedPath::new(row.get::<String>(0)?),
             host: row.get(1)?,
             profile: row.get(2)?,
             last_at,
@@ -734,7 +734,7 @@ impl Store {
                 return Ok(uses);
             };
             let key = |of: &SessionDirectoryUse| {
-                [&of.directory, &of.host, &of.profile].map(String::clone)
+                (of.directory.clone(), of.host.clone(), of.profile.clone())
             };
             let own: HashMap<_, _> = uses.iter().map(key).zip(0..).collect();
             for copy in directory_uses(mirror)? {

@@ -543,6 +543,15 @@ pub struct CheckedMissing(());
 /// };
 /// ```
 ///
+/// ```compile_fail,E0308
+/// use attn_harness::harness::ConversationRef;
+/// let dir_missing = true;
+/// let _ = ConversationRef {
+///     dir_missing,
+///     ..ConversationRef::default()
+/// };
+/// ```
+///
 /// ```compile_fail,E0603
 /// use attn_harness::harness::{CheckedMissing, DirMissing};
 /// let _ = DirMissing::Missing(CheckedMissing(()));

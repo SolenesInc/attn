@@ -425,7 +425,7 @@ impl HostSessions for AdapterHost {
                 .await;
             StoredConversation {
                 conversation: kept.native_id,
-                path: kept.transcript_path,
+                path: kept.transcript_path.into_unverified_string(),
             }
         })
     }

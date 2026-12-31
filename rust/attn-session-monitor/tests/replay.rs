@@ -629,7 +629,7 @@ impl Replayer {
             profile: text(&value["Profile"]),
             lifetime: Lifetime::read(&text(&value["Lifetime"])),
             started_at: self.at(&value["StartedAt"]),
-            directory: self.text(&value["Directory"]),
+            directory: self.text(&value["Directory"]).into(),
             record,
             cost: self.stored(&value["Cost"]),
             pending_conversations: list(&value["PendingConversations"], |saved| {
@@ -759,7 +759,7 @@ impl Replayer {
     fn observation(&self, value: &Value) -> ConversationObservation {
         ConversationObservation {
             native_id: text(&value["NativeID"]),
-            transcript_path: self.text(&value["TranscriptPath"]),
+            transcript_path: self.text(&value["TranscriptPath"]).into(),
             forked: yes(&value["Forked"]),
         }
     }

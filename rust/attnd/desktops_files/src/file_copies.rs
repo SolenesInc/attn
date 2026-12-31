@@ -7,6 +7,7 @@ use attn_documents::files as held;
 use attn_documents::files::{Address, Error, Kept, Key, Viewer};
 use attn_documents::named_paths::named_paths;
 use attn_foundation::config;
+use attn_git::checkout::LocalPath;
 use attn_protocol::{AskReference, FileOwner, FilesLinkedMessage};
 use attn_rt::golang::url::path_unescape;
 use attn_rt::golang::{filepath, text};
@@ -284,7 +285,11 @@ impl Daemon {
             .session(session)
             .await
         {
-            Some(session) => self.local_directory(&session).await,
+            Some(session) => self
+                .local_directory(&session)
+                .await
+                .map(LocalPath::into_string)
+                .unwrap_or_default(),
             None => String::new(),
         };
         let (message, folder) = (message.to_owned(), directory.clone());

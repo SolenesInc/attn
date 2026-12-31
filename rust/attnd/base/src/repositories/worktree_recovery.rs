@@ -1,4 +1,5 @@
 use attn_git::Result;
+use attn_protocol::SavedPath;
 use attn_rt::CancelCtx;
 use tokio::sync::OnceCell;
 
@@ -12,5 +13,5 @@ pub struct WorktreeAccess {
 
 pub struct WorkedDirectory {
     pub profile: String,
-    pub directory: String,
+    pub directory: SavedPath,
 }

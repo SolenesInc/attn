@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 pub use attn_foundation::branch::BranchInfo;
-use attn_protocol::SessionState;
+use attn_protocol::{SavedPath, SessionState};
 use attn_rt::bus::Event;
 use attn_rt::gojson::is_default;
 use attn_rt::golang;
@@ -200,8 +200,8 @@ pub struct RunRecordExtra {
 pub struct ConversationObservation {
     #[serde(skip_serializing_if = "String::is_empty")]
     pub native_id: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub transcript_path: String,
+    #[serde(skip_serializing_if = "SavedPath::is_empty")]
+    pub transcript_path: SavedPath,
     #[serde(skip_serializing_if = "is_default")]
     pub forked: bool,
 }

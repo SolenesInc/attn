@@ -8,6 +8,7 @@ use attn_garden::crew::{
     HeldSeed, MAX_HELD_SEEDS, Member, PlotReady, Priming, charter_written, sort_handoff_names,
 };
 use attn_garden::garden::{held, plots_of};
+use attn_git::checkout::LocalPath;
 use attn_harness::harness::Kind;
 use attn_protocol::go_values::{REFUSAL_INVALID_INPUT, REFUSAL_WRONG_STATE};
 use attn_protocol::{
@@ -30,7 +31,6 @@ use attnd_base::crew::crew_paths::{
 };
 use attnd_base::crew::crew_start::{BeforeStart, CrewPriming, CrewStartRequest};
 use attnd_base::crew::members::{CrewAsker, undeclared};
-use attnd_base::daemon::machine_path::saved_here;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
@@ -123,7 +123,7 @@ fn crew_launch_dir(fs: &Fs, data_root: &str, member: &Member) -> Result<String, 
     require_crew_files(fs, data_root, member)?;
     validate_crew_awareness_dirs(fs, data_root, member)?;
     let name = &member.name;
-    let dir = saved_here(member.cwd.trim(), "crew members live on the home");
+    let dir = LocalPath::saved_here(&member.cwd.trimmed(), "crew members live on the home");
     if dir.is_empty() {
         return Ok(member.home_dir(data_root));
     }
@@ -133,15 +133,15 @@ fn crew_launch_dir(fs: &Fs, data_root: &str, member: &Member) -> Result<String, 
         );
         RefusedError::new(REFUSAL_INVALID_INPUT, refusal)
     };
-    match fs.metadata(dir) {
+    match fs.metadata(dir.as_str()) {
         Err(err) => {
-            let err = PathError::new("stat", dir, err);
+            let err = PathError::new("stat", dir.as_str(), err);
             return Err(refused(format!("not there ({err})")).into());
         }
         Ok(info) if !info.is_dir() => return Err(refused("not a directory".into()).into()),
         Ok(_) => {}
     }
-    let resolved = resolve_crew_work_dir(fs, data_root, dir);
+    let resolved = resolve_crew_work_dir(fs, data_root, dir.as_str());
     Ok(resolved.map_err(|err| format!("{name} launches in {dir}: {err}"))?)
 }
 
@@ -332,7 +332,7 @@ impl Daemon {
 
     /// Keeps the harness from asking the user whether to trust a member's own home.
     async fn trust_crew_home(&self, member: &Member, agent: &str, home: &str) {
-        if !member.cwd.trim().is_empty() {
+        if !member.cwd.trimmed().is_empty() {
             return;
         }
         let trusted = self.trust_folder(agent, member.session_kind(), home).await;
@@ -432,7 +432,7 @@ impl Daemon {
             name: member.name.clone(),
             home_dir: member.home_dir(&data_root),
             charter_path: member.charter_path(&data_root),
-            cwd: member.cwd.clone(),
+            cwd: member.cwd.as_unverified_str().to_string(),
             awareness_dirs: member.awareness_dirs.clone(),
             chief: member.chief,
             agent_tools,

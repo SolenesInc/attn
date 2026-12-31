@@ -273,10 +273,16 @@ impl Daemon {
             .await
         {
             Some(repo) if !repo.path.is_empty() => repo,
-            _ => {
-                self.place(&machine, session.directory.as_unverified_str())
-                    .await
-            }
+            _ => match self.local_directory(&session).await {
+                Some(dir) => self.place("", dir.as_str()).await,
+                None => Place {
+                    machine,
+                    path: match session.directory.trimmed() {
+                        dir if dir.is_empty() => String::new(),
+                        dir => attn_rt::golang::filepath::clean(dir.as_unverified_str()),
+                    },
+                },
+            },
         }
     }
 

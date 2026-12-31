@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use attn_git::checkout::LocalPath;
 use attn_harness::harness::{Left, Reporter, Stop, Turn, TurnEvent};
 use attn_protocol::{Session, StopMessage};
 use attn_rt::files;
@@ -21,8 +22,11 @@ impl Daemon {
         let session = self.session_in_terminal(terminal).await;
         let monitor = self.monitor_in_terminal(terminal, &session).await;
         let own = self.session_monitor(&session);
-        let reported = stop.transcript_path.trimmed();
-        let reported = reported.as_unverified_str();
+        let reported = LocalPath::saved_here(
+            &stop.transcript_path.trimmed(),
+            "stop hook runs on the session's machine",
+        );
+        let reported = reported.as_str();
         let row = self
             .store
             .across_profiles("load terminal session for stop hook")
@@ -110,7 +114,7 @@ impl Daemon {
         if !native.is_empty() {
             let observation = ConversationObservation {
                 native_id: native,
-                transcript_path: path.clone(),
+                transcript_path: path.clone().into(),
                 forked: false,
             };
             let proposal = ConversationProposal::Observed;
@@ -145,8 +149,11 @@ impl Daemon {
             .across_profiles("read bound transcript path for stop hook")
             .session_conversation(&session.id)
             .await;
-        let bound = bound.transcript_path.trim().to_string();
-        let there = (!bound.is_empty()).then(|| bound.clone());
+        let bound = LocalPath::saved_here(
+            &bound.transcript_path.trimmed(),
+            "stop hook runs on the session's machine",
+        );
+        let there = (!bound.is_empty()).then(|| bound.as_str().to_string());
         let found = files::outside(move |fs| there.filter(|path| fs.metadata(path).is_ok())).await;
         if let Some(found) = found {
             return found;

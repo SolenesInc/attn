@@ -4,7 +4,7 @@
 # files under paths_check_rust_never_reads, and two paths outside the group. The compiler's version and the first command
 # of make check-rust are not in dep-info.
 paths_check_rust_never_reads='^pty-host/|^ghostty-vt\.pin$|^scripts/lib/rust-build-store\.sh$|^internal/.*\.go$|^internal/sdkparity/'
-paths_check_rust_also_reads='^rust/attnd-linked/bridge-transport/|^native/crates/attn-ui/src/icon\.rs$|^rust-toolchain\.toml$|^blood/(silentdrops|rustguards|rustlex)/|^rust/(waivers|error-parse-allows)\.tsv$|^scripts/(cargo-feature-drift|check-attnd-(crates|unit-tests)|rust-(profile-store|saved-paths))$'
+paths_check_rust_also_reads='^rust/attnd-linked/bridge-transport/|^native/crates/attn-ui/src/icon\.rs$|^rust-toolchain\.toml$|^blood/(silentdrops|rustguards|rustlex)/|^rust/(waivers|error-parse-allows)\.tsv$|^scripts/(cargo-feature-drift|check-attnd-(crates|unit-tests)|rust-profile-store)$'
 
 # Succeeds when make check-rust reads one of the files named on standard input.
 check_rust_reads_one() {

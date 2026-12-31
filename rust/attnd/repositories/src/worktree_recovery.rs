@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use attn_foundation::command::{HandlerError, refuse};
-use attn_git::checkout::Verdict;
+use attn_git::checkout::{LocalPath, Verdict};
 use attn_git::checkout_coordinator::{
     CheckoutKey, LeaseKind, canonical, checkout_mutation, path_at_or_below,
 };
@@ -13,7 +13,7 @@ use attn_git::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use attn_git::{Error, Result};
 use attn_protocol::go_values::REFUSAL_INVALID_INPUT;
 use attn_protocol::{
-    Response, SavedWorktree, WorktreeDiscardMessage, WorktreeDiscardResult,
+    Response, SavedPath, SavedWorktree, WorktreeDiscardMessage, WorktreeDiscardResult,
     WorktreeDiscardResultEvent, WorktreeLostCommit, WorktreeRecovery, WorktreeRestoreMessage,
     WorktreeRestoreResult, WorktreeRestoreResultEvent, WorktreeSavedLoss, WorktreeUnsavedFile,
     WorktreeUnsavedPreview,
@@ -29,7 +29,6 @@ use crate::outcome;
 use crate::prelude::*;
 use crate::worktree_saved::in_git;
 use attnd_api::repositories::worktree_recovery::{of_client_profile, while_connected};
-use attnd_base::daemon::machine_path::saved_here;
 use attnd_base::repositories::worktree_recovery::{WorkedDirectory, WorktreeAccess};
 use attnd_base::repositories::worktree_saved::{REOPEN, SavedReturn};
 use attnd_base::repositories::worktree_surface::normalized;
@@ -64,12 +63,13 @@ impl WorktreeAccess {
             let mut worked = Vec::with_capacity(work.uses.len());
             for used in work.uses {
                 let directories = &d.repositories.session_directories;
-                let used_here = saved_here(&used.directory, "work_on_this_machine lists no other");
-                let directory = directories.canonical(used_here).await;
+                let used_here =
+                    LocalPath::saved_here(&used.directory, "work_on_this_machine lists no other");
+                let directory = directories.canonical(used_here.as_str()).await;
                 if !directory.is_empty() {
                     worked.push(WorkedDirectory {
                         profile: used.profile,
-                        directory,
+                        directory: SavedPath::new(directory),
                     });
                 }
             }
@@ -90,7 +90,7 @@ impl WorktreeAccess {
         let root = normalized(path).await;
         let mut inside = worked
             .iter()
-            .filter(|used| path_at_or_below(&used.directory, &root))
+            .filter(|used| path_at_or_below(used.directory.as_unverified_str(), &root))
             .peekable();
         inside.peek().is_none() || inside.any(|used| used.profile == self.profile)
     }
@@ -129,7 +129,9 @@ impl WorktreeAccess {
         let root = normalized(path).await;
         let mut workers: Vec<&str> = Vec::new();
         for used in self.worked(d).await? {
-            if path_at_or_below(&used.directory, &root) && !workers.contains(&&used.profile[..]) {
+            if path_at_or_below(used.directory.as_unverified_str(), &root)
+                && !workers.contains(&&used.profile[..])
+            {
                 workers.push(&used.profile);
             }
         }
@@ -619,7 +621,7 @@ impl Daemon {
         if let Some(moved) = moved {
             return refused("conflict", moved);
         }
-        if !Verdict::local(path).await.missing() {
+        if !Verdict::local(&LocalPath::here(path)).await.missing() {
             let why = format!("{path} is taken, so the saved worktree stays saved");
             return refused("failed", why);
         }

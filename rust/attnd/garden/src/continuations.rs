@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use attn_foundation::who::MemberKey;
 use attn_garden::garden::{COLLECTION_DISPATCHES, Execution, Seed, closed};
-use attn_git::checkout::Verdict;
+use attn_git::checkout::{LocalPath, Verdict};
 use attn_git::checkout_coordinator::UNFINISHED_CHECKOUT;
 use attn_git::git_executor::{GitTask, GitTaskKind};
 use attn_harness::harness::{Availability, ConversationRef, Kind};
@@ -13,7 +13,6 @@ use attn_rt::golang::{filepath, quote};
 use attn_rt::{CancelCtx, files, pausepoint};
 
 use crate::prelude::*;
-use attnd_base::daemon::machine_path::saved_here;
 use attnd_base::garden::continuations::{Continuation, Directory, NoAnswer, Purpose};
 use attnd_base::garden::error::{Error, Result};
 use attnd_base::garden::places::Place;
@@ -108,7 +107,7 @@ impl Daemon {
         }
         if let Some(entry) = entry {
             execution.session_id = entry.id;
-            execution.cwd = entry.directory.into_unverified_string();
+            execution.cwd = entry.directory;
             execution.agent = entry.agent;
         }
         Some(execution)
@@ -150,22 +149,20 @@ impl Daemon {
         ran: &Ran,
         purpose: Purpose,
     ) -> (Directory, Option<String>) {
-        let cwd = execution.cwd.trim();
+        let cwd = execution.cwd.trimmed();
         if cwd.is_empty() {
             return (Directory::Unknown, None);
         }
         match ran {
             Ran::Nowhere => (Directory::Unknown, None),
             Ran::Here => {
+                let cwd = LocalPath::saved_here(&cwd, "the execution ran here");
                 let checkouts = &self.repositories.checkouts;
-                if checkouts.covering_restore(cwd).await.is_some() {
+                if checkouts.covering_restore(cwd.as_str()).await.is_some() {
                     return (Directory::Missing, None);
                 }
-                match self.require_finished_checkout(cwd).await {
-                    Ok(()) => {
-                        let cwd = saved_here(cwd, "the execution ran here");
-                        ((&Verdict::local(cwd).await).into(), None)
-                    }
+                match self.require_finished_checkout(cwd.as_str()).await {
+                    Ok(()) => ((&Verdict::local(&cwd).await).into(), None),
                     Err(err) if err.is_named(UNFINISHED_CHECKOUT) => {
                         (Directory::Unavailable, Some(err.to_string()))
                     }
@@ -178,7 +175,11 @@ impl Daemon {
             Ran::On { host, .. } if purpose == Purpose::Resume => {
                 pausepoint::at(pausepoints::TENDER_DIRECTORY_INSPECTING).await;
                 let seen = self
-                    .inspect_remote_checkout(&CancelCtx::background(), host, &execution.cwd)
+                    .inspect_remote_checkout(
+                        &CancelCtx::background(),
+                        host,
+                        execution.cwd.as_unverified_str(),
+                    )
                     .await;
                 match seen.map_err(NoAnswer::from) {
                     Ok(seen) => ((&Verdict::decide(Ok(seen))).into(), None),
@@ -388,7 +389,7 @@ impl Daemon {
             harness: agent.into(),
             session,
             id: found.resume.clone(),
-            dir: cwd,
+            dir: cwd.into_unverified_string(),
             ..ConversationRef::default()
         };
         let available = self.check_resume(conversation, ran, entry, purpose).await;
@@ -436,7 +437,8 @@ impl Daemon {
         if machine != self.store.machine_id() {
             return None;
         }
-        let cwd = self.place(&machine, &execution.cwd).await.path;
+        let cwd = LocalPath::saved_here(&execution.cwd, "machine matched this machine");
+        let cwd = self.place(&machine, cwd.as_str()).await.path;
         if cwd.is_empty() {
             return None;
         }
@@ -464,21 +466,23 @@ impl Daemon {
             .as_deref()
             .map(|id| self.machine_id_of(id));
         let here = here.is_some_and(|id| id == self.store.machine_id());
-        let (repo, branch) = (execution.repository_root.trim(), execution.branch.trim());
+        let repo = execution.repository_root.trimmed();
+        let branch = execution.branch.trim();
         if !here || repo.is_empty() || branch.is_empty() {
             return Err("the saved execution has no verified repository and branch");
         }
         let Some(target) = self.saved_worktree_root(execution).await else {
             return Err("the saved worktree location could not be reconstructed");
         };
-        let saved = Verdict::local(&target).await;
+        let saved = Verdict::local(&LocalPath::here(&target)).await;
         if saved.error().is_some() {
             return Err("the saved worktree location could not be verified");
         }
         if !saved.missing() {
             return Err("the saved worktree location already exists");
         }
-        let looked = saved_here(repo, "`here` read its machine").to_string();
+        let repo = LocalPath::saved_here(&repo, "`here` read its machine");
+        let looked = repo.as_str().to_string();
         if files::outside(move |fs| fs.metadata(&looked))
             .await
             .is_err()
@@ -488,9 +492,10 @@ impl Daemon {
         let ctx = CancelCtx::background();
         let looking = GitTask::interactive(GitTaskKind::Garden);
         let git = &self.repositories.git;
+        let repo_path = repo.as_str();
         let looked = git.run(&ctx, looking, |ctx, client| async move {
-            match client.ref_exists(&ctx, repo, branch).await? {
-                true => Ok(Some(client.observe_live_worktrees(&ctx, repo).await?)),
+            match client.ref_exists(&ctx, repo_path, branch).await? {
+                true => Ok(Some(client.observe_live_worktrees(&ctx, repo_path).await?)),
                 false => Ok(None),
             }
         });
@@ -526,7 +531,16 @@ impl Daemon {
             let Some(on) = self.session_machine(&session.id).await else {
                 continue;
             };
-            let within = self.place(&on, session.directory.as_unverified_str()).await;
+            let within = match self.local_directory(&session).await {
+                Some(dir) => self.place("", dir.as_str()).await,
+                None => Place {
+                    machine: on,
+                    path: match session.directory.trimmed() {
+                        dir if dir.is_empty() => String::new(),
+                        dir => filepath::clean(dir.as_unverified_str()),
+                    },
+                },
+            };
             if !within.at_or_below(&removed) {
                 continue;
             }
@@ -583,10 +597,23 @@ impl Daemon {
             if execution.branch.trim() != branch {
                 continue;
             }
-            let root = &execution.repository_root;
+            let root = execution.repository_root.trimmed();
             let same = match &execution.machine {
-                Some(machine) => self.place(machine, root).await == *repo,
-                None => !root.trim().is_empty() && filepath::clean(root.trim()) == repo.path,
+                Some(machine) if self.machine_id_of(machine) == self.store.machine_id() => {
+                    let local =
+                        LocalPath::saved_here(&root, "execution.machine matched this machine");
+                    self.place(machine, local.as_str()).await == *repo
+                }
+                Some(machine) => {
+                    Place {
+                        machine: self.machine_id_of(machine),
+                        path: match root.is_empty() {
+                            true => String::new(),
+                            false => filepath::clean(root.as_unverified_str()),
+                        },
+                    } == *repo
+                }
+                None => !root.is_empty() && filepath::clean(root.as_unverified_str()) == repo.path,
             };
             if same {
                 return Ok(true);

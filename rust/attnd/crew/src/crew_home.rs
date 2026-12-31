@@ -534,7 +534,11 @@ impl Daemon {
         let rebased = |path: &String| rebase_crew_path(previous, home, path);
         let moved = Member {
             home: recorded_crew_home(member, &self.data_root_text(), home),
-            cwd: rebased(&member.cwd),
+            cwd: attn_protocol::SavedPath::new(rebase_crew_path(
+                previous,
+                home,
+                member.cwd.as_unverified_str(),
+            )),
             awareness_dirs: member.awareness_dirs.iter().map(rebased).collect(),
             ..member.clone()
         };
@@ -572,7 +576,11 @@ impl Daemon {
                 continue;
             };
             let execution = Execution::decode(document.body.as_bytes())?;
-            let cwd = rebase_crew_path(previous, home, &execution.cwd);
+            let cwd = attn_protocol::SavedPath::new(rebase_crew_path(
+                previous,
+                home,
+                execution.cwd.as_unverified_str(),
+            ));
             if cwd == execution.cwd {
                 continue;
             }

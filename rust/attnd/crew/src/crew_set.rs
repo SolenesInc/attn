@@ -204,7 +204,7 @@ impl Daemon {
         asked: &CrewSetMessage,
     ) -> Result<Member, HandlerError> {
         if let Some(cwd) = &asked.cwd {
-            member.cwd = self.crew_recorded_dir(cwd).await?;
+            member.cwd = self.crew_recorded_dir(cwd).await?.into();
         }
         let ran_on = (member.harness(), member.session_kind().to_string());
         let ran_model = member.model.clone();

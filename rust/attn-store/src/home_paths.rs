@@ -50,7 +50,10 @@ fn crew_fields(conn: &Connection) -> Result<Vec<HomeBoundField>> {
         };
         let dirs = member.awareness_dirs.into_iter().enumerate();
         let dirs = dirs.map(|(n, dir)| (format!("awareness_dirs[{n}]"), dir));
-        let named = [("home_dir".into(), member.home), ("cwd".into(), member.cwd)];
+        let named = [
+            ("home_dir".into(), member.home),
+            ("cwd".into(), member.cwd.into_unverified_string()),
+        ];
         for (field, path) in named.into_iter().chain(dirs) {
             if path.is_empty() {
                 continue;

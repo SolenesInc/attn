@@ -7,6 +7,7 @@ use attn_garden::crew::{
     CHIEF_ALIAS, CHIEF_NAME, COLLECTION_MEMBERS, FirstDay, Member, NAMESPACE, ONBOARDING_FULL,
     ONBOARDING_TOUR,
 };
+use attn_protocol::SavedPath;
 use attn_protocol::go_values::REFUSAL_INVALID_INPUT;
 use attn_rt::bus::Event;
 use attn_rt::docstore::EXPECT_ABSENT;
@@ -168,13 +169,12 @@ impl Daemon {
             chief.model = intent.launched_model().into();
             chief.effort = intent.effort;
         }
-        let dir = self.local_directory(&session).await;
-        if !dir.is_empty() {
-            let looked = dir.clone();
+        if let Some(dir) = self.local_directory(&session).await {
+            let looked = dir.as_str().to_string();
             let there =
                 files::outside(move |fs| fs.metadata(looked).is_ok_and(|info| info.is_dir()));
             if there.await {
-                chief.cwd = dir;
+                chief.cwd = SavedPath::new(dir.into_string());
             }
         }
         previous

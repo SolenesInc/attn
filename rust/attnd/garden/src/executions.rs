@@ -1,9 +1,10 @@
 use std::sync::Arc;
 
 use attn_garden::garden::{COLLECTION_DISPATCHES, Execution, closed};
+use attn_git::checkout::LocalPath;
 use attn_git::git_executor::{GitTask, GitTaskKind};
 use attn_protocol::go_values::{REFUSAL_NOT_TENDER, REFUSAL_WRONG_STATE};
-use attn_protocol::{Session, SessionID};
+use attn_protocol::{SavedPath, Session, SessionID};
 use attn_rt::CancelCtx;
 use attn_rt::docstore::{DocError, EXPECT_ABSENT};
 use attn_rt::golang::{filepath, rfc3339_nano};
@@ -39,11 +40,11 @@ fn snapshot(session: &Session, captured_at: String) -> Execution {
     let said = |text: &Option<String>| text.as_deref().unwrap_or_default().trim().to_string();
     Execution {
         session_id: session.id.trim().into(),
-        cwd: session.directory.trimmed().into_unverified_string(),
+        cwd: session.directory.trimmed(),
         agent: session.agent.trim().into(),
         captured_at,
         branch: said(&session.branch),
-        repository_root: said(&session.main_repo),
+        repository_root: SavedPath::new(said(&session.main_repo)),
         ..Execution::default()
     }
 }
@@ -60,12 +61,12 @@ impl Daemon {
     async fn checkout_seen(
         self: &Arc<Self>,
         machine: &str,
-        cwd: &str,
+        cwd: &SavedPath,
         session: &str,
     ) -> Option<CheckoutSeen> {
         if machine != self.store.machine_id() {
             return match self
-                .inspect_remote_checkout(&CancelCtx::background(), machine, cwd)
+                .inspect_remote_checkout(&CancelCtx::background(), machine, cwd.as_unverified_str())
                 .await
             {
                 Ok(seen) if seen.repo_root.is_empty() => None,
@@ -82,6 +83,8 @@ impl Daemon {
                 }
             };
         }
+        let cwd = LocalPath::saved_here(cwd, "machine matched this machine");
+        let cwd = cwd.as_str();
         let ctx = CancelCtx::background();
         let looking = GitTask::deferred(GitTaskKind::Garden);
         let git = &self.repositories.git;
@@ -135,7 +138,7 @@ impl Daemon {
             .checkout_seen(machine, &execution.cwd, &session.id)
             .await
         {
-            execution.repository_root = seen.main_repo;
+            execution.repository_root = SavedPath::new(seen.main_repo);
             execution.repository_subdir = seen.subdir;
             if !seen.branch.trim().is_empty() {
                 execution.branch = seen.branch.trim().into();
@@ -173,7 +176,7 @@ impl Daemon {
         }
         let known = self.garden_dispatch(id).await;
         let usable =
-            |known: &Execution| !known.cwd.trim().is_empty() && !known.agent.trim().is_empty();
+            |known: &Execution| !known.cwd.trimmed().is_empty() && !known.agent.trim().is_empty();
         known.filter(usable).ok_or_else(|| {
             Error::Other(format!(
                 "session {} is not tracked, so its execution context cannot be saved",

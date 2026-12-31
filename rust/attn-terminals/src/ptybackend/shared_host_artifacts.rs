@@ -457,7 +457,7 @@ impl WorkerBackend {
                 executable: artifact.path.clone(),
                 args: vec![artifact.path.clone(), ptyhost::PROBE_CHILD_FLAG.into()],
                 env: vec!["TERM=xterm-256color".into()],
-                cwd: workdir,
+                cwd: workdir.into(),
                 ..PreparedLaunchAttempt::default()
             }],
             ..SpawnParams::default()

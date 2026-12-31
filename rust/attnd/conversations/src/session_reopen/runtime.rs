@@ -251,7 +251,10 @@ impl Daemon {
         };
         let (created, directory) = match back {
             Some(back) => (back.path, back.cwd),
-            None => (String::new(), verdict.execution.cwd.clone()),
+            None => (
+                String::new(),
+                verdict.execution.cwd.as_unverified_str().to_string(),
+            ),
         };
         let start = self.admit_session_directory(ctx, id, &directory).await?;
         let plan = ReopenPlan {

@@ -5,9 +5,10 @@ use std::sync::Arc;
 use attn_foundation::sessionref;
 use attn_foundation::who::{Actor, MemberKey, Party};
 use attn_garden::garden::{Ask, Seed, Verb, closed};
+use attn_git::checkout::LocalPath;
 use attn_git::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use attn_protocol::go_values::{REFUSAL_INVALID_INPUT, REFUSAL_WRONG_STATE};
-use attn_protocol::{SeedResumeMessage, SeedResumeResultMessage, SessionID};
+use attn_protocol::{SavedPath, SeedResumeMessage, SeedResumeResultMessage, SessionID};
 use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
 use attn_rt::receive::From;
@@ -124,7 +125,13 @@ impl Daemon {
         let mut cwd = found.execution.cwd.clone();
         let mut gone = found.directory == Directory::Missing;
         if !gone && mail && found.outpost.is_empty() {
-            let restoring = self.repositories.checkouts.covering_restore(&cwd).await;
+            let local =
+                LocalPath::saved_here(&cwd, "outpost is empty so the checkout is on this machine");
+            let restoring = self
+                .repositories
+                .checkouts
+                .covering_restore(local.as_str())
+                .await;
             gone = restoring.is_some();
         }
         if gone {
@@ -134,9 +141,11 @@ impl Daemon {
             }
             let returned = self.return_to_worktree(ctx, back).await;
             let returned = returned.map_err(NoReturn::into_error);
-            cwd = returned.map_err(not_admitted)?.cwd;
+            cwd = SavedPath::new(returned.map_err(not_admitted)?.cwd);
         }
-        let start = self.admit_session_directory(ctx, &session, &cwd).await;
+        let start = self
+            .admit_session_directory(ctx, &session, cwd.as_unverified_str())
+            .await;
         Ok(Admitted::Closed(Box::new(ClosedAgent {
             start: start.map_err(not_admitted)?,
             session,

@@ -1,4 +1,4 @@
-use attn_protocol::SessionID;
+use attn_protocol::{SavedPath, SessionID};
 use attn_rt::gojson::{self, from_json, is_default, to_json};
 use attn_rt::golang;
 
@@ -13,11 +13,11 @@ from_json! {
         #[serde(skip_serializing_if = "is_default")]
         pub dispatcher_member: String,
         #[serde(skip_serializing_if = "is_default")]
-        pub cwd: String,
+        pub cwd: SavedPath,
         #[serde(skip_serializing_if = "is_default")]
         pub agent: String,
         #[serde(skip_serializing_if = "is_default")]
-        pub repository_root: String,
+        pub repository_root: SavedPath,
         #[serde(skip_serializing_if = "is_default")]
         pub repository_subdir: String,
         #[serde(skip_serializing_if = "is_default")]

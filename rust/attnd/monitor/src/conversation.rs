@@ -138,7 +138,11 @@ impl Daemon {
             .await;
         let Some(monitor) = started else { return };
         self.bind_monitor_title(&monitor).await;
-        monitor.ensure_transcript_watcher(&proposed.observation.transcript_path);
+        let path = attn_git::checkout::LocalPath::saved_here(
+            &proposed.observation.transcript_path,
+            "monitor runs on the session's machine",
+        );
+        monitor.ensure_transcript_watcher(path.as_str());
         if !source.settle_conversation(native, &monitor, "").await {
             return;
         }

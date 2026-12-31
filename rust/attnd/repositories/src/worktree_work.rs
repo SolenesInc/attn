@@ -5,11 +5,12 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use attn_garden::garden::{COLLECTION_DISPATCHES, Execution};
+use attn_git::checkout::LocalPath;
 use attn_git::checkout_coordinator::path_at_or_below;
 use attn_git::git::WorktreeState;
 use attn_git::{Error, Result};
 use attn_protocol::{
-    WorktreeLiveSession, WorktreeSeedExecution, WorktreeSessionUse, WorktreeWork,
+    SavedPath, WorktreeLiveSession, WorktreeSeedExecution, WorktreeSessionUse, WorktreeWork,
     WorktreeWorkMessage,
 };
 use attn_rt::CancelCtx;
@@ -18,7 +19,6 @@ use attn_rt::golang::{parse_rfc3339, rfc3339_nano};
 use attn_store::Worktree;
 
 use crate::prelude::*;
-use attnd_base::daemon::machine_path::saved_here;
 use attnd_base::repositories::error_of;
 use attnd_base::repositories::worktree_surface::normalized;
 use attnd_macros::methods;
@@ -45,7 +45,7 @@ pub struct MachineWork {
 pub struct SessionUse {
     pub profile: String,
     /// As the session named it.
-    pub directory: String,
+    pub directory: SavedPath,
     pub last_at: Option<SystemTime>,
 }
 
@@ -80,6 +80,17 @@ async fn normalized_on(here: bool, path: &str) -> String {
         "" => String::new(),
         path if here => normalized(path).await,
         path => clean(path),
+    }
+}
+
+async fn normalized_saved_on(here: bool, path: &SavedPath, why: &'static str) -> String {
+    let trimmed = path.trimmed();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    match here {
+        true => normalized(LocalPath::saved_here(&trimmed, why).as_str()).await,
+        false => clean(trimmed.as_unverified_str()),
     }
 }
 
@@ -121,8 +132,9 @@ impl MachineWork {
         }
         let mut worked: HashMap<String, AttnWork> = HashMap::new();
         for used in &self.uses {
-            let used_here = saved_here(&used.directory, "work_on_this_machine lists no other");
-            let directory = normalized(used_here).await;
+            let used_here =
+                LocalPath::saved_here(&used.directory, "work_on_this_machine lists no other");
+            let directory = normalized(used_here.as_str()).await;
             for (row, root, ..) in &places {
                 if path_at_or_below(&directory, root) {
                     let seen = worked.entry(row.path.clone()).or_default();
@@ -171,15 +183,13 @@ impl Daemon {
             work.uses.push(SessionUse {
                 last_at: at(&used.last_at),
                 profile: used.profile_id,
-                directory: used.directory.into_unverified_string(),
+                directory: used.directory,
             });
         }
         for session in answer.live_sessions {
-            let live_here = saved_here(
-                session.directory.as_unverified_str(),
-                "the home answers for this machine",
-            );
-            let directory = normalized(live_here).await;
+            let live_here =
+                LocalPath::saved_here(&session.directory, "the home answers for this machine");
+            let directory = normalized(live_here.as_str()).await;
             if !directory.is_empty() {
                 work.live.push(LiveSession {
                     last_seen: at(&session.last_seen),
@@ -191,9 +201,14 @@ impl Daemon {
         for execution in answer.seed_executions {
             let here = execution.machine_known;
             work.executions.push(NormalizedExecution {
-                cwd: normalized_on(here, execution.cwd.as_unverified_str()).await,
-                repository_root: normalized_on(here, execution.repository_root.as_unverified_str())
+                cwd: normalized_saved_on(here, &execution.cwd, "the home checked its machine")
                     .await,
+                repository_root: normalized_saved_on(
+                    here,
+                    &execution.repository_root,
+                    "the home checked its machine",
+                )
+                .await,
                 branch: execution.branch.trim().into(),
             });
         }
@@ -209,7 +224,7 @@ impl Daemon {
             .into_iter()
             .filter(|of| !of.directory.is_empty() && self.same_machine(&of.host, target));
         let session_uses = uses.map(|of| WorktreeSessionUse {
-            directory: of.directory.into(),
+            directory: of.directory,
             last_at: of.last_at.map(rfc3339_nano),
             profile_id: of.profile,
         });
@@ -232,8 +247,8 @@ impl Daemon {
         });
         let executions = self.seed_executions(target).await?.into_iter();
         let seed_executions = executions.map(|of| WorktreeSeedExecution {
-            cwd: of.execution.cwd.into(),
-            repository_root: of.execution.repository_root.into(),
+            cwd: of.execution.cwd,
+            repository_root: of.execution.repository_root,
             branch: of.execution.branch,
             machine_known: of.machine_known,
         });
@@ -286,8 +301,13 @@ impl Daemon {
     async fn normalized_execution(&self, target: &str, of: &SeedExecution) -> NormalizedExecution {
         let here = of.machine_known && self.is_here(target);
         NormalizedExecution {
-            cwd: normalized_on(here, &of.execution.cwd).await,
-            repository_root: normalized_on(here, &of.execution.repository_root).await,
+            cwd: normalized_saved_on(here, &of.execution.cwd, "is_here read its machine").await,
+            repository_root: normalized_saved_on(
+                here,
+                &of.execution.repository_root,
+                "is_here read its machine",
+            )
+            .await,
             branch: of.execution.branch.trim().into(),
         }
     }

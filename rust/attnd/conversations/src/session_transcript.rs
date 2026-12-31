@@ -5,6 +5,7 @@ use attn_foundation::command::{
     CODE_NO_SESSION, CODE_SESSION_NOT_FOUND, Caller, HandlerError, Refusal, SessionTranscriptArgs,
     Then, refuse, usage,
 };
+use attn_git::checkout::LocalPath;
 use attn_harness::Error;
 use attn_harness::harness::ConversationRef;
 use attn_protocol::{
@@ -147,6 +148,8 @@ impl Daemon {
         let watched = self.session_monitor(session);
         let watched = watched.map(|monitor| monitor.live_transcript_path(agent));
         let reported = self.store.agent_driver_transcript_path(session).await;
+        let path =
+            LocalPath::saved_here(&path, "session_place confirmed this machine").into_string();
         let known = vec![path, reported, watched.unwrap_or_default()];
         if let Some(opened) = open_first(known).await {
             return Some(opened);

@@ -9,7 +9,9 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use attn_git::Error;
-use attn_git::checkout::{Admission, Inspector, Ready, Resolver, Target, Verdict, with_ready};
+use attn_git::checkout::{
+    Admission, Inspector, LocalPath, Ready, Resolver, Target, Verdict, with_ready,
+};
 use attn_protocol::{CheckoutInspectMessage, CheckoutInspection, PathPresence, SavedPath};
 use attn_rt::CancelCtx;
 use attn_rt::golang::json;
@@ -63,7 +65,7 @@ async fn started(cwd: &str) -> Result<&'static str, Error> {
 async fn looks(record: &mut Record, root: &Path) {
     for name in ["", ".", "gone", "file", "file/under", "dangling", "loop"] {
         let path = format!("{}/{name}", root.display());
-        let local = Verdict::local(&path).await;
+        let local = Verdict::local(&LocalPath::here(&path)).await;
         let inspection = local.inspection();
         let (exists, is_directory) = match inspection.presence() {
             PathPresence::Missing => (false, false),

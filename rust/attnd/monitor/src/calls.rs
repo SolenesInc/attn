@@ -5,6 +5,7 @@ use std::time::Duration;
 use attn_foundation::modeltiers::LIGHT;
 use attn_foundation::setting;
 use attn_foundation::setting::Setting;
+use attn_git::checkout::LocalPath;
 use attn_harness::harness::{Bound, OneShotRequest};
 use attn_harness::headless::Task;
 use attn_harness::{Error, RawJson, attention, headless};
@@ -138,7 +139,8 @@ impl Daemon {
         } = request;
         let id = &*self.answers_for(&agent)?;
         let directory = if id == agent {
-            directory
+            LocalPath::saved_here(&directory, "classifier runs on the session's machine")
+                .into_string()
         } else {
             String::new()
         };
@@ -251,7 +253,7 @@ impl Daemon {
             session: session.id,
             profile: session.profile_id,
             agent: session.agent,
-            directory: session.directory.into_unverified_string(),
+            directory: session.directory,
             text: text.into(),
             timeout: CLASSIFY_PLUGIN_STOP,
         };
@@ -275,7 +277,11 @@ impl Daemon {
                 continue;
             }
             if let Some(monitor) = self.session_monitor(&session.id) {
-                monitor.start_transcript_watcher(&bound.transcript_path);
+                let path = LocalPath::saved_here(
+                    &bound.transcript_path,
+                    "monitor runs on the session's machine",
+                );
+                monitor.start_transcript_watcher(path.as_str());
             }
         }
     }

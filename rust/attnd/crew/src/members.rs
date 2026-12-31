@@ -652,7 +652,7 @@ impl Daemon {
             charter_path: member.charter_path(&data_root),
             home_dir: member.home_dir(&data_root),
             chief: member.chief.then_some(true),
-            cwd: filled(&member.cwd),
+            cwd: filled(member.cwd.as_unverified_str()),
             kind: filled(&member.kind),
             agent: filled(&member.agent),
             model: filled(&member.model),

@@ -261,7 +261,7 @@ impl Daemon {
         let dispatch = self.garden_dispatch(&request.ids.session_id).await;
         let owns = dispatch.is_some_and(|dispatch| {
             active_crown(&dispatch) == request.ids.seed_id
-                && filepath::clean(&dispatch.cwd) == worktree
+                && filepath::clean(dispatch.cwd.as_unverified_str()) == worktree
         });
         if !owns {
             return Err("reviewer continuity seed does not own the expected worktree".into());

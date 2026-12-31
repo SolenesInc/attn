@@ -7,6 +7,7 @@ use std::time::Duration;
 use attn_documents::files::{Error, Info};
 use attn_documents::named_paths::{is_hidden, is_within, named_paths};
 use attn_foundation::config;
+use attn_git::checkout::LocalPath;
 use attn_links::homegateway::*;
 use attn_protocol::{
     FindMissingFilesMessage, MissingFiles, MonitorLastAssistantMessage, MonitorLastAssistantResult,
@@ -107,7 +108,11 @@ impl Daemon {
         };
         let host = self.session_place(session).await.outpost().to_owned();
         let folder = match host.is_empty() {
-            true => self.local_directory(&shown).await,
+            true => self
+                .local_directory(&shown)
+                .await
+                .map(LocalPath::into_string)
+                .unwrap_or_default(),
             false => shown.directory.into_unverified_string(),
         };
         let mut folders = vec![folder.clone()];

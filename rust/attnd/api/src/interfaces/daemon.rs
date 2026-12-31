@@ -8,7 +8,7 @@ use attn_foundation::machinename::Machine;
 use attn_foundation::setting::Setting;
 use attn_garden::profiles;
 use attn_garden::profiles::{Desktop, Profile as ProfilesProfile};
-use attn_git::checkout::Ready;
+use attn_git::checkout::{LocalPath, Ready};
 use attn_harness::Error;
 use attn_harness::harness::RunEndReason;
 use attn_links::bridge;
@@ -87,7 +87,7 @@ pub trait DaemonInterface {
     async fn session_place(&self, session: &str) -> MachinePathMachine;
     fn is_here(&self, host: &str) -> bool;
     async fn runs_here(&self, session: &Session) -> bool;
-    async fn local_directory(&self, session: &Session) -> String;
+    async fn local_directory(&self, session: &Session) -> Option<LocalPath>;
     async fn answer_profile_action(
         self: &Arc<Self>,
         client: &Arc<WsClient>,

@@ -7,6 +7,7 @@ use attn_harness::harness::{Kind, SessionFacts, TerminalID};
 use attn_harness::moment;
 use attn_harness::runtime::{ConversationObservation, StandingVerdict, TurnStamps};
 use attn_harness::sessionstate::{self, Claim, Observation, Source};
+use attn_protocol::SavedPath;
 use attn_protocol::go_values::STATE_IDLE;
 use attn_rt::{CancelCtx, pausepoint};
 use parking_lot::Mutex;
@@ -60,7 +61,7 @@ pub struct SavedConversation {
 struct StoredConversation {
     #[serde(rename = "NativeID")]
     native_id: String,
-    transcript_path: String,
+    transcript_path: SavedPath,
     #[serde(skip_serializing_if = "attn_rt::gojson::is_default")]
     forked: bool,
     proposal: u8,
@@ -749,7 +750,7 @@ impl Monitor {
             profile: locked.profile.clone(),
             lifetime: locked.lifetime,
             conversation: conversation.clone(),
-            path: observation.transcript_path.clone(),
+            path: observation.transcript_path.as_unverified_str().to_string(),
             run: locked.run_record.id.clone(),
             run_owner: locked.run_record.owner.clone(),
             route: locked.run_record.route.clone(),
@@ -789,7 +790,7 @@ impl Monitor {
             locked.arm_wake();
             path
         };
-        self.start_transcript_watcher(&path);
+        self.start_transcript_watcher(path.as_unverified_str());
     }
 
     pub(crate) async fn save_pending(self: &Arc<Self>) -> bool {

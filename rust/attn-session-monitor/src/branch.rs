@@ -11,7 +11,12 @@ impl Monitor {
             return;
         }
         let ctx = CancelCtx::background();
-        let Ok(mut branch) = self.registry.host.read_branch(&ctx, &directory).await else {
+        let Ok(mut branch) = self
+            .registry
+            .host
+            .read_branch(&ctx, directory.as_unverified_str())
+            .await
+        else {
             return;
         };
         let view = {

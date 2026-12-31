@@ -2,6 +2,7 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
+use attn_git::checkout::LocalPath;
 use attn_harness::Error;
 use attn_harness::harness::{
     ConversationRef, TranscriptWatcher as Behavior, UnjudgedReplies, WatcherLine,
@@ -198,7 +199,11 @@ impl TranscriptWatcher {
         let monitor = &self.monitor;
         for path in [
             self.preferred_path.clone(),
-            monitor.bound_conversation().transcript_path,
+            LocalPath::saved_here(
+                &monitor.bound_conversation().transcript_path,
+                "transcript watcher runs on the session's machine",
+            )
+            .into_string(),
         ] {
             if path.is_empty() {
                 continue;
@@ -236,8 +241,8 @@ impl TranscriptWatcher {
     }
 
     fn expects_exact_path(&self) -> bool {
-        let bound = self.monitor.bound_conversation().transcript_path;
-        !self.preferred_path.is_empty() || !bound.trim().is_empty()
+        let bound = self.monitor.bound_conversation().transcript_path.trimmed();
+        !self.preferred_path.is_empty() || !bound.is_empty()
     }
 
     fn discovery_deadline(&self) -> SystemTime {
@@ -734,7 +739,11 @@ impl Monitor {
                 monitor: self.clone(),
                 agent: agent.clone(),
                 format: part.format(),
-                cwd: cwd.clone(),
+                cwd: LocalPath::saved_here(
+                    &cwd,
+                    "transcript watcher runs on the session's machine",
+                )
+                .into_string(),
                 started_at,
                 preferred_path: preferred_path.into(),
                 bound,
@@ -822,9 +831,11 @@ impl Monitor {
                 let observation = &locked.conversation_input.observation;
                 (locked.agent.clone(), observation.transcript_path.clone())
             };
+            let path =
+                LocalPath::saved_here(&path, "usage tracker reconciles on the session's machine");
             match path.is_empty() {
                 true => None,
-                false => UsageTracker::new(self, &agent, &path),
+                false => UsageTracker::new(self, &agent, path.as_str()),
             }
         });
         if let Some(tracker) = tracker {
@@ -863,8 +874,11 @@ impl Monitor {
     }
 
     pub(crate) async fn transcript_path_for(self: &Arc<Self>, path: &str) -> String {
-        let bound = self.bound_conversation().transcript_path;
-        for path in [path.trim(), bound.trim()] {
+        let bound = LocalPath::saved_here(
+            &self.bound_conversation().transcript_path.trimmed(),
+            "monitor inspects transcripts on the session's machine",
+        );
+        for path in [path.trim(), bound.as_str()] {
             if !path.is_empty() && is_file_there(path).await {
                 return path.into();
             }

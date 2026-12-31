@@ -871,9 +871,9 @@ impl Daemon {
             let resumed = self.resume_delegated_launch(protection, &existing.id, tending);
             return resumed.await;
         }
-        let directory = existing.directory.as_unverified_str();
         let host = existing.host.as_deref().unwrap_or_default();
-        let admission = self.admit_recorded_start(protection.ctx(), &existing.id, host, directory);
+        let admission =
+            self.admit_recorded_start(protection.ctx(), &existing.id, host, &existing.directory);
         let seed_title = match tending.launch.seed_title.as_str() {
             "" => existing.label.clone(),
             title => title.into(),

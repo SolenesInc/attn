@@ -1,6 +1,6 @@
 use std::time::SystemTime;
 
-use attn_protocol::SessionID;
+use attn_protocol::{SavedPath, SessionID};
 use attn_rt::bus::Event;
 use attn_rt::golang;
 use rusqlite::{Connection, OptionalExtension};
@@ -15,7 +15,7 @@ use crate::timestamps::parse_store_time;
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SessionConversation {
     pub native_id: String,
-    pub transcript_path: String,
+    pub transcript_path: SavedPath,
 }
 
 fn conversation_of(conn: &Connection, id: &str) -> rusqlite::Result<SessionConversation> {
@@ -24,7 +24,7 @@ fn conversation_of(conn: &Connection, id: &str) -> rusqlite::Result<SessionConve
         conn.one(query, [id], |row| Ok((row.get(0)?, row.get(1)?)))?;
     Ok(SessionConversation {
         native_id: native.trim().into(),
-        transcript_path: path.trim().into(),
+        transcript_path: SavedPath::new(path.trim()),
     })
 }
 
@@ -104,7 +104,7 @@ impl Store {
             if same
                 && path
                     .as_ref()
-                    .is_none_or(|path| *path == current.transcript_path)
+                    .is_none_or(|path| path.as_str() == current.transcript_path.as_unverified_str())
             {
                 return Ok(false);
             }

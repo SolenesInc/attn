@@ -83,7 +83,11 @@ impl Daemon {
                         .across_profiles("restore transcript watcher on cancelled agent close")
                         .session_conversation(id)
                         .await;
-                    monitor.ensure_transcript_watcher(&conversation.transcript_path);
+                    let path = attn_git::checkout::LocalPath::saved_here(
+                        &conversation.transcript_path,
+                        "monitor runs on the session's machine",
+                    );
+                    monitor.ensure_transcript_watcher(path.as_str());
                 }
                 let driver = decode_run(m.driver.as_deref())?;
                 if let Some(monitor) = monitor.filter(|_| !driver.id.is_empty()) {

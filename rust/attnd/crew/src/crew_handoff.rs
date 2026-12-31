@@ -275,15 +275,18 @@ impl Daemon {
             .session(old)
             .await;
         let (name, data_root, of) = (&member.name, self.data_root_text(), member.clone());
-        let recorded = session
-            .as_ref()
-            .map(|session| session.directory.as_unverified_str().to_string());
+        let recorded = session.as_ref().map(|session| {
+            attn_git::checkout::LocalPath::saved_here(
+                &session.directory,
+                "crew members live on the home",
+            )
+        });
         let short = session_id::short(old).into_owned();
         let directory = files::outside(move |fs| {
             require_crew_files(fs, &data_root, &of)?;
             validate_crew_work_dirs(fs, &data_root, &of)?;
             let recorded = recorded.ok_or_else(|| format!("session {short} is no longer here"))?;
-            resolve_crew_work_dir(fs, &data_root, &recorded)
+            resolve_crew_work_dir(fs, &data_root, recorded.as_str())
                 .map_err(|err| format!("start {}'s next session in {recorded}: {err}", of.name))
         });
         let directory = directory.await?;

@@ -68,7 +68,7 @@ impl InstructionSnapshot {
             field("crew.id", &member.id);
             field("crew.name", &member.name);
             field("crew.home", &member.home);
-            field("crew.cwd", member.cwd.trim());
+            field("crew.cwd", member.cwd.trimmed().as_unverified_str());
             for (at, dir) in member.awareness_dirs.iter().enumerate() {
                 field(&format!("crew.awareness.{at}"), dir);
             }

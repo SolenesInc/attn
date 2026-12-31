@@ -1,6 +1,7 @@
 use attn_foundation::config;
 use attn_foundation::config::canonical_runtime_path;
 use attn_garden::crew::{HOMES_DIR_NAME, Member};
+use attn_git::checkout::LocalPath;
 use attn_rt::docstore::DocError;
 use attn_rt::files;
 use attn_rt::files::Fs;
@@ -144,7 +145,8 @@ pub fn resolve_crew_recorded_dir(fs: &Fs, data_root: &str, dir: &str) -> Result<
 }
 
 pub fn validate_crew_work_dirs(fs: &Fs, data_root: &str, member: &Member) -> Result<(), String> {
-    resolve_crew_work_dir(fs, data_root, &member.cwd)
+    let cwd = LocalPath::saved_here(&member.cwd, "crew members live on the home");
+    resolve_crew_work_dir(fs, data_root, cwd.as_str())
         .map_err(|err| format!("{}'s cwd: {err}", member.name))?;
     validate_crew_awareness_dirs(fs, data_root, member)
 }

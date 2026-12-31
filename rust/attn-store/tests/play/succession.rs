@@ -31,7 +31,7 @@ fn given_succession(of: Fields) -> Succession {
         label: of.text("label"),
         conversation: SessionConversation {
             native_id: native.text("native_id"),
-            transcript_path: native.text("transcript_path"),
+            transcript_path: native.text("transcript_path").into(),
         },
         close: SessionClose {
             by: close.0["by"].as_str().map(|by| Actor::parse(by).unwrap()),
