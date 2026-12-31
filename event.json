@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A file argument in an outpost's synced Notebook is silently moved to the home machine",
+  "at": "2026-12-31T04:51:30.743Z",
+  "detail": "Commits 89ab234695 and 4d244938af (s-nkwmmp). P1, checked at 9390e40a96.\n\nTrigger: pass a path string for a module file subject or command argument that is inside a paired outpost's synced Notebook folder. resolve_located (rust/attnd/modules/src/handed_values.rs:217-222) resolves a file with placed_file -> file_address (rust/attnd/desktops_files/src/files.rs:278-298), whose notebook_path_at_home rewrites it to the home's copy. A folder goes to the outpost (file_openers.rs:240-283).\n\nEffect: the command runs on the home against the home's copy, fails if the file has not synced yet, or is refused as mixed machines when combined with a folder or another file on the outpost.\n\nA fix needs: for module file values, open and validate the file on the named host (Address::Path, keeping refuse_other_profiles_notebook and the data_dir checks) without the home-Notebook rewrite. Keep the behavior of `attn open` as it is unless the fix shows it has the same fault. Add a targeted test.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "rust/attnd/desktops_files/src/file_openers.rs",
+    "line": 200
+  },
+  "culprit": "89ab234695920fdeb4102a91845e55bf40a86fee"
+}
