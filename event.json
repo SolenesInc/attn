@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A missing language server can show as starting forever when a second search runs",
+  "at": "2026-12-31T10:02:50.207Z",
+  "severity": "p1",
+  "source": "agent",
+  "location": {
+    "path": "rust/attn-network/src/codenav/manager.rs",
+    "line": 306
+  },
+  "culprit": "690cfceb2eeeec2524d8cc86cdb6eca131609b8a"
+}
