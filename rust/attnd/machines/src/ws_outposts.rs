@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use attn_foundation::config;
 use attn_foundation::who::Actor;
-use attn_links::bridge::{ANSWER_WITHIN, Pin};
+use attn_links::bridge::Pin;
 use attn_protocol::{OutpostInfo, OutpostsUpdatedMessage};
 use attn_rt::bus::Event;
 use attn_rt::pausepoint;
@@ -244,8 +244,9 @@ impl Daemon {
         });
         let mut stopped = Ok(());
         if !duplicate {
-            let (ctx, _done) = self.life.ctx().with_timeout(ANSWER_WITHIN);
-            let removed = remote.remove(&ctx, &self.enrollment_home()).await;
+            let removed = remote
+                .remove(self.life.ctx(), &self.clock, &self.enrollment_home())
+                .await;
             stopped = removed.map_err(|err| {
                 let (name, destination) = (&row.name, &row.destination);
                 let (instance, path) = (config::instance_label(), remote.install_path());

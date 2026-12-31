@@ -6,7 +6,7 @@ mod install;
 mod master;
 mod probe;
 
-pub use install::{Pusher, UNKNOWN_COMMAND_EXIT};
+pub use install::{Pusher, REMOVE_STEP_TIMEOUT, REMOVE_STEP_TIMER, UNKNOWN_COMMAND_EXIT};
 pub use master::{Client, control_path, control_root, exit_instance_masters};
 pub use probe::{Probe, kill_user_processes};
 

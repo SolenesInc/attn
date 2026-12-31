@@ -1,11 +1,12 @@
 use std::fs::File;
 use std::io::{Seek, SeekFrom};
+use std::time::Duration;
 
 use attn_network::enrollment::{Home, Status};
 use attn_rt::files::{self, Fs};
 use attn_rt::golang::text::os_error;
 use attn_rt::golang::{self, quote, tolerant_text};
-use attn_rt::{CancelCtx, gojson};
+use attn_rt::{CancelCtx, Clock, gojson};
 
 use super::{Client, Error};
 use crate::bridge::Build;
@@ -21,6 +22,10 @@ pub struct Pusher {
 
 /// How attn exits for a command it does not know, as a home on a build before stage-fleet does.
 pub const UNKNOWN_COMMAND_EXIT: i32 = 2;
+
+pub const REMOVE_STEP_TIMER: &str = "outpost-remove-step";
+
+pub const REMOVE_STEP_TIMEOUT: Duration = Duration::from_secs(15);
 
 struct StagedFile {
     file: File,
@@ -205,12 +210,17 @@ impl Client {
     }
 
     /// Releases that machine from `home` and stops its daemon. One that belongs to another home is left alone.
-    pub async fn remove(&self, ctx: &CancelCtx, home: &Home) -> Result<(), Error> {
-        self.control(ctx, "check").await?;
+    pub async fn remove(&self, ctx: &CancelCtx, clock: &Clock, home: &Home) -> Result<(), Error> {
+        {
+            let (step, _limit) = clock.with_timeout(ctx, REMOVE_STEP_TIMER, REMOVE_STEP_TIMEOUT);
+            self.control(&step, "check").await?;
+        }
         let binary = self.binary_path();
-        let out = self
-            .run(ctx, &format!("{binary} enrollment status --json"))
-            .await?;
+        let out = {
+            let (step, _limit) = clock.with_timeout(ctx, REMOVE_STEP_TIMER, REMOVE_STEP_TIMEOUT);
+            self.run(&step, &format!("{binary} enrollment status --json"))
+                .await?
+        };
         let status: Status = gojson::parse(&out).map_err(|err| {
             let printed = quote(&tolerant_text(&out));
             format!("enrollment status printed {printed}: {err}")
@@ -218,9 +228,13 @@ impl Client {
         if status.check_home(home).is_err() {
             return Ok(());
         }
-        self.run(ctx, &format!("{binary} enrollment leave --json"))
-            .await?;
-        self.stop_daemon(ctx).await
+        {
+            let (step, _limit) = clock.with_timeout(ctx, REMOVE_STEP_TIMER, REMOVE_STEP_TIMEOUT);
+            self.run(&step, &format!("{binary} enrollment leave --json"))
+                .await?;
+        }
+        let (step, _limit) = clock.with_timeout(ctx, REMOVE_STEP_TIMER, REMOVE_STEP_TIMEOUT);
+        self.stop_daemon(&step).await
     }
 
     pub async fn stop_daemon(&self, ctx: &CancelCtx) -> Result<(), Error> {

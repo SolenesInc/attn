@@ -22,7 +22,7 @@ use attn_links::selfupdate::{Facts, Install, Line, Log, Plan, check_database, re
 use attn_network::enrollment::Home;
 use attn_protocol::PROTOCOL_VERSION;
 use attn_rt::golang::{quote, tolerant_text};
-use attn_rt::{CancelCtx, CtxError, Lifetime, files};
+use attn_rt::{CancelCtx, Clock, CtxError, Lifetime, files};
 use attn_test_programs::write_program;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -601,7 +601,7 @@ async fn connect(
                 name: "home".into(),
                 ..Home::default()
             };
-            client.remove(ctx, &home).await?;
+            client.remove(ctx, &Clock::default(), &home).await?;
         }
         "stop" => client.stop_daemon(ctx).await?,
         "logind" => return Ok(outpostssh::kill_user_processes(ctx).await?.to_string()),
