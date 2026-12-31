@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: A second outpost restart can leave a dead outpost session shown as Live until the home restarts",
+  "at": "2026-12-31T04:35:17.586Z",
+  "detail": "Commit e13ae98bd8 (Count a session as running once its outpost has started it, s-wxv3cg). P1, checked at 9390e40a96.\n\nWhere: rust/attnd/base/src/terminals/registry.rs:167-188, rust/attnd/sessions/src/session_liveness.rs:48-78, rust/attnd/machines/src/outpost_views.rs:241-267, rust/attnd/sessions/src/launch.rs:897-914.\n\nTrigger: the outpost restarts or loses its PTY host, the home recovers the session with a view mark (\"home:<instance>\", N+1) and revives it, recording that mark as started_from. A newer view from the outpost does not clear started_from. A later restart, with the home still up, recovers to the same mark when the outpost's fresh monitor has reached the same revision N, which is likely for an idle revived session.\n\nEffect: liveness matches the stale started_from and reports the dead session as Live. Revive returns without starting a PTY, so automatic recovery and app attach-with-revive fail (SessionNotFound), and reload takes the live path. It stays stuck until the home restarts.\n\nA fix needs: clear started_from as soon as a view with a different mark is applied (and when recover_session_state runs), and/or give each home recovery view a mark that cannot repeat within a home lifetime. Add a regression test with two outpost restarts of an idle revived session.\n"
+}
