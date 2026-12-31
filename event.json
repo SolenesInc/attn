@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: Idle compaction loses waiting/parked standing verdicts",
+  "at": "2026-12-31T06:55:38.348Z",
+  "fixesBug": "134603759c70c89cc975985550168089a48c9515"
+}
