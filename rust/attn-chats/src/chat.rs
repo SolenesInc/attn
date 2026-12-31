@@ -622,6 +622,7 @@ impl Chat {
         };
         state.follows = Some(journal.into());
         *self.first_step_over.lock() = watch::Sender::new(false);
+        self.report_usage().await;
         let held = self.host().clock().hold();
         self.host()
             .life()
@@ -639,7 +640,6 @@ impl Chat {
             let life = self.host().life().clone();
             let ctx = life.ctx();
             let mut held = Some(held);
-            self.report_usage().await;
             loop {
                 let handed = self.hand_on(ctx, &agent, &mut held).await;
                 self.first_step_over.lock().send_replace(true);
