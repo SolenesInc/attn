@@ -939,7 +939,7 @@ impl Chat {
 
     async fn come_to_rest(self: &Arc<Self>, ctx: &CancelCtx) {
         if self.log.going_back().await.is_ok_and(|to| to.is_some()) {
-            let _ = self.serve(ctx).await;
+            let _ = self.serve_stored(ctx).await;
             return;
         }
         let Ok(turn) = self.turn_to_leave(ctx).await else {
@@ -957,7 +957,7 @@ impl Chat {
             return;
         }
         if self.log.due().await.is_ok_and(|due| !due.is_empty()) {
-            let _ = self.serve(ctx).await;
+            let _ = self.serve_stored(ctx).await;
             return;
         }
         if self.has_turned(&head).await {

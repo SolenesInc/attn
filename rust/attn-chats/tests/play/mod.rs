@@ -1016,6 +1016,7 @@ impl Stage {
                 }
                 if self.holds_ends && point == CHAT_AGENT_ENDED {
                     self.ends += 1;
+                    self.is_passing = false;
                     self.held_ends.push(conn);
                     return false;
                 }

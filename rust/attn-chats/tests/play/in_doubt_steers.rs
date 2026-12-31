@@ -2942,3 +2942,116 @@ pub async fn undoes_recovery_after_given_up_go_back_starts_no_empty_agent(stage:
         .unwrap();
     assert_eq!(gb_state, "withdrawn");
 }
+
+pub async fn come_to_rest_racing_failed_go_back_starts_no_empty_agent(stage: &mut Stage) {
+    codex_two_turns_for_go_back(stage).await;
+    let rested = stage.position();
+    assert!(stage.rests(rested).await, "daemon died after two turns");
+    stage.holds_ends = true;
+    exit_agent(stage, 0).await;
+    while stage.held_ends.is_empty() {
+        next(stage, "agent_ended never paused at CHAT_AGENT_ENDED").await;
+    }
+
+    let before_rewind = stage.started();
+    let journal_before_rewind = stage
+        .tell(json!({"do": "at"}))
+        .await
+        .expect("daemon died reading position before rewind")["gives"][3]
+        .as_str()
+        .unwrap()
+        .to_string();
+    stage.replies = Some(|line| match line["method"].as_str() {
+        Some("session/rewind") => None,
+        _ => super::accounts::ready(line),
+    });
+
+    let gb_order = json!({
+        "do": "deliver",
+        "harness": "codex",
+        "input": "in-gb",
+        "request": "req-gb",
+        "place": "in-0",
+        "text": "new branch",
+        "later": true
+    });
+    let gb_id = stage.send(gb_order.clone()).await;
+
+    let rewind_id = loop {
+        if let Some(id) = stage.programs.iter().skip(before_rewind).find_map(|p| {
+            p.reads.iter().find_map(|raw| {
+                let msg: Value = serde_json::from_str(raw).ok()?;
+                (msg["method"] == "session/rewind").then(|| msg["id"].clone())
+            })
+        }) {
+            break id;
+        }
+        next(stage, "session/rewind request never arrived").await;
+    };
+
+    stage.holds_ends = false;
+    for mut held in std::mem::take(&mut stage.held_ends) {
+        held.write_all(b"go\n").await.unwrap();
+    }
+    for _ in 0..4 {
+        stage.tell(json!({"do": "at"})).await;
+    }
+
+    let err_reply = format!(
+        "{}\n",
+        json!({
+            "write": format!(
+                "{}\n",
+                json!({
+                    "jsonrpc": "2.0",
+                    "id": rewind_id,
+                    "error": {"code": -32603, "message": "rewind refused"},
+                })
+            )
+        })
+    );
+    let helper = stage
+        .programs
+        .iter_mut()
+        .skip(before_rewind)
+        .find(|p| p.is_asked)
+        .expect("rewind helper program");
+    helper.says.write_all(err_reply.as_bytes()).await.unwrap();
+
+    let gb_answer = stage
+        .answer_to(gb_id, &gb_order)
+        .await
+        .expect("daemon died on go-back");
+    assert_eq!(gb_answer["gives"][0], 1, "{gb_answer}");
+
+    while rows_of(stage, "notice") == 0 || stage.ends > 0 {
+        next(
+            stage,
+            "stay notice or agent_ended completion never arrived after racing go-back",
+        )
+        .await;
+    }
+    stage.replies = None;
+    let settled = stage.position();
+    assert!(
+        stage.rests(settled).await,
+        "daemon died before resting after racing go-back"
+    );
+
+    let journal_after = stage
+        .tell(json!({"do": "at"}))
+        .await
+        .expect("daemon died reading position after racing go-back")["gives"][3]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(
+        journal_after, journal_before_rewind,
+        "come_to_rest racing a failed go-back must not start a new empty agent journal"
+    );
+    assert_eq!(
+        stage.started(),
+        before_rewind + 1,
+        "come_to_rest racing a failed go-back must not start an empty idle agent"
+    );
+}
