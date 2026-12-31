@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "TestAttentionFactsCarryOpenToolReasonAndConsistentTurnFromCanonicalSnapshot deadlocks calling RecordNotification before MonitorViewApplying.Await",
+  "at": "2026-12-31T08:26:22.389Z",
+  "severity": "p0",
+  "source": "agent",
+  "location": {
+    "path": "internal/daemon/attention_supervisor_wire_test.go",
+    "line": 588
+  },
+  "culprit": "f1d13eabed6366457dc23bf3487d7345fcb3ed69"
+}
