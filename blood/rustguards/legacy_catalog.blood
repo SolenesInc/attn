@@ -1,0 +1,35 @@
+namespace rustguards
+
+priv const LEGACY_CATALOG: str = "rust/attnd/testdata/legacy_catalog_commands.txt"
+
+fn names_added(before: str, now: str) -> Vec<str> {
+    let known = Set.new<str>()
+    for name in before.lines() { let _ = known.insert(name.clone()) }
+    let added: Vec<str> = []
+    for name in now.lines() {
+        if !known.contains(name) { added.push(name.clone()) }
+    }
+    added
+}
+
+priv fn git(args: Vec<str>) -> str needs { std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero } {
+    let command = std.sys.command("git")
+    for arg in args { std.sys.arg(mut command, arg) }
+    std.sys.Process.run(command)?.stdout.clone()
+}
+
+/// Refuses a command that joined the legacy list since this branch left the base.
+fn check_legacy_catalog(base: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    try {
+        let since = git(["merge-base", base.clone(), "HEAD"])?.trim()
+        let added = names_added(git(["show", "$since:$LEGACY_CATALOG"])?, std.sys.Fs.read_text(LEGACY_CATALOG)?)
+        for name in added {
+            std.sys.Stdio.eprintln("rustguards: $LEGACY_CATALOG: `$name` is new here, and this list only shrinks; register the command with Features::catalog and return CommandError (rust/attnd/AGENTS.md, Adding a command)")
+        }
+        if added.is_empty() { 0 } else { 1 }
+    } catch {
+        std.sys.Nonzero { output } => refuse("git: ${output.stderr.trim()}"),
+        std.sys.IoError { path, kind } => refuse("$path: ${kind.message()}"),
+        std.Malformed => refuse("$LEGACY_CATALOG is not UTF-8"),
+    }
+}

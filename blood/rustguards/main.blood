@@ -92,10 +92,13 @@ priv fn refuse(why: str) -> u8 needs { std.sys.Stdio } {
     2
 }
 
-pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
     let args = std.os.args()
+    if args.len() == 2 && args[0] == "legacy-catalog" {
+        return check_legacy_catalog(args[1])
+    }
     if args.len() != 0 && args.len() != 3 {
-        return refuse("usage: rustguards [<rust-dir> <waivers.tsv> <error-parse-allows.tsv>]")
+        return refuse("usage: rustguards [<rust-dir> <waivers.tsv> <error-parse-allows.tsv>] | rustguards legacy-catalog <base>")
     }
     let (root, waivers_path, errors_path) = if args.len() == 3 {
         (args[0].clone(), args[1].clone(), args[2].clone())

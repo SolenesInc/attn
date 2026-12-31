@@ -70,6 +70,21 @@ Copy the shape of a small one, such as `asks`:
    The compiler refuses a feature that has a field and no line.
 4. Its commands and steps in `daemon::features`, as the other features have them.
 
+## Adding a command
+
+Register it with `Features::catalog`, whose handler returns `CommandError`:
+
+- `CommandError::usage`: the caller passed something wrong.
+- `CommandError::refuse` with a `RefusalCode`: attn refuses, and the caller can
+  act on the code. Declare a new code under the command's `errors:` in
+  `internal/catalog/content/`.
+- `CommandError::internal`: attn, its store or its machine failed. The caller
+  sees `unclassified`, so never use it for a caller's mistake in a new command.
+
+`catalog_legacy` serves only the commands in
+`testdata/legacy_catalog_commands.txt`. `land` refuses a new name in that list,
+so a legacy command that gets a new name moves to `Features::catalog`.
+
 ## Tests
 
 These crates hold no tests. Test behavior through the daemon

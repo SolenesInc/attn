@@ -2,7 +2,7 @@ Package {
     name: "rustguards"
     version: "0.1.0"
     entry: "rustguards.main"
-    caps: [.Env, .Fs, .Stdio]
+    caps: [.Env, .Fs, .Process, .Stdio]
     deps: [
         Dep { name: "rustlex", caps: [.Fs] }
     ]

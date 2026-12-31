@@ -245,6 +245,7 @@ run_checks() {
   fi
   touches '^internal/protocol/(schema/|constants\.go|binaryframe\.go)|^internal/(setting|garden|prompts|ask|automation|config|crew|inbox|harness|livedoc|sessioncost|statemarker)/|^cmd/cligen/|^blood/surfacegen/|^(workspace\.blood|package\.lock|scripts/blood)$|^internal/catalog/|^internal/surface/|^cli/|^scripts/generate-rust-protocol\.mjs|^mobile/core/src/goValues\.generated\.ts$|^app/scripts/real-app-harness/goValues\.generated\.mjs$|^go\.mod$' && timed_make check-types
   touches '^blood/|^(workspace\.blood|package\.lock|scripts/blood)$' && beside_the_landing_tests check-blood make check-blood
+  touches '^rust/attnd/testdata/legacy_catalog_commands\.txt$' && timed_make check-legacy-catalog "LEGACY_CATALOG_BASE=$base"
   touches '^internal/protocol/(schema/home_gateway\.tsp|homegateway/)' && timed_make check-home-gateway-compat "HOME_GATEWAY_COMPAT_BASE=$base"
   touches '^internal/store/|^cmd/db-migrations/' && { timed_make check-migrations "MIGRATION_BASE=$base"; timed_make check-schema; }
   touches '^internal/prompts/|^cmd/promptgen/|^internal/catalog/content/|^internal/modules/(guide|luau|programs)\.md$|^internal/modules/attn\.d\.luau$|^internal/surface/guide\.md$|^blood/(surfacegen|promptreaders)/' && timed_make check-prompts "PROMPT_READERS_BASE=$base"

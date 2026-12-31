@@ -319,3 +319,9 @@ pub fn check(fs: &Fs, session: &Session) {
         assert res.failures[1].contains("into_unverified_string")
     }
 }
+
+test "a legacy catalog list may lose names and may not gain or rename one" {
+    assert names_added("ask\ndoc read\npr ls\n", "ask\npr ls\n").is_empty()
+    assert names_added("ask\npr ls\n", "ask\nbrand new\npr ls\n") == ["brand new"]
+    assert names_added("ask\npr ls\n", "ask\npr list\n") == ["pr list"]
+}

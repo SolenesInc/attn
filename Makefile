@@ -844,6 +844,13 @@ check-blood:
 	$(UI_STREAM) "blood lint" ./scripts/blood lint
 	$(UI_STREAM) "blood test" ./scripts/blood test
 
+LEGACY_CATALOG_BASE ?= origin/main
+
+.PHONY: check-legacy-catalog
+check-legacy-catalog:
+	$(UI_SECTION) "Checking legacy catalog commands" "(base $(LEGACY_CATALOG_BASE))"
+	$(UI_QUIET) legacy-catalog ./scripts/blood run --release rustguards.main -- legacy-catalog "$(LEGACY_CATALOG_BASE)"
+
 # Refuses a Home Gateway API change that is not an addition to the schema on origin/main.
 HOME_GATEWAY_COMPAT_BASE ?= origin/main
 
