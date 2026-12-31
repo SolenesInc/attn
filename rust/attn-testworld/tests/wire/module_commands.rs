@@ -223,16 +223,16 @@ fn the_app_is_offered_what_each_command_asks_and_what_carries_it_out() {
         serde_json::to_value(&pushed.commands).unwrap(),
         json!([
             {
-                "name": "add", "title": "Add a note", "data": "notes",
-                "ask": {"words": "Write a note", "arg": "text", "optional": true},
-            },
-            {
                 "name": "open", "title": "Open a note", "description": "The last one first",
                 "search": ["memo"], "icon": "notebook", "screen": "page", "new": "add",
                 "ask": {
                     "words": "Find a note", "arg": "note", "optional": false,
                     "list": {"data": "notes", "title": "text", "newest": "at"},
                 },
+            },
+            {
+                "name": "add", "title": "Add a note", "data": "notes",
+                "ask": {"words": "Write a note", "arg": "text", "optional": true},
             },
         ])
     );
