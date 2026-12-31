@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: missing language server shown as starting forever",
+  "at": "2026-12-31T10:20:46.758Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52937342016",
+  "repairs": "690cfceb2e"
+}
