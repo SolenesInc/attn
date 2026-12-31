@@ -943,10 +943,6 @@ fn parse_mode_ref(reference: &str) -> Option<(i64, &str, &str)> {
     let rest = reference.strip_prefix(&format!("{MODE_REF}/"))?;
     let (_, rest) = rest.split_once('/')?;
     let (g, rest) = rest.split_once('/')?;
-    let pick_gen = g.parse().ok()?;
-    let (chat_mode, mode) = match rest.split_once('/') {
-        Some((chat_mode, mode)) => (chat_mode, mode),
-        None => ("", rest),
-    };
-    Some((pick_gen, chat_mode, mode))
+    let (chat_mode, mode) = rest.split_once('/')?;
+    Some((g.parse().ok()?, chat_mode, mode))
 }
