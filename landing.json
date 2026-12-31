@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "fd01b848b592df7b1aa20efd7b42e180499f3ee6",
+  "head": "f49badcc1640f035042be2589266557c0be9b243",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 0.651,
+    "ranOn": "f49badcc1640f035042be2589266557c0be9b243"
+  },
+  "noMediaReason": "Pick up finished Linux native clippy results from kiln in CI",
+  "recordings": []
+}
