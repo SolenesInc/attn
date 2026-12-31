@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: TestAMoveThatCannotGiveUpTheNotebook hang, home told outposts the new folders before stopping its old Notebook engine",
+  "at": "2026-12-31T18:42:28.827Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/53014007477",
+  "repairs": "4c94964b6f"
+}
