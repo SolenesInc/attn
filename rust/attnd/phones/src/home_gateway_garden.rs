@@ -4,16 +4,14 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use attn_documents::attndoc::json::Value;
-use attn_documents::attndoc::{Block, BlockOp, apply_ops, marshal_canonical, parse_strict};
-use attn_documents::livedoc::{Author, AuthorKind};
+use attn_documents::attndoc::marshal_canonical;
 use attn_foundation::setting::ATTN_DOCS_ENABLED;
 use attn_garden::garden::{Ask, Seed, SeedBody, Verb, blockers, body_sha256, closed, parent_of};
 use attn_links::homegateway::*;
 use attn_network::cloudlink::MAX_MESSAGE_BYTES;
 use attn_protocol::go_values::{
-    DOC_MAX_LIMIT, EDGE_PART_OF, REFUSAL_CONFLICT, REFUSAL_INVALID_INPUT, REFUSAL_NOT_FOUND,
-    STATUS_GROWING, STATUS_HARVESTED, STATUS_PARKED, STATUS_PLANTED, STATUS_WITHERED,
+    DOC_MAX_LIMIT, EDGE_PART_OF, REFUSAL_INVALID_INPUT, REFUSAL_NOT_FOUND, STATUS_GROWING,
+    STATUS_HARVESTED, STATUS_PARKED, STATUS_PLANTED, STATUS_WITHERED,
 };
 use attn_protocol::{GardenSearchMessage, SeedEdge, SeedWaitView, SessionID};
 use attn_rt::golang::{parse_rfc3339, quote};
@@ -23,7 +21,6 @@ use base64::prelude::BASE64_STANDARD;
 use crate::home_gateway::{ATTN_DOC_API, Sent, WAIT_API};
 use crate::home_gateway_asks::{IMAGE_CHUNK_BYTES, gateway_time};
 use crate::prelude::*;
-use attnd_base::documents::doc_backing::seed_backing_hash;
 use attnd_base::garden::error::{Error, Result, no_such_seed, refuse};
 use attnd_base::garden::notes::NewNote;
 use attnd_base::garden::read::GardenRead;
@@ -253,13 +250,6 @@ fn newest_log_that_fits(
         }
     }
     Ok(best)
-}
-
-fn find_block<'a>(blocks: &'a [Block], id: &str) -> Option<&'a Block> {
-    blocks.iter().find_map(|block| match block.id == id {
-        true => Some(block),
-        false => find_block(&block.kids, id),
-    })
 }
 
 #[methods]
@@ -607,62 +597,8 @@ impl Daemon {
             .home_gateway_profile_seed(conn, asked.seed_id.trim())
             .await?;
         let (block, expected) = (asked.block_id.trim(), asked.body_doc_sha256.trim());
-        if block.is_empty() {
-            return refuse(
-                REFUSAL_INVALID_INPUT,
-                "block_id is required to toggle a checklist item",
-            );
-        }
-        if expected.is_empty() {
-            return refuse(
-                REFUSAL_INVALID_INPUT,
-                "body_doc_sha256 is required to toggle a checklist item",
-            );
-        }
-        let id = &seed.id;
-        let current = self.read_seed_body_doc(id).await?;
-        let json = doc_json(&current)?;
-        if body_sha256(&json) != expected {
-            return refuse(
-                REFUSAL_CONFLICT,
-                format!("{id}'s body changed; refresh before toggling {block}"),
-            );
-        }
-        let doc = parse_strict(&json).map_err(Error::Other)?;
-        let Some(target) = find_block(&doc.blocks, block) else {
-            return refuse(
-                REFUSAL_NOT_FOUND,
-                format!("block {block} does not exist in {id}"),
-            );
-        };
-        if target.t != "todo" {
-            let kind = &target.t;
-            return refuse(
-                REFUSAL_INVALID_INPUT,
-                format!("block {block} in {id} is {kind}, not a checklist item"),
-            );
-        }
-        let check = BlockOp::SetAttr {
-            block_id: block.into(),
-            key: "checked".into(),
-            value: Some(Value::Bool(asked.checked)),
-        };
-        let applied = apply_ops(&doc, &[check]);
-        let (next, ops) = applied.map_err(|err| Error::Other(err.to_string()))?;
-        let canonical = marshal_canonical(&next).map_err(Error::Other)?;
-        let stamp = body_sha256(&canonical);
-        let made_on = seed_backing_hash(&current);
-        let by = Some(&conn.caller);
-        self.commit_inline_body_edit(id, next.clone(), canonical, &made_on, by)
-            .await?;
-        let author = Author {
-            kind: AuthorKind::User,
-            ..Author::default()
-        };
-        let by = (author, String::new());
-        self.sync_open_seed_block_doc(&seed.profile_id, id, &made_on, ops, next, by)
-            .await;
-        Ok(stamp)
+        self.toggle_seed_checklist_block(&seed, block, expected, asked.checked, Some(&conn.caller))
+            .await
     }
 
     async fn home_gateway_note_seed(&self, conn: &PhoneConn, id: &str, body: &str) -> Result<()> {

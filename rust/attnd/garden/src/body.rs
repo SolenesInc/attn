@@ -1,18 +1,24 @@
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use attn_documents::attndoc::{Doc, ParseOutcome, parse_tolerant, plan_doc_diff};
+use attn_documents::attndoc::json::Value;
+use attn_documents::attndoc::{
+    Block, BlockOp, Doc, ParseOutcome, apply_ops, marshal_canonical, parse_strict, parse_tolerant,
+    plan_doc_diff,
+};
 use attn_documents::livedoc::{Author, AuthorKind};
 use attn_documents::notebook;
 use attn_foundation::who::Actor;
 use attn_garden::garden::events::{BODY_EDITED, CausePayload};
 use attn_garden::garden::{
     BodyVersion, COLLECTION_BODY_VERSIONS, COLLECTION_SEED_BODIES, COLLECTION_SEEDS, NAMESPACE,
-    Seed, SeedBody, decode_seed_body, decode_seed_body_doc, decode_seed_body_raw, encode_seed_body,
-    encode_seed_body_canonical, encode_seed_body_doc, join_seed_text, same_seed_body,
-    validate_body, validate_body_edit, validate_body_edit_doc,
+    Seed, SeedBody, body_sha256, decode_seed_body, decode_seed_body_doc, decode_seed_body_raw,
+    encode_seed_body, encode_seed_body_canonical, encode_seed_body_doc, join_seed_text,
+    same_seed_body, validate_body, validate_body_edit, validate_body_edit_doc,
 };
-use attn_protocol::go_values::{REFUSAL_CONFLICT, REFUSAL_NOT_FOUND, REFUSAL_WRONG_STATE};
+use attn_protocol::go_values::{
+    REFUSAL_CONFLICT, REFUSAL_INVALID_INPUT, REFUSAL_NOT_FOUND, REFUSAL_WRONG_STATE,
+};
 use attn_protocol::{SeedEditResult, SeedRollbackResult, SessionID};
 use attn_rt::docstore::{DocError, EXPECT_ABSENT, Filter, Query, Sort, TextMatch, Write};
 use attn_rt::pausepoint;
@@ -105,6 +111,20 @@ fn changed_under<T>(id: &str) -> Result<T> {
     Err(Error::BodyMoved(format!(
         "{id}'s body changed before it could be saved"
     )))
+}
+
+fn doc_json(body: &SeedBody) -> Result<String> {
+    match &body.doc {
+        Some(doc) => Ok(doc.json.clone()),
+        None => marshal_canonical(&body.resolve_doc()).map_err(Error::Other),
+    }
+}
+
+fn find_block<'a>(blocks: &'a [Block], id: &str) -> Option<&'a Block> {
+    blocks.iter().find_map(|block| match block.id == id {
+        true => Some(block),
+        false => find_block(&block.kids, id),
+    })
 }
 
 fn changed_every_time<T>(id: &str) -> Result<T> {
@@ -506,6 +526,72 @@ impl Daemon {
             }
         }
         changed_every_time(id)
+    }
+
+    /// Checks or clears a checklist item of a seed's body, and answers with the stamp of the body after it.
+    pub async fn toggle_seed_checklist_block(
+        self: &Arc<Self>,
+        seed: &Seed,
+        block_id: &str,
+        expected_stamp: &str,
+        checked: bool,
+        by: Option<&Actor>,
+    ) -> Result<String> {
+        if block_id.is_empty() {
+            return refuse(
+                REFUSAL_INVALID_INPUT,
+                "block_id is required to toggle a checklist item",
+            );
+        }
+        if expected_stamp.is_empty() {
+            return refuse(
+                REFUSAL_INVALID_INPUT,
+                "body_doc_sha256 is required to toggle a checklist item",
+            );
+        }
+        let id = &seed.id;
+        let current = self.read_seed_body_doc(id).await?;
+        let json = doc_json(&current)?;
+        if body_sha256(&json) != expected_stamp {
+            return refuse(
+                REFUSAL_CONFLICT,
+                format!("{id}'s body changed; refresh before toggling {block_id}"),
+            );
+        }
+        let doc = parse_strict(&json).map_err(Error::Other)?;
+        let Some(target) = find_block(&doc.blocks, block_id) else {
+            return refuse(
+                REFUSAL_NOT_FOUND,
+                format!("block {block_id} does not exist in {id}"),
+            );
+        };
+        if target.t != "todo" {
+            let kind = &target.t;
+            return refuse(
+                REFUSAL_INVALID_INPUT,
+                format!("block {block_id} in {id} is {kind}, not a checklist item"),
+            );
+        }
+        let check = BlockOp::SetAttr {
+            block_id: block_id.into(),
+            key: "checked".into(),
+            value: Some(Value::Bool(checked)),
+        };
+        let applied = apply_ops(&doc, &[check]);
+        let (next, ops) = applied.map_err(|err| Error::Other(err.to_string()))?;
+        let canonical = marshal_canonical(&next).map_err(Error::Other)?;
+        let stamp = body_sha256(&canonical);
+        let made_on = seed_backing_hash(&current);
+        self.commit_inline_body_edit(id, next.clone(), canonical, &made_on, by)
+            .await?;
+        let author = Author {
+            kind: AuthorKind::User,
+            ..Author::default()
+        };
+        let synced_by = (author, String::new());
+        self.sync_open_seed_block_doc(&seed.profile_id, id, &made_on, ops, next, synced_by)
+            .await;
+        Ok(stamp)
     }
 
     /// Moves the bodies that an older attn wrote into seeds to where they are now kept.
