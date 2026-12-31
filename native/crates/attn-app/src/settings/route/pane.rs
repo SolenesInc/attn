@@ -390,7 +390,7 @@ pub(super) fn draw(state: &State, o: &Open, c: &ChatConnection, t: &Tokens) -> E
                 .label(label.clone())
                 .placeholder(label)
                 .width(None)
-                .on_edit(|state: &mut State| &mut picker_mut(state).unwrap().pane.key)
+                .on_edit_opt(|state: &mut State| picker_mut(state).map(|p| &mut p.pane.key))
                 .on_focus_change(|state: &mut State, focused, _| {
                     if focused && let Some(p) = picker_mut(state) {
                         p.column = Column::Pane;

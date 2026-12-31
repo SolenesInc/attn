@@ -88,17 +88,14 @@ pub(crate) fn names_on(text: &str) -> Vec<(String, usize, usize)> {
     for (byte, c) in text.char_indices() {
         let starts = c.is_alphabetic() || c == '_';
         let continues = starts || c.is_numeric();
-        match &mut current {
-            Some((_, _, name)) if continues => name.push(c),
-            Some(_) => {
-                let (b, u, name) = current.take().unwrap();
-                out.push((name, b, u));
-                if starts {
-                    current = Some((byte, utf16, c.to_string()));
-                }
+        if continues {
+            match &mut current {
+                Some((_, _, name)) => name.push(c),
+                None if starts => current = Some((byte, utf16, c.to_string())),
+                None => {}
             }
-            None if starts => current = Some((byte, utf16, c.to_string())),
-            None => {}
+        } else if let Some((b, u, name)) = current.take() {
+            out.push((name, b, u));
         }
         utf16 += c.len_utf16();
     }

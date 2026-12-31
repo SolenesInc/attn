@@ -2854,7 +2854,7 @@ fn search_row(state: &State, o: &Open, t: &Tokens) -> El {
             .label(prompt)
             .placeholder(prompt)
             .active_descendant(o.active())
-            .on_edit(|state: &mut State| &mut picker_mut(state).unwrap().query)
+            .on_edit_opt(|state: &mut State| picker_mut(state).map(|p| &mut p.query))
             .on_input_paste(pane::paste)
             .on_change(|state: &mut State, tx: &mut Tx| {
                 let hit = with_open(state, |o| o.hit(0)).flatten();
@@ -3113,7 +3113,7 @@ fn source_rows(o: &Open, icons: bool, t: &Tokens) -> Vec<El> {
                 t.text_primary,
             ));
         }
-        if icons && r.mark.is_some() {
+        if icons && let Some(mark) = &r.mark {
             item = ListRow::new(r.source.key(), &r.name)
                 .role("option")
                 .unfocusable()
@@ -3122,7 +3122,7 @@ fn source_rows(o: &Open, icons: bool, t: &Tokens) -> Vec<El> {
                 .disabled(r.disabled)
                 .help(&r.name)
                 .title_el(system::icon(
-                    r.mark.clone().unwrap(),
+                    mark.clone(),
                     IconSize::Regular,
                     t.text_primary,
                 ));

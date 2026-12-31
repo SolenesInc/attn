@@ -6,6 +6,7 @@ use crate::wire::settings::harness_catalogs::{model, options};
 use attn_protocol::{
     AgentCatalogResult, AgentCatalogResultMessage, ChatConnection, ChatPayer, HarnessModel,
     HarnessModelsChangedMessage, HarnessModelsResultMessage, ModelPrice,
+    SessionUnregisteredMessage,
 };
 
 const NO_GO: &str = "This OpenCode key has no Go subscription. Choose another model.";
@@ -2412,4 +2413,36 @@ fn a_refusal_unrelated_to_the_model_returns_the_draft_without_a_connection_check
     assert_eq!(sent(&world, "chat_providers").len(), before);
     assert!(!shows(&world, FILTER));
     assert_eq!(composed(&world), "first");
+}
+
+fn a_press_as_the_chat_ends_leaves_the_route_picker(in_key_field: bool) {
+    let mut world = not_connected("");
+    let [x, y, w, h] = world.screen().bounds(Target::key(COMPOSER)).unwrap();
+    send_words(&mut world, "read this");
+    let field = if in_key_field {
+        paste(&mut world, "sk-ant-copper");
+        FIELD
+    } else {
+        FILTER
+    };
+    assert_eq!(focused(&world).as_deref(), Some(field));
+    world.gesture_while_daemon_sends(
+        SessionUnregisteredMessage {
+            session: chat_session(None),
+            ..SessionUnregisteredMessage::new()
+        },
+        |app| app.click_at((x + w / 2.0, y + h / 2.0)),
+    );
+    assert!(!shows(&world, FILTER), "{}", world.screen());
+    assert_eq!(focused(&world).as_deref(), Some(COMPOSER));
+}
+
+#[test]
+fn a_press_as_the_chat_ends_leaves_the_route_pickers_search() {
+    a_press_as_the_chat_ends_leaves_the_route_picker(false);
+}
+
+#[test]
+fn a_press_as_the_chat_ends_leaves_the_route_pickers_key_field() {
+    a_press_as_the_chat_ends_leaves_the_route_picker(true);
 }

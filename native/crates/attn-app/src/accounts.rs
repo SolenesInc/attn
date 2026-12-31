@@ -288,7 +288,9 @@ fn read(state: &mut State, harness: Harness, refresh: bool, tx: &mut Tx) {
         message.request_id.clone(),
         &message,
         move |state: &mut State, answer: Answer, tx: &mut Tx| {
-            let read = accounts(state).reads.get_mut(&harness).unwrap();
+            let Some(read) = accounts(state).reads.get_mut(&harness) else {
+                return;
+            };
             read.asking = false;
             if let Some(probe) = read.again.take() {
                 self::read(state, harness, probe || refresh, tx);

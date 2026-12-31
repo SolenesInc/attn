@@ -1,4 +1,8 @@
 #![cfg(target_os = "macos")]
+#![cfg_attr(
+    target_os = "macos",
+    expect(clippy::unwrap_used, reason = "integration test helpers")
+)]
 
 use std::fs;
 use std::path::{Path, PathBuf};

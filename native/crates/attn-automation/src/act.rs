@@ -362,21 +362,26 @@ pub fn act<S: 'static>(
                 Err(why) => Attempt::Fail(format!("state {of:?}: {why}")),
                 Ok(None) if waits => Attempt::Wait(format!("state {of:?} to be there")),
                 Ok(None) => Attempt::Fail(format!("state {of:?} is not there yet")),
-                Ok(Some(value)) if includes.is_some() && rows(&value).is_none() => {
-                    Attempt::Fail(format!(
-                        "state {of:?} is not text, so `includes` would match its words in any field; wait with `expect` on the fields the step asserts, `{{\"$some\": {{…}}}}` for an item of a list and `{{\"$includes\": \"…\"}}` for a text"
-                    ))
+                Ok(Some(value)) => {
+                    if let Some(text) = &includes {
+                        if rows(&value).is_none() {
+                            return Attempt::Fail(format!(
+                                "state {of:?} is not text, so `includes` would match its words in any field; wait with `expect` on the fields the step asserts, `{{\"$some\": {{…}}}}` for an item of a list and `{{\"$includes\": \"…\"}}` for a text"
+                            ));
+                        }
+                        if !holds(&value, text) {
+                            return Attempt::Wait(format!("state {of:?} to include {text:?}"));
+                        }
+                    }
+                    if let Some(expected) = &expect
+                        && !agrees(&value, expected)
+                    {
+                        return Attempt::Wait(format!(
+                            "state {of:?} to agree with {expected}; it reads {value}"
+                        ));
+                    }
+                    Attempt::Done(value)
                 }
-                Ok(Some(value)) if includes.as_ref().is_some_and(|text| !holds(&value, text)) => {
-                    Attempt::Wait(format!("state {of:?} to include {:?}", includes.unwrap()))
-                }
-                Ok(Some(value)) if expect.as_ref().is_some_and(|e| !agrees(&value, e)) => {
-                    Attempt::Wait(format!(
-                        "state {of:?} to agree with {}; it reads {value}",
-                        expect.unwrap()
-                    ))
-                }
-                Ok(Some(value)) => Attempt::Done(value),
             }
         }
         other => Attempt::Fail(format!(

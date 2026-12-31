@@ -110,7 +110,10 @@ fn select(
         .get(current)
         .and_then(|ranges| ranges.first())
         .map_or_else(Vec::new, |range| enclosing_details(text, range.start));
-    state.readings.finds.get_mut(view).unwrap().current = current;
+    let Some(finding) = state.readings.finds.get_mut(view) else {
+        return;
+    };
+    finding.current = current;
     state.readings.revision += 1;
     for fold in folds {
         state.readings.fold(view, fold, true);

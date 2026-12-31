@@ -1,4 +1,5 @@
 #![recursion_limit = "256"]
+#![expect(clippy::unwrap_used, reason = "test harness crate")]
 
 pub mod allocations;
 mod capture;

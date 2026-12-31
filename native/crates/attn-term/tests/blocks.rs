@@ -1,3 +1,5 @@
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+
 use attn_term::blocks::{Block, Blocks};
 use attn_term::{PromptStep, Vt};
 use serde_json::Value;

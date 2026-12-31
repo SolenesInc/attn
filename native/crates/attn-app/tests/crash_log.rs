@@ -1,5 +1,7 @@
 //! Each case panics in a process of its own, because a panic hook belongs to the whole process.
 
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+
 use std::cell::RefCell;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;

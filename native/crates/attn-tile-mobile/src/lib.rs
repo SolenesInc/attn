@@ -47,7 +47,8 @@ mod palms;
 mod picture_of_screen;
 mod pictures;
 mod seeds;
-#[cfg(all(test, not(any(target_os = "ios", target_os = "android"))))]
+#[cfg(test)]
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
 mod tests;
 
 #[cfg(test)]

@@ -13,13 +13,14 @@ fn main() {
     };
     let repo =
         PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("manifest dir")).join("../../..");
-    let native = repo.join("third_party/ghostty-vt").join(platform);
+    let rel = PathBuf::from("third_party/ghostty-vt").join(platform);
+    let native = repo.join(&rel);
     let archive = native.join("lib/libghostty-vt.a");
     assert!(
         archive.is_file(),
         "attn-term links {}, which is missing: run `make {}` from the checkout's root",
         archive.display(),
-        archive.strip_prefix(&repo).unwrap().display(),
+        rel.join("lib/libghostty-vt.a").display(),
     );
 
     cc::Build::new()

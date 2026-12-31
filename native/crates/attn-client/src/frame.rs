@@ -67,14 +67,19 @@ impl Frame {
                 })
             }
             KITTY_IMAGE => {
-                if rest.len() <= KITTY_FIELDS {
-                    return Err(format!(
-                        "a kitty image frame of {} bytes, too short for its header and pixels",
-                        bytes.len()
-                    ));
-                }
-                let be32 = |at: usize| u32::from_be_bytes(rest[at..at + 4].try_into().unwrap());
-                let format = match rest[20] {
+                let (header, pixels) = rest
+                    .split_first_chunk::<KITTY_FIELDS>()
+                    .filter(|(_, pixels)| !pixels.is_empty())
+                    .ok_or_else(|| {
+                        format!(
+                            "a kitty image frame of {} bytes, too short for its header and pixels",
+                            bytes.len()
+                        )
+                    })?;
+                let be32 = |at: usize| {
+                    u32::from_be_bytes([header[at], header[at + 1], header[at + 2], header[at + 3]])
+                };
+                let format = match header[20] {
                     KITTY_FORMAT_RGB => KittyFormat::Rgb,
                     KITTY_FORMAT_RGBA => KittyFormat::Rgba,
                     KITTY_FORMAT_GRAY_ALPHA => KittyFormat::GrayAlpha,
@@ -84,11 +89,14 @@ impl Frame {
                 Ok(Frame::KittyImage {
                     terminal,
                     image: be32(0),
-                    generation: u64::from_be_bytes(rest[4..12].try_into().unwrap()),
+                    generation: u64::from_be_bytes([
+                        header[4], header[5], header[6], header[7], header[8], header[9],
+                        header[10], header[11],
+                    ]),
                     width: be32(12),
                     height: be32(16),
                     format,
-                    pixels: rest[KITTY_FIELDS..].to_vec(),
+                    pixels: pixels.to_vec(),
                 })
             }
             other => Err(format!("a binary frame of unknown type 0x{other:02x}")),

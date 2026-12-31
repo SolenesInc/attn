@@ -1,3 +1,5 @@
+#![expect(clippy::unwrap_used, reason = "integration test helpers")]
+
 mod wire {
     pub(crate) fn mac() -> bool {
         attn_testkit::mac()
