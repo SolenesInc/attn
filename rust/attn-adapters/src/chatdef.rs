@@ -229,14 +229,9 @@ fn claude_code() -> Definition {
             (AUTO, PERMISSION_MODE_AUTO),
             (YOLO, PERMISSION_MODE_BYPASS_PERMISSIONS),
         ]),
-        auto_compact: Some(|_, window| window - CLAUDE_COMPACT_RESERVE),
         ..definition(Protocol::StreamJson, claude::harness(), executable)
     }
 }
-
-/// Claude Code 2.1.353 reported its auto-compact point as 967,000 of a 1,000,000 window (sdkparity corpus
-/// context/get-context-usage, wire.jsonl line 4).
-const CLAUDE_COMPACT_RESERVE: i64 = 33_000;
 
 /// Codex reports 95% of a model's window as the window (codex protocol/src/openai_models.rs,
 /// effective_context_window_percent). attn asks Codex for async_compaction at 85% of the resolved window (codex
@@ -251,7 +246,7 @@ const OPEN_CODE_RESERVE_FLOOR: i64 = 16_000;
 /// pi 1.3.0 compacts 16,384 tokens short of the window (core/settings-defaults.js).
 const PI_COMPACT_RESERVE: i64 = 16_384;
 
-/// Zero for an agent whose point of compaction attn does not know.
+/// Zero for an agent whose point of compaction attn does not know, or learns from the agent itself, as Claude Code's.
 pub fn compact_threshold(id: &str, model: &str, window: i64) -> i64 {
     let compacts = of(id).and_then(|def| def.auto_compact);
     match compacts {

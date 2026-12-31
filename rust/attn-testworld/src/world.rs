@@ -730,6 +730,15 @@ impl World {
         }
     }
 
+    /// The tokens at which the stand-in Claude Code compacts a chat, which it says once the model answered it.
+    pub fn claude_compacts_at(&self, tokens: i64) {
+        fs::write(
+            self.data().join("bin/claude-compacts-at.json"),
+            tokens.to_string(),
+        )
+        .unwrap();
+    }
+
     pub fn claude_goes_over_to(&self, model: &str) {
         self.agents.claude_goes_over_to(model);
     }

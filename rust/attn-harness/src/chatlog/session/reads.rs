@@ -173,6 +173,7 @@ impl Kept {
             desired: head.desired.clone(),
             applied: head.applied.clone(),
             applied_agent_runs: head.applied_agent_runs(),
+            agent_config: head.agent_config.clone(),
             background: head.background.clone(),
             turned_at: head.turned_at,
             tree: self.tree_at(),

@@ -46,6 +46,11 @@ pub trait Mapper: Send + Sync {
 
     fn offered(&self, agent_config: &str) -> Offered;
 
+    /// The tokens at which the agent said that it compacts itself on that model. None when it did not say.
+    fn compacts_at(&self, _agent_config: &str, _model: &str) -> Option<i64> {
+        None
+    }
+
     /// Whether the agent, by what it reports, runs the model of that id.
     fn runs_model(&self, reported: &str, id: &str) -> bool {
         reported == id

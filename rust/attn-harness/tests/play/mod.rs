@@ -331,8 +331,8 @@ fn screen(chat: &Chat) -> Source {
     let harnesses = Harnesses {
         writes_notes: None,
         hides_branches: false,
-        compact_threshold: Some(Arc::new(|id, model, size| {
-            size - (id.len() + model.len()) as i64
+        compact_threshold: Some(Arc::new(|ran, size, _| {
+            size - (ran.harness.len() + ran.model.len()) as i64
         })),
         permission: Some(Arc::new(|id, picked| {
             (id == "claude").then(|| ChatPermission {

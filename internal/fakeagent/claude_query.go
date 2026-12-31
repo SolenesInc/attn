@@ -145,6 +145,19 @@ func claudeUsage(cfg config) map[string]any {
 	return map[string]any{"rate_limits_available": true, "rate_limits": map[string]any{"five_hour": nil, "seven_day": json.RawMessage(week)}}
 }
 
+// claudeCompactsAt holds the tokens at which the stand-in's account compacts, once a test wrote it.
+const claudeCompactsAt = "claude-compacts-at.json"
+
+// claudeContextUsage is what Claude Code 2.1.358 answers get_context_usage of where it compacts: 967,000 of its window
+// until the model answers the process, also for an account it then compacts sooner (probe on 2026-12-31).
+func claudeContextUsage(cfg config, answered bool) map[string]any {
+	at := json.RawMessage("967000")
+	if set, err := os.ReadFile(filepath.Join(cfg.Bin, claudeCompactsAt)); err == nil && answered {
+		at = set
+	}
+	return map[string]any{"rawMaxTokens": ClaudeContextWindow, "autoCompactThreshold": at, "isAutoCompactEnabled": true}
+}
+
 // claudeAuth is claude auth login and logout: each flips whether the stand-in is signed in.
 func claudeAuth(cfg config, args []string) int {
 	marker := filepath.Join(cfg.Bin, claudeSignedOut)

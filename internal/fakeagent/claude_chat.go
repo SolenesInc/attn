@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -108,6 +109,8 @@ func claudeChat(cfg config, args parsedArgs, input *bufio.Reader, initialize []b
 				}
 			case "get_usage":
 				answer = claudeUsage(cfg)
+			case "get_context_usage":
+				answer = claudeContextUsage(cfg, c.answered.Load())
 			case "set_model":
 				c.mu.Lock()
 				c.model = message.Request.Model
@@ -179,6 +182,7 @@ type chatClaude struct {
 	asked        int
 	read         []string
 	memory       *claudeSession
+	answered     atomic.Bool // whether the model answered this process
 }
 
 // claudeWaiting is the method of the ACPRead each user message a stand-in claude keeps while its turn runs makes.
@@ -546,6 +550,7 @@ func (c *chatClaude) said(turn *chatTurn, model string, answer headlessAnswer) [
 		}
 		return append(lines, result)
 	}
+	c.answered.Store(true)
 	usage := map[string]any{"input_tokens": answer.Used}
 	if answer.CacheTTL > 0 {
 		written := answer.Used - 2

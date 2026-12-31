@@ -19,6 +19,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use super::beside::{BESIDE_REF, side_answer};
+use super::compaction::COMPACTS_AT_REF;
 use super::ends::Tokens;
 use super::limits::give_reason;
 use super::mapper::{Config, MODE_REF, Mapper, SWITCH_REF, config_of};
@@ -64,6 +65,8 @@ pub(super) struct Fx<'a> {
     pub(super) dirty: bool,
     pub(super) refused: bool,
     pub(super) quiet_compact: bool,
+    /// A run that the model answered ended in this step.
+    pub(super) answered_run: bool,
     pub(super) sent: i64,
     pub(super) err: Option<Error>,
     got: Place,
@@ -196,6 +199,7 @@ impl<'a> Fx<'a> {
             dirty: false,
             refused: false,
             quiet_compact: false,
+            answered_run: false,
             sent: 0,
             err: None,
             got: Place::default(),
@@ -444,7 +448,7 @@ impl<'a> Fx<'a> {
             .await;
     }
 
-    fn set_config(&mut self, change: impl FnOnce(&mut Config)) {
+    pub(super) fn set_config(&mut self, change: impl FnOnce(&mut Config)) {
         let before = config_of(&self.st.head.agent_config);
         let mut config = before.clone();
         change(&mut config);
@@ -528,6 +532,7 @@ impl<'a> Fx<'a> {
                 self.dirty = true;
             }
             result if reference == USAGE_REF => self.used(result).await,
+            Ok(answer) if reference == COMPACTS_AT_REF => self.told_compacts_at(answer.as_ref()),
             Err(err) if err.unanswered() => {}
             result if let Some(question) = reference.strip_prefix(BESIDE_REF) => {
                 let answer = result.map_err(|err| err.to_string()).and_then(side_answer);
@@ -756,6 +761,7 @@ impl<'a> Fx<'a> {
             run.compact == CompactTrigger::REQUEST || !run.compact_input.is_empty();
         self.settle_request_compaction(&mut end, &run.compact_input, was_request_compact, "");
         let quiet = run.compact == CompactTrigger::IDLE;
+        self.answered_run |= end.context.is_some();
         let failed = end.failure.is_some();
         let (id, at) = (self.end_id(), self.at());
         self.m.end(self.st, id, end, at, quiet);

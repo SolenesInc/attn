@@ -1,8 +1,14 @@
+use attn_claude_sdk::claudesdk::{GetContextUsageRequest, Raw};
 use attn_harness::chatlog::{self, CompactTrigger, NoticeEvent};
 use attn_rt::gojson::from_json;
 
 use super::effects::{Fx, read};
 use crate::chat::{Compaction, compact_trigger, is_open};
+
+pub(super) const COMPACTS_AT_REF: &str = "compacts-at";
+
+/// Answers from the last reply, with no call to count tokens.
+const CONTEXT_USAGE_SUMMARY: &str = "summary";
 
 const STATUS_COMPACTING: &str = "compacting";
 const COMPACT_SUCCEEDED: &str = "success";
@@ -18,6 +24,11 @@ from_json! {
 
     struct Boundary {
         compact_metadata: Metadata,
+    }
+
+    struct ContextUsage {
+        #[serde(rename = "autoCompactThreshold")]
+        auto_compact_threshold: i64,
     }
 
     struct Metadata {
@@ -92,6 +103,26 @@ impl Fx<'_> {
             ..chatlog::Compaction::default()
         };
         self.start_compaction(NoticeEvent::COMPACTED, sized(of));
+    }
+
+    /// Asks where the agent compacts itself, after each run that the model answered. Receipt (2.1.358, claude-opus-5-6,
+    /// 2026-12-31): until the model answers a process, Claude Code says 967,000, also of a chat that it then compacts at
+    /// 367,000.
+    pub(super) async fn ask_compacts_at(&mut self) {
+        if !self.answered_run || self.st.ending() || self.st.ends_rested() {
+            return;
+        }
+        let request = GetContextUsageRequest {
+            detail: Some(CONTEXT_USAGE_SUMMARY.into()),
+        };
+        self.feed(self.call_core(COMPACTS_AT_REF, request.into()))
+            .await;
+    }
+
+    pub(super) fn told_compacts_at(&mut self, answer: Option<&Raw>) {
+        let usage = answer.and_then(|raw| read::<ContextUsage>(raw.get()));
+        let at = usage.unwrap_or_default().auto_compact_threshold;
+        self.set_config(|config| config.compacts_at = at);
     }
 
     fn end_compaction(&mut self, event: NoticeEvent, message: &str) {

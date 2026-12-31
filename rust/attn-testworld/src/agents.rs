@@ -120,8 +120,12 @@ struct TurnReply {
 
 impl HeldChatTurn {
     pub fn answer(self, text: &str) {
-        self.reply
-            .change(|reply| reply.answer = Some(json!({"text": text})));
+        self.answer_json(json!({"text": text}));
+    }
+
+    /// Answers with any answer that a stand-in agent reads, such as the start of a compaction.
+    pub fn answer_json(self, answer: Value) {
+        self.reply.change(|reply| reply.answer = Some(answer));
     }
 }
 

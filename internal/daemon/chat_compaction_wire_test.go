@@ -108,37 +108,6 @@ func sinceStaysAtTheStart(t *testing.T, w *world, screen *chatScreen, cause prot
 	}
 }
 
-func TestAClaudeChatThatCompactsWhenFullShowsItCompactingThenOneLineWithItsSizes(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app := w.App()
-	session := claudeChatFake().idle(t, w, app)
-	screen := watchChat(t, app, session, "screen-1", nil)
-	screen.next()
-
-	mark := sendToChat(t, app, session, "words-1", "fill the context")
-	w.HeadlessTask().AnswerWithContext("filled", 980_009)
-	turnEnded(app, session, mark)
-	sized := screen.awaitState(func(s protocol.ChatState) bool { return s.ContextWindow != nil })
-	if *sized.ContextWindow != 1_000_000 || protocol.Deref(sized.CompactThreshold) != 967_000 || protocol.Deref(sized.Context) != 980_009 {
-		t.Fatalf("the chat's state is %+v, want a 1,000,000-token window compacting at 967,000 with 980,009 used", sized)
-	}
-
-	mark = sendToChat(t, app, session, "words-2", "one more")
-	w.HeadlessTask().StartCompacting()
-	testworld.AwaitSessionSince(app, mark, session, compactingSession)
-	sinceStaysAtTheStart(t, w, screen, protocol.ChatCompactionCauseFull, "Compacting when full…")
-	w.HeadlessTask().Compacted(980_009, 2_900)
-	w.HeadlessTask().Answer("after the compaction")
-	turnEnded(app, session, mark)
-
-	if got, want := compactionLines(readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows), []string{"Compacted when full · 980k → 2.9k tokens"}; strings.Join(got, "|") != strings.Join(want, "|") {
-		t.Fatalf("the chat's compaction lines are %q, want %q", got, want)
-	}
-	if state := screen.awaitState(statusIs(protocol.ChatStatusIdle)); protocol.Deref(state.Context) != 2_900 {
-		t.Fatalf("after the compaction the chat shows %v used, want the 2,900 the compaction left", state.Context)
-	}
-}
-
 func TestAClaudeChatThatCompactsWhileIdleShowsItWorkingToThePhoneAndOpensNoTurn(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()

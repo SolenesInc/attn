@@ -160,6 +160,10 @@ impl chat::Mapper for Mapper {
             models,
         }
     }
+
+    fn compacts_at(&self, _: &str, model: &str) -> Option<i64> {
+        self.attnx.connections.compact_at(model)
+    }
 }
 
 /// One step of the chat, with what it sends and changes.

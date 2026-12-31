@@ -74,6 +74,9 @@ pub(super) struct Config {
     /// The ids of the models it lists. Empty in a chat that a daemon from before this field started.
     #[serde(skip_serializing_if = "is_default")]
     pub(super) offered: Vec<String>,
+    /// The tokens at which it compacts itself. Zero until it says so.
+    #[serde(skip_serializing_if = "is_default")]
+    pub(super) compacts_at: i64,
 }
 
 impl Config {
@@ -226,6 +229,7 @@ impl Mapper {
                 && fx.s.core.tasks().is_empty();
             fx.st.idle(idle);
             fx.ask_usage().await;
+            fx.ask_compacts_at().await;
         }
         let background: Vec<BackgroundTask> = fx.in_background();
         fx.st.set_background(background);
@@ -414,6 +418,10 @@ impl chat::Mapper for Mapper {
             current: config.listed(&config.model).into(),
             models: Some(config.offered).filter(|models| !models.is_empty()),
         }
+    }
+
+    fn compacts_at(&self, agent_config: &str, _: &str) -> Option<i64> {
+        Some(config_of(agent_config).compacts_at).filter(|at| *at > 0)
     }
 
     /// Nothing is ever cut out of a session: the cut opens a copy of it.

@@ -20,6 +20,7 @@ mod chat_model;
 mod chat_processes;
 mod chat_requests;
 mod command_automations;
+mod compaction_point;
 mod connections;
 mod continuing_automations;
 mod converted_chat;

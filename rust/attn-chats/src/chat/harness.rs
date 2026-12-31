@@ -14,7 +14,7 @@ use attn_harness::harness::{
     Host, ID, Input, Kind, LaunchConversation, LaunchRequest, Lifetime, NoChat, Outcome, Planned,
     RecoverPoint, Reporter, RowsQuery, SessionID, Turn, TurnEvent, TurnUse, Voice,
 };
-use attn_harness::timeline::{self, Harnesses, Query};
+use attn_harness::timeline::{self, Harnesses, Query, Ran};
 use attn_harness::{Error, RawJson, cause};
 use attn_machine::courier;
 use attn_protocol::{
@@ -59,6 +59,7 @@ pub struct Deps {
     pub log: Opening<chatlog::Log>,
     pub(super) gate: Arc<ShortMutex<Gate>>,
     pub(super) transports: Arc<ShortMutex<HashMap<ID, Arc<dyn AgentTransport>>>>,
+    mappers: Arc<ShortMutex<HashMap<ID, Mappers>>>,
     pub(super) tracker: Option<Arc<dyn ProcessTracker>>,
     weekly_limits: Arc<WeeklyLimits>,
 }
@@ -70,6 +71,7 @@ impl Deps {
             log,
             gate: Arc::default(),
             transports: Arc::default(),
+            mappers: Arc::default(),
             tracker: None,
             weekly_limits: Arc::default(),
         }
@@ -108,6 +110,9 @@ impl Harness {
         deps.transports
             .lock()
             .insert(def.id().clone(), transport.clone());
+        deps.mappers
+            .lock()
+            .insert(def.id().clone(), mappers.clone());
         Harness(Arc::new(Parts {
             def,
             host,
@@ -163,6 +168,12 @@ impl Harness {
 
     pub(super) fn mapper_of(&self, chat: &Arc<Chat>) -> Box<dyn Mapper> {
         (self.0.mappers)(chat)
+    }
+
+    /// Where the agent of the harness that ran the chat said that it compacts itself.
+    fn compacts_at(&self, chat: &Arc<Chat>, ran: Ran<'_>, agent_config: &str) -> Option<i64> {
+        let mappers = self.0.deps.mappers.lock().get(ran.harness).cloned()?;
+        mappers(chat).compacts_at(agent_config, ran.model)
     }
 
     /// Does a call to its end, as Go does, also when its caller stops waiting for the answer. A call that stops half way
@@ -457,13 +468,12 @@ impl Harness {
     pub async fn timeline(&self, session: &str) -> Result<courier::Source, Error> {
         let chat = self.held_chat(session).await?;
         let h = self.clone();
-        let compact_threshold = move |id: &str, model: &str, window: i64| {
-            if id == h.id()
-                && let Some(at) = h.connections().and_then(|c| c.compact_at(model))
-            {
-                return window.min(at);
-            }
-            chatdef::compact_threshold(id, model, window)
+        let shown = chat.clone();
+        let compact_threshold = move |ran: Ran<'_>, window: i64, agent_config: &str| match h
+            .compacts_at(&shown, ran, agent_config)
+        {
+            Some(at) => window.min(at),
+            None => chatdef::compact_threshold(ran.harness, ran.model, window),
         };
         let permission = |id: &str, picked: &str| {
             let def = chatdef::of(id)?;

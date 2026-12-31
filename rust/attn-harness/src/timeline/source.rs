@@ -23,8 +23,15 @@ use crate::chatlog::{
 };
 use crate::harness::TurnUse;
 
-/// From a harness, its model and the size of its context to the size at which it compacts.
-pub type CompactThreshold = Arc<dyn Fn(&str, &str, i64) -> i64 + Send + Sync>;
+/// What ran a chat: a harness and its model.
+#[derive(Clone, Copy)]
+pub struct Ran<'a> {
+    pub harness: &'a str,
+    pub model: &'a str,
+}
+
+/// From what ran, the size of its context and what the chat's agent said of itself to the size at which it compacts.
+pub type CompactThreshold = Arc<dyn Fn(Ran<'_>, i64, &str) -> i64 + Send + Sync>;
 
 /// From a harness and the mode the person picked to the mode it runs in and those it has.
 pub type Permission = Arc<dyn Fn(&str, &str) -> Option<ChatPermission> + Send + Sync>;
@@ -141,7 +148,7 @@ struct View {
     context: i64,
     context_at: i64,
     compacted_at: i64,
-    size: i64,
+    sized: Option<ContextSize>,
     compacts_at: i64,
     compacting: Option<Compacting>,
     run: RunStart,
@@ -149,6 +156,7 @@ struct View {
     desired: Desired,
     applied: Applied,
     applied_agent_runs: bool,
+    agent_config: String,
     background: Vec<BackgroundTask>,
     stops: Vec<(i64, i64)>,
     tree: TreeAt,
@@ -156,6 +164,13 @@ struct View {
     harness_commands: Vec<ChatSlashCommand>,
     commands: Arc<[ChatSlashCommand]>,
     pick_failure: Option<Failure>,
+}
+
+/// The size of the context that the newest run told, and what ran it.
+struct ContextSize {
+    harness: String,
+    model: String,
+    size: i64,
 }
 
 struct Compacting {
@@ -171,6 +186,7 @@ struct OpenPlan {
     desired: Desired,
     applied: Applied,
     applied_agent_runs: bool,
+    agent_config: String,
     background: Vec<BackgroundTask>,
     tree: TreeAt,
     pick_failure: Option<Failure>,
@@ -391,6 +407,7 @@ impl View {
                     desired,
                     applied,
                     applied_agent_runs: page.applied_agent_runs(),
+                    agent_config: head.agent_config.clone(),
                     background: head.background.clone(),
                     tree: page.tree_at(),
                     pick_failure: head.pick_failure.clone(),
@@ -444,6 +461,7 @@ impl View {
             desired: plan.desired,
             applied: plan.applied,
             applied_agent_runs: plan.applied_agent_runs,
+            agent_config: plan.agent_config,
             background: plan.background,
             stops: plan.stops,
             tree: plan.tree,
@@ -495,9 +513,23 @@ impl View {
         if size <= 0 {
             return;
         }
-        let threshold = self.harnesses.compact_threshold.as_ref();
-        self.size = size;
-        self.compacts_at = threshold.map_or(0, |at| at(&end.harness, self.ran(end), size));
+        self.sized = Some(ContextSize {
+            harness: end.harness.clone(),
+            model: self.ran(end).into(),
+            size,
+        });
+        self.place_compaction();
+    }
+
+    fn place_compaction(&mut self) {
+        let (Some(sized), Some(at)) = (&self.sized, &self.harnesses.compact_threshold) else {
+            return;
+        };
+        let ran = Ran {
+            harness: &sized.harness,
+            model: &sized.model,
+        };
+        self.compacts_at = at(ran, sized.size, &self.agent_config);
     }
 
     /// The model of the run by the id that the chat chose it by, which names its provider too where two offer one model.
@@ -626,6 +658,10 @@ impl View {
         self.desired = read.desired;
         self.applied = read.applied;
         self.applied_agent_runs = read.applied_agent_runs;
+        let told = std::mem::replace(&mut self.agent_config, read.agent_config);
+        if told != self.agent_config {
+            self.place_compaction();
+        }
         self.background = read.background;
         self.tree = read.tree;
         self.pick_failure = read.pick_failure;
@@ -702,7 +738,7 @@ impl View {
             tokens: nonzero(self.tokens.values().sum()),
             model: current_model(&self.desired, &self.applied),
             bot: truthy(self.desired.bot),
-            contextWindow: nonzero(self.size),
+            contextWindow: nonzero(self.sized.as_ref().map_or(0, |sized| sized.size)),
             compactThreshold: nonzero(self.compacts_at),
             ..ChatState::default()
         };

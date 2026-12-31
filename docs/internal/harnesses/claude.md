@@ -200,6 +200,22 @@ the vision check and the model call spare. Rules for adding claims:
   so a terminal on an older version opens the dialog at each start. attn does
   not check the version.
 
+### Where a full context compacts
+
+`[2.1.358, claude-opus-5-6, against attn's fake API with a subscriber's cached
+remote flags, seed s-5s7vbd]`
+
+- **A remote flag sets a window per model** (400,000 tokens of a 1,000,000
+  window), and Claude Code compacts 33,000 short of it: at 367,000. An
+  `autoCompactWindow` setting or `CLAUDE_CODE_AUTO_COMPACT_WINDOW` replaces it.
+  A process whose first reply already reports 250,000 tokens compacts at
+  498,968 instead.
+- **`get_context_usage` tells it only after a reply.** Until the model answers
+  a process, also a resumed one, `autoCompactThreshold` is 967,000 with
+  `autocompactSource` `model-default`. After a reply it is 367,000 with
+  `experiment`, and the process compacts there. So attn asks after each run
+  that the model answered.
+
 ### Idle auto-compaction
 
 `[2.1.353, against attn's fake API, seed s-0yca5z]`

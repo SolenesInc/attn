@@ -103,14 +103,7 @@ var ClaudeCode = Definition{
 		protocol.ChatPermissionModeAuto:        "auto",
 		protocol.ChatPermissionModeYolo:        "bypassPermissions",
 	},
-	AutoCompact: func(_ string, window int64) int64 {
-		return window - claudeCompactReserve
-	},
 }
-
-// claudeCompactReserve: Claude Code 2.1.353 reported its auto-compact point as 967,000 of a 1,000,000 window
-// (sdkparity corpus context/get-context-usage, wire.jsonl line 4).
-const claudeCompactReserve = 33_000
 
 // Codex reports 95% of a model's window as the window (codex protocol/src/openai_models.rs,
 // effective_context_window_percent). attn asks Codex for async_compaction at 85% of the resolved window
