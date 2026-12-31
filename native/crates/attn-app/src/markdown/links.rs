@@ -9,7 +9,7 @@ use crate::files::{
     self,
     place::{self, From, Thing},
 };
-use crate::terminal::Subject;
+use crate::references::Subject;
 
 use super::ids::{self, Mention};
 

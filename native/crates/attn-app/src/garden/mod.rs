@@ -627,7 +627,7 @@ fn shown_seeds(state: &State) -> HashSet<String> {
     }
     shown.extend(crate::desktop::seed_chip::told(state));
     shown.extend(crate::asks::panel::shown_seed(state));
-    if let Some(crate::terminal::Subject::Seed(id)) = state
+    if let Some(crate::references::Subject::Seed(id)) = state
         .window
         .desk
         .header_pop
@@ -1503,7 +1503,7 @@ pub(crate) fn preview_seed<'a>(state: &'a State, id: &str) -> Option<&'a Seed> {
         .find(|seed| seed.id == id)
         .map(Arc::as_ref)
         .or_else(|| {
-            let found = state.terminals.resolved_seed(id)?;
+            let found = state.terminals.references().resolved_seed(id)?;
             let (document, _) = reading(&state.window.profile.garden, id);
             Some(document.map_or(found.as_ref(), |doc| &doc.seed))
         })

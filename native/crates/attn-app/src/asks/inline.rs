@@ -6,7 +6,7 @@ use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 use rune::{El, Link, Span};
 
 use crate::markdown::ids::{self, Drawn, Ids};
-use crate::terminal::Subject;
+use crate::references::{self, Subject};
 
 #[derive(Clone, Debug, PartialEq)]
 enum Mark {
@@ -105,7 +105,7 @@ impl Line {
         let el = attn_ui::system::whole_code(el.spans(spans), &self.text, code);
         self.links().fold(el, |el, (at, href)| {
             let link = Link::new(at.clone(), href);
-            match (ids.drawn(href), ids::subject(href)) {
+            match (ids.drawn(href), references::subject(href)) {
                 (Drawn::Gone, _) => el,
                 (Drawn::Ordinary, _) => el.link(link.help(href.to_owned())),
                 (Drawn::Marked(mark), subject) => {

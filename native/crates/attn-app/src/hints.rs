@@ -17,8 +17,8 @@ use crate::desktop::role_icon;
 use crate::files::place::From;
 use crate::keys::covers;
 use crate::markdown::ids::{self, Mention};
+use crate::references::{Mark, Subject};
 use crate::sidebar::model::AgentState;
-use crate::terminal::{Mark, Subject};
 
 pub(crate) const DRAWING: &str = "id_labels";
 pub(crate) const LANTERN: &str = "lantern";
@@ -312,7 +312,9 @@ fn elements(state: &State) -> Vec<String> {
 fn readings(state: &State, drawn: &Drawn) -> Vec<Reading> {
     let known = drawn.links.iter().filter_map(|(link, clip)| {
         let target = match ids::mention(&link.id)? {
-            Mention::Subject(subject) if state.terminals.knows(&subject) => Target::Id(subject),
+            Mention::Subject(subject) if state.terminals.references().knows(&subject) => {
+                Target::Id(subject)
+            }
             Mention::Bot(id) if bot(state, &id).is_some() => Target::Bot(id),
             _ => return None,
         };
@@ -697,7 +699,7 @@ fn id_label(state: &State, target: &Subject) -> Option<Said> {
                     Icon::Role(role_icon::Mark::of(session.delegation_role.as_ref())),
                 )
             } else {
-                let entry = state.terminals.closed_session(id)?;
+                let entry = state.terminals.references().closed_session(id)?;
                 (
                     short,
                     crate::ledger::title(facts, entry),

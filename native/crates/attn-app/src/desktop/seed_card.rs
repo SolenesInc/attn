@@ -7,7 +7,7 @@ use rune_kit::Placement;
 
 use super::header_pop::{self, Pop};
 use crate::State;
-use crate::terminal::Subject;
+use crate::references::Subject;
 
 const WIDTH: f32 = 300.0;
 const EXCERPT_CHARS: usize = 260;

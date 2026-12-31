@@ -96,7 +96,7 @@ pub(crate) fn closed_entry<'a>(id: &str, state: &'a State) -> Option<&'a Session
     if state.facts.sessions.iter().any(|s| s.id.as_str() == id) {
         return None;
     }
-    state.terminals.closed_session(id).or_else(|| {
+    state.terminals.references().closed_session(id).or_else(|| {
         closed_above(&state.facts)
             .map(|above| &above.entry)
             .find(|entry| entry.id.as_str() == id)
@@ -234,7 +234,12 @@ fn shown_rows<'a>(session: &str, state: &'a State) -> (Vec<(Link<'a>, usize)>, O
         .sessions
         .iter()
         .any(|s| s.id.as_str() == session);
-    match state.terminals.closed_session(session).filter(|_| !live) {
+    match state
+        .terminals
+        .references()
+        .closed_session(session)
+        .filter(|_| !live)
+    {
         Some(entry) => (vec![(Link::Closed(entry, None), 0)], None),
         None => tree(session, &state.facts),
     }

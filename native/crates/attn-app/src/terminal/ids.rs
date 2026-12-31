@@ -1,24 +1,19 @@
-use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
-use std::hash::{Hash, Hasher};
-use std::ops::Range;
-use std::rc::Rc;
 use std::sync::Arc;
 
-use attn_client::{Connection, Facts};
-use attn_protocol::session_id;
+use attn_client::Facts;
 use attn_protocol::{
     GardenSeedsLookupMessage, GardenSeedsLookupResultMessage, ResolveSessionsMessage,
-    ResolveSessionsResultMessage, ResolvedSession, Seed, SessionLedgerEntry,
+    ResolveSessionsResultMessage, Seed,
 };
-use attn_term::links::{Line, Span};
+use attn_term::links::Line;
 use attn_term::{Metrics, Overlay, OverlayKind, Sprite};
 use attn_ui::colors::TerminalColors;
 use rune::Tx;
 
 use super::{Term, Terminals};
 use crate::State;
-use crate::desktop::role_icon;
+use crate::references::words::{Ends, SESSION, scanned, words};
+use crate::references::{Known, Lookup, Mark, Subject};
 use crate::requests::Scope;
 
 /// The app's accent, which an id attn knows is washed and underlined in.
@@ -26,31 +21,6 @@ const WASH: u8 = 26;
 const WASH_PREVIEWING: u8 = 46;
 const LINE: u8 = 184;
 const LINE_PREVIEWING: u8 = 255;
-
-const ID_BODY: &[u8] = attn_protocol::go_values::ID_ALPHABET.as_bytes();
-const ID_BODY_LEN: usize = attn_protocol::go_values::ID_BODY_LEN as usize;
-const SEED: &[u8] = b"s-";
-const SESSION: &[u8] = attn_protocol::go_values::SESSION_SHORT_ID_PREFIX.as_bytes();
-const HEX: &[u8] = b"xxxxxxxx";
-const UUID: &[u8] = b"xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx";
-
-/// Far past the 1,711 short session ids a 220×70 screen holds. Past it, what the daemon was
-/// asked is forgotten and an id still on screen is asked about again.
-const ASKED_KEPT: usize = 20_000;
-const SEED_LOOKUP_LIMIT: usize = attn_protocol::go_values::MAX_GARDEN_LOOKUP_IDS as usize;
-const FIRST_SEED_REVISION: i64 = 1;
-
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum Subject {
-    Seed(String),
-    Session(String),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct Mark {
-    pub(crate) target: Subject,
-    pub(crate) at: [u32; 4],
-}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Found {
@@ -111,455 +81,41 @@ impl Placed {
     }
 }
 
-#[derive(Clone)]
-struct Keyed {
-    id: String,
-    live: bool,
-}
-
-fn role_sprite(session: &attn_protocol::Session) -> Option<Sprite> {
-    let role = session.delegation_role.as_ref()?;
-    Some(role_icon::Mark::of(Some(role)).sprite())
-}
-
-#[derive(Clone, Default)]
-struct Index {
-    seeds: HashSet<String>,
-    resolved_seeds: HashMap<String, Arc<Seed>>,
-    resolved_slugs: HashMap<String, String>,
-    live: HashMap<String, Option<Sprite>>,
-    by_key: HashMap<u32, Vec<Keyed>>,
-}
-
-#[derive(Default)]
-struct Wondered {
-    unresolved: HashSet<String>,
-    asked: HashSet<String>,
-    unresolved_seeds: HashSet<String>,
-    asked_seeds: HashSet<String>,
-    unresolved_slugs: HashSet<String>,
-    asked_slugs: HashSet<String>,
-}
-
-#[derive(Clone, Default)]
-pub(crate) struct Known {
-    revision: u64,
-    index: Rc<Index>,
-    wondered: Rc<RefCell<Wondered>>,
-}
-
-impl PartialEq for Known {
-    fn eq(&self, other: &Known) -> bool {
-        self.revision == other.revision
-    }
-}
-
-impl Hash for Known {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        self.revision.hash(state);
-    }
-}
-
-impl Index {
-    fn named(&self, word: &Word<'_>) -> Option<Subject> {
-        match word {
-            Word::Seed(id) => (self.seeds.contains(*id) || self.resolved_seeds.contains_key(*id))
-                .then(|| Subject::Seed((*id).to_owned())),
-            Word::Slug(slug) => self
-                .resolved_slugs
-                .get(*slug)
-                .map(|id| Subject::Seed(id.clone())),
-            Word::Short(id) => self.session(id, |_| true),
-            Word::Uuid(id) => self.session(id, |known| known == *id),
-            Word::Hex(start) => self.session(start, |known| known.starts_with(start)),
-        }
-    }
-
-    fn session(&self, reference: &str, fits: impl Fn(&str) -> bool) -> Option<Subject> {
-        let known = self.by_key.get(&session_id::key_of(reference)?)?;
-        let fitting = |live: bool| known.iter().filter(move |k| k.live == live);
-        let mut live = fitting(true).filter(|k| fits(&k.id)).peekable();
-        let mut closed = fitting(false).filter(|k| fits(&k.id));
-        let one = match live.peek() {
-            Some(_) => live.next().filter(|_| live.next().is_none()),
-            None => closed.next().filter(|_| closed.next().is_none()),
-        };
-        one.map(|k| Subject::Session(k.id.clone()))
-    }
-
-    fn icon(&self, word: &Word<'_>, target: &Subject) -> Option<Sprite> {
-        match (word, target) {
-            (Word::Short(_), Subject::Session(id)) => *self.live.get(id)?,
-            _ => None,
-        }
-    }
-
-    fn key_sessions(&mut self, closed: &HashMap<String, SessionLedgerEntry>) {
-        self.by_key.clear();
-        let live = self.live.keys().map(|id| (id, true));
-        let closed = closed.keys().filter(|id| !self.live.contains_key(*id));
-        for (id, live) in live.chain(closed.map(|id| (id, false))) {
-            let Some(key) = session_id::key_of(id) else {
-                continue;
-            };
-            let id = id.clone();
-            self.by_key.entry(key).or_default().push(Keyed { id, live });
-        }
-    }
-}
-
-/// What the home says a word names, once it has said it.
-pub(crate) enum Answer<T> {
-    Is(T),
-    Missing,
-    Awaited,
-}
-
-impl<T> Answer<T> {
-    pub(crate) fn found(self) -> Option<T> {
-        match self {
-            Answer::Is(found) => Some(found),
-            Answer::Missing | Answer::Awaited => None,
-        }
-    }
-
-    pub(crate) fn map<U>(self, to: impl FnOnce(T) -> U) -> Answer<U> {
-        match self {
-            Answer::Is(found) => Answer::Is(to(found)),
-            Answer::Missing => Answer::Missing,
-            Answer::Awaited => Answer::Awaited,
-        }
-    }
-}
-
-impl Wondered {
-    fn wonder<T>(&mut self, word: &Word<'_>) -> Answer<T> {
-        let (id, asked, unresolved) = match word {
-            Word::Hex(_) => return Answer::Missing,
-            Word::Short(id) | Word::Uuid(id) => (id, &self.asked, &mut self.unresolved),
-            Word::Seed(id) => (id, &self.asked_seeds, &mut self.unresolved_seeds),
-            Word::Slug(slug) => (slug, &self.asked_slugs, &mut self.unresolved_slugs),
-        };
-        if asked.contains(*id) {
-            return Answer::Missing;
-        }
-        unresolved.insert((*id).to_owned());
-        Answer::Awaited
-    }
-}
-
-impl Known {
-    fn answer(&self, word: &Word<'_>) -> Answer<Subject> {
-        match self.index.named(word) {
-            Some(named) => Answer::Is(named),
-            None => self.wondered.borrow_mut().wonder(word),
-        }
-    }
-
-    pub(crate) fn word(&self, text: &str) -> Answer<Subject> {
-        let mut answer = None;
-        words(text.as_bytes(), |span, word| {
-            if answer.is_none() && span.end - span.start == text.len() {
-                answer = Some(self.answer(&word));
-            }
-            true
-        });
-        answer.unwrap_or(Answer::Missing)
-    }
-
-    pub(crate) fn seed(&self, id: &str) -> Answer<Arc<Seed>> {
-        match (self.index.resolved_seeds.get(id), id_at(id.as_bytes())) {
-            (Some(seed), _) => Answer::Is(seed.clone()),
-            (None, Some(word @ Word::Seed(whole))) if whole == id => {
-                self.wondered.borrow_mut().wonder(&word)
-            }
-            _ => Answer::Missing,
-        }
-    }
-
-    pub(crate) fn closed(&self, id: &str) -> Answer<()> {
-        let held = session_id::key_of(id).and_then(|key| self.index.by_key.get(&key));
-        if held.is_some_and(|held| held.iter().any(|k| k.id == id)) {
-            return Answer::Is(());
-        }
-        match id_at(id.as_bytes()) {
-            Some(word @ Word::Uuid(whole)) if whole == id => {
-                self.wondered.borrow_mut().wonder(&word)
-            }
-            _ => Answer::Missing,
-        }
-    }
-
-    pub(crate) fn in_text(
-        &self,
-        text: &str,
-        mut name: impl FnMut(&str) -> Option<Subject>,
-    ) -> Vec<(Range<usize>, Subject)> {
-        let bytes = text.as_bytes();
-        let mut has_dash = false;
-        let mut hex_run = 0usize;
-        let mut has_hex8 = false;
-        let mut plain_ascii = true;
-        for &b in bytes {
-            if b == b'-' {
-                has_dash = true;
-                hex_run = 0;
-            } else if matches!(b, b'0'..=b'9' | b'a'..=b'f') {
-                hex_run += 1;
-                if hex_run >= 8 {
-                    has_hex8 = true;
-                }
-            } else {
-                hex_run = 0;
-            }
-            if !(b.is_ascii_graphic() || b == b' ' || b == b'\t') {
-                plain_ascii = false;
-            }
-        }
-        if !has_dash && !has_hex8 {
-            return Vec::new();
-        }
-        let mut found = Vec::new();
-        if plain_ascii {
-            words(bytes, |span, word| {
-                let target = name(word.text());
-                let named = target.is_some();
-                if let Some(target) = target {
-                    found.push((span.start..span.end, target));
-                }
-                named
-            });
-            return found;
-        }
-        let (starts, cells): (Vec<usize>, Vec<u8>) = text
-            .char_indices()
-            .map(|(at, c)| (at, scanned(Some((c, c)))))
-            .unzip();
-        let byte = |cell: usize| starts.get(cell).copied().unwrap_or(text.len());
-        words(&cells, |span, word| {
-            let target = name(word.text());
-            let named = target.is_some();
-            if let Some(target) = target {
-                found.push((byte(span.start)..byte(span.end), target));
-            }
-            named
-        });
-        found
-    }
-
-    fn change(&mut self) -> &mut Index {
-        self.revision += 1;
-        Rc::make_mut(&mut self.index)
-    }
-}
-
 #[derive(Default)]
 pub(super) struct Ids {
-    profile: String,
-    known: Known,
-    closed: HashMap<String, SessionLedgerEntry>,
-    seed_total: i64,
-    garden_full_push: u64,
-    seed_lookup_revision: u64,
-    seen_closes: u64,
+    lookup: Lookup,
     asking: bool,
     asking_seeds: bool,
     previewing: Option<(String, Subject)>,
 }
 
 impl Ids {
-    fn index(&mut self) {
-        self.known.change().key_sessions(&self.closed);
+    fn asks_sessions(&self) -> bool {
+        !self.asking && self.lookup.wonders_about_sessions()
     }
 
-    fn reset_profile(&mut self, profile: &str) {
-        *self = Ids {
-            profile: profile.to_owned(),
-            known: Known {
-                revision: self.known.revision + 1,
-                ..Known::default()
-            },
-            seed_lookup_revision: self.seed_lookup_revision + 1,
-            ..Ids::default()
-        };
-    }
-
-    fn follow(&mut self, facts: &Facts) -> bool {
-        let mut changed = false;
-        if facts.connection != Connection::Connected {
-            self.seed_lookup_revision += 1;
-            let mut wondered = self.known.wondered.borrow_mut();
-            wondered.asked.clear();
-            wondered.asked_seeds.clear();
-            wondered.unresolved_seeds.clear();
-            wondered.asked_slugs.clear();
-            wondered.unresolved_slugs.clear();
-            drop(wondered);
-            let index = &self.known.index;
-            if !index.resolved_seeds.is_empty() || !index.resolved_slugs.is_empty() {
-                let index = self.known.change();
-                index.resolved_seeds.clear();
-                index.resolved_slugs.clear();
-                changed = true;
-            }
-        }
-        let closes = &facts.closes;
-        for entry in closes.since(self.seen_closes).unwrap_or(&closes.recent) {
-            changed |= self.take_closed(entry.clone());
-        }
-        self.seen_closes = closes.seq;
-        let of_profile =
-            |s: &&attn_protocol::Session| s.profile_id.as_str() == facts.profiles.selected;
-        let live = || facts.sessions.iter().filter(of_profile);
-        let held = &self.known.index.live;
-        let known = |s: &attn_protocol::Session| held.get(s.id.as_str()) == Some(&role_sprite(s));
-        if live().count() != held.len() || !live().all(known) {
-            let live = live()
-                .map(|s| (s.id.as_str().to_owned(), role_sprite(s)))
-                .collect();
-            let index = self.known.change();
-            let before = std::mem::replace(&mut index.live, live);
-            let live = &index.live;
-            self.closed
-                .retain(|id, _| before.contains_key(id) || !live.contains_key(id));
-            changed = true;
-        }
-        if changed {
-            self.index();
-        }
-        changed
-    }
-
-    fn take_closed(&mut self, entry: SessionLedgerEntry) -> bool {
-        let here = entry.profile_id.as_str() == self.profile;
-        if here {
-            self.closed.insert(entry.id.as_str().to_owned(), entry);
-        }
-        here
-    }
-
-    fn learn(&mut self, refs: Vec<String>, found: Vec<ResolvedSession>) {
-        let mut wondered = self.known.wondered.borrow_mut();
-        if wondered.asked.len() + refs.len() > ASKED_KEPT {
-            wondered.asked.clear();
-        }
-        for reference in refs {
-            wondered.unresolved.remove(&reference);
-            wondered.asked.insert(reference);
-        }
-        drop(wondered);
-        if found.is_empty() {
-            return;
-        }
-        for session in found {
-            self.take_closed(session.closed);
-        }
-        self.index();
-    }
-
-    fn learn_seeds(&mut self, asked: Vec<String>, slugs: Vec<String>, found: Vec<Seed>) -> bool {
-        {
-            let mut wondered = self.known.wondered.borrow_mut();
-            if wondered.asked_seeds.len() + asked.len() > ASKED_KEPT {
-                wondered.asked_seeds.clear();
-            }
-            if wondered.asked_slugs.len() + slugs.len() > ASKED_KEPT {
-                wondered.asked_slugs.clear();
-            }
-            for id in asked {
-                wondered.unresolved_seeds.remove(&id);
-                if !self.known.index.seeds.contains(&id) {
-                    wondered.asked_seeds.insert(id);
-                }
-            }
-            for slug in &slugs {
-                wondered.unresolved_slugs.remove(slug);
-                wondered.asked_slugs.insert(slug.clone());
-            }
-        }
-        let named: HashMap<String, String> = found
-            .iter()
-            .filter(|seed| slugs.contains(&seed.step_slug))
-            .map(|seed| (seed.step_slug.clone(), seed.id.clone()))
-            .collect();
-        let mut learned = !named.is_empty();
-        if learned {
-            self.known.change().resolved_slugs.extend(named);
-        }
-        for seed in found {
-            if self.known.index.seeds.contains(&seed.id) {
-                continue;
-            }
-            let id = seed.id.clone();
-            self.known
-                .change()
-                .resolved_seeds
-                .insert(id, Arc::new(seed));
-            learned = true;
-        }
-        learned
+    fn asks_seeds(&self) -> bool {
+        !self.asking_seeds && self.lookup.wonders_about_seeds()
     }
 }
 
 impl Terminals {
     pub(crate) fn reset_profile(&mut self, profile: &str) {
-        self.ids.reset_profile(profile);
+        self.ids = Ids {
+            lookup: self.ids.lookup.of_profile(profile),
+            ..Ids::default()
+        };
         self.mark_again();
     }
 
     pub(crate) fn know_seeds(&mut self, pushed: &[Arc<Seed>], total: i64, full_push: u64) {
-        let known: HashSet<String> = pushed.iter().map(|seed| seed.id.clone()).collect();
-        let index = &self.ids.known.index;
-        let fresh_snapshot = self.ids.garden_full_push != full_push;
-        if index.seeds == known && self.ids.seed_total == total && !fresh_snapshot {
-            return;
+        if self.ids.lookup.know_seeds(pushed, total, full_push) {
+            self.mark_again();
         }
-        let added: Vec<_> = pushed
-            .iter()
-            .filter(|seed| !index.seeds.contains(&seed.id))
-            .collect();
-        let visibly_planted = added
-            .iter()
-            .filter(|seed| seed.rev == FIRST_SEED_REVISION)
-            .count() as i64;
-        let refresh_slugs = fresh_snapshot || total != self.ids.seed_total + visibly_planted;
-        self.ids.seed_total = total;
-        self.ids.garden_full_push = full_push;
-        self.ids.seed_lookup_revision += 1;
-
-        let wondered = self.ids.known.wondered.clone();
-        let mut wondered = wondered.borrow_mut();
-        for id in &known {
-            wondered.asked_seeds.remove(id);
-            wondered.unresolved_seeds.remove(id);
-        }
-
-        let index = self.ids.known.change();
-        index.seeds = known;
-        index
-            .resolved_seeds
-            .retain(|id, _| !index.seeds.contains(id));
-        if refresh_slugs {
-            wondered.asked_slugs.clear();
-            index.resolved_slugs.clear();
-        } else {
-            for seed in added {
-                wondered.asked_slugs.remove(&seed.step_slug);
-                index.resolved_slugs.remove(&seed.step_slug);
-            }
-            index.resolved_slugs.retain(|slug, id| {
-                let known = index.seeds.contains(id) || index.resolved_seeds.contains_key(id);
-                if !known {
-                    wondered.asked_slugs.remove(slug);
-                }
-                known
-            });
-        }
-        self.mark_again();
     }
 
     pub(crate) fn know_sessions(&mut self, facts: &Facts) {
-        if self.ids.follow(facts) {
+        if self.ids.lookup.follow(facts) {
             self.mark_again();
         }
     }
@@ -571,45 +127,8 @@ impl Terminals {
         self.undrawn = true;
     }
 
-    pub(crate) fn awaits(&self, target: &Subject) -> bool {
-        match target {
-            Subject::Seed(id) => matches!(self.ids.known.seed(id), Answer::Awaited),
-            Subject::Session(id) => matches!(self.ids.known.closed(id), Answer::Awaited),
-        }
-    }
-
-    pub(crate) fn knows(&self, target: &Subject) -> bool {
-        match target {
-            Subject::Seed(id) => {
-                self.ids.known.index.seeds.contains(id)
-                    || self.ids.known.index.resolved_seeds.contains_key(id)
-            }
-            Subject::Session(id) => {
-                self.ids.known.index.live.contains_key(id) || self.ids.closed.contains_key(id)
-            }
-        }
-    }
-
-    pub(crate) fn resolved_seed(&self, id: &str) -> Option<&Arc<Seed>> {
-        self.ids.known.index.resolved_seeds.get(id)
-    }
-
-    pub(crate) fn resolve_seed(&self, id: &str) -> Option<&Seed> {
-        let seed = self.resolved_seed(id);
-        if seed.is_none() {
-            let mut wondered = self.ids.known.wondered.borrow_mut();
-            wondered.wonder::<()>(&Word::Seed(id));
-        }
-        seed.map(Arc::as_ref)
-    }
-
-    pub(crate) fn known_ids(&self) -> &Known {
-        &self.ids.known
-    }
-
-    pub(crate) fn closed_session(&self, id: &str) -> Option<&SessionLedgerEntry> {
-        let live = self.ids.known.index.live.contains_key(id);
-        self.ids.closed.get(id).filter(|_| !live)
+    pub(crate) fn references(&self) -> &Lookup {
+        &self.ids.lookup
     }
 
     pub(crate) fn draws(&self, runtime: &str) -> bool {
@@ -652,7 +171,7 @@ impl Terminals {
         let metrics = self.metrics();
         let term = self.panes.get_mut(runtime)?;
         let placed = Placed::of(term, &metrics)?;
-        let (found, row) = marks(term, &self.ids.known)
+        let (found, row) = marks(term, self.ids.lookup.known())
             .iter()
             .find_map(|found| Some((found, found.row_at(cell)?)))?;
         placed.mark(found, row)
@@ -667,17 +186,14 @@ impl Terminals {
         let Some(placed) = Placed::of(term, &metrics) else {
             return Vec::new();
         };
-        marks(term, &self.ids.known)
+        marks(term, self.ids.lookup.known())
             .iter()
             .filter_map(|found| found.rows.iter().find_map(|row| placed.mark(found, *row)))
             .collect()
     }
 
     pub(crate) fn has_unresolved_ids(&self) -> bool {
-        let wondered = self.ids.known.wondered.borrow();
-        (!self.ids.asking && !wondered.unresolved.is_empty())
-            || (!self.ids.asking_seeds
-                && !(wondered.unresolved_seeds.is_empty() && wondered.unresolved_slugs.is_empty()))
+        self.ids.asks_sessions() || self.ids.asks_seeds()
     }
 
     pub(super) fn id_overlays(
@@ -689,7 +205,7 @@ impl Terminals {
         let rows = u32::from(term.vt.size().1);
         let top = term.vt.view_top();
         let mut overlays = Vec::new();
-        marks(term, &ids.known);
+        marks(term, ids.lookup.known());
         let previewing = ids.previewing.as_ref().filter(|(r, _)| r == id);
         for found in term.view.ids.iter().flatten() {
             let bright = previewing.is_some_and(|(_, target)| *target == found.target);
@@ -737,16 +253,10 @@ impl Terminals {
 }
 
 pub(crate) fn ask_about_unresolved(state: &mut State, tx: &mut Tx) {
-    let ask_sessions = {
-        let ids = &state.terminals.ids;
-        !ids.asking && !ids.known.wondered.borrow().unresolved.is_empty()
-    };
-    if ask_sessions {
+    if state.terminals.ids.asks_sessions() {
         let ids = &mut state.terminals.ids;
         ids.asking = true;
-        let unresolved = std::mem::take(&mut ids.known.wondered.borrow_mut().unresolved);
-        let mut refs: Vec<String> = unresolved.into_iter().collect();
-        refs.sort();
+        let refs = ids.lookup.take_wondered_sessions();
         let asked = refs.clone();
         let scope = Scope {
             profile: Some(state.current_profile_gen()),
@@ -770,12 +280,10 @@ pub(crate) fn ask_about_unresolved(state: &mut State, tx: &mut Tx) {
                     .parse::<ResolveSessionsResultMessage>()
                     .filter(|r| r.success);
                 let told = reply.is_some();
-                if let Some(reply) = reply {
-                    let learns = !reply.found.is_empty();
-                    terminals.ids.learn(asked, reply.found);
-                    if learns {
-                        terminals.mark_again();
-                    }
+                if let Some(reply) = reply
+                    && terminals.ids.lookup.learn_sessions(asked, reply.found)
+                {
+                    terminals.mark_again();
                 }
                 crate::markdown::ids::answered(state, told, tx);
                 if retry {
@@ -786,28 +294,11 @@ pub(crate) fn ask_about_unresolved(state: &mut State, tx: &mut Tx) {
         );
     }
 
-    let ask_seeds = {
-        let ids = &state.terminals.ids;
-        let wondered = ids.known.wondered.borrow();
-        !ids.asking_seeds
-            && !(wondered.unresolved_seeds.is_empty() && wondered.unresolved_slugs.is_empty())
-    };
-    if ask_seeds {
+    if state.terminals.ids.asks_seeds() {
         let ids = &mut state.terminals.ids;
         ids.asking_seeds = true;
-        let (pending, slugs) = {
-            let mut wondered = ids.known.wondered.borrow_mut();
-            let pending = take_sorted(&mut wondered.unresolved_seeds, SEED_LOOKUP_LIMIT);
-            let slugs = if pending.is_empty() {
-                take_sorted(&mut wondered.unresolved_slugs, SEED_LOOKUP_LIMIT)
-            } else {
-                Vec::new()
-            };
-            (pending, slugs)
-        };
-        let asked = pending.clone();
-        let asked_slugs = slugs.clone();
-        let seed_lookup_revision = ids.seed_lookup_revision;
+        let asked = ids.lookup.take_wondered_seeds();
+        let (seeds, slugs) = (asked.ids.clone(), asked.slugs.clone());
         let scope = Scope {
             profile: Some(state.current_profile_gen()),
             slot: None,
@@ -816,7 +307,7 @@ pub(crate) fn ask_about_unresolved(state: &mut State, tx: &mut Tx) {
             scope,
             |request_id| GardenSeedsLookupMessage {
                 request_id,
-                ids: pending,
+                ids: seeds,
                 slugs: (!slugs.is_empty()).then_some(slugs),
                 ..GardenSeedsLookupMessage::new()
             },
@@ -830,17 +321,13 @@ pub(crate) fn ask_about_unresolved(state: &mut State, tx: &mut Tx) {
                 let reply = answer
                     .parse::<GardenSeedsLookupResultMessage>()
                     .filter(|r| r.success)
-                    .filter(|_| {
-                        asked_slugs.is_empty()
-                            || terminals.ids.seed_lookup_revision == seed_lookup_revision
-                    });
+                    .filter(|_| terminals.ids.lookup.still_asks(&asked));
                 let told = reply.is_some();
-                if let Some(reply) = reply {
-                    let learns = terminals.ids.learn_seeds(asked, asked_slugs, reply.seeds);
-                    if learns {
-                        terminals.mark_again();
-                        state.window.garden.revision += 1;
-                    }
+                if let Some(reply) = reply
+                    && terminals.ids.lookup.learn_seeds(asked, reply.seeds)
+                {
+                    terminals.mark_again();
+                    state.window.garden.revision += 1;
                 }
                 crate::markdown::ids::answered(state, told, tx);
                 if retry {
@@ -852,44 +339,11 @@ pub(crate) fn ask_about_unresolved(state: &mut State, tx: &mut Tx) {
     }
 }
 
-fn take_sorted(wanted: &mut HashSet<String>, limit: usize) -> Vec<String> {
-    let mut all: Vec<String> = wanted.drain().collect();
-    all.sort();
-    let rest = all.split_off(limit.min(all.len()));
-    wanted.extend(rest);
-    all
-}
-
 fn marks<'a>(term: &'a mut Term, known: &Known) -> &'a [Found] {
     if term.view.ids.is_none() {
         term.view.ids = Some(find(term, known));
     }
     term.view.ids.as_deref().unwrap_or_default()
-}
-
-type Ends = Option<(char, char)>;
-
-/// A cell holding more than one character: whether the first and the last belong to a word.
-const CLUSTER_STARTS_AS_WORD: u8 = 1;
-const CLUSTER_ENDS_AS_WORD: u8 = 2;
-
-fn scanned(ends: Ends) -> u8 {
-    let is_word = |c: char| c.is_ascii_alphanumeric() || c == '_';
-    match ends {
-        Some((first, last)) if first == last && first.is_ascii_graphic() => first as u8,
-        Some((first, last)) => {
-            let starts = u8::from(is_word(first)) * CLUSTER_STARTS_AS_WORD;
-            starts | (u8::from(is_word(last)) * CLUSTER_ENDS_AS_WORD)
-        }
-        None => 0,
-    }
-}
-
-fn in_word(cell: u8, cluster: u8) -> bool {
-    match cell {
-        0..=3 => cell & cluster != 0,
-        cell => cell.is_ascii_alphanumeric() || cell == b'_',
-    }
 }
 
 fn find(term: &mut Term, known: &Known) -> Vec<Found> {
@@ -948,7 +402,7 @@ fn find(term: &mut Term, known: &Known) -> Vec<Found> {
             let named = target.is_some();
             if let Some(target) = target {
                 found.push(Found {
-                    icon: known.index.icon(&word, &target),
+                    icon: known.icon(&word, &target),
                     target,
                     rows: line.rows(span),
                 });
@@ -965,110 +419,4 @@ fn screen_row(vt: &mut attn_term::Vt, row: u32) -> Vec<Ends> {
         .iter()
         .map(|t| Some((t.chars().next()?, t.chars().next_back()?)))
         .collect()
-}
-
-enum Word<'a> {
-    Seed(&'a str),
-    Short(&'a str),
-    Uuid(&'a str),
-    Hex(&'a str),
-    Slug(&'a str),
-}
-
-/// Hands `each` the words of a line's `cells` shaped like ids or slugs, and learns whether it
-/// names one: no letter, digit or underscore right before or after, nor a dash before a slug,
-/// as in `--ff-only`. A slug no seed has gives way to the ids inside it, as in `fix-s-26nm2z`.
-fn words(cells: &[u8], mut each: impl FnMut(Span, Word<'_>) -> bool) {
-    let bounded = |end: usize| {
-        cells
-            .get(end)
-            .is_none_or(|after| !in_word(*after, CLUSTER_STARTS_AS_WORD))
-    };
-    let mut i = 0;
-    let mut inside = false;
-    while i < cells.len() {
-        let after_dash = i > 0 && cells[i - 1] == b'-';
-        let id = (!inside)
-            .then(|| id_at(&cells[i..]))
-            .flatten()
-            .filter(|id| bounded(i + id.len()));
-        let id_len = id.as_ref().map_or(0, Word::len);
-        let slug = (!inside && !after_dash)
-            .then(|| slug_at(&cells[i..]))
-            .flatten()
-            .filter(|slug| slug.len() > id_len && bounded(i + slug.len()))
-            .filter(|slug| {
-                each(
-                    Span {
-                        start: i,
-                        end: i + slug.len(),
-                    },
-                    Word::Slug(slug),
-                )
-            });
-        let len = match (slug, id) {
-            (Some(slug), _) => slug.len(),
-            (None, Some(id)) => {
-                let len = id.len();
-                each(
-                    Span {
-                        start: i,
-                        end: i + len,
-                    },
-                    id,
-                );
-                len
-            }
-            (None, None) => 1,
-        };
-        i += len;
-        inside = in_word(cells[i - 1], CLUSTER_ENDS_AS_WORD);
-    }
-}
-
-fn id_at(cells: &[u8]) -> Option<Word<'_>> {
-    let body = |prefix: &[u8]| {
-        let len = prefix.len() + ID_BODY_LEN;
-        let id = cells.get(..len)?;
-        let body = id.strip_prefix(prefix)?;
-        let whole = body.iter().all(|c| ID_BODY.contains(c));
-        whole.then(|| std::str::from_utf8(id).ok()).flatten()
-    };
-    let hex = |shape: &[u8]| {
-        let id = cells.get(..shape.len())?;
-        let fits = id.iter().zip(shape).all(|(c, shape)| match shape {
-            b'-' => *c == b'-',
-            _ => matches!(c, b'0'..=b'9' | b'a'..=b'f'),
-        });
-        fits.then(|| std::str::from_utf8(id).ok()).flatten()
-    };
-    match cells.first()? {
-        b's' => body(SEED).map(Word::Seed),
-        b'0'..=b'9' | b'a'..=b'f' => match (body(SESSION), hex(UUID), hex(HEX)) {
-            (Some(id), ..) => Some(Word::Short(id)),
-            (_, Some(id), _) => Some(Word::Uuid(id)),
-            (.., Some(id)) => Some(Word::Hex(id)),
-            _ => None,
-        },
-        _ => None,
-    }
-}
-
-impl Word<'_> {
-    fn text(&self) -> &str {
-        let (Word::Seed(w) | Word::Short(w) | Word::Uuid(w) | Word::Hex(w) | Word::Slug(w)) = self;
-        w
-    }
-
-    fn len(&self) -> usize {
-        self.text().len()
-    }
-}
-
-fn slug_at(cells: &[u8]) -> Option<&str> {
-    let in_slug = |c: &u8| matches!(c, b'a'..=b'z' | b'0'..=b'9' | b'-');
-    let len = cells.iter().take_while(|c| in_slug(c)).count();
-    let run = std::str::from_utf8(&cells[..len]).ok()?;
-    let shaped = run.contains('-') && run.split('-').all(|word| !word.is_empty());
-    shaped.then_some(run)
 }

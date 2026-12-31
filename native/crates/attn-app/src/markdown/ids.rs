@@ -19,13 +19,9 @@ use crate::desktop::header_pop::{self, Place};
 use crate::files::place::{self, From, Thing};
 use crate::requests::Answer as Answered;
 
-use crate::terminal::{Answer, Known, Mark, Subject};
+use crate::references::{self, Answer, Known, Mark, Route, Subject, href, subject};
 
 pub(crate) const HREF: &str = "attn";
-const SEED: &str = "attn-seed:";
-const SESSION: &str = "attn-session:";
-const WRITTEN_SEED: &str = "attn://seed/";
-const WRITTEN_SESSION: &str = "attn://session/";
 const WRITTEN_BOT: &str = "attn://bot/";
 
 /// Far past the 1,711 ids a screen of terminal text holds. Past it, every text is drawn once more
@@ -46,38 +42,14 @@ impl Mention {
     }
 }
 
-pub(crate) fn href(target: &Subject) -> String {
-    match target {
-        Subject::Seed(id) => format!("{SEED}{id}"),
-        Subject::Session(id) => format!("{SESSION}{id}"),
-    }
-}
-
 pub(crate) fn mention(href: &str) -> Option<Mention> {
-    let id = |prefix: &str| {
-        let id = href.strip_prefix(prefix)?;
-        let whole = id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
-        (whole && !id.is_empty()).then(|| id.to_owned())
-    };
-    let seed = id(SEED).or_else(|| id(WRITTEN_SEED)).map(Subject::Seed);
-    let subject = seed.or_else(|| {
-        let session = id(SESSION).or_else(|| id(WRITTEN_SESSION));
-        session.map(Subject::Session)
-    });
-    subject
+    references::subject(href)
         .map(Mention::Subject)
-        .or_else(|| id(WRITTEN_BOT).map(Mention::Bot))
+        .or_else(|| references::id_after(WRITTEN_BOT, href).map(Mention::Bot))
 }
 
 pub(crate) fn is_mention(href: &str) -> bool {
     mention(href).is_some()
-}
-
-pub(crate) fn subject(href: &str) -> Option<Subject> {
-    match mention(href)? {
-        Mention::Subject(subject) => Some(subject),
-        Mention::Bot(_) => None,
-    }
 }
 
 pub(crate) enum Drawn {
@@ -342,7 +314,7 @@ pub(crate) fn look(ids: &Ids, href: &str, t: &Tokens) -> Option<(Span, LinkPaint
 
 pub(crate) fn follow(state: &mut State) {
     let now = Sources {
-        known: state.terminals.known_ids().clone(),
+        known: state.terminals.references().known().clone(),
         facts: state.facts.clone(),
     };
     if state.readings.ids.named.take(now) {
@@ -444,25 +416,17 @@ pub(crate) fn open(state: &mut State, href: &str, mention: Mention, from: From, 
             None => return cannot_find(state, href, tx),
         },
     };
-    if !state.terminals.knows(&target) {
-        if !state.terminals.awaits(&target) {
-            return cannot_find(state, href, tx);
+    match state.terminals.references().route(&target) {
+        Route::Missing => cannot_find(state, href, tx),
+        Route::Awaited => {
+            state.readings.opening = Some((href.to_owned(), from));
+            crate::terminal::ask_about_unresolved(state, tx);
         }
-        state.readings.opening = Some((href.to_owned(), from));
-        return crate::terminal::ask_about_unresolved(state, tx);
+        Route::ClosedWorker { session, seed } => {
+            open_worker_or_seed(state, href, session, seed, from, tx);
+        }
+        Route::Direct => open_card(state, href, target, from, tx),
     }
-    match seed_of_closed_worker(state, &target) {
-        Some((session, seed)) => open_worker_or_seed(state, href, session, seed, from, tx),
-        None => open_card(state, href, target, from, tx),
-    }
-}
-
-fn seed_of_closed_worker(state: &State, target: &Subject) -> Option<(String, String)> {
-    let Subject::Session(id) = target else {
-        return None;
-    };
-    let seed = state.terminals.closed_session(id)?.worker_seed.clone()?;
-    Some((id.clone(), seed))
 }
 
 /// Opens the seed of a closed worker whose conversation is deleted, and the worker's card when it is there or when the
@@ -493,7 +457,13 @@ fn open_worker_or_seed(
         let reopen = (answer.parse::<SessionShowResultMessage>()).and_then(|shown| shown.reopen);
         if reopen.is_some_and(|reopen| reopen.conversation_gone == Some(true)) {
             let seed = Subject::Seed(seed);
-            return open(state, &self::href(&seed), Mention::Subject(seed), from, tx);
+            return open(
+                state,
+                &references::href(&seed),
+                Mention::Subject(seed),
+                from,
+                tx,
+            );
         }
         open_card(state, &href, Subject::Session(session), from, tx);
     };

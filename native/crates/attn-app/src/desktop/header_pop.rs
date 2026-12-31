@@ -8,8 +8,8 @@ use rune::{El, Key, KeyEvent, Tx, el};
 use crate::State;
 use crate::action::Action;
 use crate::files::place::{self, From, Thing};
+use crate::references::{Mark, Subject};
 use crate::shell::Layer;
-use crate::terminal::{Mark, Subject};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum What {
@@ -365,7 +365,9 @@ pub(crate) fn open_mark(state: &mut State, place: Place, mark: Mark, from: From,
             let pop = Pop::of_mark(Marking { place, mark }, true);
             super::agent_card::open_seed(state, &id, pop.beside(), tx)
         }
-        Subject::Session(id) if !from.in_ask() && state.terminals.closed_session(id).is_none() => {
+        Subject::Session(id)
+            if !from.in_ask() && state.terminals.references().closed_session(id).is_none() =>
+        {
             super::agent_card::select(state, &attn_protocol::SessionID::new(id), tx)
         }
         Subject::Session(_) => pin_mark(state, place, mark, tx),
@@ -741,7 +743,7 @@ fn stands(state: &State, pop: &Pop) -> bool {
                 Place::Terminal { runtime, .. } => state.terminals.draws(runtime),
                 Place::Words(front) => *front == Front::of(state),
             };
-            return shows && state.terminals.knows(&on.mark.target);
+            return shows && state.terminals.references().knows(&on.mark.target);
         }
         Host::Tile(leaf) => facts
             .current_desktop()
