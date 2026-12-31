@@ -362,6 +362,7 @@ func TestWhatAttnHandsAWorkingChatReachesItsAgentAsOnePromptAndKeepsALineEach(t 
 		t.Fatalf("after its run the agent was given %q, want both messages in one prompt", prompt)
 	}
 	turnEnded(app, session, mark)
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "attn" })
 	screen.awaitState(statusIs(protocol.ChatStatusIdle))
 	lines := attnRows(screen.rows)
 	if len(lines) != 2 {
