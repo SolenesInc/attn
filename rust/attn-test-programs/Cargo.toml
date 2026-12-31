@@ -6,3 +6,6 @@ publish = false
 
 [lints]
 workspace = true
+
+[dependencies]
+attn-rt = { path = "../attn-rt" }

@@ -8,12 +8,14 @@ use std::fs::Permissions;
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
+
+use attn_rt::process::std_command;
 
 /// Another process writes the program: a file that this one has open for writing is inherited by whatever another test
 /// starts meanwhile, and cannot be run until that lets go of it. A rename does not help, as it keeps the file.
 pub fn write_program(path: impl AsRef<Path>, program: impl AsRef<[u8]>, mode: u32) {
-    let mut shell = Command::new("/bin/sh");
+    let mut shell = std_command("/bin/sh");
     shell
         .args(["-c", r#"exec cat > "$1""#, "sh"])
         .arg(path.as_ref())

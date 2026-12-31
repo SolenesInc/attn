@@ -707,6 +707,9 @@ dependencies = [
 [[package]]
 name = "attn-test-programs"
 version = "0.0.0"
+dependencies = [
+ "attn-rt",
+]
 
 [[package]]
 name = "attn-testworld"
