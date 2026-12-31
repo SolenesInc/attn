@@ -187,10 +187,18 @@ describe('a live chat', () => {
     ),
   )
 
-  it.effect('folds a finished turn to its answer and opens its work down to a call’s output', () =>
+  it.effect('keeps the agent’s words, and opens the work between them down to a call’s output', () =>
     opened((w) =>
       Effect.gen(function* () {
-        const work: ChatRow = { _tag: 'work', id: 'w', from: 1, to: 3, calls: { execute: 2 }, files: 0 }
+        const work: ChatRow = {
+          _tag: 'work',
+          id: 'w',
+          from: 1,
+          to: 3,
+          calls: { execute: 2 },
+          files: 0,
+          ms: 128_000,
+        }
         const rows = [
           asked('u', 'Why the gap?'),
           said('b', 'Looking.'),
@@ -199,17 +207,16 @@ describe('a live chat', () => {
           settled('t'),
         ]
         yield* shows(w, chatOf(rows))
-        yield* lacks(w, 'Looking.')
-        yield* w.press(fold(/^Worked for 2m 8s/))
         yield* sees(w, 'Looking.')
-        yield* w.press(testId('chat-group'))
+        yield* sees(w, 'ran 2 commands')
+        yield* w.press(fold(/^Worked for 2m 8s/))
         assert.deepStrictEqual(w.chats()[0]!.told, ['unfold w'])
         const calls = [call('c', { output: { text: '12 passed' } })]
         yield* w.showChat(chatOf(rows, { unfolded: new Map([['w', { rows: calls, reading: false }]]) }))
         yield* lacks(w, '12 passed')
         yield* w.press(fold(/pnpm test/))
         yield* sees(w, '12 passed')
-        yield* w.press(testId('chat-group'))
+        yield* w.press(testId('chat-work'))
         assert.deepStrictEqual(w.chats()[0]!.told, ['unfold w', 'fold w'])
       }),
     ),
@@ -480,12 +487,11 @@ describe('a live chat', () => {
     ),
   )
 
-  it.effect('says a turn was stopped outside its work, and continues it', () =>
+  it.effect('says after its work that a turn was stopped, and continues it', () =>
     opened((w) =>
       Effect.gen(function* () {
         yield* shows(w, chatOf([asked('u', 'Go on'), call('c'), stopped]))
         assert.lengthOf(yield* w.all(testId('chat-end')), 1)
-        yield* lacks(w, 'pnpm test')
         yield* w.press(fold('Continue'))
         yield* w.expect(fold('Continue')).toBeAbsent()
         yield* w.refuse(
@@ -513,7 +519,6 @@ describe('a live chat', () => {
         }
         const allowed = call('c', { approval: { state: 'allowed', choice: 'always', rule } })
         yield* shows(w, chatOf([asked('u', 'Test it'), allowed, said('a', 'Passes.'), settled('t')]))
-        yield* w.press(testId('chat-worked'))
         yield* sees(w, 'pnpm test *')
         yield* w.expect(fold('Revoke')).toBeAbsent()
         yield* w.replyTo(w.home(personal).request('approval_rules'), {
@@ -550,7 +555,6 @@ describe('a live chat', () => {
         }
         const allowed = call('c', { approval: { state: 'allowed', choice: 'always', rule } })
         yield* shows(w, chatOf([asked('u', 'Test it'), allowed, said('a', 'Passes.'), settled('t')]))
-        yield* w.press(testId('chat-worked'))
         yield* w.replyTo(w.home(personal).request('approval_rules'), { event: 'chat_result' })
         yield* sees(w, 'No longer in force')
         yield* w.expect(fold('Revoke')).toBeAbsent()
@@ -751,7 +755,6 @@ describe('a live chat', () => {
 
         yield* w.showChat(chatOf([asked('u', 'Check the scripts'), first, said('a', 'Done.'), settled('t')]))
         yield* w.expect(pulse).toBeAbsent()
-        yield* w.press(testId('chat-worked'))
         yield* sees(w, 'Ensuring Linux output test …')
       }),
     ),

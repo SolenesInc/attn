@@ -94,6 +94,8 @@ const macChatIcons = {
   reasoning: 'BRAIN',
   steer: 'STEER',
   file: 'FILE',
+  failed: 'FAILED',
+  stopped: 'STOP',
 }
 
 export const chatIconSources = (): Record<string, string> => {

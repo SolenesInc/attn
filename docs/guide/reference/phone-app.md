@@ -137,10 +137,15 @@ terminal. Each chat row in **Queue** and the chat header show the chat's agent
 logo in the color of its state (offline, failed, needs approval, waiting,
 working, or idle), while bots keep their picture and status dot. Against an
 older attn on your computer, chats show the generic agent mark instead of agent
-logos. Each turn's
-work folds into one line above its answer. Tap the line to read the steps, and
-tap a step to read what it did. A bot's own chat shows its messages, its cards
-and the calls that wait for you, and no other work.
+logos.
+
+A finished turn shows the agent's words in the order it wrote them. The work
+between them folds into lines such as `Worked for 1m 19s`, with a count of what
+the agent did. Tap a line to read the steps, and tap a step to read what it did.
+A line that says the conversation was compacted stays where it happened.
+
+A bot's own chat shows its messages, its cards and the calls that wait for you,
+and no other work.
 
 Under its title, a Claude Code chat says how much of your plan's weekly limit is
 used and how long until it resets, such as `7d 4% · 6d 17h`, as

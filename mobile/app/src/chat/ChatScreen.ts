@@ -609,12 +609,6 @@ const unread = (view: ChatView, opened: ReadonlySet<string>): ReadonlyArray<stri
     item.kind === 'reading' && !view.unfolded.has(item.rowId) ? [item.rowId] : [],
   )
 
-const foldedBy = (view: ChatView, opened: ReadonlySet<string>, key: string): ReadonlyArray<string> => {
-  const item = itemsOf(view, opened).find((candidate) => candidate.key === key)
-  if (item?.kind === 'group') return item.works.map(({ id }) => id)
-  return view.unfolded.has(key) ? [key] : []
-}
-
 const without = (opened: ReadonlySet<string>, keys: Iterable<string>): ReadonlySet<string> => {
   const left = new Set(opened)
   for (const key of keys) left.delete(key)
@@ -1590,7 +1584,7 @@ export const ChatScreen = Native.component({
             ...(staysAtEnd ? toEnd(model) : { following: false, scrollTo: staying(model) }),
           }).run(...readFolds(seen, opened))
         }
-        const rowIds = seen === null ? [] : foldedBy(seen, model.opened, key)
+        const rowIds = seen?.unfolded.has(key) ? [key] : []
         const message_ = [...model.long].find((rowId) => fullKey(rowId) === key)
         return $.evolve({
           opened: without(model.opened, [key]),

@@ -1372,7 +1372,6 @@ drive "In the phone app, the user can revoke an always-allowed command at the ca
   tap Send
   tap Always
   becomes "answered yes" answers
-  tap "Worked for.*"
   tap "make kites$N"
   app_shows ".*Allows make kites$N \* in every chat.*"
   tap Revoke

@@ -71,18 +71,17 @@ const chat = (
 
 const named = (item: ChatItem) => {
   switch (item.kind) {
-    case 'worked':
-      return item.open ? 'worked, open' : 'worked'
-    case 'group':
-      return `group ${item.works.map(({ id }) => id).join('+')}${item.open ? ', open' : ''}`
+    case 'work':
+      return `${'  '.repeat(item.depth)}work ${item.key}${item.open ? ', open' : ''}`
     case 'step':
-      return `${'  '.repeat(item.depth)}step ${item.key}${item.thinking ? ', thinking' : ''}`
+      return `${'  '.repeat(item.depth)}step ${item.key}${item.thinking ? ', thinking' : ''}${
+        item.repeated ? ` ×${item.repeated.times}, ${item.repeated.ms}ms` : ''
+      }`
     case 'reading':
       return `${'  '.repeat(item.depth)}${item.failed ?? 'reading'}`
     case 'answer':
       return `answer ${item.key}${item.settled ? '' : ', unsettled'}`
     case 'working':
-    case 'workEnd':
     case 'replyComes':
       return item.kind
     case 'day':
@@ -124,34 +123,22 @@ describe('the turns of a chat', () => {
   > = [
     ['an answer without work', [user('u'), says('a'), turn('t')], [], ['user u', 'answer a']],
     [
-      'words before the answer fold without a call',
-      [user('u'), says('b'), says('a'), turn('t')],
+      'every word of the agent stays, with its work where it was done',
+      [user('u'), says('b'), work('w1'), says('c'), work('w2'), says('a'), turn('t')],
       [],
-      ['user u', 'worked', 'answer a'],
+      ['user u', 'answer b, unsettled', 'work w1', 'answer c, unsettled', 'work w2', 'answer a'],
     ],
     [
-      'one call folds with the words around it',
-      [user('u'), says('b'), call('c'), says('a'), turn('t')],
-      ['t'],
-      ['user u', 'worked, open', 'step b', 'step c', 'workEnd', 'answer a'],
-    ],
-    [
-      'the last words answer a turn that ends in a call',
+      'a turn that ends in a call settles at its last words',
       [user('u'), says('a'), call('c'), turn('t')],
       [],
-      ['user u', 'worked', 'answer a'],
+      ['user u', 'answer a', 'step c'],
     ],
     [
-      'every settled turn keeps its own answer',
-      [user('u1'), says('a1'), turn('t1'), user('u2'), call('c'), says('a2'), turn('t2')],
-      [],
-      ['user u1', 'answer a1', 'user u2', 'worked', 'answer a2'],
-    ],
-    [
-      'a stopped turn says so outside its fold',
+      'a stopped turn says so after its work',
       [user('u'), says('b'), call('c'), notice('n', 'interrupted'), stopped('e')],
       [],
-      ['user u', 'worked', 'end e'],
+      ['user u', 'answer b', 'step c', 'end e'],
     ],
     [
       'a continued turn starts with who continued it',
@@ -190,16 +177,24 @@ describe('the turns of a chat', () => {
       ['user u1', 'answer a1', 'card k', 'user u2', 'answer a2'],
     ],
     [
-      'a compaction inside a turn stands outside its fold',
-      [user('u'), call('c'), notice('n', 'compacted'), says('a'), turn('t')],
+      'compactions stand where they happened, with the work between them',
+      [
+        user('u'),
+        work('w1'),
+        notice('n1', 'compacted'),
+        work('w2'),
+        notice('n2', 'compacted'),
+        says('a'),
+        turn('t'),
+      ],
       [],
-      ['user u', 'worked', 'compaction n', 'answer a'],
+      ['user u', 'work w1', 'compaction n1', 'work w2', 'compaction n2', 'answer a'],
     ],
     [
-      'a turn cut at the start of the window is one turn',
-      [work('w1'), work('w2'), says('a'), turn('t')],
-      ['t'],
-      ['worked, open', 'group w1+w2', 'workEnd', 'answer a'],
+      'what the user adds to a turn stands where it arrived',
+      [user('u1'), says('b'), user('u2'), says('a'), turn('t')],
+      [],
+      ['user u1', 'answer b, unsettled', 'user u2', 'answer a'],
     ],
   ]
   it.each(cases)('%s', (_, rows, opened, expected) => {
@@ -318,7 +313,7 @@ describe('a turn that runs', () => {
     [
       'steps show without a fold',
       [user('u'), says('b'), call('c', { status: 'running' })],
-      ['user u', 'working', 'step b', 'step c'],
+      ['user u', 'working', 'answer b, unsettled', 'step c'],
     ],
     [
       'the words that stream stand as the answer',
@@ -339,7 +334,12 @@ describe('a turn that runs', () => {
 
   it('keeps a compaction after the words it followed while the turn runs', () => {
     const rows = [user('u'), says('a'), notice('n', 'compacting')]
-    expect(lines(chat(rows, { status: 'compacting' }))).toEqual(['user u', 'working', 'step a', 'step n'])
+    expect(lines(chat(rows, { status: 'compacting' }))).toEqual([
+      'user u',
+      'working',
+      'answer a, unsettled',
+      'compaction n',
+    ])
   })
 
   it('stays unseen while it has said nothing, until a call waits', () => {
@@ -371,17 +371,12 @@ describe('a turn that runs', () => {
       open: false,
     })
     const foldKey = workingItem?.kind === 'working' ? workingItem.thought!.key : ''
-    expect(folded.filter((item) => item.kind === 'step').map((item) => item.key)).toEqual(['commentary', 'c'])
+    expect(folded.filter((item) => item.kind === 'step').map((item) => item.key)).toEqual(['c'])
 
     const expanded = chatItems(chat(rows, { status: 'working' }), new Set([foldKey]))
     const expandedWorking = expanded.find((item) => item.kind === 'working')
     expect(expandedWorking?.kind === 'working' && expandedWorking.thought?.open).toBe(true)
-    expect(expanded.filter((item) => item.kind === 'step').map((item) => item.key)).toEqual([
-      'r1',
-      'commentary',
-      'c',
-      'r2',
-    ])
+    expect(expanded.filter((item) => item.kind === 'step').map((item) => item.key)).toEqual(['r1', 'c', 'r2'])
   })
 
   it('keeps prose thoughts inline and clears stale stub preview when prose follows while keeping count', () => {
@@ -407,36 +402,54 @@ describe('a turn that runs', () => {
     expect(liveOnlyProse.filter((item) => item.kind === 'step').map((item) => item.key)).toEqual(['r1'])
 
     const stub = thinks('s1', false, '**Checking process IDs**')
-    const settled = chatItems(chat([user('u'), stub, says('a'), turn('t')]), new Set(['t']))
+    const settled = chatItems(chat([user('u'), stub, says('a'), turn('t')]), new Set())
     expect(settled.filter((item) => item.kind === 'step').map((item) => item.key)).toEqual(['s1'])
   })
 })
 
 describe('opened work', () => {
   const agent = call('agent', { kind: 'agent', calls: { read: 1 }, to: 3 })
-  it('reads the calls of a group, and those of an agent inside it', () => {
+  it('reads the calls it stands for, and those of an agent inside it', () => {
     const rows = [user('u'), work('w'), says('a'), turn('t')]
     const unfolded = new Map([
       ['w', { rows: [call('c'), agent], reading: false }],
       ['agent', { rows: [call('inner')], reading: false }],
     ])
-    expect(lines(chat(rows, { unfolded }), 't', 'w', 'agent')).toEqual([
+    expect(lines(chat(rows, { unfolded }), 'w', 'agent')).toEqual([
       'user u',
-      'worked, open',
-      'group w, open',
+      'work w, open',
       '  step c',
       '  step agent',
       '    step inner',
-      'workEnd',
       'answer a',
+    ])
+  })
+  it('says the same call made again and again once', () => {
+    const waits = (id: string, more: object = {}) => call(id, { subject: 'sleep 5', ms: 5, ...more })
+    const rows = [
+      waits('c1'),
+      waits('c2'),
+      waits('c3'),
+      waits('c4', { output: { text: 'done' } }),
+      waits('c5', { status: 'failed' }),
+      waits('c6', { status: 'failed' }),
+    ]
+    const shown = chat([work('w'), says('a'), turn('t')], {
+      unfolded: new Map([['w', { rows, reading: false }]]),
+    })
+    expect(lines(shown, 'w').slice(1, -1)).toEqual([
+      '  step c1 ×3, 15ms',
+      '  step c4',
+      '  step c5',
+      '  step c6',
     ])
   })
   it.each([
     ['reading', { rows: [], reading: true }],
     ['the home said no', { rows: [], reading: false, failed: 'the home said no' }],
-  ])('shows a group’s calls as %s', (line, unfolding) => {
+  ])('shows its calls as %s', (line, unfolding) => {
     const shown = chat([work('w'), says('a'), turn('t')], { unfolded: new Map([['w', unfolding]]) })
-    expect(lines(shown, 't', 'w')).toContain(`  ${line}`)
+    expect(lines(shown, 'w')).toContain(`  ${line}`)
   })
 })
 
