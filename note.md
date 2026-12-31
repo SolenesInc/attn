@@ -1,0 +1,7 @@
+Pressing Escape in the Note or Board picker after typing a filter now restores the full recent list and default selection, and cancels any Enter that was waiting for notes to finish loading.
+
+Before this change, pressing Escape with text in the field cleared the input directly without notifying the Note/Board picker. Because the Note picker caches its filtered matches and refreshes them only on edits and daemon replies, clearing the field left the old query's matches on screen — hiding recent notes after an unmatched search or keeping a previous match selected — so pressing Enter created an untitled note or opened the wrong note. On an empty desktop's inline launcher, a second Escape did nothing, leaving the stale list stuck until another character was typed and deleted. A queued Enter waiting on the note index or recent-files reply also stayed armed and still opened or created a note once the reply arrived.
+
+Clearing the query on Escape now routes through the Note/Board edit handler (`other::edited`) instead of only resetting the locations-list selection, which re-runs note filtering on the empty query and clears both manual highlight and any pending Enter. Pressing Escape on an already-empty inline Note or Board picker also clears any pending Enter.
+
+No screen capture is attached from this headless Linux sandbox; behavior is verified through the native wire tests for the dialog Note picker, empty-desktop inline Note picker, held-index cancellation, and Board picker.
