@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 use uuid::Uuid;
 
-use crate::agents::{self, Agents, ChatRead, ChatTurn, Dirs, Run, Transcript};
+use crate::agents::{self, Agents, ChatRead, ChatTurn, Dirs, HeldChatTurn, Run, Transcript};
 use crate::app::App;
 use crate::client::Client;
 use crate::clock::Clock;
@@ -694,6 +694,16 @@ impl World {
         self.agents.told_in_chats_once(words)
     }
 
+    /// Holds every Claude chat turn until the test takes it with [`World::next_chat_turn`] and answers it.
+    pub fn hold_chat_turns(&self) {
+        self.agents.hold_chat_turns();
+    }
+
+    /// The next held Claude chat turn, in the order the stand-in agents asked for them.
+    pub fn next_chat_turn(&self) -> HeldChatTurn {
+        self.agents.next_chat_turn()
+    }
+
     /// The turn that a Claude in a chat took with the words.
     pub fn await_chat_turn(&self, words: &str) -> ChatTurn {
         self.agents.await_chat_turn(words)
@@ -857,6 +867,7 @@ impl World {
             eprintln!("{log}:\n{tail}");
         }
         self.pauses.release_all();
+        self.agents.abort_held_turns();
         self.close_apps();
         if let Some(daemon) = self.daemon.take() {
             daemon.stop();

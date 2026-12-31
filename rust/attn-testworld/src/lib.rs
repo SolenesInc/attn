@@ -30,7 +30,7 @@ mod terminals;
 mod watched;
 mod world;
 
-pub use agents::{CLAUDE, ChatRead, ChatTurn, PLUG, Run, Transcript};
+pub use agents::{CLAUDE, ChatRead, ChatTurn, HeldChatTurn, PLUG, Run, Transcript};
 pub use app::App;
 pub use chat_screen::ChatScreen;
 pub use chats::{

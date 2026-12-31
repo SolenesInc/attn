@@ -6,6 +6,7 @@ mod automations_after_stop;
 mod board_on_phone;
 mod bot_branches;
 mod bot_memory;
+mod bot_messages;
 mod bot_skills;
 mod bot_worker_questions;
 mod bot_worker_rules;
