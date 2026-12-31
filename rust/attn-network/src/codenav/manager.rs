@@ -12,7 +12,7 @@ use attn_rt::files::{self, Fs};
 use attn_rt::golang::filepath::{ext, join};
 use attn_rt::golang::quote;
 use attn_rt::golang::text::os_error;
-use attn_rt::{BoxFuture, CancelCtx, Clock, CtxError, Lifetime, clock, process};
+use attn_rt::{BoxFuture, CancelCtx, Clock, CtxError, Lifetime, clock, pausepoint, process};
 use futures_util::future::join_all;
 use parking_lot::Mutex;
 use sha2::{Digest, Sha256};
@@ -21,6 +21,8 @@ use tokio_util::sync::CancellationToken;
 
 use super::server::{PIPE_DRAIN_LIMIT, SHUTDOWN_GRACE, Server, Tail, Worktree, stamp_of};
 use super::{Definition, Definitions, Key, Location, State, locate};
+
+const LOCATING: &str = "codenav-locating";
 
 /// What the manager asks of the daemon.
 pub trait Host: Send + Sync + 'static {
@@ -74,6 +76,7 @@ struct Held {
     idle: Option<(u64, FuncTimer)>,
     idle_timers: u64,
     start: Start,
+    launching: bool,
 }
 
 /// How far the last start has come.
@@ -273,6 +276,7 @@ impl Manager {
                         idle: None,
                         idle_timers: 0,
                         start: Start::default(),
+                        launching: false,
                     }),
                 })
             });
@@ -282,11 +286,12 @@ impl Manager {
                 held.idle = None;
             }
             let state = held.status().state;
-            let starts = match state {
-                State::Failed => restart,
-                State::Missing => true,
-                State::Starting | State::Ready => false,
-            };
+            let starts = !held.launching
+                && match state {
+                    State::Failed => restart,
+                    State::Missing => true,
+                    State::Starting | State::Ready => false,
+                };
             if starts {
                 self.start(&entry, &mut held, def);
             }
@@ -302,10 +307,10 @@ impl Manager {
     fn start(self: &Arc<Self>, entry: &Arc<Entry>, held: &mut Held, def: &Definition) {
         let start = Start::default();
         held.def = def.clone();
+        let shown = held.status();
+        (held.state, held.detail) = (shown.state, shown.detail);
         held.server = None;
-        held.state = State::Starting;
-        held.detail.clear();
-        held.started = clock::process().now();
+        held.launching = true;
         held.start = start.clone();
         let (manager, entry) = (self.clone(), entry.clone());
         let def = def.clone();
@@ -314,6 +319,7 @@ impl Manager {
         };
         if !self.life.go("code-nav-server", work) {
             held.fail("the daemon is stopping".into());
+            held.launching = false;
             held.start.settled.cancel();
             held.start.launched.cancel();
         }
@@ -323,8 +329,6 @@ impl Manager {
     /// the server is waited for after that.
     async fn serve(self: &Arc<Self>, entry: &Arc<Entry>, def: Definition, start: &Start) {
         let launched = self.launch(entry, def, start).await;
-        start.settled.cancel();
-        start.launched.cancel();
         let Some((server, started, is_needed)) = launched else {
             return;
         };
@@ -349,18 +353,29 @@ impl Manager {
         start: &Start,
     ) -> Option<(Arc<Server>, super::server::Started, bool)> {
         let (bin_dir, name) = (self.cfg.bin_dir.clone(), def.command[0].clone());
+        pausepoint::at(LOCATING).await;
         let program = match files::outside(move |fs| locate(fs, &bin_dir, &name)).await {
             Ok(program) => program,
             Err(missing) => {
-                let mut held = entry.held.lock();
-                held.state = State::Missing;
-                held.detail = missing.to_string();
+                {
+                    let mut held = entry.held.lock();
+                    held.state = State::Missing;
+                    held.detail = missing.to_string();
+                    held.launching = false;
+                }
+                start.settled.cancel();
+                start.launched.cancel();
                 return None;
             }
         };
         let is_prepared = def.prepare.is_some();
         if let Some(prepare) = &def.prepare {
-            entry.held.lock().detail = format!("preparing: {}", prepare.command[0]);
+            {
+                let mut held = entry.held.lock();
+                held.state = State::Starting;
+                held.detail = format!("preparing: {}", prepare.command[0]);
+                held.started = clock::process().now();
+            }
             start.settled.cancel();
             let prepared = self.prepare(&entry.key, &def).await;
             let failed = if self.is_current(entry) {
@@ -369,7 +384,11 @@ impl Manager {
                 Some("the server stopped before it started: no shown review needs it".into())
             };
             if let Some(why) = failed {
-                entry.held.lock().fail(why);
+                {
+                    let mut held = entry.held.lock();
+                    held.fail(why);
+                    held.launching = false;
+                }
                 start.launched.cancel();
                 self.tell_of(entry);
                 return None;
@@ -383,19 +402,32 @@ impl Manager {
         let made = Server::start(entry.key.clone(), def, program, reap_dir, changed).await;
         let launched = match made {
             Err(why) => {
-                entry.held.lock().fail(why);
+                let mut held = entry.held.lock();
+                held.fail(why);
+                held.launching = false;
                 None
             }
             Ok((server, started)) => {
                 let server = Arc::new(server);
                 let entries = self.entries.lock();
                 let is_needed = is_in(&entries, entry);
-                entry.held.lock().server = Some(server.clone());
+                {
+                    let mut held = entry.held.lock();
+                    held.state = State::Starting;
+                    held.detail.clear();
+                    if !is_prepared {
+                        held.started = clock::process().now();
+                    }
+                    held.server = Some(server.clone());
+                    held.launching = false;
+                }
+                drop(entries);
                 Some((server, started, is_needed))
             }
         };
+        start.settled.cancel();
+        start.launched.cancel();
         if is_prepared {
-            start.launched.cancel();
             self.tell_of(entry);
         }
         launched
