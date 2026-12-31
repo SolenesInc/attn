@@ -42,6 +42,7 @@ it.
   - `Events::model_called` (attnx, the one harness that reports its model calls)
   - `Custody.Uncertain`, `LaunchRequest.Note` (plugin RPC)
   - `TerminalEvent.{Handed,Working,Restarting}` (shared Codex)
+  - `Failure.{no_model,not_sent}` (attnx, the one harness whose connections gate fills them)
 - **Not leaks:** `AdapterFacts` fields (every adapter states all of them), CLI
   hook adapters in `cli/attn/src/hooks/{claude,codex}.rs`, and `pty-host` title
   parsers selected via spawn `TitleKind`.
