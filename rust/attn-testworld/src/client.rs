@@ -4,10 +4,10 @@ use std::path::{Path, PathBuf};
 
 use attn_protocol::{
     CommandRefusal, DelegateAssignment, DelegateMessage, DelegateResult, DelegateStatusMessage,
-    DelegationOperation, InjectTestSessionMessage, InjectTestStartedConversationMessage,
-    QueryMessage, QuickCaptureSendMessage, Response, RunCommandMessage, SenderPairMessage,
-    SenderPairingRequest, Session, SessionListMessage, SessionListResult,
-    SetSessionResumeIDMessage, StateMessage, StopMessage, UnregisterMessage,
+    DelegationOperation, HookCompactionMessage, InjectTestSessionMessage,
+    InjectTestStartedConversationMessage, QueryMessage, QuickCaptureSendMessage, Response,
+    RunCommandMessage, SenderPairMessage, SenderPairingRequest, Session, SessionListMessage,
+    SessionListResult, SetSessionResumeIDMessage, StateMessage, StopMessage, UnregisterMessage,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -60,6 +60,15 @@ impl Client {
         self.send(&StopMessage {
             id: terminal.into(),
             ..StopMessage::new()
+        });
+    }
+
+    pub fn record_compaction(&self, terminal: &str, active: bool, trigger: &str) {
+        self.send(&HookCompactionMessage {
+            id: terminal.into(),
+            active,
+            trigger: (!trigger.is_empty()).then(|| trigger.into()),
+            ..HookCompactionMessage::new()
         });
     }
 

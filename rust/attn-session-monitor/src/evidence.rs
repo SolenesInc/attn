@@ -461,7 +461,6 @@ impl Monitor {
             if verdict.is_some()
                 && !later(standing.map(|standing| standing.observed_at))
                 && !later(conversation.turn_since)
-                && !later(e.terminal.last_busy_at)
             {
                 conversation.standing_verdict = verdict;
             }
@@ -492,7 +491,7 @@ impl Monitor {
             self.trace_resolution_skip(&resolution, resolution.reason.as_str());
             let view = {
                 let mut locked = self.lock();
-                (locked.saved.view.record.standing_verdict != locked.evidence.standing_verdict)
+                (locked.saved.view.record.standing_verdict != locked.standing_verdict())
                     .then(|| locked.view())
             };
             if let Some(view) = view {
@@ -531,7 +530,7 @@ impl Monitor {
                 }
                 let judged = locked.judged.apply(judged_through);
                 let verdict_dirty =
-                    locked.saved.view.record.standing_verdict != locked.evidence.standing_verdict;
+                    locked.saved.view.record.standing_verdict != locked.standing_verdict();
                 (reasoned || judged || verdict_dirty).then(|| locked.view())
             };
             if let Some(view) = view {
@@ -751,7 +750,6 @@ fn record_program_status(e: &mut Evidence, obs: &pty::Observation, source: Sourc
         if read_before_verdict(e, obs.at) {
             return;
         }
-        e.conversation.standing_verdict = None;
     }
     e.terminal.heartbeat = None;
     match status {

@@ -6,9 +6,9 @@ use attn_harness::harness::TerminalID;
 use attn_harness::moment;
 use attn_harness::runtime::{
     AutoSettleView, Background, ConversationObservation, RunRecordExtra, RuntimeCore,
-    RuntimeRecord, arc,
+    RuntimeRecord, StandingVerdict, arc,
 };
-use attn_harness::sessionstate::Claim;
+use attn_harness::sessionstate::{Claim, standing_observations};
 use attn_protocol::SessionState;
 use attn_protocol::go_values::STATE_WORKING;
 use attn_rt::gojson::is_default;
@@ -125,6 +125,13 @@ impl Locked<'_> {
         self.snapshot()
     }
 
+    pub(crate) fn standing_verdict(&self) -> Option<StandingVerdict> {
+        let terminal = self.watch.terminal.lock();
+        standing_observations(&terminal, &self.evidence)
+            .verdict
+            .cloned()
+    }
+
     pub(crate) fn snapshot(&self) -> View {
         let mut auto_settle = AutoSettleView {
             dismiss_armed: self.dismissal != Dismissal::Off,
@@ -136,10 +143,14 @@ impl Locked<'_> {
                 _ => auto_settle.held = timer.visible(),
             }
         }
-        let process_exited = {
+        let (process_exited, standing_verdict) = {
             let terminal = self.watch.terminal.lock();
             let process = terminal.process.as_ref();
-            process.is_some_and(|process| process.claim == Claim::Exited)
+            let exited = process.is_some_and(|process| process.claim == Claim::Exited);
+            let verdict = standing_observations(&terminal, &self.evidence)
+                .verdict
+                .cloned();
+            (exited, verdict)
         };
         View {
             record: RuntimeRecord {
@@ -169,7 +180,7 @@ impl Locked<'_> {
                     driver_run_id: self.run_record.id.clone(),
                     driver_path: self.run_record.path.clone(),
                 },
-                standing_verdict: self.evidence.standing_verdict.clone(),
+                standing_verdict,
                 judged_through: self.judged.applied,
                 conversation: self.conversation_input.observation.clone(),
                 run_record_extra: RunRecordExtra {

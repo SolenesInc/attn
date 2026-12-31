@@ -423,6 +423,123 @@ fn a_background_approval_after_a_verdict_settles_with_a_new_turn_and_timestamp()
     );
 }
 
+#[test]
+fn a_verdict_arriving_during_an_idle_compaction_stands_after_it_ends() {
+    let mut w = World::with_fake_terminals();
+    let (app, cli) = (w.app(), w.client());
+    let cwd = w.path("shop");
+    let session = w.spawn(&app, CLAUDE, &cwd, |_| {});
+    let terminal = w.fake_terminal(&session);
+    let transcript = w.claude_transcript(&cwd, &terminal);
+    cli.observe_agent_conversation(&terminal, &transcript);
+
+    let asked = w.wall();
+    w.tell_program_status(&terminal, STATE_WORKING, Timestamp::now());
+    cli.update_state(&terminal, STATE_WORKING);
+    let working = app.await_session(&session, |s| s.state == STATE_WORKING);
+
+    w.elapse(Duration::from_secs(1));
+    let replied = w.wall();
+    append_turn(
+        &transcript.path,
+        asked,
+        replied,
+        "turn-1",
+        "Which environment should I target? <!-- attn:state=waiting_input -->",
+    );
+    let verdict = w.pause_at(CLASSIFIER_VERDICT_REACHED);
+    let applied = w.pause_at(CLASSIFIER_VERDICT_APPLIED);
+    w.tell_program_status(&terminal, "done", Timestamp::now());
+    cli.end_turn(&terminal);
+    let held_verdict = verdict.held();
+
+    w.elapse(Duration::from_secs(1));
+    cli.record_compaction(&terminal, true, "auto");
+    w.tell_program_status(&terminal, STATE_WORKING, Timestamp::now());
+
+    held_verdict.release();
+    applied.held().release();
+
+    w.elapse(Duration::from_secs(40));
+    cli.record_compaction(&terminal, false, "auto");
+    w.tell_program_status(&terminal, "done", Timestamp::now());
+
+    let settled = app.await_state_after(&working, |s| s.state != STATE_WORKING);
+    assert_eq!(
+        settled.state, STATE_WAITING_INPUT,
+        "verdict that arrived during idle compaction was dropped: state={}, reason={:?}",
+        settled.state, settled.state_reason
+    );
+    assert_eq!(
+        settled.state_reason.as_deref(),
+        Some("classifier_verdict"),
+        "{settled:?}"
+    );
+}
+
+#[test]
+fn a_restart_while_working_after_a_verdict_does_not_bring_back_waiting() {
+    let mut w = World::with_fake_terminals();
+    let (app, cli) = (w.app(), w.client());
+    let cwd = w.path("shop");
+    let session = w.spawn(&app, CLAUDE, &cwd, |_| {});
+    let terminal = w.fake_terminal(&session);
+    let transcript = w.claude_transcript(&cwd, &terminal);
+    cli.observe_agent_conversation(&terminal, &transcript);
+
+    let asked = w.wall();
+    w.tell_program_status(&terminal, STATE_WORKING, Timestamp::now());
+    cli.update_state(&terminal, STATE_WORKING);
+    app.await_session(&session, |s| s.state == STATE_WORKING);
+
+    w.elapse(Duration::from_secs(1));
+    let replied = w.wall();
+    append_turn(
+        &transcript.path,
+        asked,
+        replied,
+        "turn-1",
+        "Which one? <!-- attn:state=waiting_input -->",
+    );
+    w.tell_program_status(&terminal, "done", Timestamp::now());
+    cli.end_turn(&terminal);
+    let waiting = app.await_session(&session, |s| {
+        s.state == STATE_WAITING_INPUT && s.state_reason.as_deref() == Some("classifier_verdict")
+    });
+
+    w.elapse(Duration::from_secs(2));
+    w.tell_program_status(&terminal, STATE_WORKING, Timestamp::now());
+    let working = app.await_session(&session, |s| {
+        s.state == STATE_WORKING && s.state_updated_at > waiting.state_updated_at
+    });
+
+    w.stop();
+    w.end_hosts();
+    w.elapse(Duration::from_secs(2));
+    w.start();
+
+    let after = w.app();
+    let after_cli = w.client();
+    let revived_terminal = w.fake_terminal(&session);
+    w.tell_program_status(&revived_terminal, "done", Timestamp::now());
+    let settled = after.await_shown(&session, |s| {
+        (s.state == STATE_IDLE || s.state == STATE_WAITING_INPUT)
+            && s.state_updated_at > working.state_updated_at
+    });
+    let shown = queried_session(&after_cli, &session);
+    assert_eq!(
+        settled.state, STATE_IDLE,
+        "superseded waiting verdict came back after restarting while working: settled=(state={}, reason={:?}) shown=(state={}, reason={:?})",
+        settled.state, settled.state_reason, shown.state, shown.state_reason
+    );
+    assert_eq!(shown.state, STATE_IDLE, "{shown:?}");
+    assert_ne!(
+        shown.state_reason.as_deref(),
+        Some("classifier_verdict"),
+        "{shown:?}"
+    );
+}
+
 fn append_turn(path: &str, asked: Timestamp, replied: Timestamp, id: &str, text: &str) {
     let mut file = OpenOptions::new()
         .create(true)

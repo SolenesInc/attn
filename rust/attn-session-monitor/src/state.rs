@@ -223,12 +223,15 @@ impl Locked<'_> {
             return false;
         }
         if change.state == STATE_RECOVERABLE {
-            StandingVerdict::preserve_waiting(
-                &mut self.evidence.standing_verdict,
+            let mut standing = self.standing_verdict();
+            if StandingVerdict::preserve_waiting(
+                &mut standing,
                 &previous,
                 prior_since,
                 &prior_failure,
-            );
+            ) {
+                self.evidence.standing_verdict = standing;
+            }
         }
         let linked = matches!(change.cause, Cause::LinkTurn(_));
         if linked && self.state.state == STATE_WORKING {
