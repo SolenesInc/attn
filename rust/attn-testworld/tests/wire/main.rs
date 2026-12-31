@@ -80,6 +80,7 @@ mod tended_seeds;
 mod tender_resumes;
 mod terminal_model;
 mod tile_wait_outpost;
+mod unambiguous_references;
 mod unapplied_verdicts;
 mod uninstalled_plugins;
 mod unknown_arguments;

@@ -435,15 +435,20 @@ impl Daemon {
     ) {
         let slugs = m.slugs.unwrap_or_default();
         let found = match self.look_up_seeds(&from.profile, &m.ids, &slugs).await {
-            Ok((read, found)) => Ok(self.seeds_with_bodies(&read, &found).await),
+            Ok(found) => {
+                let seeds = self.seeds_with_bodies(&found.read, &found.seeds).await;
+                Ok((seeds, found.resolved_slugs))
+            }
             Err(err) => Err(err),
         };
-        let (seeds, error) = outcome(found);
+        let (found, error) = outcome(found);
+        let (seeds, resolved_slugs) = found.unzip();
         let reply = GardenSeedsLookupResultMessage {
             event: "garden_seeds_lookup_result".into(),
             request_id: m.request_id,
             success: error.is_none(),
             seeds: seeds.unwrap_or_default(),
+            resolved_slugs,
             error,
         };
         self.send_to_client(&from.client, &reply);

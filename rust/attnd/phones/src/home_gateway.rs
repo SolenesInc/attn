@@ -51,6 +51,7 @@ use attnd_base::phones::home_gateway_commands::{
 };
 use attnd_base::repositories::ws_pr::{AUTHOR_MUTE_CHANGED, REPO_MUTE_CHANGED};
 use attnd_base::sessions::launch_request::name_after_repository;
+use attnd_base::sessions::session_resolve::NotOneSession;
 use attnd_macros::methods;
 use attnd_state::agents::chat_watch::ChatWatches;
 use attnd_state::daemon::Daemon;
@@ -970,8 +971,22 @@ impl Daemon {
                 closed.push(id);
             }
         }
+        let mut resolved = Vec::new();
+        let mut error = None;
+        for r#ref in asked.refs {
+            match self.resolve_session(&r#ref, &conn.phone.profile_id).await {
+                Ok(found) => resolved.push(HomeGatewayResolvedRef {
+                    r#ref,
+                    session_id: found.id,
+                }),
+                Err(NotOneSession::Failed(err)) => error = Some(err.to_string()),
+                Err(_) => {}
+            }
+        }
         conn.send(&HomeGatewaySessionsClosedResult {
             request_id: asked.request_id,
+            resolved: error.is_none().then_some(resolved),
+            error,
             closed,
             workers,
             logos,

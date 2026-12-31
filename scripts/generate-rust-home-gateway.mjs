@@ -54,7 +54,7 @@ function renderStruct(name, schema) {
     const dep = deprecatedAttr(fieldDeprecations?.get(field), '        ');
     const type = rustType(schema.properties[field], name, field);
     if (required.has(field)) return `${dep}        pub ${fieldName(field)}: ${type},`;
-    const empty = emptyOf(type);
+    const empty = schema.properties[field]['x-keeps-empty'] ? null : emptyOf(type);
     return `${dep}        #[serde(skip_serializing_if = "${empty ?? 'Option::is_none'}")]\n        pub ${fieldName(field)}: ${empty ? type : `Option<${type}>`},`;
   });
   const structDep = deprecatedAttr(deprecations.models.get(name), '    ');

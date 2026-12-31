@@ -445,6 +445,9 @@
       "runs_at": {
         "$ref": "HomeGatewayAskPlace.json"
       },
+      "seed_id": {
+        "type": "string"
+      },
       "seed_slug": {
         "type": "string"
       },
@@ -4279,6 +4282,36 @@
     ],
     "type": "object"
   },
+  "HomeGatewayResolvedRef": {
+    "properties": {
+      "ref": {
+        "type": "string"
+      },
+      "session_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "ref",
+      "session_id"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayResolvedSlug": {
+    "properties": {
+      "seed_id": {
+        "type": "string"
+      },
+      "slug": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "slug",
+      "seed_id"
+    ],
+    "type": "object"
+  },
   "HomeGatewaySeed": {
     "properties": {
       "checks": {
@@ -4703,6 +4736,13 @@
       },
       "request_id": {
         "type": "string"
+      },
+      "resolved_slugs": {
+        "items": {
+          "$ref": "HomeGatewayResolvedSlug.json"
+        },
+        "type": "array",
+        "x-keeps-empty": true
       },
       "seeds": {
         "items": {
@@ -5179,6 +5219,12 @@
         },
         "type": "array"
       },
+      "refs": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
       "request_id": {
         "type": "string"
       }
@@ -5213,6 +5259,13 @@
       },
       "request_id": {
         "type": "string"
+      },
+      "resolved": {
+        "items": {
+          "$ref": "HomeGatewayResolvedRef.json"
+        },
+        "type": "array",
+        "x-keeps-empty": true
       },
       "workers": {
         "items": {

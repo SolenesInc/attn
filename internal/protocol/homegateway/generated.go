@@ -264,6 +264,9 @@ type HomeGatewayAsk struct {
 	// RunsAt corresponds to the JSON schema field "runs_at".
 	RunsAt *HomeGatewayAskPlace `json:"runs_at,omitempty,omitzero"`
 
+	// SeedID corresponds to the JSON schema field "seed_id".
+	SeedID *string `json:"seed_id,omitempty,omitzero"`
+
 	// SeedSlug corresponds to the JSON schema field "seed_slug".
 	SeedSlug *string `json:"seed_slug,omitempty,omitzero"`
 
@@ -2552,6 +2555,22 @@ type HomeGatewayRefused struct {
 	Message string `json:"message"`
 }
 
+type HomeGatewayResolvedRef struct {
+	// Ref corresponds to the JSON schema field "ref".
+	Ref string `json:"ref"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID string `json:"session_id"`
+}
+
+type HomeGatewayResolvedSlug struct {
+	// SeedID corresponds to the JSON schema field "seed_id".
+	SeedID string `json:"seed_id"`
+
+	// Slug corresponds to the JSON schema field "slug".
+	Slug string `json:"slug"`
+}
+
 type HomeGatewaySeed struct {
 	// Checks corresponds to the JSON schema field "checks".
 	Checks *HomeGatewayCheckTally `json:"checks,omitempty,omitzero"`
@@ -2811,6 +2830,9 @@ type HomeGatewaySeedLookupResult struct {
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
+
+	// ResolvedSlugs corresponds to the JSON schema field "resolved_slugs".
+	ResolvedSlugs []HomeGatewayResolvedSlug `json:"resolved_slugs,omitempty,omitzero"`
 
 	// Seeds corresponds to the JSON schema field "seeds".
 	Seeds []HomeGatewaySeed `json:"seeds"`
@@ -3129,6 +3151,9 @@ type HomeGatewaySessionsClosed struct {
 	// Ids corresponds to the JSON schema field "ids".
 	Ids []string `json:"ids"`
 
+	// Refs corresponds to the JSON schema field "refs".
+	Refs []string `json:"refs,omitempty,omitzero"`
+
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
 }
@@ -3148,6 +3173,9 @@ type HomeGatewaySessionsClosedResult struct {
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
+
+	// Resolved corresponds to the JSON schema field "resolved".
+	Resolved []HomeGatewayResolvedRef `json:"resolved,omitempty,omitzero"`
 
 	// Workers corresponds to the JSON schema field "workers".
 	Workers []HomeGatewayClosedWorker `json:"workers,omitempty,omitzero"`

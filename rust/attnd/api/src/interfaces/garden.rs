@@ -5,9 +5,7 @@ use attn_documents::attndoc::Doc;
 use attn_foundation::command::Caller;
 use attn_foundation::setting::Setting;
 use attn_foundation::who::{Actor, Address, Party};
-use attn_garden::garden::{
-    Execution, Moment, Note, Seed, SeedBody, Seeds, Standing, Wait, WaitEnd,
-};
+use attn_garden::garden::{Execution, Moment, Note, Seed, SeedBody, Standing, Wait, WaitEnd};
 use attn_garden::inbox::Item;
 use attn_garden::profiles::Profile;
 use attn_git::worktree_maintenance::ForegroundProtection;
@@ -29,7 +27,7 @@ use attnd_base::garden::notes::NewNote;
 use attnd_base::garden::parties::Parties;
 use attnd_base::garden::places::Place;
 use attnd_base::garden::planting::{NewSeed, Planted};
-use attnd_base::garden::read::GardenRead;
+use attnd_base::garden::read::{GardenRead, SeedsFound};
 use attnd_base::garden::resume::{Admitted, ResumeCause, ResumeError, SeedResumed};
 use attnd_base::garden::roles::GardenRoles;
 use attnd_base::garden::scope::Scope;
@@ -136,7 +134,7 @@ pub trait GardenInterface {
         profile: &str,
         ids: &[String],
         slugs: &[String],
-    ) -> Result<(GardenRead, Seeds)>;
+    ) -> Result<SeedsFound>;
     async fn parties_now(&self) -> Parties;
     fn machine_id_of(&self, id: &str) -> String;
     async fn place(&self, machine: &str, path: &str) -> Place;

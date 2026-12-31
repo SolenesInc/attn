@@ -10189,6 +10189,9 @@ type GardenSeedsLookupResultMessage struct {
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
 
+	// ResolvedSlugs corresponds to the JSON schema field "resolved_slugs".
+	ResolvedSlugs []ResolvedSlug `json:"resolved_slugs,omitempty,omitzero"`
+
 	// Seeds corresponds to the JSON schema field "seeds".
 	Seeds []Seed `json:"seeds"`
 
@@ -17108,6 +17111,14 @@ type ResolvedSession struct {
 
 	// Ref corresponds to the JSON schema field "ref".
 	Ref string `json:"ref"`
+}
+
+type ResolvedSlug struct {
+	// SeedID corresponds to the JSON schema field "seed_id".
+	SeedID string `json:"seed_id"`
+
+	// Slug corresponds to the JSON schema field "slug".
+	Slug string `json:"slug"`
 }
 
 type Response struct {

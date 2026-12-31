@@ -7,7 +7,7 @@ use crate::wire_types::{wire_enum, wire_scalar};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "9411dcfc2e6a";
+pub const PROTOCOL_VERSION: &str = "16e87bee9d3d";
 pub const MODULE_API_OLDEST: i64 = 1;
 pub const MODULE_API_NEWEST: i64 = 3;
 
@@ -13899,6 +13899,8 @@ pub struct GardenSeedsLookupResultMessage {
     pub error: Option<String>,
     pub event: String,
     pub request_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resolved_slugs: Option<Vec<ResolvedSlug>>,
     pub seeds: Vec<Seed>,
     pub success: bool,
 }
@@ -13909,13 +13911,14 @@ impl Default for GardenSeedsLookupResultMessage {
             error: Default::default(),
             event: "garden_seeds_lookup_result".to_string(),
             request_id: Default::default(),
+            resolved_slugs: Default::default(),
             seeds: Default::default(),
             success: Default::default(),
         }
     }
 }
 
-read_object!(GardenSeedsLookupResultMessage requires [1, 2, 3, 4] reads [0 "error" error plain, 1 "event" event required, 2 "request_id" request_id required, 3 "seeds" seeds many, 4 "success" success required]);
+read_object!(GardenSeedsLookupResultMessage requires [1, 2, 4, 5] reads [0 "error" error plain, 1 "event" event required, 2 "request_id" request_id required, 3 "resolved_slugs" resolved_slugs many_or_none, 4 "seeds" seeds many, 5 "success" success required]);
 
 impl GardenSeedsLookupResultMessage {
     #[must_use]
@@ -23317,6 +23320,13 @@ pub struct ResolvedSession {
 }
 
 read_object!(ResolvedSession requires [0, 1] reads [0 "closed" closed required, 1 "ref" r#ref required]);
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct ResolvedSlug {
+    pub seed_id: String,
+    pub slug: String,
+}
+
+read_object!(ResolvedSlug requires [0, 1] reads [0 "seed_id" seed_id required, 1 "slug" slug required]);
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Response {
     #[serde(skip_serializing_if = "Option::is_none")]

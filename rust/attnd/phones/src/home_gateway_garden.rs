@@ -410,11 +410,17 @@ impl Daemon {
         let profile = &conn.phone.profile_id;
         match self.look_up_seeds(profile, &asked.ids, &asked.slugs).await {
             Err(err) => result.error = Some(err.to_string()),
-            Ok((read, found)) => {
-                for seed in found {
-                    let seed = self.home_gateway_seed(&read, &seed, conn.api()).await;
+            Ok(found) => {
+                for seed in &found.seeds {
+                    let seed = self.home_gateway_seed(&found.read, seed, conn.api()).await;
                     result.seeds.push(seed);
                 }
+                let resolved = found.resolved_slugs.into_iter();
+                let resolved = resolved.map(|of| HomeGatewayResolvedSlug {
+                    slug: of.slug,
+                    seed_id: of.seed_id,
+                });
+                result.resolved_slugs = Some(resolved.collect());
             }
         }
         conn.send(&result).await

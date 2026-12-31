@@ -10616,12 +10616,21 @@ model GardenSeedsLookupMessage {
   "slugs"?: string[];
 }
 
+// The one seed of the profile that has the slug.
+model ResolvedSlug {
+  "slug": string;
+  "seed_id": string;
+}
+
+// `seeds` holds the newest seed of a slug that several share. `resolved_slugs` is present, even
+// when empty, on success, and a requested slug absent from it names no seed or several.
 model GardenSeedsLookupResultMessage {
   "event": "garden_seeds_lookup_result";
   "request_id": string;
   "success": boolean;
   "error"?: string;
   "seeds": Seed[];
+  "resolved_slugs"?: ResolvedSlug[];
 }
 
 // The selected profile's whole push window, sent when a client connects or

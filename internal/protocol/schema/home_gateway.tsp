@@ -84,10 +84,12 @@ using TypeSpec.JsonSchema;
 // Since api 61, the phone reads a chat's models and agents with chat_models and
 // switches them with chat_model.
 // Since api 62, the phone draws modules that need module API 3.
+// Since api 63, seed_lookup_result and sessions_closed_result say which slugs and
+// session references name one item alone, and an ask carries its seed's id.
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 62;
+const HOME_GATEWAY_API_VERSION = 63;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -280,6 +282,16 @@ model HomeGatewaySessionsClosed {
   cmd: "sessions_closed";
   request_id: string;
   ids: string[];
+  // Since api 63: short ids, whole ids or prefixes of one, of open and closed
+  // sessions. They are answered in resolved alone.
+  refs?: string[];
+}
+
+// Since api 63: the one session of the paired profile that a reference names. An
+// open session goes before the closed ones that the reference also names.
+model HomeGatewayResolvedRef {
+  ref: string;
+  session_id: string;
 }
 
 // Since api 53: a closed session that a bot started, and the seed that it worked on.
@@ -302,6 +314,10 @@ model HomeGatewaySessionsClosedResult {
   closed: string[];
   workers?: HomeGatewayClosedWorker[];
   logos?: HomeGatewayClosedLogo[];
+  // Since api 63: present, even when empty, on success. A reference of refs
+  // absent from it names no session or several.
+  @extension("x-keeps-empty", true)
+  resolved?: HomeGatewayResolvedRef[];
   error?: string;
 }
 
@@ -1031,6 +1047,9 @@ model HomeGatewayAsk {
   created_at: utcDateTime;
   seed_slug?: string;
   seed_title?: string;
+  // Since api 63: the seed that seed_slug and seed_title describe, also on an
+  // ask that is too large for one frame.
+  seed_id?: string;
   crew_member?: string;
   chief?: boolean;
   re?: HomeGatewayAskThread;
@@ -2299,11 +2318,21 @@ model HomeGatewaySeedLookup {
   slugs?: string[];
 }
 
+// Since api 63: the one seed of the paired profile that has the slug.
+model HomeGatewayResolvedSlug {
+  slug: string;
+  seed_id: string;
+}
+
 // error is absent on success.
 model HomeGatewaySeedLookupResult {
   event: "seed_lookup_result";
   request_id: string;
   seeds: HomeGatewaySeed[];
+  // Since api 63: present, even when empty, on success. A slug of slugs absent
+  // from it names no seed or several.
+  @extension("x-keeps-empty", true)
+  resolved_slugs?: HomeGatewayResolvedSlug[];
   error?: string;
 }
 

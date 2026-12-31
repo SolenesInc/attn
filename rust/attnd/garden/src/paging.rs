@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 use std::time::SystemTime;
 
@@ -8,7 +8,7 @@ use attn_protocol::go_values::{
 };
 use attn_protocol::{
     GardenBedClosedTally, GardenClosedCounts, GardenClosedTally, GardenSeedsPageMessage,
-    GardenSeedsPageResultMessage,
+    GardenSeedsPageResultMessage, ResolvedSlug,
 };
 use attn_rt::docstore::DocError;
 use attn_rt::golang;
@@ -17,7 +17,7 @@ use attn_rt::golang::text::to_lower;
 
 use crate::prelude::*;
 use attnd_base::garden::error::{Error, Result};
-use attnd_base::garden::read::GardenRead;
+use attnd_base::garden::read::{GardenRead, SeedsFound};
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::garden::seeds::{GardenSeeds, Stamp};
@@ -256,13 +256,13 @@ impl Daemon {
         Ok(reply)
     }
 
-    /// The seeds of a profile that ids and slugs name, with the garden that they are in.
+    /// The seeds of a profile that ids and slugs name. A slug that several share names the newest.
     pub async fn look_up_seeds(
         &self,
         profile: &str,
         ids: &[String],
         slugs: &[String],
-    ) -> Result<(GardenRead, Seeds)> {
+    ) -> Result<SeedsFound> {
         let asked = (ids.len() + slugs.len()) as i64;
         if profile.is_empty() || asked == 0 {
             return Ok(Default::default());
@@ -277,7 +277,8 @@ impl Daemon {
             all => all?,
         };
         let mut named: Vec<String> = ids.iter().map(|id| id.trim().to_string()).collect();
-        named.extend(newest_with_slugs(&all, profile, slugs));
+        let by_slug = namesakes(&all, profile, slugs);
+        named.extend(by_slug.values().map(|held| held.newest.to_owned()));
         let mut seen = HashSet::new();
         named.retain(|id| {
             let seed = all.plots.seed(id);
@@ -290,26 +291,52 @@ impl Daemon {
             Err(err) if err.is_undeclared() => return Ok(Default::default()),
             read => read?,
         };
-        let found = named.iter().filter_map(|id| read.plots().seed(id));
-        let found = found.cloned().collect();
-        Ok((read, found))
+        let seeds = named.iter().filter_map(|id| read.plots().seed(id));
+        let seeds = seeds.cloned().collect();
+        let alone = by_slug.iter().filter(|(_, held)| !held.is_shared);
+        let resolved_slugs = alone.map(|(slug, held)| ResolvedSlug {
+            slug: (*slug).into(),
+            seed_id: held.newest.into(),
+        });
+        Ok(SeedsFound {
+            resolved_slugs: resolved_slugs.collect(),
+            read,
+            seeds,
+        })
     }
 }
 
-fn newest_with_slugs(all: &GardenSeeds, profile: &str, slugs: &[String]) -> Vec<String> {
+/// The seeds of a profile that have one slug.
+struct Namesakes<'a> {
+    newest: &'a str,
+    created_at: SystemTime,
+    is_shared: bool,
+}
+
+fn namesakes<'a>(
+    all: &'a GardenSeeds,
+    profile: &str,
+    slugs: &[String],
+) -> BTreeMap<&'a str, Namesakes<'a>> {
     let wanted: HashSet<&str> = slugs.iter().map(|slug| slug.trim()).collect();
-    let mut newest: HashMap<&str, (SystemTime, &str)> = HashMap::new();
+    let mut by_slug: BTreeMap<&str, Namesakes> = BTreeMap::new();
     let named = all.seeds.iter().filter(|seed| {
         seed.profile_id == profile
             && !seed.step_slug.is_empty()
             && wanted.contains(&seed.step_slug[..])
     });
     for seed in named {
-        let created = all.stamps[&seed.id].created_at;
-        let held = newest.get(&seed.step_slug[..]);
-        if held.is_none_or(|(at, _)| created > *at) {
-            newest.insert(&seed.step_slug, (created, &seed.id));
+        let created_at = all.stamps[&seed.id].created_at;
+        let held = by_slug.entry(&seed.step_slug);
+        let held = held.and_modify(|held| held.is_shared = true);
+        let held = held.or_insert(Namesakes {
+            newest: &seed.id,
+            created_at,
+            is_shared: false,
+        });
+        if created_at > held.created_at {
+            (held.newest, held.created_at) = (&seed.id, created_at);
         }
     }
-    newest.into_values().map(|(_, id)| id.into()).collect()
+    by_slug
 }

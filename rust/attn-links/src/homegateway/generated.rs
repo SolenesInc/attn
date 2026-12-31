@@ -9,7 +9,7 @@ use attn_rt::gojson;
 use serde::Serialize;
 use serde_json::Value;
 
-pub const API_VERSION: i64 = 62;
+pub const API_VERSION: i64 = 63;
 pub const OLDEST_API_VERSION: i64 = 10;
 
 pub type HomeGatewayActionOutcome = String;
@@ -366,6 +366,8 @@ gojson::from_json! {
         pub routine: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         pub runs_at: Option<HomeGatewayAskPlace>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub seed_id: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         pub seed_slug: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -1794,6 +1796,18 @@ gojson::from_json! {
     }
 
     #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayResolvedRef {
+        pub r#ref: String,
+        pub session_id: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayResolvedSlug {
+        pub seed_id: String,
+        pub slug: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
     pub struct HomeGatewaySeed {
         #[serde(skip_serializing_if = "Option::is_none")]
         pub checks: Option<HomeGatewayCheckTally>,
@@ -1936,6 +1950,8 @@ gojson::from_json! {
         pub error: Option<String>,
         pub event: String,
         pub request_id: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub resolved_slugs: Option<Vec<HomeGatewayResolvedSlug>>,
         pub seeds: Vec<HomeGatewaySeed>,
     }
 
@@ -2106,6 +2122,8 @@ gojson::from_json! {
     pub struct HomeGatewaySessionsClosed {
         pub cmd: String,
         pub ids: Vec<String>,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        pub refs: Vec<String>,
         pub request_id: String,
     }
 
@@ -2118,6 +2136,8 @@ gojson::from_json! {
         #[serde(skip_serializing_if = "Vec::is_empty")]
         pub logos: Vec<HomeGatewayClosedLogo>,
         pub request_id: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub resolved: Option<Vec<HomeGatewayResolvedRef>>,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         pub workers: Vec<HomeGatewayClosedWorker>,
     }
@@ -2539,6 +2559,8 @@ gojson::to_json!(HomeGatewayPushPrefsSet);
 gojson::to_json!(HomeGatewayPushPrefsSetResult);
 gojson::to_json!(HomeGatewayPushRules);
 gojson::to_json!(HomeGatewayRefused);
+gojson::to_json!(HomeGatewayResolvedRef);
+gojson::to_json!(HomeGatewayResolvedSlug);
 gojson::to_json!(HomeGatewaySeed);
 gojson::to_json!(HomeGatewaySeedBlockToggle);
 gojson::to_json!(HomeGatewaySeedBodyChunk);

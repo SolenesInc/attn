@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use attn_garden::garden::{PlotTree, Seeds};
-use attn_protocol::SeedPlotProgress;
+use attn_protocol::{ResolvedSlug, SeedPlotProgress};
 use attn_rt::golang;
 use attn_store::WatchedPullRequest;
 
@@ -18,6 +18,15 @@ pub struct GardenRead {
     pub beds: Arc<GardenBeds>,
     pub ready: HashSet<String>,
     pub watches: HashMap<String, Vec<WatchedPullRequest>>,
+}
+
+/// The seeds that a lookup found, with the garden that they are in.
+#[derive(Default)]
+pub struct SeedsFound {
+    pub read: GardenRead,
+    pub seeds: Seeds,
+    /// The slugs asked for that one seed of the profile has alone.
+    pub resolved_slugs: Vec<ResolvedSlug>,
 }
 
 impl GardenRead {
