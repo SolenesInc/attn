@@ -105,8 +105,6 @@ pub const RECOVER: Order = &[
     (ReconcileOutpostCommandTerminals, Always),
     (ResumeLaunches, AtHome),
     (UpgradeStaleTerminals, Always),
-    (ResolveDueMonitors, Always),
-    (RunSessionResolver, Always),
     (ValidateSharedPtyHost, Always),
     (RecoverInboxAfterRestart, AtHome),
     (AwaitGitHubCli, Always),

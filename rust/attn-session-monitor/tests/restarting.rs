@@ -18,7 +18,6 @@ async fn restarting_an_exited_monitor_never_resolves_the_previous_runs_exit() {
     };
     assert!(session.monitor.report_exit(exit).await);
     session.monitor.record_process_exit().await;
-    session.registry.resolve_due(now).await;
     assert_eq!(
         session
             .world
@@ -46,11 +45,11 @@ async fn restarting_an_exited_monitor_never_resolves_the_previous_runs_exit() {
     let restarting = session.monitor.restart(launch, Evidence::default());
     let resolving = async {
         gate.reached().await;
-        session.registry.resolve_due(now).await;
+        session.monitor.recompute().await;
         gate.open();
     };
     tokio::join!(restarting, resolving);
-    session.registry.resolve_due(now).await;
+    session.monitor.recompute().await;
 
     let shown = session.world.shown.lock();
     assert!(

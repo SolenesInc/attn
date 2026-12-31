@@ -11,14 +11,14 @@ use attn_protocol::go_values::{
     STATE_IDLE, STATE_PENDING_APPROVAL, STATE_WAITING_INPUT, STATE_WORKING,
 };
 use attn_testworld::{
-    CLAUDE, CODEX, Client, OPENCODE, World, await_successor, queried_session, register_sessions,
-    settle_turn,
+    CLAUDE, CODEX, OPENCODE, World, await_successor, queried_session, settle_turn,
 };
 use jiff::Timestamp;
 use serde_json::json;
 
 const CONVERSATION_DECISION: &str = "conversation-decision";
-const SESSION_RESOLVER_PASS: &str = "session-resolver-pass";
+const MONITOR_WORKING_PUBLISHING: &str = "monitor-working-publishing";
+const PROGRAM_SETTLED_RECORDED: &str = "program-settled-recorded";
 const CLASSIFIER_VERDICT_REACHED: &str = "classifier-verdict-reached";
 const CLASSIFIER_VERDICT_APPLIED: &str = "classifier-verdict-applied";
 
@@ -32,25 +32,20 @@ fn an_agent_whose_question_was_judged_just_before_the_daemon_ended_is_owed_a_tur
     run.prompted();
     run.reply("The field is in. <!-- attn:state=waiting_input -->");
     app.await_session(&first, |s| s.turn_owed == Some(true));
-    let terminal = app.terminal(&first);
 
     let decision = w.pause_at(CONVERSATION_DECISION);
     app.type_line(&first, "/clear");
     run.prompted();
     let _undecided = decision.held();
-    let resolver = w.pause_at(SESSION_RESOLVER_PASS);
     app.type_line(&first, "fix the cart total");
     run.prompted();
-    let _unresolved = resolver.held();
     let verdict = w.pause_at(CLASSIFIER_VERDICT_APPLIED);
     run.reply("With or without tax? <!-- attn:state=waiting_input -->");
     let _judged = verdict.held();
-    save_the_undecided_conversation(&w, &terminal);
     w.kill();
 
     w.start();
     let app = w.app();
-    resolver.held().release();
     decision.held().release();
     let next = await_successor(&app, &first);
     let waits = app.await_session(&next.id, |s| s.state == STATE_WAITING_INPUT);
@@ -64,8 +59,6 @@ fn a_late_verdict_from_an_earlier_turn_does_not_answer_the_next_turns_stop() {
     let cwd = w.path("shop");
     let session = w.spawn(&app, CLAUDE, &cwd, |_| {});
     let terminal = w.fake_terminal(&session);
-    register_sessions(&w, &cli, &["probe"]);
-    let probe = w.terminal("probe");
     let transcript = w.claude_transcript(&cwd, &terminal);
     cli.observe_agent_conversation(&terminal, &transcript);
 
@@ -115,7 +108,6 @@ fn a_late_verdict_from_an_earlier_turn_does_not_answer_the_next_turns_stop() {
     cli.end_turn(&terminal);
     let second_verdict = verdicts.held();
 
-    flush_resolver(&w, &cli, &probe);
     assert_eq!(
         queried_session(&cli, &session).state,
         STATE_WORKING,
@@ -134,8 +126,6 @@ fn a_late_verdict_finishing_after_the_next_stop_keeps_that_stops_classification_
     let cwd = w.path("shop");
     let session = w.spawn(&app, CLAUDE, &cwd, |_| {});
     let terminal = w.fake_terminal(&session);
-    register_sessions(&w, &cli, &["probe"]);
-    let probe = w.terminal("probe");
     let transcript = w.claude_transcript(&cwd, &terminal);
     cli.observe_agent_conversation(&terminal, &transcript);
 
@@ -185,7 +175,6 @@ fn a_late_verdict_finishing_after_the_next_stop_keeps_that_stops_classification_
     first_verdict.release();
     applied.held().release();
 
-    flush_resolver(&w, &cli, &probe);
     assert_eq!(
         queried_session(&cli, &session).state,
         STATE_WORKING,
@@ -201,8 +190,6 @@ fn a_late_verdict_finishing_after_the_next_stop_keeps_that_stops_classification_
 fn an_opencode_turn_waits_for_its_own_verdict_when_an_earlier_turns_verdict_finishes_late() {
     let mut w = World::new(&[OPENCODE]);
     let (app, cli) = (w.app(), w.client());
-    register_sessions(&w, &cli, &["probe"]);
-    let probe = w.terminal("probe");
     let session = w.spawn(&app, OPENCODE, &w.path("shop"), |_| {});
     let _ = app.terminal(&session);
 
@@ -227,7 +214,6 @@ fn an_opencode_turn_waits_for_its_own_verdict_when_an_earlier_turns_verdict_fini
     first_verdict.release();
     applied.held().release();
 
-    flush_resolver(&w, &cli, &probe);
     assert_eq!(
         queried_session(&cli, &session).state,
         STATE_WORKING,
@@ -243,8 +229,6 @@ fn an_opencode_turn_waits_for_its_own_verdict_when_an_earlier_turns_verdict_fini
 fn a_codex_turn_waits_for_its_own_verdict_when_an_earlier_turns_verdict_finishes_late() {
     let mut w = World::new(&[CODEX]);
     let (app, cli) = (w.app(), w.client());
-    register_sessions(&w, &cli, &["probe"]);
-    let probe = w.terminal("probe");
     let shop = w.path("shop");
     w.set_codex_folder_trust(&shop, "trusted");
     let session = w.spawn(&app, CODEX, &shop, |_| {});
@@ -272,7 +256,6 @@ fn a_codex_turn_waits_for_its_own_verdict_when_an_earlier_turns_verdict_finishes
     first_verdict.release();
     applied.held().release();
 
-    flush_resolver(&w, &cli, &probe);
     assert_eq!(
         queried_session(&cli, &session).state,
         STATE_WORKING,
@@ -540,6 +523,153 @@ fn a_restart_while_working_after_a_verdict_does_not_bring_back_waiting() {
     );
 }
 
+#[test]
+fn a_stop_with_background_work_and_a_fast_run_emit_no_spurious_intermediate_states() {
+    let mut w = World::new(&[CLAUDE]);
+    let (app, cli) = (w.app(), w.client());
+    let session = w.spawn(&app, CLAUDE, &w.path("shop"), |_| {});
+    let terminal = app.terminal(&session);
+    let run = w.launched(&session);
+    app.await_session(&session, |s| s.state == STATE_IDLE);
+    settle_turn(&app, &session);
+    app.await_session(&session, |s| {
+        s.state == STATE_IDLE && !s.turn_owed.unwrap_or(false)
+    });
+
+    app.type_line(&session, "start the watcher");
+    run.prompted();
+    app.await_session(&session, |s| s.state == STATE_WORKING);
+
+    let bg_watcher = w.app();
+    let applied = w.pause_at(CLASSIFIER_VERDICT_APPLIED);
+    run.reply_leaving_background_work("Watcher running in background.", "watch tests");
+    applied.held().release();
+    let parked = bg_watcher.await_session(&session, |s| {
+        s.state == STATE_WORKING && s.state_reason.as_deref() == Some("background_work")
+    });
+    assert_ne!(parked.turn_owed, Some(true), "{parked:?}");
+    let bg_frames = bg_watcher.session_history(&session);
+    assert!(
+        bg_frames
+            .iter()
+            .all(|s| s.state == STATE_WORKING && s.turn_owed != Some(true)),
+        "stop with background work emitted a spurious intermediate frame: {bg_frames:?}"
+    );
+
+    app.type_line(&session, "finish up");
+    run.prompted();
+    run.reply("All done. <!-- attn:state=idle -->");
+    let owed = app.await_session(&session, |s| {
+        s.state == STATE_IDLE && s.turn_owed == Some(true)
+    });
+    settle_turn(&app, &session);
+    let settled = app.await_session(&session, |s| {
+        s.state == STATE_IDLE && s.state_since == owed.state_since && !s.turn_owed.unwrap_or(false)
+    });
+
+    let fast_watcher = w.app();
+    let publishing = w.pause_at(MONITOR_WORKING_PUBLISHING);
+    let classifying = w.pause_at(CLASSIFIER_VERDICT_REACHED);
+    let applied = w.pause_at(CLASSIFIER_VERDICT_APPLIED);
+    let working_cli = w.client();
+    let working_terminal = terminal.clone();
+    let working_thread = std::thread::spawn(move || {
+        working_cli.update_state(&working_terminal, STATE_WORKING);
+    });
+    let held_working = publishing.held();
+
+    app.type_line(&session, "quick question");
+    run.prompted();
+    let ended = w.pause_at(PROGRAM_SETTLED_RECORDED);
+    run.reply("Fast answer. <!-- attn:state=idle -->");
+    ended.held().release();
+    let verdict = classifying.held();
+    held_working.release();
+    working_thread.join().unwrap();
+    assert_eq!(
+        queried_session(&cli, &session).state,
+        STATE_IDLE,
+        "fast run flashed working while verdict was pending"
+    );
+
+    w.elapse(Duration::from_secs(1));
+    verdict.release();
+    applied.held().release();
+    let answered =
+        fast_watcher.await_state_after(&settled, |s| s.state_since != settled.state_since);
+    assert_eq!(answered.state, STATE_IDLE, "{answered:?}");
+    assert_eq!(answered.turn_owed, Some(true), "{answered:?}");
+    let fast_frames = fast_watcher.session_history(&session);
+    assert!(
+        fast_frames.iter().all(|s| s.state != STATE_WORKING),
+        "fast run emitted a working frame to the app: {fast_frames:?}"
+    );
+}
+
+#[test]
+fn a_held_verdict_persisted_before_restart_opens_the_turn_once_without_rejudging() {
+    let mut w = World::with_fake_terminals();
+    let (app, cli) = (w.app(), w.client());
+    let cwd = w.path("shop");
+    let session = w.spawn(&app, CLAUDE, &cwd, |_| {});
+    let terminal = w.fake_terminal(&session);
+    let transcript = w.claude_transcript(&cwd, &terminal);
+    cli.observe_agent_conversation(&terminal, &transcript);
+
+    let asked = w.wall();
+    w.tell_program_status(&terminal, STATE_WORKING, Timestamp::now());
+    cli.update_state(&terminal, STATE_WORKING);
+    app.await_session(&session, |s| s.state == STATE_WORKING);
+
+    w.elapse(Duration::from_secs(1));
+    let replied = w.wall();
+    append_turn(
+        &transcript.path,
+        asked,
+        replied,
+        "turn-1",
+        "Deploy to staging? <!-- attn:state=waiting_input -->",
+    );
+    w.tell_program_status(&terminal, "done", Timestamp::now());
+    cli.update_state(&terminal, STATE_PENDING_APPROVAL);
+    app.await_session(&session, |s| s.state == STATE_PENDING_APPROVAL);
+
+    let applied = w.pause_at(CLASSIFIER_VERDICT_APPLIED);
+    cli.end_turn(&terminal);
+    applied.held().release();
+    w.settle();
+    assert_eq!(
+        queried_session(&cli, &session).state,
+        STATE_PENDING_APPROVAL,
+        "verdict must stay held behind pending_approval before restart"
+    );
+
+    w.kill();
+    w.end_hosts();
+    w.elapse(Duration::from_secs(5));
+    w.start();
+    let after = w.app();
+    let after_cli = w.client();
+    let revived = after.await_session(&session, |s| {
+        s.state == STATE_WAITING_INPUT && s.state_reason.as_deref() == Some("classifier_verdict")
+    });
+    assert_eq!(revived.turn_owed, Some(true), "{revived:?}");
+    w.advance(Duration::from_secs(10));
+    let log = std::fs::read_to_string(w.data().join("daemon.log")).unwrap();
+    let judged_count = log
+        .matches("classifySessionState: calling classifier")
+        .count();
+    assert_eq!(
+        judged_count, 1,
+        "reply must not be judged again after restart (judged {judged_count} times)"
+    );
+    assert_eq!(queried_session(&after_cli, &session).turn_owed, Some(true));
+    settle_turn(&after, &session);
+    after.await_session(&session, |s| {
+        s.state == STATE_WAITING_INPUT && !s.turn_owed.unwrap_or(false)
+    });
+}
+
 fn append_turn(path: &str, asked: Timestamp, replied: Timestamp, id: &str, text: &str) {
     let mut file = OpenOptions::new()
         .create(true)
@@ -558,17 +688,4 @@ fn append_turn(path: &str, asked: Timestamp, replied: Timestamp, id: &str, text:
         json!({"type": "assistant", "uuid": id, "timestamp": replied.to_string(), "message": {"role": "assistant", "content": [{"type": "text", "text": text}]}})
     )
     .unwrap();
-}
-
-fn flush_resolver(w: &World, cli: &Client, probe: &str) {
-    let resolver = w.pause_every(SESSION_RESOLVER_PASS);
-    cli.update_state(probe, STATE_WORKING);
-    resolver.held().release();
-    cli.update_state(probe, STATE_IDLE);
-    resolver.held().release();
-    resolver.disarm();
-}
-
-fn save_the_undecided_conversation(w: &World, terminal: &str) {
-    w.client().end_turn(terminal);
 }

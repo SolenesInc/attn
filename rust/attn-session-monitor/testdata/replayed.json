@@ -950,9 +950,6 @@
     "reason": "compacting"
    },
    {
-    "reason": ""
-   },
-   {
     "reason": "background_parked"
    }
   ],
@@ -1062,12 +1059,6 @@
     },
     "durable": true,
     "initialized": true,
-    "state": [
-     "working",
-     "working"
-    ]
-   },
-   {
     "state": [
      "working",
      "working"
@@ -2246,9 +2237,7 @@
     }
    },
    {
-    "awaiting": false
-   },
-   {
+    "awaiting": false,
     "broadcast": true,
     "cause": "resolver_observation",
     "quiet": false,
@@ -2565,12 +2554,6 @@
    {
     "state": [
      "waiting_input",
-     "waiting_input"
-    ]
-   },
-   {
-    "state": [
-     "waiting_input",
      "idle"
     ]
    }
@@ -2638,9 +2621,7 @@
     "cost known": true
    },
    {
-    "awaiting": false
-   },
-   {
+    "awaiting": false,
     "broadcast": true,
     "cause": "resolver_observation",
     "quiet": false,
@@ -2953,9 +2934,7 @@
     }
    },
    {
-    "awaiting": false
-   },
-   {
+    "awaiting": false,
     "reason": "at_prompt"
    }
   ],
@@ -3150,12 +3129,6 @@
    {
     "state": [
      "launching",
-     "launching"
-    ]
-   },
-   {
-    "state": [
-     "launching",
      "idle"
     ]
    },
@@ -3173,7 +3146,7 @@
     "remaining": []
    },
    {
-    "released": 6
+    "released": 5
    },
    {
     "state": [
@@ -3427,12 +3400,6 @@
     },
     "durable": false,
     "initialized": true,
-    "state": [
-     "idle",
-     "idle"
-    ]
-   },
-   {
     "state": [
      "idle",
      "idle"
@@ -3786,9 +3753,7 @@
     }
    },
    {
-    "awaiting": false
-   },
-   {
+    "awaiting": false,
     "broadcast": true,
     "cause": "resolver_observation",
     "quiet": false,
@@ -3851,12 +3816,6 @@
     },
     "durable": true,
     "initialized": true,
-    "state": [
-     "launching",
-     "launching"
-    ]
-   },
-   {
     "state": [
      "launching",
      "launching"
@@ -4525,9 +4484,7 @@
     "cost known": true
    },
    {
-    "awaiting": false
-   },
-   {
+    "awaiting": false,
     "broadcast": true,
     "cause": "resolver_observation",
     "quiet": false,
@@ -4823,12 +4780,6 @@
    {
     "state": [
      "launching",
-     "launching"
-    ]
-   },
-   {
-    "state": [
-     "launching",
      "idle"
     ]
    },
@@ -4846,7 +4797,7 @@
     "remaining": []
    },
    {
-    "released": 6
+    "released": 5
    },
    {
     "state": [
@@ -8856,9 +8807,7 @@
     "cost known": true
    },
    {
-    "awaiting": false
-   },
-   {
+    "awaiting": false,
     "broadcast": true,
     "cause": "resolver_observation",
     "quiet": false,
@@ -8983,9 +8932,7 @@
     }
    },
    {
-    "awaiting": false
-   },
-   {
+    "awaiting": false,
     "broadcast": true,
     "cause": "resolver_observation",
     "quiet": false,
@@ -9118,12 +9065,6 @@
    {
     "state": [
      "launching",
-     "launching"
-    ]
-   },
-   {
-    "state": [
-     "launching",
      "idle"
     ]
    },
@@ -9141,7 +9082,7 @@
     "remaining": []
    },
    {
-    "released": 6
+    "released": 5
    },
    {
     "state": [
@@ -9303,12 +9244,6 @@
     },
     "durable": false,
     "initialized": true,
-    "state": [
-     "working",
-     "working"
-    ]
-   },
-   {
     "state": [
      "working",
      "working"
@@ -11469,9 +11404,7 @@
     }
    },
    {
-    "prompt owed": false
-   },
-   {
+    "prompt owed": false,
     "reason": "bracket_open"
    },
    {
@@ -11662,9 +11595,7 @@
     }
    },
    {
-    "awaiting": false
-   },
-   {
+    "awaiting": false,
     "broadcast": true,
     "cause": "resolver_observation",
     "quiet": false,
@@ -11867,9 +11798,7 @@
     }
    },
    {
-    "awaiting": false
-   },
-   {
+    "awaiting": false,
     "broadcast": true,
     "cause": "resolver_observation",
     "quiet": false,
@@ -12160,12 +12089,6 @@
     ]
    },
    {
-    "state": [
-     "working",
-     "working"
-    ]
-   },
-   {
     "cost": {
      "$W/data/toolhome/.codex/sessions/2026/12/24/rollout-2026-12-24T16-47-56-01a2a8f3-bff0-74c1-8a0e-8f68ecaba6f8.jsonl": [
       {},
@@ -12271,7 +12194,7 @@
     ]
    },
    {
-    "released": 21
+    "released": 20
    },
    {
     "cost": {
@@ -12439,12 +12362,6 @@
    {
     "state": [
      "launching",
-     "launching"
-    ]
-   },
-   {
-    "state": [
-     "launching",
      "idle"
     ]
    },
@@ -12577,7 +12494,7 @@
     ]
    },
    {
-    "released": 19
+    "released": 18
    },
    {
     "cost": {
@@ -12737,12 +12654,6 @@
     },
     "durable": false,
     "initialized": true,
-    "state": [
-     "launching",
-     "launching"
-    ]
-   },
-   {
     "state": [
      "launching",
      "launching"
@@ -14914,9 +14825,7 @@
     "cost known": true
    },
    {
-    "awaiting": false
-   },
-   {
+    "awaiting": false,
     "broadcast": true,
     "cause": "resolver_observation",
     "quiet": false,
@@ -14999,12 +14908,6 @@
    {
     "state": [
      "launching",
-     "launching"
-    ]
-   },
-   {
-    "state": [
-     "launching",
      "idle"
     ]
    },
@@ -15028,7 +14931,7 @@
     "remaining": []
    },
    {
-    "released": 7
+    "released": 6
    },
    {
     "state": [
@@ -15185,9 +15088,7 @@
     "cost known": true
    },
    {
-    "awaiting": false
-   },
-   {
+    "awaiting": false,
     "broadcast": true,
     "cause": "resolver_observation",
     "quiet": false,
@@ -15270,12 +15171,6 @@
    {
     "state": [
      "launching",
-     "launching"
-    ]
-   },
-   {
-    "state": [
-     "launching",
      "idle"
     ]
    },
@@ -15299,7 +15194,7 @@
     "remaining": []
    },
    {
-    "released": 7
+    "released": 6
    },
    {
     "state": [
@@ -15456,9 +15351,7 @@
     "cost known": true
    },
    {
-    "awaiting": false
-   },
-   {
+    "awaiting": false,
     "broadcast": true,
     "cause": "resolver_observation",
     "quiet": false,
@@ -15541,12 +15434,6 @@
    {
     "state": [
      "launching",
-     "launching"
-    ]
-   },
-   {
-    "state": [
-     "launching",
      "idle"
     ]
    },
@@ -15570,7 +15457,7 @@
     "remaining": []
    },
    {
-    "released": 7
+    "released": 6
    },
    {
     "state": [
@@ -16057,9 +15944,7 @@
     "cost known": true
    },
    {
-    "awaiting": false
-   },
-   {
+    "awaiting": false,
     "broadcast": true,
     "cause": "resolver_observation",
     "quiet": false,
@@ -16304,12 +16189,6 @@
    {
     "state": [
      "launching",
-     "launching"
-    ]
-   },
-   {
-    "state": [
-     "launching",
      "idle"
     ]
    },
@@ -16327,7 +16206,7 @@
     "remaining": []
    },
    {
-    "released": 6
+    "released": 5
    },
    {
     "state": [
@@ -17305,9 +17184,7 @@
     "cost known": true
    },
    {
-    "awaiting": false
-   },
-   {
+    "awaiting": false,
     "broadcast": true,
     "cause": "resolver_observation",
     "quiet": false,
@@ -17458,9 +17335,7 @@
     "cost known": true
    },
    {
-    "awaiting": false
-   },
-   {
+    "awaiting": false,
     "broadcast": true,
     "cause": "resolver_observation",
     "quiet": false,
@@ -17607,12 +17482,6 @@
    {
     "state": [
      "launching",
-     "launching"
-    ]
-   },
-   {
-    "state": [
-     "launching",
      "idle"
     ]
    },
@@ -17630,7 +17499,7 @@
     "remaining": []
    },
    {
-    "released": 6
+    "released": 5
    },
    {
     "state": [
@@ -17831,12 +17700,6 @@
    {
     "state": [
      "launching",
-     "launching"
-    ]
-   },
-   {
-    "state": [
-     "launching",
      "idle"
     ]
    },
@@ -17854,7 +17717,7 @@
     "remaining": []
    },
    {
-    "released": 6
+    "released": 5
    },
    {
     "state": [
@@ -18236,9 +18099,7 @@
     "cost known": true
    },
    {
-    "awaiting": false
-   },
-   {
+    "awaiting": false,
     "broadcast": true,
     "cause": "resolver_observation",
     "quiet": false,
@@ -18323,9 +18184,7 @@
     "cost known": true
    },
    {
-    "awaiting": false
-   },
-   {
+    "awaiting": false,
     "broadcast": true,
     "cause": "resolver_observation",
     "quiet": false,
@@ -18670,9 +18529,7 @@
     "cost known": true
    },
    {
-    "awaiting": false
-   },
-   {
+    "awaiting": false,
     "broadcast": true,
     "cause": "resolver_observation",
     "quiet": false,
@@ -18724,12 +18581,6 @@
    {
     "state": [
      "launching",
-     "launching"
-    ]
-   },
-   {
-    "state": [
-     "launching",
      "idle"
     ]
    },
@@ -18747,7 +18598,7 @@
     "remaining": []
    },
    {
-    "released": 6
+    "released": 5
    },
    {
     "state": [
@@ -18981,12 +18832,6 @@
    {
     "state": [
      "launching",
-     "launching"
-    ]
-   },
-   {
-    "state": [
-     "launching",
      "idle"
     ]
    },
@@ -19004,7 +18849,7 @@
     "remaining": []
    },
    {
-    "released": 6
+    "released": 5
    },
    {
     "state": [
@@ -19236,12 +19081,6 @@
    {
     "state": [
      "launching",
-     "launching"
-    ]
-   },
-   {
-    "state": [
-     "launching",
      "idle"
     ]
    },
@@ -19259,7 +19098,7 @@
     "remaining": []
    },
    {
-    "released": 6
+    "released": 5
    },
    {
     "state": [
@@ -20071,9 +19910,7 @@
     "cost known": true
    },
    {
-    "awaiting": false
-   },
-   {
+    "awaiting": false,
     "broadcast": true,
     "cause": "resolver_observation",
     "quiet": false,
@@ -20283,12 +20120,6 @@
    {
     "state": [
      "launching",
-     "launching"
-    ]
-   },
-   {
-    "state": [
-     "launching",
      "idle"
     ]
    },
@@ -20306,7 +20137,7 @@
     "remaining": []
    },
    {
-    "released": 6
+    "released": 5
    },
    {
     "state": [
@@ -20687,9 +20518,7 @@
     "cost known": true
    },
    {
-    "awaiting": false
-   },
-   {
+    "awaiting": false,
     "broadcast": true,
     "cause": "resolver_observation",
     "quiet": false,
@@ -20836,12 +20665,6 @@
    {
     "state": [
      "launching",
-     "launching"
-    ]
-   },
-   {
-    "state": [
-     "launching",
      "idle"
     ]
    },
@@ -20865,7 +20688,7 @@
     "remaining": []
    },
    {
-    "released": 7
+    "released": 6
    },
    {
     "state": [
@@ -21141,9 +20964,7 @@
     }
    },
    {
-    "awaiting": false
-   },
-   {
+    "awaiting": false,
     "broadcast": true,
     "cause": "resolver_observation",
     "quiet": false,
@@ -21243,12 +21064,6 @@
     },
     "durable": false,
     "initialized": true,
-    "state": [
-     "launching",
-     "launching"
-    ]
-   },
-   {
     "state": [
      "launching",
      "launching"
@@ -21611,9 +21426,7 @@
     "cost known": true
    },
    {
-    "awaiting": false
-   },
-   {
+    "awaiting": false,
     "broadcast": true,
     "cause": "resolver_observation",
     "quiet": false,
@@ -21715,12 +21528,6 @@
    {
     "state": [
      "launching",
-     "launching"
-    ]
-   },
-   {
-    "state": [
-     "launching",
      "idle"
     ]
    },
@@ -21738,7 +21545,7 @@
     "remaining": []
    },
    {
-    "released": 6
+    "released": 5
    },
    {
     "state": [

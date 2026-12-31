@@ -189,8 +189,16 @@ impl Monitor {
         }
     }
 
-    async fn publish_or_queue(self: &Arc<Self>, mut view: View) -> (bool, Queued) {
+    async fn publish_or_queue(self: &Arc<Self>, view: View) -> (bool, Queued) {
         let gate = self.commit_gate.lock().await;
+        self.publish_in_gate(gate, view).await
+    }
+
+    pub(crate) async fn publish_in_gate(
+        self: &Arc<Self>,
+        gate: MutexGuard<'_, ()>,
+        mut view: View,
+    ) -> (bool, Queued) {
         let (stopped, unbound) = {
             let locked = self.lock();
             (locked.stopped, locked.session.is_empty())
@@ -202,7 +210,6 @@ impl Monitor {
             if view.record.core.turn.opened_at.is_some() {
                 pausepoint::at(pausepoints::CONVERSATION_CANDIDATE_TURN).await;
             }
-            self.react(&view);
             return (true, None);
         }
         if stopped || !self.save_in_gate(&view).await {
@@ -278,7 +285,6 @@ impl Monitor {
 
     async fn apply_in_gate(self: &Arc<Self>, view: &View) -> (bool, After) {
         let (applied, after) = self.home.apply_view(view.clone()).await;
-        self.react(view);
         if applied {
             let mut locked = self.lock();
             locked.applied_revision = locked.applied_revision.max(view.record.core.revision);

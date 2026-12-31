@@ -8,7 +8,6 @@
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::pin::Pin;
 use std::sync::{Arc, Weak};
 use std::time::{Duration, SystemTime};
 
@@ -151,18 +150,16 @@ async fn replay(hub: &Hub, script: &Script, watchers: &[usize]) -> BTreeMap<Stri
         }
     }
     let registry = Registry::new(Arc::new(ReplayedHost(r.clone())), Some(r.clone()));
-    let mut resolving = std::pin::pin!(registry.run());
     for (line, watchers) in script.lines.iter().zip(watchers) {
         r.play(hub, &registry, line).await;
-        r.settle(hub, *watchers, resolving.as_mut()).await;
+        r.settled(hub, *watchers).await;
     }
     for monitor in registry.monitors() {
         monitor.stop_transcript_watchers();
     }
-    r.settle(hub, 0, resolving.as_mut()).await;
+    r.settled(hub, 0).await;
     r.life.end();
     r.life.wait(|_| {}).await;
-    resolving.await;
     let mut told = r.told.lock();
     let queued = std::mem::take(&mut told.queued);
     let left = queued.iter().filter(|(_, queue)| !queue.is_empty());
@@ -205,20 +202,6 @@ fn failure(value: &Value) -> Result<(), Error> {
 }
 
 impl Replayer {
-    /// Only here does the resolver run. A call wakes it before it publishes its own change, so the two could come in either
-    /// order.
-    async fn settle(
-        &self,
-        hub: &Hub,
-        watchers: usize,
-        resolving: Pin<&mut impl Future<Output = ()>>,
-    ) {
-        tokio::select! {
-            () = resolving => panic!("the resolver ended before the replay"),
-            () = self.settled(hub, watchers) => {}
-        }
-    }
-
     async fn settled(&self, hub: &Hub, watchers: usize) {
         let working = || {
             let running = self.life.stragglers();
@@ -392,7 +375,17 @@ impl Replayer {
                 m.record_background_tasks(tasks, now(1)).await;
             }
             "RecordBackgroundReported" => m.record_background_reported().await,
-            "RecordStopFacts" => m.record_stop_facts(yes(a(0)), yes(a(1))).await,
+            "RecordStopFacts" => {
+                m.record_stop(
+                    Some(StopBackground {
+                        running: yes(a(0)),
+                        pending_cron: yes(a(1)),
+                    }),
+                    false,
+                    false,
+                )
+                .await
+            }
             "ClassifyStop" => {
                 m.classify_stop(&ctx, &words(0), stop(a(1)), self.clock.wall())
                     .await
@@ -401,7 +394,7 @@ impl Replayer {
                 m.classify_message(&words(0), stop(a(1)), self.clock.wall())
                     .await
             }
-            "RecordTurnEnded" => m.record_turn_ended(yes(a(0))).await,
+            "RecordTurnEnded" => m.record_stop(None, true, yes(a(0))).await,
             "EndRun" => drop(m.end_run().await),
             "WriteInput" => {
                 let typed = text(a(1));
@@ -437,7 +430,7 @@ impl Replayer {
             }
             "RecordServerStatus" => drop(m.record_server_status(&text(a(0)), now(1), false).await),
             "RebuildCandidates" => m.rebuild_candidates().await,
-            "ResolveSoon" => m.resolve_soon(),
+            "ResolveSoon" => m.recompute().await,
             "QueueExitDuringLaunch" => drop(m.queue_exit_during_launch(exited(a(0)), || {})),
             "SupersededExitDuringLaunch" => drop(m.superseded_exit_during_launch(&exited(a(0)))),
             "ReportRunNote" => {
@@ -838,7 +831,6 @@ impl Replayer {
                 detail: self.text(&value["Origin"]["Detail"]),
                 observed_at: self.at(&value["Origin"]["ObservedAt"]),
             },
-            judged_through: self.at(&value["JudgedThrough"]),
             ..Change::new(text(&value["State"]), cause)
         }
     }

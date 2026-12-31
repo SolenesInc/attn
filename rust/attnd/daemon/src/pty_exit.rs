@@ -408,7 +408,7 @@ impl Daemon {
             ));
         }
         if let Some(monitor) = self.session_monitor(id) {
-            monitor.resolve_soon();
+            monitor.recompute().await;
         }
         let kind = Kind::read(&session.kind).unwrap_or(Kind::Terminal);
         let adapter = self.harnesses().adapter_of(&session.agent, kind);

@@ -15,10 +15,11 @@ use attn_rt::golang::{duration_string, round};
 use attn_rt::{CancelCtx, pausepoint};
 use tokio::sync::Notify;
 
-use crate::judged_replies::settled_state;
+use crate::evidence::Recomputed;
 use crate::lane_wire::peer_turn;
 use crate::pausepoints;
 use crate::registry::{Locked, Monitor};
+use crate::state::settled_state;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Stage {
@@ -742,9 +743,17 @@ impl Monitor {
 
     /// Whether the user typed the prompt that the harness reports.
     pub async fn observe_prompt_submitted(self: &Arc<Self>, at: Option<SystemTime>) -> bool {
-        self.harness_started().await;
-        let (typed, credited, cleared) = {
+        let (typed, credited, recomputed) = {
             let mut locked = self.lock();
+            let started = std::mem::take(&mut locked.awaiting_harness);
+            let cleared_trust = started && {
+                locked.folder_trust_read = None;
+                locked
+                    .evidence
+                    .last_harness_event
+                    .take_if(|e| e.claim == attn_harness::sessionstate::Claim::FolderTrust)
+                    .is_some()
+            };
             let typed = std::mem::take(&mut locked.input.user_submit);
             locked.ensure_run();
             let claimed = std::mem::take(&mut locked.input.credit_next_run);
@@ -755,16 +764,24 @@ impl Monitor {
                 run.prompted = true;
             }
             let cleared = locked.evidence.standing_verdict.take().is_some();
-            if cleared {
-                locked.resolve_soon();
+            let marked = at > locked.last_model_request_at;
+            if marked {
+                locked.last_model_request_at = at;
             }
             locked.run_prompted();
             locked.held_capture_answered_by_next_prompt();
-            (typed, locked.input.current_user_run(), cleared)
+            let recomputed = if cleared || cleared_trust {
+                let now = locked.wall();
+                Some(locked.recompute(now, marked || started))
+            } else if marked || started {
+                Some(Recomputed::view(locked.view()))
+            } else {
+                None
+            };
+            (typed, locked.input.current_user_run(), recomputed)
         };
-        if !self.mark_model_request_started(at).await && cleared {
-            let view = self.lock().view();
-            self.publish(view).await;
+        if let Some(recomputed) = recomputed {
+            self.finish_recompute(recomputed).await;
         }
         if let Some(run) = credited {
             self.lock().arm_auto_settle_for_user_input(run);

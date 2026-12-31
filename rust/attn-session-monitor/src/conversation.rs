@@ -6,14 +6,13 @@ use attn_harness::Error;
 use attn_harness::harness::{Kind, SessionFacts, TerminalID};
 use attn_harness::moment;
 use attn_harness::runtime::{ConversationObservation, StandingVerdict, TurnStamps};
-use attn_harness::sessionstate::{Claim, Observation, Source, standing_observations};
+use attn_harness::sessionstate::{self, Claim, Observation, Source};
 use attn_protocol::go_values::STATE_IDLE;
 use attn_rt::{CancelCtx, pausepoint};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
 
-use crate::judged_replies::JudgedReplies;
 use crate::pausepoints;
 use crate::registry::{Host, Known, Locked, Monitor, Registry, TerminalWatch};
 use crate::view::{Conversation, ConversationProposal, StateView, View};
@@ -236,17 +235,19 @@ fn saved_conversations(pending: &[PendingConversation]) -> Vec<SavedConversation
 impl Monitor {
     fn conversation_progress(self: &Arc<Self>) -> ConversationProgress {
         let locked = self.lock();
-        let terminal = locked.watch.terminal.lock();
-        let standing = standing_observations(&terminal, &locked.evidence);
+        let busy = locked.watch.terminal.lock().last_busy_at;
+        let event = locked.evidence.last_harness_event.as_ref();
         ConversationProgress {
             state: locked.state.state.clone(),
             since: locked.state.since,
             updated: locked.state.updated,
             turn: locked.turn,
             last_model_request_at: locked.last_model_request_at,
-            judged_through: locked.judged.observed,
-            standing_verdict: standing.verdict.cloned(),
-            harness_event: standing.harness_event.cloned(),
+            judged_through: locked.judged_through,
+            standing_verdict: locked.standing_verdict_at(busy).cloned(),
+            harness_event: event
+                .filter(|e| !sessionstate::superseded_by_busy(busy, e.observed_at))
+                .cloned(),
         }
     }
 
@@ -438,7 +439,8 @@ impl Monitor {
                     updated: Some(now),
                     ..StateView::default()
                 };
-                candidate.judged = JudgedReplies::through(judged_through, Some(now));
+                candidate.judged_through = judged_through;
+                candidate.watched_since = Some(now);
             })
         };
         *candidate.views.lock() = self.terminal_views();
@@ -499,9 +501,9 @@ impl Monitor {
             .clone()
     }
 
-    fn rebuilt_candidate(self: &Arc<Self>, saved: SavedConversation) -> Arc<Monitor> {
+    fn rebuilt_candidate(self: &Arc<Self>, saved: SavedConversation) -> (Arc<Monitor>, bool) {
         let Some(progress) = saved.progress else {
-            return self.new_candidate(saved.conversation, None);
+            return (self.new_candidate(saved.conversation, None), false);
         };
         let candidate = self.new_candidate(saved.conversation, progress.judged_through);
         {
@@ -516,16 +518,23 @@ impl Monitor {
             locked.last_model_request_at = progress.last_model_request_at;
             locked.evidence.standing_verdict = progress.standing_verdict;
             locked.evidence.last_harness_event = progress.harness_event;
-            locked.resolve_soon();
         }
-        candidate
+        (candidate, true)
     }
 
     /// Gives each pending conversation that the store kept a monitor again.
     pub async fn rebuild_candidates(self: &Arc<Self>) {
+        let to_recompute = self.rebuild_candidates_locked().await;
+        for candidate in to_recompute {
+            candidate.recompute().await;
+        }
+    }
+
+    async fn rebuild_candidates_locked(self: &Arc<Self>) -> Vec<Arc<Monitor>> {
         let registry = &self.registry;
         let _order = registry.pending_order.lock().await;
         let pending = self.lock().pending_conversations.len();
+        let mut to_recompute = Vec::new();
         for at in 0..pending {
             let named = {
                 let locked = self.lock();
@@ -539,22 +548,23 @@ impl Monitor {
             let (saved, linked, profile, same) = {
                 let locked = self.lock();
                 let pending = &locked.pending_conversations[at];
-                let native = pending.native_id();
                 (
                     pending.saved.clone(),
                     locked.watch.linked,
                     locked.profile.clone(),
-                    self.takes_in_place(&locked, native),
+                    self.takes_in_place(&locked, pending.native_id()),
                 )
             };
             let proposed = saved.conversation.clone();
-            let mut candidate = match same {
-                true => self.clone(),
+            let (mut candidate, recomputes) = match same {
+                true => (self.clone(), false),
                 false => self.rebuilt_candidate(saved),
             };
             let mut known = registry.known.lock();
-            let native = &proposed.observation.native_id;
-            if linked && let Some(existing) = known.conversation(&profile, native) {
+            if linked
+                && let Some(existing) =
+                    known.conversation(&profile, &proposed.observation.native_id)
+            {
                 candidate = existing;
             }
             {
@@ -563,13 +573,18 @@ impl Monitor {
                 pending.candidate = Some(candidate.clone());
                 pending.terminal = terminal.clone();
                 let moves = !proposed.terminal.is_empty() && !same;
-                let receipt = || ConversationReceipt::new(moves, false);
-                pending.receipt.get_or_insert_with(receipt);
+                pending
+                    .receipt
+                    .get_or_insert_with(|| ConversationReceipt::new(moves, false));
             }
             known.monitors.insert(candidate.id, candidate.clone());
             known.owners.insert(terminal.clone(), self.clone());
-            known.inputs.insert(terminal, candidate);
+            known.inputs.insert(terminal, candidate.clone());
+            if recomputes {
+                to_recompute.push(candidate);
+            }
         }
+        to_recompute
     }
 
     /// Hands the pending conversation over to the monitor of the session it got. The reason says why it got none.
@@ -760,14 +775,15 @@ impl Monitor {
 
     /// Goes on as the candidate did, whose conversation got no session of its own.
     pub fn adopt_dropped(self: &Arc<Self>, candidate: &Arc<Monitor>) {
-        let (state, evidence, turn, last_model_request_at, judged) = {
+        let (state, evidence, turn, last_model_request_at, judged_through, watched_since) = {
             let locked = candidate.lock();
             (
                 locked.state.clone(),
                 locked.evidence.clone(),
                 locked.turn,
                 locked.last_model_request_at,
-                locked.judged.clone(),
+                locked.judged_through,
+                locked.watched_since,
             )
         };
         let path = {
@@ -781,8 +797,9 @@ impl Monitor {
             locked.conversation_input = conversation;
             locked.state = state;
             locked.evidence = evidence;
-            locked.judged = judged;
-            locked.unseen_run = None;
+            locked.judged_through = judged_through;
+            locked.watched_since = watched_since;
+            locked.fast_run_pending = None;
             locked.turn = turn;
             locked.last_model_request_at = last_model_request_at;
             locked.observe_phase();

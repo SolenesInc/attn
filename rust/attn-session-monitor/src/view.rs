@@ -8,7 +8,7 @@ use attn_harness::runtime::{
     AutoSettleView, Background, ConversationObservation, RunRecordExtra, RuntimeCore,
     RuntimeRecord, StandingVerdict, arc,
 };
-use attn_harness::sessionstate::{Claim, standing_observations};
+use attn_harness::sessionstate::{self, Claim};
 use attn_protocol::SessionState;
 use attn_protocol::go_values::STATE_WORKING;
 use attn_rt::gojson::is_default;
@@ -41,7 +41,6 @@ pub struct StateView {
     pub sequence: u64,
     pub touch: bool,
     pub broadcast: bool,
-    pub resolve: bool,
     pub state: SessionState,
     pub since: Option<SystemTime>,
     pub updated: Option<SystemTime>,
@@ -84,8 +83,6 @@ pub struct View {
     #[serde(skip_serializing_if = "is_default")]
     pub state_broadcast: bool,
     #[serde(skip_serializing_if = "is_default")]
-    pub state_resolve: bool,
-    #[serde(skip_serializing_if = "is_default")]
     pub cost_initialized: bool,
     #[serde(with = "arc")]
     pub cost: Arc<BTreeMap<String, SourceTotals>>,
@@ -125,11 +122,16 @@ impl Locked<'_> {
         self.snapshot()
     }
 
+    pub(crate) fn standing_verdict_at(&self, busy: Option<SystemTime>) -> Option<&StandingVerdict> {
+        self.evidence
+            .standing_verdict
+            .as_ref()
+            .filter(|v| !sessionstate::superseded_by_busy(busy, v.observed_at))
+    }
+
     pub(crate) fn standing_verdict(&self) -> Option<StandingVerdict> {
-        let terminal = self.watch.terminal.lock();
-        standing_observations(&terminal, &self.evidence)
-            .verdict
-            .cloned()
+        let busy = self.watch.terminal.lock().last_busy_at;
+        self.standing_verdict_at(busy).cloned()
     }
 
     pub(crate) fn snapshot(&self) -> View {
@@ -145,12 +147,14 @@ impl Locked<'_> {
         }
         let (process_exited, standing_verdict) = {
             let terminal = self.watch.terminal.lock();
-            let process = terminal.process.as_ref();
-            let exited = process.is_some_and(|process| process.claim == Claim::Exited);
-            let verdict = standing_observations(&terminal, &self.evidence)
-                .verdict
-                .cloned();
-            (exited, verdict)
+            let exited = terminal
+                .process
+                .as_ref()
+                .is_some_and(|process| process.claim == Claim::Exited);
+            (
+                exited,
+                self.standing_verdict_at(terminal.last_busy_at).cloned(),
+            )
         };
         View {
             record: RuntimeRecord {
@@ -181,7 +185,7 @@ impl Locked<'_> {
                     driver_path: self.run_record.path.clone(),
                 },
                 standing_verdict,
-                judged_through: self.judged.applied,
+                judged_through: self.judged_through,
                 conversation: self.conversation_input.observation.clone(),
                 run_record_extra: RunRecordExtra {
                     route: self.run_record.route.clone(),
@@ -202,7 +206,6 @@ impl Locked<'_> {
             state_cause: self.state.cause,
             state_touch: self.state.touch,
             state_broadcast: self.state.broadcast,
-            state_resolve: self.state.resolve,
             cost_initialized: self.cost_initialized,
             cost: self.cost_totals.clone(),
             run: self.input.epoch,
@@ -257,14 +260,13 @@ impl Locked<'_> {
             self.state.failure.clone_from(&driver.failure);
         }
         if !cause.resolved() {
-            self.unseen_run = None;
+            self.fast_run_pending = None;
         }
         let effects = cause.effects();
         self.state = StateView {
             sequence: self.state.sequence + 1,
             touch: effects.touch,
             broadcast: effects.broadcast,
-            resolve: !cause.resolved(),
             state: state.into(),
             since: Some(now),
             updated: Some(now),

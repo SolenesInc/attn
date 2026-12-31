@@ -11,9 +11,7 @@ use attn_protocol::go_values::{
     STATE_IDLE, STATE_LAUNCHING, STATE_PENDING_APPROVAL, STATE_WAITING_INPUT,
 };
 use attn_rt::golang;
-use attn_session_monitor::{
-    Cause, Change, Evidence, RESOLVER_OWNED_STATES, program_status_claim, pty_evidence,
-};
+use attn_session_monitor::{Evidence, RESOLVER_OWNED_STATES, program_status_claim, pty_evidence};
 use attn_terminals::pty;
 use attn_terminals::ptybackend::SessionInfo;
 
@@ -143,27 +141,27 @@ impl Daemon {
             next = Some(STATE_LAUNCHING);
         }
         let next = next.filter(|next| *next != state);
-        if let Some(next) = next {
-            self.apply_state(id, Change::new(next, Cause::StartupRecovery))
-                .await;
-        }
-        self.seed_recovered_evidence(session, &info).await;
+        self.seed_recovered_evidence(session, &info, next).await;
         next.is_some()
     }
 
-    async fn seed_recovered_evidence(self: &Arc<Self>, session: &Session, info: &SessionInfo) {
+    async fn seed_recovered_evidence(
+        self: &Arc<Self>,
+        session: &Session,
+        info: &SessionInfo,
+        next: Option<&str>,
+    ) {
         let id = &*session.id;
         let Some(monitor) = self.session_monitor(id) else {
             return;
         };
-        if let Some(since) = state_since(session) {
-            let turn_since = |e: &mut Evidence| {
-                e.conversation.turn_since = e.conversation.turn_since.max(Some(since));
-            };
-            monitor.update_evidence(|_| false, turn_since).await;
-        }
         let mut seeds: Vec<Seed> = Vec::new();
         let mut at = None;
+        if let Some(since) = state_since(session) {
+            seeds.push(Box::new(move |e: &mut Evidence| {
+                e.conversation.turn_since = e.conversation.turn_since.max(Some(since));
+            }));
+        }
         if let Some(route) = self.recovered_approval_route(id).await {
             let in_loop = route.reviewer_in_loop();
             seeds.push(Box::new(move |e| e.terminal.reviewer_in_loop = in_loop));
@@ -182,12 +180,14 @@ impl Daemon {
             seeds.push(edge);
             at = Some(concluded_at);
         }
-        let Some(at) = at else { return };
+        if next.is_none() && seeds.is_empty() {
+            return;
+        }
         let seed = |e: &mut Evidence| {
             for seed in seeds {
                 seed(e);
             }
         };
-        monitor.record_evidence(at, seed).await;
+        monitor.recover_live(next, at, seed).await;
     }
 }

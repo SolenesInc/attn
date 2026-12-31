@@ -120,7 +120,6 @@
   "state_cause": "live_signal",
   "state_touch": true,
   "state_broadcast": true,
-  "state_resolve": true,
   "cost_initialized": true,
   "cost": {
    "root": {

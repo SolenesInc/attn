@@ -134,14 +134,16 @@ impl Daemon {
             Turn::Ended => match &event.stop {
                 None => monitor.record_bracket(IDLE).await,
                 Some(stop) => {
-                    if let Some(left) = &stop.left {
-                        monitor.record_background_reported().await;
-                        let running = !left.running.is_empty();
-                        monitor.record_stop_facts(running, left.pending_cron).await;
-                    }
-                    if !stop.yielded {
-                        monitor.record_turn_ended(stop.classifies).await;
-                    }
+                    let background =
+                        stop.left
+                            .as_ref()
+                            .map(|left| attn_session_monitor::StopBackground {
+                                running: !left.running.is_empty(),
+                                pending_cron: left.pending_cron,
+                            });
+                    monitor
+                        .record_stop(background, !stop.yielded, stop.classifies)
+                        .await;
                 }
             },
             Turn::Unknown => {}

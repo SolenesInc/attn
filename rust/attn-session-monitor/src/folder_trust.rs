@@ -112,14 +112,6 @@ impl Monitor {
         self.record_folder_trust_question().await;
         true
     }
-
-    pub(crate) async fn clear_folder_trust_question(self: &Arc<Self>) {
-        self.update_evidence(
-            |e| !shows_folder_trust(e),
-            |e| e.conversation.last_harness_event = None,
-        )
-        .await;
-    }
 }
 
 fn shows_folder_trust(e: &Evidence) -> bool {

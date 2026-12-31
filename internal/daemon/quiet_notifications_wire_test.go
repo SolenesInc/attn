@@ -701,20 +701,30 @@ func TestAClaudeRunThatEndsBeforeAttnResolvesItOpensTheUsersTurnAndDeliversTheMa
 	settled := settleFromApp(app, queriedSession(t, cli, session))
 	sendAgentMessage(t, cli, "reviewer", session, "the schema changed")
 	modEvent(t, run, fakeagent.ModEventRefusedStop, inboxDoorbell)
+	terminal := protocol.TerminalID(w.Terminal(session))
 
-	resolving := w.PauseAt(pausepoint.SessionResolverPass)
-	verdict := w.PauseAt(pausepoint.ClassifierVerdictApplied)
+	publishing := w.PauseAt(pausepoint.MonitorWorkingPublishing)
+	workingDone := make(chan error, 1)
+	go func() { workingDone <- cli.UpdateState(terminal, protocol.StateWorking) }()
+	publishing.Await()
 	app.TypeLine(session, "is the review green?")
 	run.Prompted()
-	resolving.Await()
 	ended := w.PauseAt(pausepoint.ProgramSettledRecorded)
+	classifying := w.PauseAt(pausepoint.ClassifierVerdictReached)
+	verdict := w.PauseAt(pausepoint.ClassifierVerdictApplied)
+	ringing := w.PauseAt(pausepoint.ClaudeModEnqueuing)
+	w.elapse(time.Second)
 	run.Reply("The review is green. <!-- attn:state=idle -->")
 	ended.Await()
 	ended.Release()
+	classifying.Await()
+	classifying.Release()
 	verdict.Await()
 	verdict.Release()
-	ringing := w.PauseAt(pausepoint.ClaudeModEnqueuing)
-	resolving.Release()
+	publishing.Release()
+	if err := <-workingDone; err != nil {
+		t.Fatalf("update working: %v", err)
+	}
 
 	if answered := testworld.AwaitStateAfter(app, settled, func(s protocol.Session) bool { return s.StateSince != settled.StateSince }); answered.State != protocol.SessionStateIdle || !protocol.Deref(answered.TurnOwed) {
 		t.Fatalf("after a run that ended before attn resolved it, the app's first new frame shows state=%s owed=%v, want idle with the user's turn open and no working frame before it",
@@ -758,24 +768,32 @@ func TestAClaudeRunThatEndsBeforeAttnResolvesItShowsNoWorkingWhileItsVerdictIsPe
 	w, app, cli := quietNotificationsWorld(t, true)
 	session, agent, owed := owingIdleAgent(t, w, app, cli)
 	settled := settleFromApp(app, owed)
+	terminal := protocol.TerminalID(w.Terminal(session))
 
-	resolving := w.PauseEvery(pausepoint.SessionResolverPass)
+	publishing := w.PauseAt(pausepoint.MonitorWorkingPublishing)
 	classifying := w.PauseAt(pausepoint.ClassifierVerdictReached)
 	verdict := w.PauseAt(pausepoint.ClassifierVerdictApplied)
+	workingDone := make(chan error, 1)
+	go func() { workingDone <- cli.UpdateState(terminal, protocol.StateWorking) }()
+	publishing.Await()
 	app.TypeLine(session, "is the review green?")
 	agent.Prompted()
-	resolving.Await()
 	ended := w.PauseAt(pausepoint.ProgramSettledRecorded)
 	agent.Reply("The review is green. <!-- attn:state=idle -->")
 	ended.Await()
 	ended.Release()
 	classifying.Await()
-	resolving.Release()
-	resolving.Await()
+	publishing.Release()
+	if err := <-workingDone; err != nil {
+		t.Fatalf("update working: %v", err)
+	}
+	if shown := queriedSession(t, cli, session); shown.State != protocol.SessionStateIdle {
+		t.Fatalf("while a fast run's verdict is pending, the session shows %s, want idle with no working flash", shown.State)
+	}
+	w.elapse(time.Second)
 	classifying.Release()
 	verdict.Await()
 	verdict.Release()
-	resolving.Release()
 
 	if answered := testworld.AwaitStateAfter(app, settled, func(s protocol.Session) bool { return s.StateSince != settled.StateSince }); answered.State != protocol.SessionStateIdle || !protocol.Deref(answered.TurnOwed) {
 		t.Fatalf("after a run that ended before attn resolved it and a pass that found its verdict pending, the app's first new frame shows state=%s owed=%v, want idle with the user's turn open and no working frame before it",

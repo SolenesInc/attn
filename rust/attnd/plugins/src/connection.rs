@@ -156,7 +156,7 @@ impl Daemon {
             self.clone().push_monitor_policies().await;
             for run in self.store.agent_driver_runs(name).await {
                 if let Some(monitor) = self.session_monitor(&run.session_id) {
-                    monitor.resolve_soon();
+                    monitor.recompute().await;
                 }
             }
             self.arm_plugin_driver_silence_watch(name).await;

@@ -5,11 +5,18 @@ use attn_harness::moment;
 use attn_harness::runtime::StandingVerdict;
 use attn_harness::sessionstate::{Reason, STATE_RECOVERABLE};
 use attn_machine::statetrace::Outcome;
-use attn_protocol::go_values::{STATE_IDLE, STATE_LAUNCHING, STATE_WAITING_INPUT, STATE_WORKING};
+use attn_protocol::go_values::{
+    STATE_IDLE, STATE_LAUNCHING, STATE_UNKNOWN, STATE_WAITING_INPUT, STATE_WORKING,
+};
 use serde::{Deserialize, Serialize};
 
+use crate::evidence::Recomputed;
 use crate::registry::{Locked, Monitor};
 use crate::runs::{Run, RunStop};
+
+pub(crate) fn settled_state(state: &str) -> bool {
+    [STATE_IDLE, STATE_WAITING_INPUT, STATE_UNKNOWN].contains(&state)
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Cause {
@@ -41,7 +48,6 @@ pub struct Change {
     pub cause: Cause,
     pub request_started_at: Option<SystemTime>,
     pub origin: Origin,
-    pub judged_through: Option<SystemTime>,
 }
 
 impl Change {
@@ -51,7 +57,6 @@ impl Change {
             cause,
             request_started_at: None,
             origin: Origin::default(),
-            judged_through: None,
         }
     }
 }
@@ -120,80 +125,46 @@ impl Cause {
     }
 }
 
-/// What a batch of changes ended.
 #[derive(Default)]
-struct Ended {
-    snooze: Option<SystemTime>,
-    runs: Vec<Run>,
+pub(crate) struct Ended {
+    pub snooze: Option<SystemTime>,
+    pub runs: Vec<Run>,
 }
 
 impl Monitor {
     pub async fn apply_state(self: &Arc<Self>, change: Change) -> bool {
-        self.apply_states(vec![change]).await
-    }
-
-    pub(crate) async fn apply_states(self: &Arc<Self>, changes: Vec<Change>) -> bool {
-        let Some(last) = changes.last() else {
-            return false;
-        };
-        let mut ended = Ended::default();
-        let mut passed_through = Vec::new();
-        let view = {
+        let recomputed = {
             let mut locked = self.lock();
-            let mut accepted = false;
-            for (i, change) in changes.iter().enumerate() {
-                if !locked.apply_state(change, &mut ended) {
-                    continue;
-                }
-                accepted = true;
-                if i < changes.len() - 1 {
-                    let state = locked.state.clone();
-                    passed_through.extend(locked.applied_observation(
-                        state.sequence,
-                        state.quiet,
-                        &state.state,
-                        &state.origin,
-                        state.cause,
-                    ));
-                }
+            let mut ended = Ended::default();
+            if !locked.apply_state(&change, &mut ended) {
+                None
+            } else if !change.cause.resolved()
+                && !locked.state.quiet
+                && !matches!(change.cause, Cause::LinkCompaction if change.state == STATE_WORKING)
+            {
+                let passed = locked.state.clone();
+                Some(locked.recompute_after_apply(Some(passed), ended, true))
+            } else {
+                Some(Recomputed {
+                    view: Some(locked.view()),
+                    ended,
+                    ..Recomputed::default()
+                })
             }
-            accepted.then(|| locked.view())
         };
-        for observed in passed_through {
-            self.log(observed.log_line(&self.label()));
-        }
-        self.report_runs(ended.runs).await;
-        let reason = view
-            .as_ref()
-            .map(|view| view.record.core.state_reason.clone());
-        let applied = match view {
-            Some(view) => self.publish(view).await,
+        let applied = match recomputed {
+            Some(recomputed) => self.finish_recompute(recomputed).await,
             None => false,
         };
         if !applied {
             self.log(format!(
                 "state update discarded: session={} state={} cause={}",
                 self.label(),
-                last.state,
-                last.cause.name()
+                change.state,
+                change.cause.name()
             ));
-            self.trace_change(last, Outcome::Discarded, "store_rejected");
+            self.trace_change(&change, Outcome::Discarded, "store_rejected");
             return false;
-        }
-        let host = &self.registry.host;
-        if let Some(deadline) = ended.snooze
-            && host.debug()
-        {
-            let cause = match deadline > host.clock().now() {
-                true => "broken",
-                false => "expired",
-            };
-            self.log(format!(
-                "snooze {cause}: session={} state={} reason={}",
-                self.label(),
-                last.state,
-                reason.unwrap_or_default()
-            ));
         }
         true
     }
@@ -208,7 +179,7 @@ impl Locked<'_> {
         self.policy.bot && rests.contains(&(self.state.state.as_str(), state))
     }
 
-    fn apply_state(&mut self, change: &Change, ended: &mut Ended) -> bool {
+    pub(crate) fn apply_state(&mut self, change: &Change, ended: &mut Ended) -> bool {
         let previous = self.state.state.clone();
         match &change.cause {
             Cause::ResolverObservation(reason) => self.reason = reason.to_string(),
@@ -276,7 +247,6 @@ impl Locked<'_> {
         let now = self.wall();
         let runs = self.observe_run(&previous, &change.cause, stop, now);
         ended.runs.extend(runs);
-        self.judged.apply(change.judged_through);
         true
     }
 }

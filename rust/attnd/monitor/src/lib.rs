@@ -109,16 +109,6 @@ pub fn register(f: &mut Features) {
             })
             .await
     });
-    f.step(Step::ResolveDueMonitors, |d, _| async move {
-        d.monitor_registry().resolve_due(d.clock.wall()).await;
-        Ok(())
-    });
-    f.step(Step::RunSessionResolver, |d, _| async move {
-        let monitors = d.monitor_registry().clone();
-        d.life
-            .go("runSessionResolver", async move { monitors.run().await });
-        Ok(())
-    });
     model_calls::register(f);
     policy::register(f);
     activity::register(f);

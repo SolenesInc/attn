@@ -197,6 +197,10 @@ fn hold(reason: Reason) -> Resolution {
     }
 }
 
+pub fn superseded_by_busy(busy_at: Option<SystemTime>, observed_at: SystemTime) -> bool {
+    busy_at.is_some_and(|busy_at| busy_at > observed_at)
+}
+
 pub fn resolve(
     terminal: &TerminalEvidence,
     conversation: &ConversationEvidence,
@@ -263,33 +267,6 @@ pub fn classifier_verdict_pending(
 ) -> bool {
     let since = conversation.classifying_since;
     since.is_some_and(|since| passed(since, now) <= policy.classifier_timeout)
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub struct Standing<'a> {
-    pub verdict: Option<&'a StandingVerdict>,
-    pub harness_event: Option<&'a Observation>,
-}
-
-/// The verdict and the harness event that no later work has overtaken.
-pub fn standing_observations<'a>(
-    terminal: &'a TerminalEvidence,
-    conversation: &'a ConversationEvidence,
-) -> Standing<'a> {
-    let evidence = Evidence {
-        terminal,
-        conversation,
-    };
-    Standing {
-        verdict: conversation
-            .standing_verdict
-            .as_ref()
-            .filter(|verdict| !evidence.superseded_by_busy_at(verdict.observed_at)),
-        harness_event: conversation
-            .last_harness_event
-            .as_ref()
-            .filter(|seen| !evidence.superseded_by_busy(seen)),
-    }
 }
 
 pub fn clear_program_status(
@@ -598,8 +575,7 @@ impl<'a> Evidence<'a> {
     }
 
     fn superseded_by_busy_at(self, observed_at: SystemTime) -> bool {
-        let busy_at = self.terminal.last_busy_at;
-        busy_at.is_some_and(|busy_at| busy_at > observed_at)
+        superseded_by_busy(self.terminal.last_busy_at, observed_at)
     }
 
     fn superseded_by_program_status(self, event: &Observation) -> bool {

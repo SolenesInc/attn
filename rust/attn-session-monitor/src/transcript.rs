@@ -19,10 +19,10 @@ use parking_lot::Mutex;
 use tokio_util::sync::CancellationToken;
 
 use crate::classify::{StopClassification, preview};
-use crate::judged_replies::settled_state;
 use crate::pausepoints;
 use crate::poll::TranscriptPoll;
 use crate::registry::{Monitor, Registry};
+use crate::state::settled_state;
 use crate::turns::stamp;
 use crate::usage::{FileStamp, UsageTracker};
 use attn_harness::runtime::ConversationObservation;
@@ -674,6 +674,14 @@ impl Reader<'_> {
 }
 
 impl Monitor {
+    pub(crate) fn unjudged_replies(self: &Arc<Self>) -> UnjudgedReplies {
+        let locked = self.lock();
+        UnjudgedReplies {
+            after: locked.judged_through.unwrap_or_else(zero_time),
+            before: locked.watched_since.unwrap_or_else(zero_time),
+        }
+    }
+
     pub fn ensure_transcript_watcher(self: &Arc<Self>, transcript_path: &str) {
         self.watch_transcript(transcript_path, false);
     }

@@ -274,7 +274,6 @@ impl Daemon {
         view.state_cause = Cause::StartupRecovery.name();
         view.state_touch = false;
         view.state_broadcast = true;
-        view.state_resolve = false;
         self.apply_home_view(id, view, None).await;
         self.mark_session_recoverable(id).await;
     }

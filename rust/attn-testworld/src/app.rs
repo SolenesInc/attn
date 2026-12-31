@@ -182,6 +182,17 @@ impl App {
         })
     }
 
+    pub fn session_history(&self, id: &str) -> Vec<Session> {
+        self.received.change(|received| {
+            received
+                .frames
+                .iter()
+                .flat_map(|frame| frame.sessions().1)
+                .filter(|session| session.id == id)
+                .collect()
+        })
+    }
+
     pub fn await_session(&self, id: &str, matches: impl Fn(&Session) -> bool) -> Session {
         let mut scanned = 0;
         self.wait(

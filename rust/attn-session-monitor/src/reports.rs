@@ -182,7 +182,7 @@ impl Monitor {
 
     /// Whether an exit was there to clear, and whether that was saved.
     pub async fn clear_exit_before(self: &Arc<Self>, before: SystemTime) -> (bool, bool) {
-        let (cleared, view) = {
+        let (cleared, recomputed) = {
             let mut locked = self.lock();
             let earlier = |exit: &mut Arc<Exit>| exit.at < Some(before);
             let cleared = locked.exit.take_if(earlier).is_some();
@@ -196,12 +196,15 @@ impl Monitor {
             if !cleared && !process_cleared {
                 return (false, false);
             }
-            if process_cleared {
-                locked.resolve_soon();
-            }
-            (cleared, locked.view())
+            let recomputed = if process_cleared {
+                let now = locked.wall();
+                locked.recompute(now, true)
+            } else {
+                crate::evidence::Recomputed::view(locked.view())
+            };
+            (cleared, recomputed)
         };
-        (cleared, self.publish(view).await)
+        (cleared, self.finish_recompute(recomputed).await)
     }
 
     pub async fn forget_pull_request(self: &Arc<Self>, id: &str) -> bool {

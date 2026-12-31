@@ -246,15 +246,24 @@ fn session_states(go: &mut Go) {
         }
         let dwell =
             |state| sessionstate::dwell_for(state, &terminal, &conversation, &policy).as_nanos();
-        let standing = sessionstate::standing_observations(&terminal, &conversation);
+        let busy = terminal.last_busy_at;
+        let standing = |at: SystemTime| !busy.is_some_and(|busy_at| busy_at > at);
+        let standing_verdict = conversation
+            .standing_verdict
+            .as_ref()
+            .is_some_and(|verdict| standing(verdict.observed_at));
+        let standing_event = conversation
+            .last_harness_event
+            .as_ref()
+            .is_some_and(|seen| standing(seen.observed_at));
         said.push(format!(
             "{} {} {} {} {} {} {}",
             sessionstate::parked(&terminal, &conversation, &policy, state_base()),
             dwell(STATE_PENDING_APPROVAL),
             dwell(STATE_IDLE),
             sessionstate::classifier_verdict_pending(&conversation, &policy, state_base()),
-            standing.verdict.is_some(),
-            standing.harness_event.is_some(),
+            standing_verdict,
+            standing_event,
             sessionstate::took_a_turn(&conversation),
         ));
         sessionstate::clear_program_status(&mut terminal, &mut conversation);

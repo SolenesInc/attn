@@ -458,6 +458,13 @@ impl Run {
     pub fn reply(&self, text: &str) {
         self.wire.call("reply", &json!({"text": text}));
     }
+
+    pub fn reply_leaving_background_work(&self, text: &str, task: &str) {
+        self.wire.call(
+            "reply_leaving_background_work",
+            &json!({"text": text, "task": task}),
+        );
+    }
 }
 
 impl Wire {

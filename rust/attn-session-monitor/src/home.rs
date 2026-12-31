@@ -12,7 +12,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::autosettle::AutoSettleSettings;
 use crate::conversation::SavedConversation;
-use crate::judged_replies::JudgedReplies;
 use crate::registry::{Locked, Monitor};
 use crate::view::View;
 
@@ -135,9 +134,8 @@ impl Monitor {
     pub fn launched(self: &Arc<Self>, at: SystemTime) {
         let mut locked = self.lock();
         locked.started_at = Some(at);
-        if locked.judged.observed.is_none() {
-            let watched_since = locked.judged.watched_since;
-            locked.judged = JudgedReplies::through(Some(at), watched_since);
+        if locked.judged_through.is_none() {
+            locked.judged_through = Some(at);
         }
     }
 

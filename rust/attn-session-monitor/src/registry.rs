@@ -15,23 +15,20 @@ use attn_harness::sessionstate::{
 };
 use attn_machine::statetrace::Ring;
 use attn_protocol::{SessionID, SessionState};
-use attn_rt::clock::{FuncTimer, Hold};
+use attn_rt::clock::FuncTimer;
 use attn_rt::{CancelCtx, Clock, Lifetime};
 use attn_terminals::ptybackend::ExitInfo;
 use attn_transcript::sessioncost::SourceTotals;
 use futures_util::future::BoxFuture;
 use parking_lot::{Mutex, MutexGuard};
-use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use crate::autosettle::{AutoSettleTimer, Dismissal};
 use crate::conversation::PendingConversation;
 use crate::cost::{CostOwner, Costs, SavedCost};
-use crate::dwell::DwellPending;
+use crate::evidence::DeadlineTimer;
 use crate::home::{ConversationOutcome, Home, Launch, Policy, TerminalViews};
-use crate::judged_replies::JudgedReplies;
 use crate::lane::Lane;
-use crate::reactions::Reacted;
 use crate::runs::{Run, RunRecorder};
 use crate::saver::{ConversationApply, SavedView, Saver, run_after};
 use crate::titles::TitleError;
@@ -166,8 +163,8 @@ pub(crate) struct State {
     pub stopped: bool,
     pub saved: SavedView,
     pub applied_revision: u64,
-    pub judged: JudgedReplies,
-    pub reacted: Reacted,
+    pub judged_through: Option<SystemTime>,
+    pub watched_since: Option<SystemTime>,
     pub applied_state: u64,
     pub label: String,
     pub initialized: bool,
@@ -206,10 +203,10 @@ pub(crate) struct State {
     pub cost_totals: Arc<BTreeMap<String, SourceTotals>>,
     pub cost_owners: HashMap<String, CostOwner>,
     pub evidence: ConversationEvidence,
-    /// When the resolver looks at the session next. The first instant means now.
-    pub resolve_at: Option<SystemTime>,
-    pub unseen_run: Option<Resolution>,
-    pub dwell: Option<DwellPending>,
+    pub fast_run_pending: Option<Resolution>,
+    pub fast_run_flushing: bool,
+    pub dwell: Option<(&'static str, SystemTime)>,
+    pub deadline_timer: Option<DeadlineTimer>,
     pub reason: String,
     pub compacted_from: SessionState,
     pub link_rests: bool,
@@ -257,8 +254,8 @@ impl State {
             stopped: false,
             saved: SavedView::default(),
             applied_revision: 0,
-            judged: JudgedReplies::default(),
-            reacted: Reacted::default(),
+            judged_through: None,
+            watched_since: None,
             applied_state: 0,
             label: String::new(),
             initialized: false,
@@ -297,9 +294,10 @@ impl State {
             cost_totals: Arc::default(),
             cost_owners: HashMap::new(),
             evidence: ConversationEvidence::default(),
-            resolve_at: None,
-            unseen_run: None,
+            fast_run_pending: None,
+            fast_run_flushing: false,
             dwell: None,
+            deadline_timer: None,
             reason: String::new(),
             compacted_from: SessionState::new(),
             link_rests: false,
@@ -392,8 +390,6 @@ pub struct Registry {
     /// Held from a read of the pending conversations to the end of their save, and by all that changes them. Go holds the
     /// registry's lock and the monitor's there.
     pub(crate) pending_order: tokio::sync::Mutex<()>,
-    pub(crate) wake: mpsc::Sender<Hold>,
-    pub(crate) woken: Mutex<Option<mpsc::Receiver<Hold>>>,
     pub(crate) closed: AtomicBool,
 }
 
@@ -433,14 +429,11 @@ pub struct Start {
 
 impl Registry {
     pub fn new(host: Arc<dyn Host>, saver: Option<Arc<dyn Saver>>) -> Arc<Registry> {
-        let (wake, woken) = mpsc::channel(1);
         Arc::new(Registry {
             host,
             saver,
             known: Mutex::default(),
             pending_order: tokio::sync::Mutex::default(),
-            wake,
-            woken: Mutex::new(Some(woken)),
             closed: AtomicBool::new(false),
         })
     }
@@ -598,7 +591,9 @@ impl Registry {
         self.closed.store(true, Ordering::SeqCst);
         let monitors = self.each();
         for monitor in &monitors {
-            monitor.lock().silence = None;
+            let mut locked = monitor.lock();
+            locked.silence = None;
+            locked.deadline_timer = None;
         }
         for monitor in &monitors {
             monitor.await_submit(false).await.input.stopped = true;
@@ -675,7 +670,6 @@ impl Monitor {
     pub async fn forget(self: &Arc<Self>) {
         self.stop().await;
         self.registry.known.lock().forget(self);
-        self.registry.rearm();
     }
 
     pub async fn stop(self: &Arc<Self>) {
@@ -688,10 +682,12 @@ impl Monitor {
             locked.auto_settle = None;
             locked.silence = None;
             locked.dwell = None;
+            locked.deadline_timer = None;
+            locked.fast_run_pending = None;
+            locked.fast_run_flushing = false;
             locked.wake_timer = None;
             locked.folder_trust_read = None;
             locked.end_overtime();
-            locked.resolve_at = None;
             locked.stopped = true;
             locked.stop_save_retry();
         }
@@ -753,7 +749,8 @@ impl Locked<'_> {
         self.pending_conversations
             .extend(pending.map(PendingConversation::stored));
         let now = self.wall();
-        self.judged = JudgedReplies::through(record.judged_through, Some(now));
+        self.judged_through = record.judged_through;
+        self.watched_since = Some(now);
         self.evidence.standing_verdict = record.standing_verdict;
         self.evidence.link_parked_at = None;
         self.pull_requests = record.pull_requests;

@@ -246,10 +246,12 @@ impl Daemon {
             && !options.resume_session_id.is_empty()
         {
             let view = self.session_runtime_view(&session.id).await;
+            let in_loop = reviewer_in_loop(options);
             if view.is_some_and(|view| view.record.core.state == STATE_RECOVERABLE) {
-                monitor.begin(seed).await;
+                monitor.begin_with_reviewer(seed, in_loop).await;
+            } else {
+                monitor.record_reviewer(in_loop).await;
             }
-            monitor.record_reviewer(reviewer_in_loop(options)).await;
             monitor.remember_initial_prompt(&launch.initial_prompt);
             return;
         }
