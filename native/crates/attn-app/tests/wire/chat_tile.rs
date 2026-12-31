@@ -3248,15 +3248,21 @@ fn a_compaction_shows_as_its_line_in_the_ink_of_how_it_went() {
     assert!(world.runtime_is_at_rest());
 }
 
+fn minutes(count: i64) -> i64 {
+    count * 60_000
+}
+
 fn hours(count: i64) -> i64 {
-    count * 3_600_000
+    minutes(60 * count)
 }
 
 #[test]
 fn the_composer_says_how_much_of_the_week_is_used_and_counts_down_to_its_reset() {
     let mut world = start(Daemon::scripted());
-    let now_ms = attn_testkit::WALL_START_MS + world.now().as_millis() as i64;
-    let week = |percent: i64, left: i64| json!({"percent": percent, "resetsAt": now_ms + left});
+    let week = |world: &World, percent: i64, left: i64| {
+        let now_ms = attn_testkit::WALL_START_MS + world.now().as_millis() as i64;
+        json!({"percent": percent, "resetsAt": now_ms + left})
+    };
     emit(&mut world, 1, true, timeline(rows(), idle()));
     let shows = |world: &World| {
         let week = world.screen().find(Target::key("tile.c.chat.week"));
@@ -3264,27 +3270,32 @@ fn the_composer_says_how_much_of_the_week_is_used_and_counts_down_to_its_reset()
     };
     assert_eq!(shows(&world), None, "an unknown week shows nothing");
 
-    let set = |world: &mut World, seq, week: Value| {
+    let set = |world: &mut World, seq, percent, left| {
+        let week = week(world, percent, left);
         change(world, seq, json!([["s", ["state", "weeklyLimit"], week]]));
     };
-    set(&mut world, 2, week(4, hours(6 * 24 + 17) + 1000));
+    set(&mut world, 2, 4, hours(6 * 24 + 17) + minutes(30));
     assert_eq!(
         shows(&world).as_deref(),
         Some("Weekly limit 4% used, resets in 6d 17h")
     );
     assert!(says(&world, "7d 4%"), "{}", world.screen());
     assert!(!drawn_in(&mut world, "tile.c.chat.week", |t| t.warning));
-    assert!(world.runtime_is_at_rest(), "a known week draws nothing");
+    let half_hour = Duration::from_secs(30 * 60);
+    assert!(
+        world.runtime_rests_for(half_hour),
+        "a known week wakes the window only when its words change"
+    );
 
-    world.advance(Duration::from_secs(2));
+    world.advance(half_hour + Duration::from_secs(1));
     assert_eq!(
         shows(&world).as_deref(),
         Some("Weekly limit 4% used, resets in 6d 16h")
     );
 
-    set(&mut world, 3, week(70, hours(48)));
+    set(&mut world, 3, 70, hours(48));
     assert!(drawn_in(&mut world, "tile.c.chat.week", |t| t.warning));
-    set(&mut world, 4, week(90, hours(1)));
+    set(&mut world, 4, 90, hours(1));
     assert!(drawn_in(&mut world, "tile.c.chat.week", |t| t.error));
 
     world.advance(Duration::from_secs(3600));
