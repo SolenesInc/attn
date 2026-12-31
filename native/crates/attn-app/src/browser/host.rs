@@ -520,7 +520,7 @@ struct Hosts {
 }
 
 impl Hosts {
-    fn choose(&mut self, chromium_on: bool) -> TileEngine {
+    fn choose(&mut self, chromium_on: bool, profiles: &[String]) -> TileEngine {
         let Some(chromium) = self.chromium.take() else {
             return TileEngine::WebKit;
         };
@@ -538,7 +538,7 @@ impl Hosts {
             return TileEngine::Stopped;
         }
         super::extensions::sweep(&chromium.profiles);
-        super::extensions::gather(&chromium.profiles);
+        super::extensions::gather(&chromium.profiles, profiles);
         for download in super::downloads::take_unfinished(&chromium.profiles) {
             hear(Heard::Download(download));
         }
@@ -816,9 +816,12 @@ fn take_down(guard: &std::path::Path) {
 }
 
 /// Picks the engine of browser tiles' pages for the rest of the app's run: Chromium when the
-/// person turned it on and the app's bundle carries its engine.
-pub(super) fn choose_tile_engine(chromium_on: bool) -> Option<TileEngine> {
-    HOST.with_borrow_mut(|slot| slot.as_mut().map(|hosts| hosts.choose(chromium_on)))
+/// person turned it on and the app's bundle carries its engine. `profiles` are attn's, by id.
+pub(super) fn choose_tile_engine(chromium_on: bool, profiles: &[String]) -> Option<TileEngine> {
+    HOST.with_borrow_mut(|slot| {
+        slot.as_mut()
+            .map(|hosts| hosts.choose(chromium_on, profiles))
+    })
 }
 
 /// Whether `page` runs on Chromium.

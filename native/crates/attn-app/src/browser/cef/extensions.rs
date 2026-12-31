@@ -10,7 +10,9 @@ use cef::{
 use serde_json::Value;
 
 use super::super::Heard;
-use super::super::extensions::{ExtensionId, drop_unused, folders, kept, list_of, settled};
+use super::super::extensions::{
+    ExtensionId, drop_unused, folders, gathered, has_own, kept, list_of, settled,
+};
 use super::super::mac::tell;
 
 const SETTINGS: &str = "extensions.settings";
@@ -67,6 +69,11 @@ pub(super) fn settle(context: &RequestContext, profile: &str, folder: &Path) -> 
 
 /// The extensions that wait for Chromium's next start, and whether the preferences changed.
 fn written(context: &RequestContext, profile: &Path) -> Result<(Vec<ExtensionId>, bool), String> {
+    if !has_own(profile) && !gathered(profile) {
+        return Err(
+            "the extensions added before could not be copied to the shared list".to_owned(),
+        );
+    }
     let kept = kept(&list_of(profile));
     let settled = settled(&read(context, SETTINGS)?, &kept, &folders(profile));
     if let Some(settings) = &settled.settings {

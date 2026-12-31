@@ -520,7 +520,10 @@ fn choose_tile_engine(state: &mut State) -> bool {
         }
         return false;
     }
-    let chosen = host::choose_tile_engine(chromium_on);
+    let profiles: Vec<String> = (state.facts.profiles.all.iter())
+        .map(|known| known.id.clone())
+        .collect();
+    let chosen = host::choose_tile_engine(chromium_on, &profiles);
     {
         let mut shared = state.shared.browser.lock().unwrap();
         shared.engine = chosen;

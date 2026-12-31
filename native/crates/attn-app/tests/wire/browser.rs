@@ -1308,14 +1308,18 @@ pub(super) fn show_of_many(world: &mut World, current: usize, count: usize) {
 }
 
 /// The window shows another profile, whose one desktop is empty.
+pub(super) fn profile_home() -> Profile {
+    Profile {
+        id: "home".into(),
+        name: "Home".into(),
+        current_desktop_id: "home/desktop_1".into(),
+        ..Profile::default()
+    }
+}
+
 pub(super) fn show_profile_home(world: &mut World) {
     world.daemon.emit(ProfileArrangementChangedMessage {
-        profile: Profile {
-            id: "home".into(),
-            name: "Home".into(),
-            current_desktop_id: "home/desktop_1".into(),
-            ..Profile::default()
-        },
+        profile: profile_home(),
         desktops: vec![Desktop {
             id: "home/desktop_1".into(),
             profile_id: "home".into(),
@@ -6399,12 +6403,7 @@ fn a_profiles_favorites_go_with_it_and_nothing_is_stored_until_the_next_ones_are
     let stored = json!([{"url": DOCS, "name": "Docs"}]).to_string();
     let (mut world, _engine) = start_on(keeping_settings(&[(FAVORITES, &stored)]));
     world.daemon.emit(ProfileArrangementChangedMessage {
-        profile: Profile {
-            id: "home".into(),
-            name: "Home".into(),
-            current_desktop_id: "home/desktop_1".into(),
-            ..Profile::default()
-        },
+        profile: profile_home(),
         desktops: vec![Desktop {
             id: "home/desktop_1".into(),
             profile_id: "home".into(),

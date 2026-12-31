@@ -170,22 +170,37 @@ pub fn choose_list(profile: &Path, own: bool) -> Result<(), String> {
     }
     let folder = folder(profile);
     let (on, kept) = (folder.join(OWN), folder.join(OWN_KEPT));
+    let shared = shared_list(profile);
     let switched = if !own {
         std::fs::rename(on, kept)
     } else if kept.exists() {
-        std::fs::rename(kept, on)
+        take_removals(&folder, &shared).and_then(|()| std::fs::rename(kept, on))
     } else {
         drop_unused(profile);
         std::fs::create_dir_all(&folder)
-            .and_then(|()| copy_into(&folder, self::kept(&shared_list(profile))))
+            .and_then(|()| copy_into(&folder, self::kept(&shared)))
+            .and_then(|()| take_removals(&folder, &shared))
             .and_then(|()| std::fs::write(on, b""))
     };
     switched.map_err(|why| format!("cannot switch the list of extensions: {why}"))
 }
 
+/// Marks what the shared list is about to remove, and `folder` does not hold, for removal there
+/// too, so that the next [`sweep`] still deletes its storage in the profile that leaves the list.
+fn take_removals(folder: &Path, shared: &Path) -> std::io::Result<()> {
+    (listed(shared).into_iter())
+        .filter(|added| added.removed && !folder.join(added.id.as_str()).is_dir())
+        .try_for_each(|added| std::fs::write(removed_marker(folder, &added.id), b""))
+}
+
+/// Whether every extension that `profile` had before lists were shared is safe in the shared list.
+pub fn gathered(profile: &Path) -> bool {
+    folder(&shared_list(profile)).join(GATHERED).exists()
+}
+
 /// Deletes the copies that a profile on the shared list has from before lists were shared.
 pub fn drop_unused(profile: &Path) {
-    if has_own(profile) || folder(profile).join(OWN_KEPT).exists() {
+    if !gathered(profile) || has_own(profile) || folder(profile).join(OWN_KEPT).exists() {
         return;
     }
     for (_, unused) in kept(profile) {
@@ -195,19 +210,18 @@ pub fn drop_unused(profile: &Path) {
     }
 }
 
-/// Copies the extensions that profiles under `root` had before lists were shared into the shared
-/// list, once. The profiles' copies stay until Chromium loads the shared ones, so that nothing
+/// Copies the extensions that `profiles`, by id, had before lists were shared into the shared list
+/// under `root`, once. The folder of a deleted profile shares nothing. The profiles' copies stay until Chromium loads the shared ones, so that nothing
 /// stops running for a start of attn.
-pub fn gather(root: &Path) {
+pub fn gather(root: &Path, profiles: &[String]) {
     let shared = folder(&root.join(SHARED));
     let gathered = shared.join(GATHERED);
-    if gathered.exists() {
+    if gathered.exists() || profiles.is_empty() {
         return;
     }
     let mut newest: BTreeMap<ExtensionId, (Vec<u64>, PathBuf)> = BTreeMap::new();
-    for profile in std::fs::read_dir(root).into_iter().flatten().flatten() {
-        let profile = profile.path();
-        if profile == root.join(SHARED) || has_own(&profile) {
+    for profile in profiles.iter().map(|id| root.join(id)) {
+        if has_own(&profile) {
             continue;
         }
         for added in listed(&profile).into_iter().filter(|added| !added.removed) {
@@ -230,11 +244,13 @@ pub fn gather(root: &Path) {
     }
 }
 
-/// Copies the extensions that `folder` does not hold yet, each whole or not at all.
+/// Copies the extensions that `folder` does not hold yet, each whole or not at all, and goes on
+/// past one that fails.
 fn copy_into(
     folder: &Path,
     extensions: impl IntoIterator<Item = (ExtensionId, PathBuf)>,
 ) -> std::io::Result<()> {
+    let mut copied = Ok(());
     for (id, from) in extensions {
         let to = folder.join(id.as_str());
         if to.is_dir() {
@@ -242,10 +258,10 @@ fn copy_into(
         }
         let staging = staging(folder, &id);
         let _ = std::fs::remove_dir_all(&staging);
-        copy_tree(&from, &staging)?;
-        std::fs::rename(&staging, &to)?;
+        copied =
+            copied.and(copy_tree(&from, &staging).and_then(|()| std::fs::rename(&staging, &to)));
     }
-    Ok(())
+    copied
 }
 
 fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
@@ -345,6 +361,7 @@ pub fn keep(list: &Path, id: &ExtensionId) -> Result<Added, String> {
         discard(list, id);
         moved
             .map_err(|why| format!("cannot move the extension into {}: {why}", folder.display()))?;
+        let _ = std::fs::remove_file(removed_marker(&folder, id));
     }
     added(&target, id)
 }
@@ -1142,7 +1159,8 @@ mod tests {
     fn shares_what_profiles_had_once_and_a_removal_spares_the_data_of_a_profile_with_its_own_list()
     {
         let root = tempfile::tempdir().unwrap();
-        let [a, b, late] = ["profile-a", "profile-b", "profile-c"].map(|p| root.path().join(p));
+        let live = ["profile-a", "profile-b", "profile-c"].map(str::to_owned);
+        let [a, b, late] = live.each_ref().map(|id| root.path().join(id));
         let id = ExtensionId(OP.to_owned());
         let write = |list: &Path, version: &str| {
             let at = folder(list).join(OP);
@@ -1163,18 +1181,27 @@ mod tests {
                 .collect()
         };
 
+        let deleted = root.path().join("profile-deleted");
+        write(&deleted, "10.0");
+        std::fs::create_dir_all(root.path().join(SHARED)).unwrap();
+        std::fs::write(folder(&shared), b"in the way").unwrap();
+        gather(root.path(), &live);
+        drop_unused(&a);
+        assert_eq!(versions(&a), ["8.9"], "a copy that is not shared yet stays");
+        std::fs::remove_file(folder(&shared)).unwrap();
+
         let cut_short = staging(&folder(&shared), &id);
         std::fs::create_dir_all(&cut_short).unwrap();
-        gather(root.path());
+        gather(root.path(), &live);
         assert_eq!(
             versions(&list_of(&a)),
             ["8.12"],
-            "the newest copy is shared"
+            "the newest copy of a profile that still exists is shared"
         );
         assert_eq!(versions(&a), ["8.9"], "Chromium still loads this one");
         write(&late, "9.0");
         std::fs::remove_dir_all(folder(&shared).join(OP)).unwrap();
-        gather(root.path());
+        gather(root.path(), &live);
         assert_eq!(versions(&shared), [""; 0], "it shares only once");
         std::fs::rename(folder(&late).join(OP), folder(&shared).join(OP)).unwrap();
 
@@ -1196,5 +1223,17 @@ mod tests {
         drop_unused(&b);
         choose_list(&b, true).unwrap();
         assert_eq!(versions(&list_of(&b)), ["9.0"], "its own list came back");
+
+        write(&shared, "9.1");
+        std::fs::create_dir_all(storage(&a)).unwrap();
+        remove(&shared, &id).unwrap();
+        choose_list(&a, true).unwrap();
+        assert_eq!(versions(&list_of(&a)), [""; 0]);
+        sweep(root.path());
+        assert!(
+            !storage(&a).exists(),
+            "it left the list with the removal pending"
+        );
+        assert!(storage(&b).exists());
     }
 }

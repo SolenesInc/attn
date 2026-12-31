@@ -11,7 +11,7 @@ use attn_app::browser::engine::FRAMEWORK;
 use attn_app::browser::extensions::{Added, ExtensionId};
 use attn_app::browser::{self, Chromium, Devices, Heard, MacRefusal, PageId, Question, Tab, Wish};
 use attn_client::TileKey;
-use attn_protocol::SettingsUpdatedMessage;
+use attn_protocol::{Profile, SettingsUpdatedMessage};
 use attn_testkit::tree::row;
 use attn_testkit::{Target, World};
 use serde_json::{Value, json};
@@ -86,6 +86,16 @@ pub(super) fn start_in(
     profiles: tempfile::TempDir,
     tree: Value,
 ) -> (World, Engines) {
+    start_beside(settings, folder, profiles, tree, vec![])
+}
+
+fn start_beside(
+    settings: &[(&str, &str)],
+    folder: tempfile::TempDir,
+    profiles: tempfile::TempDir,
+    tree: Value,
+    other_profiles: Vec<Profile>,
+) -> (World, Engines) {
     let guard = profiles.path().join("starting");
     let (webkit, chromium, started) = (Engine::default(), Engine::default(), Rc::default());
     let refusal: Rc<RefCell<Option<String>>> = Rc::default();
@@ -121,6 +131,7 @@ pub(super) fn start_in(
         }),
     );
     let mut state = initial_state(tree, settings);
+    (state.profiles.get_or_insert_default()).extend(other_profiles);
     state.asks = Some(vec![super::asks::ask(
         "a-page",
         "s-a",
@@ -588,8 +599,13 @@ fn extensions_added_before_lists_were_shared_run_in_every_profile_and_a_removed_
     let profiles = tempfile::tempdir().expect("a temporary folder");
     put_extension(profiles.path(), "work", DARK_READER, "Dark Reader");
     put_extension(profiles.path(), "home", ONE_PASSWORD, "1Password");
-    let (mut world, engines) = start_in(&[ON], frameworks_folder(true), profiles, both_tiles());
-    super::browser::show_profile_home(&mut world);
+    let (mut world, engines) = start_beside(
+        &[ON],
+        frameworks_folder(true),
+        profiles,
+        both_tiles(),
+        vec![super::browser::profile_home()],
+    );
     open_browser_settings(&mut world);
     let rows = |world: &mut World| [DARK_READER, ONE_PASSWORD].map(|id| extension_row(world, id));
     assert_eq!(
