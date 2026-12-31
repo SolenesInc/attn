@@ -8,7 +8,7 @@ use super::{Failure, FailureKind};
 use crate::Error;
 
 /// Sentinel `EntryId` used when a request settles `Done` in a commit that appends no kernel `Entry`.
-/// Verified against pinned `attnx-kernel` (`cafde11`): nothing in the kernel reads or follows
+/// Verified against pinned `attnx-kernel` (`57fb364`): nothing in the kernel reads or follows
 /// `ContinueProgress::Done { answer }` across forks, go-back, or recovery. Tracked on `s-byh9zr`.
 pub(super) const NO_ENTRY: EntryId = EntryId(0);
 

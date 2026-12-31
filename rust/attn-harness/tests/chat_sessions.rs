@@ -9,12 +9,13 @@ use std::path::Path;
 use std::sync::Arc;
 
 use attn_harness::chatlog::{
-    Add, Assistant, Batch, Change, Chat, Data, End, Log, Outcome, User, is_storage_failure,
-    rows_in_session,
+    Add, Assistant, Batch, Change, Chat, Data, End, Failure, FailureKind, InputState, Log, Outcome,
+    RequestStatus, User, is_storage_failure, rows_in_session,
 };
 use attn_rt::bus::Logf;
 use attn_rt::files::here;
-use rusqlite::Connection;
+use attnx_kernel::SQLITE_SCHEMA_VERSION;
+use rusqlite::{Connection, OpenFlags};
 use tempfile::TempDir;
 
 fn opened(folder: &Path) -> Log {
@@ -316,4 +317,288 @@ async fn a_copy_of_the_chats_has_what_was_said_last_and_names_a_chat_that_it_lac
         entries(&copied.chat("c")).await,
         entries(&log.chat("c")).await
     );
+}
+
+#[tokio::test]
+async fn a_chat_written_by_v0_20_0_opens_migrated_with_its_rows_waiting_message_and_settled_requests()
+ {
+    let manifest =
+        std::env::var_os("CARGO_MANIFEST_DIR").unwrap_or_else(|| env!("CARGO_MANIFEST_DIR").into());
+    let fixture = Path::new(&manifest).join("testdata/v0.20.0-schema1-chat.db");
+    let folder = tempfile::tempdir().unwrap();
+    let sessions = folder.path().join("chat-sessions");
+    fs::create_dir(&sessions).unwrap();
+    let copy = sessions.join("v020.db");
+    fs::copy(&fixture, &copy).unwrap();
+
+    let schema_of = |path: &Path| -> i64 {
+        let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+        conn.query_row("SELECT schema FROM session", [], |row| row.get(0))
+            .unwrap()
+    };
+    assert_eq!(schema_of(&copy), 1);
+
+    let log = opened(folder.path());
+    let chat = log.chat("v020");
+
+    let head = chat.head().await.unwrap();
+    assert!(head.position > 0, "expected persisted chat position");
+    assert_eq!(head.harness.as_str(), "codex");
+
+    let read = chat.changed(0).await.unwrap();
+    let has_user = read
+        .entries
+        .iter()
+        .any(|entry| matches!(&*entry.data, Data::User(user) if user.text == "hello from v0.20.0"));
+    let has_assistant = read.entries.iter().any(|entry| {
+        matches!(&*entry.data, Data::Assistant(said) if said.text.contains("hello from v0.20.0"))
+    });
+    let has_answered_end = read
+        .entries
+        .iter()
+        .any(|entry| matches!(&*entry.data, Data::End(end) if end.outcome == Outcome::ANSWERED));
+    assert!(has_user, "missing finished run user row");
+    assert!(has_assistant, "missing finished run assistant row");
+    assert!(has_answered_end, "missing finished run end row");
+
+    let inputs = chat.stored().await.unwrap();
+    let waiting = inputs
+        .iter()
+        .find(|input| input.text == "waiting from v0.20.0");
+    assert!(
+        matches!(waiting, Some(input) if input.state == InputState::STORED),
+        "missing waiting message in stored inputs: {inputs:?}"
+    );
+
+    let settled_send = chat.request("req-v020-send").await.unwrap().unwrap();
+    assert_eq!(settled_send.status, RequestStatus::Done);
+    let settled_wait = chat.request("req-v020-wait").await.unwrap().unwrap();
+    assert_eq!(settled_wait.status, RequestStatus::Done);
+    let settled_refused = chat.request("req-v020-refused").await.unwrap().unwrap();
+    assert_eq!(settled_refused.status, RequestStatus::Refused);
+    assert!(settled_refused.failure.is_some());
+
+    log.close().await;
+
+    assert_eq!(schema_of(&copy), SQLITE_SCHEMA_VERSION);
+    let conn = Connection::open_with_flags(&copy, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+    let mut stmt = conn
+        .prepare("SELECT version FROM schema_migrations ORDER BY version")
+        .unwrap();
+    let applied: Vec<i64> = stmt
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(applied, vec![1, 2, 3]);
+    let initialized: i64 = conn
+        .query_row("SELECT initialized FROM session", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(initialized, 1);
+}
+
+#[tokio::test]
+async fn a_chat_written_by_a_newer_schema_is_refused_without_changing_its_rows() {
+    let assert_refused = |err: &attn_harness::Error| {
+        assert!(is_storage_failure(err), "{err}");
+        let failure = Failure::from_error(err, FailureKind::AttnFailed);
+        assert_eq!(failure.kind, FailureKind::StorageFailed);
+        assert_eq!(failure.kind.sentence(), "attn could not save this chat.");
+        assert_eq!(
+            failure.details,
+            "A newer version of attn wrote this chat. Update attn to open it."
+        );
+    };
+
+    {
+        let (folder, log) = new_log();
+        log.chat("future").commit(runs("1")).await.unwrap();
+        let expected_head = log.chat("future").head().await.unwrap();
+        let expected_entries = entries(&log.chat("future")).await;
+        log.close().await;
+
+        let path = folder.path().join("chat-sessions/future.db");
+        {
+            let conn = Connection::open(&path).unwrap();
+            conn.execute("UPDATE session SET schema = ?", [SQLITE_SCHEMA_VERSION + 1])
+                .unwrap();
+            conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
+                .unwrap();
+        }
+        for suffix in ["-wal", "-shm"] {
+            let _ = fs::remove_file(format!("{}{suffix}", path.display()));
+        }
+
+        let log = opened(folder.path());
+        assert_refused(&log.chat("future").head().await.unwrap_err());
+        log.close().await;
+
+        {
+            let conn = Connection::open(&path).unwrap();
+            conn.execute("UPDATE session SET schema = ?", [SQLITE_SCHEMA_VERSION])
+                .unwrap();
+        }
+        let newer = opened(folder.path());
+        assert_eq!(
+            newer.chat("future").head().await.unwrap().position,
+            expected_head.position
+        );
+        assert_eq!(entries(&newer.chat("future")).await, expected_entries);
+        newer.close().await;
+    }
+
+    {
+        let (source_folder, source_log) = new_log();
+        source_log.chat("future").commit(runs("1")).await.unwrap();
+        source_log.close().await;
+        let source_db = source_folder.path().join("chat-sessions/future.db");
+        {
+            let conn = Connection::open(&source_db).unwrap();
+            conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
+                .unwrap();
+        }
+
+        let wal_folder = tempfile::tempdir().unwrap();
+        let wal_sessions = wal_folder.path().join("chat-sessions");
+        fs::create_dir(&wal_sessions).unwrap();
+
+        let scratch_folder = tempfile::tempdir().unwrap();
+        let scratch_sessions = scratch_folder.path().join("chat-sessions");
+        fs::create_dir(&scratch_sessions).unwrap();
+        let scratch_db = scratch_sessions.join("future.db");
+        fs::copy(&source_db, &scratch_db).unwrap();
+
+        let scratch_log = opened(scratch_folder.path());
+        scratch_log.chat("future").commit(runs("2")).await.unwrap();
+        let expected_head = scratch_log.chat("future").head().await.unwrap();
+        let expected_entries = entries(&scratch_log.chat("future")).await;
+        assert!(expected_entries.iter().any(|(_, _, id)| id.ends_with("/2")));
+
+        let bump = Connection::open(&scratch_db).unwrap();
+        bump.pragma_update(None, "wal_autocheckpoint", 0i64)
+            .unwrap();
+        bump.execute("UPDATE session SET schema = ?", [SQLITE_SCHEMA_VERSION + 1])
+            .unwrap();
+
+        let wal_db = wal_sessions.join("future.db");
+        let wal_sidecar = wal_sessions.join("future.db-wal");
+        fs::copy(&scratch_db, &wal_db).unwrap();
+        fs::copy(scratch_sessions.join("future.db-wal"), &wal_sidecar).unwrap();
+        drop(bump);
+        scratch_log.close().await;
+
+        assert!(fs::metadata(&wal_sidecar).unwrap().len() > 0);
+        {
+            let uri = format!("file:{}?mode=ro&immutable=1", wal_db.to_str().unwrap());
+            let main_only = Connection::open_with_flags(
+                uri,
+                OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_URI,
+            )
+            .unwrap();
+            let main_entries: i64 = main_only
+                .query_row("SELECT count(*) FROM entries", [], |row| row.get(0))
+                .unwrap();
+            assert!(
+                (main_entries as usize) < expected_entries.len(),
+                "expected last commits only in -wal"
+            );
+        }
+
+        let log = opened(wal_folder.path());
+        assert_refused(&log.chat("future").head().await.unwrap_err());
+        log.close().await;
+
+        {
+            let conn = Connection::open(&wal_db).unwrap();
+            conn.execute("UPDATE session SET schema = ?", [SQLITE_SCHEMA_VERSION])
+                .unwrap();
+        }
+        let newer = opened(wal_folder.path());
+        assert_eq!(
+            newer.chat("future").head().await.unwrap().position,
+            expected_head.position
+        );
+        assert_eq!(entries(&newer.chat("future")).await, expected_entries);
+        newer.close().await;
+    }
+}
+
+#[tokio::test]
+async fn a_damaged_or_newer_chat_during_holding_check_does_not_stop_other_chats_from_migrating() {
+    let manifest =
+        std::env::var_os("CARGO_MANIFEST_DIR").unwrap_or_else(|| env!("CARGO_MANIFEST_DIR").into());
+    let fixture = Path::new(&manifest).join("testdata/v0.20.0-schema1-chat.db");
+
+    let (newer_source, newer_log) = new_log();
+    newer_log.chat("ccc").commit(runs("1")).await.unwrap();
+    let expected_newer_entries = entries(&newer_log.chat("ccc")).await;
+    newer_log.close().await;
+    let newer_src_db = newer_source.path().join("chat-sessions/ccc.db");
+    {
+        let conn = Connection::open(&newer_src_db).unwrap();
+        conn.execute("UPDATE session SET schema = ?", [SQLITE_SCHEMA_VERSION + 1])
+            .unwrap();
+        conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
+            .unwrap();
+    }
+
+    let folder = tempfile::tempdir().unwrap();
+    let sessions = folder.path().join("chat-sessions");
+    fs::create_dir(&sessions).unwrap();
+    fs::copy(&fixture, sessions.join("aaa.db")).unwrap();
+    fs::write(sessions.join("bbb.db"), b"not a sqlite database").unwrap();
+    fs::copy(&newer_src_db, sessions.join("ccc.db")).unwrap();
+    fs::copy(&fixture, sessions.join("zzz.db")).unwrap();
+
+    let log = opened(folder.path());
+    assert_eq!(
+        log.holding("fake-853062").await.unwrap(),
+        vec!["aaa".to_string(), "zzz".to_string()]
+    );
+
+    for healthy in ["aaa", "zzz"] {
+        let conn = Connection::open_with_flags(
+            sessions.join(format!("{healthy}.db")),
+            OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .unwrap();
+        let schema: i64 = conn
+            .query_row("SELECT schema FROM session", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(schema, SQLITE_SCHEMA_VERSION);
+    }
+
+    for healthy in ["aaa", "zzz"] {
+        let chat = log.chat(healthy);
+        let read = chat.changed(0).await.unwrap();
+        assert!(read.entries.iter().any(|entry| {
+            matches!(&*entry.data, Data::User(user) if user.text == "hello from v0.20.0")
+        }));
+        let settled = chat.request("req-v020-send").await.unwrap().unwrap();
+        assert_eq!(settled.status, RequestStatus::Done);
+    }
+
+    let damaged = log.chat("bbb").head().await.unwrap_err();
+    assert!(is_storage_failure(&damaged), "{damaged}");
+    let damaged_failure = Failure::from_error(&damaged, FailureKind::AttnFailed);
+    assert_eq!(damaged_failure.kind, FailureKind::StorageFailed);
+
+    let newer_err = log.chat("ccc").head().await.unwrap_err();
+    assert!(is_storage_failure(&newer_err), "{newer_err}");
+    let newer_failure = Failure::from_error(&newer_err, FailureKind::AttnFailed);
+    assert_eq!(newer_failure.kind, FailureKind::StorageFailed);
+    assert_eq!(
+        newer_failure.details,
+        "A newer version of attn wrote this chat. Update attn to open it."
+    );
+    log.close().await;
+
+    {
+        let conn = Connection::open(sessions.join("ccc.db")).unwrap();
+        conn.execute("UPDATE session SET schema = ?", [SQLITE_SCHEMA_VERSION])
+            .unwrap();
+    }
+    let reopened = opened(folder.path());
+    assert_eq!(entries(&reopened.chat("ccc")).await, expected_newer_entries);
+    reopened.close().await;
 }

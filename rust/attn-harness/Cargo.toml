@@ -13,7 +13,7 @@ attn-machine = { path = "../attn-machine" }
 attn-protocol = { path = "../cli/protocol", features = ["missing_as_zero"] }
 attn-rt = { path = "../attn-rt" }
 attn-transcript = { path = "../attn-transcript" }
-attnx-kernel = { git = "https://github.com/SolenesInc/attnx", rev = "cafde1177b4b46e31c9bc43b8e8867eba01ae2f3" }
+attnx-kernel = { git = "https://github.com/SolenesInc/attnx", rev = "57fb364d2a884c39d8f6d890a206db8dca1f5510" }
 base64 = "0.23.1"
 futures-util = { version = "0.3.34", default-features = false, features = ["alloc"] }
 libc = "=0.2.191"
@@ -26,6 +26,6 @@ sha2 = "0.11.1"
 tokio = { version = "=1.55.0", features = ["io-util", "net", "process", "rt", "sync", "time"] }
 
 [dev-dependencies]
-attnx-storage-tests = { git = "https://github.com/SolenesInc/attnx", rev = "cafde1177b4b46e31c9bc43b8e8867eba01ae2f3" }
+attnx-storage-tests = { git = "https://github.com/SolenesInc/attnx", rev = "57fb364d2a884c39d8f6d890a206db8dca1f5510" }
 tempfile = "3"
 tokio = { version = "=1.55.0", features = ["macros", "rt-multi-thread", "test-util"] }

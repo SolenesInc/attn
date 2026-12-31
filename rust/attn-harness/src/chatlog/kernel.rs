@@ -18,7 +18,7 @@ use futures_util::FutureExt;
 use futures_util::future::{BoxFuture, LocalBoxFuture, ready};
 use rusqlite::hooks::Wal;
 use rusqlite::types::{Null, ValueRef};
-use rusqlite::{Connection, ToSql, Transaction, TransactionBehavior, params_from_iter};
+use rusqlite::{Connection, ErrorCode, ToSql, Transaction, TransactionBehavior, params_from_iter};
 use tokio::runtime::Handle;
 use tokio::sync::{Mutex, Notify, mpsc, oneshot};
 use tokio::task::{JoinHandle, spawn_local};
@@ -44,8 +44,17 @@ struct File {
     begins: TransactionBehavior,
 }
 
+fn sqlite_error(err: rusqlite::Error) -> StorageError {
+    match err.sqlite_error_code() {
+        Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase) => {
+            StorageError::Corrupt(err.to_string())
+        }
+        _ => StorageError::Failed(err.to_string()),
+    }
+}
+
 impl Sql for File {
-    fn query(&self, sql: &str, values: &[SqlValue]) -> Result<Vec<Vec<SqlValue>>, String> {
+    fn query(&self, sql: &str, values: &[SqlValue]) -> Result<Vec<Vec<SqlValue>>, StorageError> {
         let query = || -> rusqlite::Result<Vec<Vec<SqlValue>>> {
             let mut query = self.db.prepare_cached(sql)?;
             let columns = query.column_count();
@@ -69,17 +78,20 @@ impl Sql for File {
             })?;
             rows.collect()
         };
-        query().map_err(|err| err.to_string())
+        query().map_err(sqlite_error)
     }
 
-    fn transaction(&self, work: &mut dyn FnMut() -> Result<(), String>) -> Result<(), String> {
+    fn transaction(
+        &self,
+        work: &mut dyn FnMut() -> Result<(), StorageError>,
+    ) -> Result<(), StorageError> {
         let tx = Transaction::new_unchecked(&self.db, self.begins);
-        let tx = tx.map_err(|err| err.to_string())?;
+        let tx = tx.map_err(sqlite_error)?;
         work()?;
-        tx.commit().map_err(|err| err.to_string())
+        tx.commit().map_err(sqlite_error)
     }
 
-    fn sync(&self) -> LocalBoxFuture<'_, Result<(), String>> {
+    fn sync(&self) -> LocalBoxFuture<'_, Result<(), StorageError>> {
         ready(Ok(())).boxed_local()
     }
 }
@@ -164,7 +176,10 @@ async fn session_over(
         db: db.clone(),
         begins,
     };
-    let storage = SqliteStorage::open(file)?;
+    let storage = SqliteStorage::open(file).map_err(|err| match err {
+        StorageError::NewerSchema { .. } => Error::from(NewerSchema),
+        other => other.into(),
+    })?;
     Ok((Session::open(storage, HostClock).await?, db))
 }
 
@@ -325,10 +340,11 @@ pub(super) fn is_storage_failure(err: &Error) -> bool {
     let session = cause::<SessionError>(&**err);
     let has_ended = matches!(
         session,
-        Some(SessionError::Failed(_) | SessionError::Closed)
+        Some(SessionError::Failed(_) | SessionError::Corrupt(_) | SessionError::Closed)
     );
     has_ended
         || cause::<StorageError>(&**err).is_some()
+        || cause::<NewerSchema>(&**err).is_some()
         || cause::<StorageFailed>(&**err).is_some()
         || cause::<NotConverted>(&**err).is_some()
 }
@@ -393,6 +409,18 @@ impl std::fmt::Display for NotConverted {
 }
 
 impl std::error::Error for NotConverted {}
+
+/// The chat was written by a newer schema than this build understands.
+#[derive(Clone, Debug)]
+struct NewerSchema;
+
+impl std::fmt::Display for NewerSchema {
+    fn fmt(&self, to: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        to.write_str("A newer version of attn wrote this chat. Update attn to open it.")
+    }
+}
+
+impl std::error::Error for NewerSchema {}
 
 /// The storage of the chat failed before, in these words.
 #[derive(Clone, Debug)]

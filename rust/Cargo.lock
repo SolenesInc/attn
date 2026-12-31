@@ -1665,8 +1665,8 @@ dependencies = [
 
 [[package]]
 name = "attnx-kernel"
-version = "0.1.8"
-source = "git+https://github.com/SolenesInc/attnx?rev=cafde1177b4b46e31c9bc43b8e8867eba01ae2f3#cafde1177b4b46e31c9bc43b8e8867eba01ae2f3"
+version = "0.1.13"
+source = "git+https://github.com/SolenesInc/attnx?rev=57fb364d2a884c39d8f6d890a206db8dca1f5510#57fb364d2a884c39d8f6d890a206db8dca1f5510"
 dependencies = [
  "futures",
  "indexmap",
@@ -1677,8 +1677,8 @@ dependencies = [
 
 [[package]]
 name = "attnx-storage-tests"
-version = "0.1.8"
-source = "git+https://github.com/SolenesInc/attnx?rev=cafde1177b4b46e31c9bc43b8e8867eba01ae2f3#cafde1177b4b46e31c9bc43b8e8867eba01ae2f3"
+version = "0.1.13"
+source = "git+https://github.com/SolenesInc/attnx?rev=57fb364d2a884c39d8f6d890a206db8dca1f5510#57fb364d2a884c39d8f6d890a206db8dca1f5510"
 dependencies = [
  "attnx-kernel",
  "futures",
