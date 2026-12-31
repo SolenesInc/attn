@@ -549,6 +549,7 @@ impl Daemon {
                 )
             }
             "sync" => done(h.sync(ctx, &id, Refused::StartsAgain).await),
+            "send" => Ok(h.send(ctx, &id, order.text.clone()).await?.into()),
             "place" => {
                 let subject = order.subject.as_ref().map(Value::to_string);
                 let card = Card {

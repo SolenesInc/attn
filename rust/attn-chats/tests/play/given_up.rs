@@ -1828,3 +1828,158 @@ pub async fn on_a_host_record_it_cannot_read_on_start_after_restart(stage: &mut 
 
     std::fs::write(&record, &kept).unwrap();
 }
+
+pub async fn standalone_say_after_failed_run_keeps_failure_and_allows_continue(stage: &mut Stage) {
+    stage.sees_rests = true;
+    stage.start().await;
+    stage
+        .tell(json!({"do": "launch", "harness": "codex", "reason": "start"}))
+        .await;
+    stage
+        .tell(json!({"do": "deliver", "harness": "codex", "input": "fail-1", "text": "fail this"}))
+        .await;
+    while stage.running().is_none() {
+        next(stage, "codex never started").await;
+    }
+
+    let reply_acp = async |stage: &mut Stage, line: Value| {
+        let out = format!("{}\n", json!({"write": format!("{line}\n")}));
+        stage
+            .running()
+            .expect("codex stopped")
+            .says
+            .write_all(out.as_bytes())
+            .await
+            .unwrap();
+    };
+
+    let mut seen = 0;
+    let mut failed_prompt = false;
+    while !(failed_prompt
+        && rows_of(stage, "end") == 1
+        && last_turn(stage) == FAILED
+        && last_failure(stage) == Some("signed_out".into()))
+    {
+        let reads: Vec<String> = stage.running().unwrap().reads[seen..].to_vec();
+        if reads.is_empty() {
+            next(stage, "waiting for codex failed prompt").await;
+            continue;
+        }
+        seen += reads.len();
+        for raw in reads {
+            let Ok(msg) = serde_json::from_str::<Value>(&raw) else {
+                continue;
+            };
+            let id = msg["id"].clone();
+            match msg["method"].as_str() {
+                Some("initialize") => {
+                    reply_acp(
+                        stage,
+                        json!({
+                            "jsonrpc": "2.0",
+                            "id": id,
+                            "result": {
+                                "protocolVersion": 1,
+                                "agentCapabilities": {"loadSession": true},
+                                "agentInfo": {"name": "codex", "version": "1"}
+                            }
+                        }),
+                    )
+                    .await;
+                }
+                Some("session/new") => {
+                    reply_acp(
+                        stage,
+                        json!({
+                            "jsonrpc": "2.0",
+                            "id": id,
+                            "result": {"sessionId": "codex-fail-1", "configOptions": []}
+                        }),
+                    )
+                    .await;
+                }
+                Some("session/load" | "session/resume") => {
+                    reply_acp(
+                        stage,
+                        json!({
+                            "jsonrpc": "2.0",
+                            "id": id,
+                            "result": {"configOptions": []}
+                        }),
+                    )
+                    .await;
+                }
+                Some("session/prompt") => {
+                    failed_prompt = true;
+                    reply_acp(
+                        stage,
+                        json!({
+                            "jsonrpc": "2.0",
+                            "id": id,
+                            "error": {"code": -32000, "message": "Authentication required"}
+                        }),
+                    )
+                    .await;
+                }
+                _ => {}
+            }
+        }
+    }
+    let position = stage.position();
+    assert!(stage.rests(position).await, "the daemon ended");
+
+    let sent = stage
+        .tell(json!({"do": "send", "harness": "codex", "text": "The retry is done."}))
+        .await
+        .expect("the daemon ended");
+    assert_eq!(sent["gives"], json!(true), "{sent}");
+    let position = stage.position();
+    assert!(stage.rests(position).await, "the daemon ended");
+    assert_eq!(
+        last_turn(stage),
+        FAILED,
+        "standalone say cleared failed turn: {:?}",
+        stage.step.said
+    );
+    assert_eq!(
+        last_failure(stage),
+        Some("signed_out".into()),
+        "standalone say cleared failure kind: {:?}",
+        stage.step.said
+    );
+
+    let continued = stage
+        .tell(json!({"do": "continue", "harness": "codex"}))
+        .await
+        .expect("the daemon ended");
+    assert!(
+        continued["err"].is_null(),
+        "continue after standalone say failed: {continued}"
+    );
+    let mut retried = false;
+    while !(retried && last_turn(stage) == ENDED && last_failure(stage) == Some(Value::Null)) {
+        let reads: Vec<String> = stage.running().unwrap().reads[seen..].to_vec();
+        if reads.is_empty() {
+            next(stage, "waiting for continued prompt").await;
+            continue;
+        }
+        seen += reads.len();
+        for raw in reads {
+            let Ok(msg) = serde_json::from_str::<Value>(&raw) else {
+                continue;
+            };
+            if msg["method"].as_str() == Some("session/prompt") {
+                retried = true;
+                reply_acp(
+                    stage,
+                    json!({
+                        "jsonrpc": "2.0",
+                        "id": msg["id"],
+                        "result": {"stopReason": "end_turn"}
+                    }),
+                )
+                .await;
+            }
+        }
+    }
+}

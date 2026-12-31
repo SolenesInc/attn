@@ -66,6 +66,9 @@ async fn newest_end(
         compacted: false,
     };
     backward(log, |entry| {
+        if entry.is_sent_alone() {
+            return ControlFlow::Continue(());
+        }
         match (&*entry.data, &newest.ended) {
             (_, Some(_)) if !shown => return ControlFlow::Break(()),
             (Data::Notice(notice), Some(_)) => {

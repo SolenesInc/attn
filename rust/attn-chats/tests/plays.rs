@@ -1769,6 +1769,14 @@ async fn late_press_acp_codex_open_pick_to_yolo_fails_when_agent_starts_in_auto(
     stage.end().await;
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn standalone_say_after_failed_run_keeps_failure_and_allows_continue() {
+    let mut stage = Stage::new("codex", None);
+    play::given_up::standalone_say_after_failed_run_keeps_failure_and_allows_continue(&mut stage)
+        .await;
+    stage.end().await;
+}
+
 /// With ATTN_HARNESS_TABLE_WRITE set, it writes the table instead of comparing.
 #[tokio::test]
 async fn the_guide_shows_what_each_harness_can_do() {
