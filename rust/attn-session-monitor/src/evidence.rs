@@ -650,9 +650,16 @@ impl Locked<'_> {
             self.deadline_timer = None;
             return out;
         }
-        if self.monitor.registry.recompute_held() || self.catching_up() {
+        if self.monitor.registry.recompute_held() {
             self.recompute_pending = true;
             out.view = force_view.then(|| self.view());
+            return out;
+        }
+        if self.catching_up() {
+            self.recompute_pending = true;
+            let resumed = self.approval_was_answered(now)
+                && self.apply_state(&resolver_change(&turn_after_approval()), &mut out.ended);
+            out.view = (resumed || force_view).then(|| self.view());
             return out;
         }
         let terminal = self.watch.terminal.lock().clone();
@@ -732,6 +739,19 @@ impl Locked<'_> {
         self.arm_deadline(now, next);
         out.view = (accepted || force_view).then(|| self.view());
         out
+    }
+
+    fn approval_was_answered(&self, now: SystemTime) -> bool {
+        if self.state.state != SessionState::PendingApproval || self.harness_reports_state() {
+            return false;
+        }
+        let terminal = self.watch.terminal.lock().clone();
+        let policy = sessionstate::policy_for(&self.policy.signals);
+        let resolution = sessionstate::resolve(&terminal, &self.evidence, &policy, now);
+        matches!(
+            resolution.state,
+            Some(SessionState::Working | SessionState::Idle)
+        )
     }
 
     fn catching_up(&self) -> bool {
@@ -1040,6 +1060,14 @@ pub(crate) fn standing_verdict(
         turn_applied: false,
         applied_at: None,
     })
+}
+
+fn turn_after_approval() -> Resolution {
+    Resolution {
+        state: Some(SessionState::Working),
+        reason: Reason::TranscriptUnread,
+        detail: String::new(),
+    }
 }
 
 fn resolver_change(resolution: &Resolution) -> Change {

@@ -7,8 +7,8 @@ use std::fs::OpenOptions;
 use std::io::Write;
 use std::time::Duration;
 
-use attn_protocol::SessionClosedMessage;
 use attn_protocol::go_values::{STATE_PENDING_APPROVAL, STATE_WAITING_INPUT, STATE_WORKING};
+use attn_protocol::{SessionClosedMessage, SessionState};
 use attn_testworld::{
     CLAUDE, CODEX, OPENCODE, World, await_successor, queried_session, settle_turn,
 };
@@ -984,6 +984,66 @@ fn a_working_bound_session_interrupted_while_down_comes_back_idle_after_restart(
         Some("turn_aborted"),
         "{settled:?}"
     );
+}
+
+#[test]
+fn an_agent_that_moved_on_while_the_daemon_was_down_comes_back_as_it_now_is() {
+    let mut w = World::new(&[CLAUDE]);
+    let app = w.app();
+    let agents = ["finished", "answered", "declined", "asking"].map(|name| {
+        let session = w.spawn(&app, CLAUDE, &w.path(name), |_| {});
+        let run = w.launched(&session);
+        app.type_line(&session, "add a discount field");
+        run.prompted();
+        app.await_session(&session, |s| s.state == SessionState::Working);
+        (session, run)
+    });
+    let [
+        (finished, finished_run),
+        (answered, answered_run),
+        (declined, declined_run),
+        (asking, _),
+    ] = &agents;
+    for session in [answered, declined, asking] {
+        w.client()
+            .ask_approval(app.terminal(session).as_str(), "Allow edit?");
+        app.await_session(session, |s| s.state == SessionState::PendingApproval);
+    }
+
+    w.stop();
+    w.elapse(Duration::from_secs(5));
+    finished_run.reply_unheard("Added the discount field. <!-- attn:state=idle -->");
+    answered_run.reply_unheard("Edited it. <!-- attn:state=idle -->");
+    declined_run.halt();
+    let catching_up = w.pause_every(TRANSCRIPT_CATCHING_UP);
+    w.start();
+    let unread = agents.each_ref().map(|_| catching_up.held());
+    let after = w.app();
+
+    for (session, _) in &agents {
+        let mut shown = after.initial.sessions.iter().flatten();
+        let came = shown
+            .find(|s| s.id.as_str() == session)
+            .expect("the session");
+        let expected = match session == asking {
+            true => SessionState::PendingApproval,
+            false => SessionState::Working,
+        };
+        assert_eq!(came.state, expected, "{came:?}");
+    }
+    drop(unread);
+    for session in [finished, answered] {
+        after.await_session(session, |s| s.state == SessionState::Idle);
+    }
+    let settled = after.await_session(declined, |s| s.state == SessionState::Idle);
+    assert_eq!(
+        settled.state_reason.as_deref(),
+        Some("turn_aborted"),
+        "{settled:?}"
+    );
+    w.settle();
+    let asks = queried_session(&w.client(), asking);
+    assert_eq!(asks.state, SessionState::PendingApproval, "{asks:?}");
 }
 
 #[test]

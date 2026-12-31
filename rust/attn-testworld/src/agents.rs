@@ -549,6 +549,11 @@ impl Run {
         self.wire.call("halt", &json!({}));
     }
 
+    /// Ends the turn with the text while no daemon runs to hear of it.
+    pub fn reply_unheard(&self, text: &str) {
+        self.wire.call("reply_unheard", &json!({"text": text}));
+    }
+
     pub fn reply_thread_unheard(&self, thread_id: &str, text: &str) {
         self.wire.call(
             "reply_unheard",

@@ -157,6 +157,7 @@ names! {
         AtPrompt = "at_prompt",
         PromptOwed = "prompt_owed",
         Stuck = "stuck",
+        TranscriptUnread = "transcript_unread",
         NoEvidence = "no_evidence",
     }
 }

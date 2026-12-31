@@ -4,11 +4,11 @@ use std::path::{Path, PathBuf};
 
 use attn_protocol::{
     CommandRefusal, DelegateAssignment, DelegateMessage, DelegateResult, DelegateStatusMessage,
-    DelegationOperation, HookCompactionMessage, InjectTestSessionMessage,
-    InjectTestStartedConversationMessage, QueryMessage, QuickCaptureSendMessage, Response,
-    RunCommandMessage, SenderPairMessage, SenderPairingRequest, Session, SessionKind,
-    SessionListMessage, SessionListResult, SetSessionResumeIDMessage, StateMessage, StopMessage,
-    TerminalID, UnregisterMessage,
+    DelegationOperation, HookCompactionMessage, HookNotificationMessage, HookTurn,
+    InjectTestSessionMessage, InjectTestStartedConversationMessage, QueryMessage,
+    QuickCaptureSendMessage, Response, RunCommandMessage, SenderPairMessage, SenderPairingRequest,
+    Session, SessionKind, SessionListMessage, SessionListResult, SetSessionResumeIDMessage,
+    StateMessage, StopMessage, TerminalID, UnregisterMessage,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -61,6 +61,16 @@ impl Client {
         self.send(&StopMessage {
             id: TerminalID::new(terminal),
             ..StopMessage::new()
+        });
+    }
+
+    /// The agent in the terminal asks the user to approve what the detail says.
+    pub fn ask_approval(&self, terminal: &str, detail: &str) {
+        self.send(&HookNotificationMessage {
+            id: TerminalID::new(terminal),
+            turn: HookTurn::Approval,
+            detail: Some(detail.into()),
+            ..HookNotificationMessage::new()
         });
     }
 
