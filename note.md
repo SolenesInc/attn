@@ -1,0 +1,1 @@
+Part 3 of s-kd6drx: migrate 33 machine, update, Codex, home-move, and monitor wire enums off scripts/rust-protocol-legacy-enums.txt (38 remaining), remove 5 hand-written duplicate enums and duplicate wire-string constants, and update callers across cli/, rust/, and native/.
