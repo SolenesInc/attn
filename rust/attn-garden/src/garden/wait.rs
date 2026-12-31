@@ -65,20 +65,7 @@ from_json! {
 }
 to_json!(Wait, WaitCondition, WaitEnd);
 
-pub const WAIT_SEED_CLOSES: &str = "seed_closes";
-pub const WAIT_PULL_REQUEST: &str = "pull_request";
-
 pub const WAIT_WAKE_KEY: &str = "wait-deadline";
-
-pub const WAIT_END_DEADLINE: &str = "deadline";
-pub const WAIT_END_CONDITION: &str = "condition";
-pub const WAIT_END_MESSAGE: &str = "message";
-pub const WAIT_END_ANSWER: &str = "answer";
-pub const WAIT_END_NEWS: &str = "news";
-pub const WAIT_END_CANCELED: &str = "canceled";
-pub const WAIT_END_SEED_CLOSED: &str = "seed_closed";
-pub const WAIT_END_NEW_TENDER: &str = "new_tender";
-pub const WAIT_END_WAKE_NOW: &str = "wake_now";
 
 pub const MAX_WAIT_NOTE_BYTES: usize = 8 << 10;
 
@@ -131,12 +118,12 @@ pub fn parse_wait(
             );
         }
         conditions.push(WaitCondition {
-            kind: WAIT_SEED_CLOSES.into(),
+            kind: SeedWaitConditionKind::SeedCloses,
             target: target.into(),
         });
     }
     let pull_requests = request.pull_requests.iter().map(|id| WaitCondition {
-        kind: WAIT_PULL_REQUEST.into(),
+        kind: SeedWaitConditionKind::PullRequest,
         target: id.clone(),
     });
     conditions.extend(pull_requests);
@@ -203,14 +190,14 @@ fn deadline(seed_id: &str, at: &str, within: &str, now: SystemTime) -> Refusable
 
 impl Wait {
     pub fn seeds_awaited(&self) -> Vec<&str> {
-        self.targets(WAIT_SEED_CLOSES)
+        self.targets(SeedWaitConditionKind::SeedCloses)
     }
 
     pub fn pull_requests_awaited(&self) -> Vec<&str> {
-        self.targets(WAIT_PULL_REQUEST)
+        self.targets(SeedWaitConditionKind::PullRequest)
     }
 
-    fn targets(&self, kind: &str) -> Vec<&str> {
+    fn targets(&self, kind: SeedWaitConditionKind) -> Vec<&str> {
         let conditions = self.conditions.iter();
         let of_kind = conditions.filter(|condition| condition.kind == kind);
         of_kind.map(|condition| &condition.target[..]).collect()

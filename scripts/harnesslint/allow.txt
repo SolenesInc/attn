@@ -18,5 +18,6 @@ rust/attn-schema/src/migrations/ what older versions stored
 rust/attnd/sessions/src/reload.rs reads the launch of a Claude session from a version that stored only Claude's executable
 rust/attnd/commands/src/vision_check.rs `attn vision-check` asks Claude about a picture
 rust/attn-git/src/prreadiness.rs the Codex review bot's watch mode, not a harness
+cli/protocol/src/generated.rs generated from main.tsp; PullRequestWatchMode names the Codex review bot's watch mode, not a harness
 rust/attn-network/src/probetui.rs a terminal program for tests that draws as Codex and Claude do
 rust/attn-markdown/src/goldmark/tables.rs the HTML entity of the letter pi

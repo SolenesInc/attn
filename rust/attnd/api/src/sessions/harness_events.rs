@@ -8,16 +8,15 @@ use attn_harness::harness::{
 };
 use attn_protocol::{
     ChatUnreadMessage, ChatUnreadReturnMessage, ClaudeModReachChange, ClaudeModReachReportMessage,
-    InboxRingRecord, InboxRingSettleMessage, PeerTurn,
+    InboxRingOutcome, InboxRingRecord, InboxRingSettleMessage, PeerTurn,
 };
 use attn_rt::CancelCtx;
 use attn_transcript::sessioncost::Observation;
 use futures_util::future::BoxFuture;
 
 use crate::prelude::*;
-use attnd_base::agents::inbox_delivery::PLACED;
 use attnd_base::daemon::ephemeral_fact::EphemeralFact;
-use attnd_base::sessions::harness_events::{RETURNED, refused};
+use attnd_base::sessions::harness_events::refused;
 use attnd_state::daemon::Daemon;
 
 pub struct HarnessEvents {
@@ -165,7 +164,11 @@ impl Events for HarnessEvents {
             let d = self.d();
             let settled = InboxRingSettleMessage {
                 delivery_id: delivery.into(),
-                outcome: if placed { PLACED } else { RETURNED }.into(),
+                outcome: if placed {
+                    InboxRingOutcome::Placed
+                } else {
+                    InboxRingOutcome::Returned
+                },
                 ring,
                 taken_as,
                 ..InboxRingSettleMessage::default()

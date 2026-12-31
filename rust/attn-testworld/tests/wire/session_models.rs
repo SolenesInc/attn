@@ -499,7 +499,7 @@ fn a_model_call_without_a_list_of_models_fails_and_says_why() {
     w.claude_lists(&[]);
     let ask = DocumentRefineMessage {
         request_id: "refine-1".into(),
-        action: "tighten".into(),
+        action: attn_protocol::LiveDocRefineAction::Tighten,
         passage: "a long way to say it".into(),
         ..DocumentRefineMessage::new()
     };
@@ -517,7 +517,7 @@ fn a_model_call_runs_on_the_harness_s_own_model_when_none_it_lists_is_of_the_tie
     w.claude_lists(&["house-model"]);
     let ask = DocumentRefineMessage {
         request_id: "refine-1".into(),
-        action: "tighten".into(),
+        action: attn_protocol::LiveDocRefineAction::Tighten,
         passage: "a long way to say it".into(),
         ..DocumentRefineMessage::new()
     };
@@ -540,13 +540,13 @@ fn a_crew_member_applies_a_cleared_model_and_a_changed_terminal_default_on_reloa
 
     let _: Value = cli.run("crew set", json!({"member": "trellis", "model": ""}));
     let applied: CrewApplyResult = cli.run("crew apply", json!({"member": "trellis"}));
-    assert_eq!(applied.outcome, "reloaded");
+    assert_eq!(applied.outcome, attn_protocol::CrewApplyOutcome::Reloaded);
     assert_eq!(w.launched(&id).flag("--model"), Some(DEFAULT));
     assert_eq!(queried_session(&cli, &id).model.as_deref(), Some(DEFAULT));
 
     app.set("default_terminal_model_claude", OTHER);
     let applied: CrewApplyResult = cli.run("crew apply", json!({"member": "trellis"}));
-    assert_eq!(applied.outcome, "reloaded");
+    assert_eq!(applied.outcome, attn_protocol::CrewApplyOutcome::Reloaded);
     assert_eq!(w.launched(&id).flag("--model"), Some(OTHER));
     assert_eq!(queried_session(&cli, &id).model.as_deref(), Some(OTHER));
 
@@ -564,7 +564,7 @@ fn a_crew_member_applies_a_cleared_model_and_a_changed_terminal_default_on_reloa
 
     app.set("default_terminal_model_claude", "");
     let applied: CrewApplyResult = cli.run("crew apply", json!({"member": "trellis"}));
-    assert_eq!(applied.outcome, "reloaded");
+    assert_eq!(applied.outcome, attn_protocol::CrewApplyOutcome::Reloaded);
     assert_eq!(w.launched(&id).flag("--model"), Some(DEFAULT));
     assert_eq!(queried_session(&cli, &id).model.as_deref(), Some(DEFAULT));
 }

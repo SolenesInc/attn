@@ -11,8 +11,8 @@ use attn_garden::crew::Member;
 use attn_garden::garden::{Seed, Verb, closed};
 use attn_protocol::go_values::{CREW_KEY_REF_PREFIX, REFUSAL_WRONG_STATE};
 use attn_protocol::{
-    DelegateAssignment, DelegateMessage, HomeFixMessage, HomeFixResult, HomeFixResultMessage,
-    HomePath, SeedNoteMessage, SeedTransitionMessage, SessionID,
+    DelegateAssignment, DelegateAssignmentKind, DelegateMessage, HomeFixMessage, HomeFixResult,
+    HomeFixResultMessage, HomePath, SeedNoteMessage, SeedTransitionMessage, SessionID,
 };
 use attn_rt::CancelCtx;
 use attn_rt::receive::{Beside, From, Recovery, Rules, within_profile};
@@ -201,7 +201,7 @@ impl Daemon {
         let home = config::user_home_dir().ok_or("$HOME is not defined")?;
         let delegated = DelegateMessage {
             assignment: DelegateAssignment {
-                kind: "seed".into(),
+                kind: DelegateAssignmentKind::Seed,
                 seed_id: Some(result.seed.clone()),
                 ..DelegateAssignment::default()
             },

@@ -3653,7 +3653,7 @@ fn a_command_shift_click_on_a_pull_request_on_home_visits_it_and_shows_the_brows
     initial.prs = Some(vec![attn_protocol::PR {
         id: "p1".into(),
         number: 418,
-        role: "reviewer".into(),
+        role: attn_protocol::PRRole::Reviewer,
         title: "Change 418".into(),
         repo: "northwind/atlas".into(),
         author: "someone".into(),

@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use attn_foundation::command::{Caller, HandlerError, SayToolArgs, Then, no_command, usage};
 use attn_harness::chatlog::has_words;
-use attn_protocol::SayResult;
+use attn_protocol::{SayOutcome, SayResult};
 use attn_rt::CancelCtx;
 
 use crate::prelude::*;
@@ -13,8 +13,6 @@ use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
 
 pub const SAY: &str = "say";
-
-const SENT: &str = "sent";
 
 pub fn register(f: &mut Features) {
     f.catalog_legacy(SAY, Daemon::run_say);
@@ -39,7 +37,7 @@ impl Daemon {
         if alone {
             self.show_message_sent_alone(&caller.session).await;
         }
-        let outcome = SENT.into();
+        let outcome = SayOutcome::Sent;
         Then::answer(&SayResult { outcome })
     }
 }

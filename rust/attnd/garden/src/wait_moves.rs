@@ -10,9 +10,8 @@ use attn_foundation::command::{
 };
 use attn_foundation::who::{Actor, Address};
 use attn_garden::garden::{
-    Moment, Note, Seed, WAIT_END_ANSWER, WAIT_END_CANCELED, WAIT_END_CONDITION, WAIT_END_DEADLINE,
-    WAIT_END_MESSAGE, WAIT_END_NEW_TENDER, WAIT_END_NEWS, WAIT_END_SEED_CLOSED, WAIT_END_WAKE_NOW,
-    WAIT_WAKE_KEY, Wait, WaitEnd, WaitRequest, closed, parent_of, parse_wait, trim_reason,
+    Moment, Note, Seed, WAIT_WAKE_KEY, Wait, WaitEnd, WaitRequest, closed, parent_of, parse_wait,
+    trim_reason,
 };
 use attn_garden::inbox::{
     ARTIFACT_COMMENTS, ASK_ANSWER, FILE_COMMENT, Item, NOTICE, PEER_MESSAGE, SEED_UPDATE,
@@ -23,7 +22,10 @@ use attn_protocol::go_values::{
     NOTE_KIND_NOTE, REFUSAL_CONFLICT, REFUSAL_INVALID_INPUT, REFUSAL_NOT_FOUND,
     REFUSAL_WRONG_STATE, STATUS_GROWING,
 };
-use attn_protocol::{SeedWaitEndMessage, SeedWaitEndResultMessage, SeedWaitResult, Session};
+use attn_protocol::{
+    SeedWaitEndAction, SeedWaitEndCause, SeedWaitEndMessage, SeedWaitEndResultMessage,
+    SeedWaitResult, Session, SupervisorNoticeKind,
+};
 use attn_rt::receive::From;
 use attn_rt::{CancelCtx, golang, pausepoint};
 use attn_store::{InboxDelivery, PullRequestWatch, SeedWait, SessionPullRequestRecord};
@@ -57,9 +59,6 @@ const PULL_REQUEST_WATCH_HINT: &str = "pull request update";
 const ASK_DEFAULT_SOURCE: &str = "ask-default";
 
 const ASK_WITHDRAWN_SOURCE: &str = "ask-withdrawn";
-
-/// Go's SupervisorNoticeKindDelegateCheck.
-const DELEGATE_CHECK_NOTICE: &str = "delegate_check";
 
 const ATTEMPTS: usize = 3;
 
@@ -353,7 +352,7 @@ impl Daemon {
                     let by = self.parties_now().await.actor(setter).name;
                     let end = WaitEnd {
                         at: Moment(self.clock.now()),
-                        cause: WAIT_END_CANCELED.into(),
+                        cause: SeedWaitEndCause::Canceled,
                         detail: format!("cleared by {by}"),
                         woke: None,
                     };
@@ -508,47 +507,52 @@ impl Daemon {
         item: &Item,
     ) -> Result<Option<WaitEnd>> {
         let notice = item.kind == NOTICE;
-        let notice_kind = item.notice.as_ref().map(|notice| &notice.kind[..]);
+        let notice_kind = item.notice.as_ref().map(|notice| &notice.kind);
         let source = &item.source[..];
         let (cause, detail) = match &item.kind[..] {
             _ if notice && source == DEADLINE_SOURCE => {
                 if item.id != deadline_item_id(&seed.id, wait) {
                     return Ok(None);
                 }
-                (WAIT_END_DEADLINE, String::new())
+                (SeedWaitEndCause::Deadline, String::new())
             }
             _ if notice && source == WAKE_NOW_SOURCE => {
                 if item.id != wake_now_item_id(&seed.id, wait) {
                     return Ok(None);
                 }
-                (WAIT_END_WAKE_NOW, String::new())
+                (SeedWaitEndCause::WakeNow, String::new())
             }
             _ if notice && item.hint == CONDITION_HINT => {
                 if !wait.seeds_awaited().contains(&source) {
                     return Ok(None);
                 }
-                (WAIT_END_CONDITION, format!("{source} closed"))
+                (SeedWaitEndCause::Condition, format!("{source} closed"))
             }
-            _ if notice && item.hint == PULL_REQUEST_WATCH_HINT => {
-                (WAIT_END_CONDITION, "a pull request watch update".into())
-            }
-            PEER_MESSAGE => (WAIT_END_MESSAGE, String::new()),
-            ASK_ANSWER => (WAIT_END_ANSWER, format!("the answer to {source}")),
+            _ if notice && item.hint == PULL_REQUEST_WATCH_HINT => (
+                SeedWaitEndCause::Condition,
+                "a pull request watch update".into(),
+            ),
+            PEER_MESSAGE => (SeedWaitEndCause::Message, String::new()),
+            ASK_ANSWER => (SeedWaitEndCause::Answer, format!("the answer to {source}")),
             _ if notice && source == ASK_DEFAULT_SOURCE => {
-                (WAIT_END_ANSWER, "the default of an ask".into())
+                (SeedWaitEndCause::Answer, "the default of an ask".into())
             }
-            _ if notice && source == ASK_WITHDRAWN_SOURCE => {
-                (WAIT_END_ANSWER, format!("ask {} withdrawn", item.key))
-            }
+            _ if notice && source == ASK_WITHDRAWN_SOURCE => (
+                SeedWaitEndCause::Answer,
+                format!("ask {} withdrawn", item.key),
+            ),
             _ if notice && source == WORKER_CLOSED_SOURCE => {
                 let detail = format!("the worker on {} closed by the user", item.key);
-                (WAIT_END_NEWS, detail)
+                (SeedWaitEndCause::News, detail)
             }
-            SURFACE_ANSWERS => (WAIT_END_ANSWER, format!("the answers to {source}")),
-            ARTIFACT_COMMENTS => (WAIT_END_ANSWER, format!("the comments on {source}")),
-            FILE_COMMENT => (WAIT_END_ANSWER, format!("the comment on {source}")),
-            _ if notice && notice_kind == Some(DELEGATE_CHECK_NOTICE) => (
-                WAIT_END_MESSAGE,
+            SURFACE_ANSWERS => (SeedWaitEndCause::Answer, format!("the answers to {source}")),
+            ARTIFACT_COMMENTS => (
+                SeedWaitEndCause::Answer,
+                format!("the comments on {source}"),
+            ),
+            FILE_COMMENT => (SeedWaitEndCause::Answer, format!("the comment on {source}")),
+            _ if notice && notice_kind == Some(&SupervisorNoticeKind::DelegateCheck) => (
+                SeedWaitEndCause::Message,
                 "the supervisor's check on a delegate".into(),
             ),
             SEED_UPDATE => {
@@ -556,13 +560,13 @@ impl Daemon {
                     return Ok(None);
                 }
                 let detail = format!("{source} {}", item.hint);
-                (WAIT_END_NEWS, detail.trim().into())
+                (SeedWaitEndCause::News, detail.trim().into())
             }
             _ => return Ok(None),
         };
         Ok(Some(WaitEnd {
             at: Moment(self.clock.now()),
-            cause: cause.into(),
+            cause,
             detail,
             woke: None,
         }))
@@ -689,12 +693,12 @@ impl Daemon {
         let wait = &row.wait;
         if wait_of(&seed, &row).is_none() {
             let cause = match seed.status == STATUS_GROWING {
-                true => WAIT_END_NEW_TENDER,
-                false => WAIT_END_SEED_CLOSED,
+                true => SeedWaitEndCause::NewTender,
+                false => SeedWaitEndCause::SeedClosed,
             };
             let end = WaitEnd {
                 at: Moment(self.clock.now()),
-                cause: cause.into(),
+                cause,
                 ..WaitEnd::default()
             };
             self.end_seed_wait(id, wait.set_at, end).await;
@@ -866,10 +870,10 @@ impl Daemon {
             return;
         };
         let user = Some(&Actor::USER);
-        let ended = match &m.action[..] {
-            "wake_now" => self.wake_seed_wait_now(&m.seed_id, user).await,
-            "cancel" => self.write_seed_wait(&m.seed_id, None, user, &[]).await,
-            action => refuse(
+        let ended = match &m.action {
+            SeedWaitEndAction::WakeNow => self.wake_seed_wait_now(&m.seed_id, user).await,
+            SeedWaitEndAction::Cancel => self.write_seed_wait(&m.seed_id, None, user, &[]).await,
+            SeedWaitEndAction::Unrecognized(action) => refuse(
                 REFUSAL_INVALID_INPUT,
                 format!(
                     "{} is not a way to end a wait; wake_now or cancel",

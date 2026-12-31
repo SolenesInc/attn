@@ -5,7 +5,8 @@ use attn_foundation::setting::GARDEN_TENDER_RESUME;
 use attn_foundation::who::Party;
 use attn_garden::garden::{Seed, Wait};
 use attn_protocol::{
-    SeedWaitCondition, SeedWaitEnd, SeedWaitView, SeedWatchedPullRequest, WaitTender, WakeCheck,
+    SeedWaitCondition, SeedWaitEnd, SeedWaitView, SeedWaitWakes, SeedWatchedPullRequest,
+    WaitTender, WakeCheck,
 };
 use attn_rt::golang;
 use attn_store::WatchedPullRequest;
@@ -16,12 +17,6 @@ use attnd_base::garden::read::GardenRead;
 use attnd_base::garden::waits::Scrutiny;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
-
-const WAKES_MEMBER: &str = "member";
-
-const WAKES_OPEN_SESSION: &str = "open_session";
-
-const WAKES_CLOSED_SESSION: &str = "closed_session";
 
 #[methods]
 impl Daemon {
@@ -53,7 +48,7 @@ impl Daemon {
             set_at: golang::rfc3339_nano(row.wait.set_at.0),
             set_by: read.parties.actor(row.wait.set_by.as_ref()),
             tender: None,
-            wakes: wakes(&read.parties, seed.tender.as_ref()).into(),
+            wakes: wakes(&read.parties, seed.tender.as_ref()),
         };
         if let Some(ended) = &row.ended {
             view.ended = Some(SeedWaitEnd {
@@ -160,16 +155,16 @@ impl Daemon {
     }
 }
 
-fn wakes(parties: &Parties, tender: Option<&Party>) -> &'static str {
+fn wakes(parties: &Parties, tender: Option<&Party>) -> SeedWaitWakes {
     let Some(tender) = tender else {
-        return WAKES_CLOSED_SESSION;
+        return SeedWaitWakes::ClosedSession;
     };
     if tender.as_member().is_some() {
-        return WAKES_MEMBER;
+        return SeedWaitWakes::Member;
     }
     match tender.as_session().is_some_and(|id| parties.is_open(id)) {
-        true => WAKES_OPEN_SESSION,
-        false => WAKES_CLOSED_SESSION,
+        true => SeedWaitWakes::OpenSession,
+        false => SeedWaitWakes::ClosedSession,
     }
 }
 

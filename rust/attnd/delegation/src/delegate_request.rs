@@ -4,8 +4,8 @@ use attn_foundation::command::HandlerError;
 use attn_foundation::who::{Actor, Party};
 use attn_garden::garden::{closed, new_id, new_note_id, title_from_brief};
 use attn_protocol::{
-    CheckoutInspection, DelegateCheckout, DelegateMessage, DelegateWorktreeRequest,
-    SeedHandoverRequest, SessionID,
+    CheckoutInspection, DelegateAssignmentKind, DelegateCheckout, DelegateCheckoutKind,
+    DelegateMessage, DelegateWorktreeRequest, SeedHandoverRequest, SessionID,
 };
 use attn_rt::golang::quote;
 
@@ -13,16 +13,6 @@ use crate::prelude::*;
 use attnd_base::repositories::checkout_machine::checkout_commit;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
-
-pub const NEW: &str = "new";
-
-pub const SEED: &str = "seed";
-
-pub const REUSE: &str = "reuse";
-
-pub const NEW_WORKTREE: &str = "new_worktree";
-
-pub const EXISTING_BRANCH_WORKTREE: &str = "existing_branch_worktree";
 
 pub const LEGACY_REQUEST: &str =
     "this pending delegation used the retired implicit launch contract";
@@ -65,7 +55,7 @@ pub fn said(text: &Option<String>) -> &str {
 
 impl DelegationLaunch {
     pub fn is_new(&self) -> bool {
-        self.request.assignment.kind == NEW
+        self.request.assignment.kind == DelegateAssignmentKind::New
     }
 
     pub fn host(&self) -> &str {
@@ -88,16 +78,22 @@ impl DelegationLaunch {
 pub fn validate_shape(msg: &DelegateMessage) -> Result<(), String> {
     let assignment = &msg.assignment;
     let (brief, seed_id) = (said(&assignment.brief), said(&assignment.seed_id));
-    match &assignment.kind[..] {
-        "" => return Err(LEGACY_REQUEST.into()),
-        NEW if brief.is_empty() || !seed_id.is_empty() || assignment.handover.is_some() => {
+    match &assignment.kind {
+        DelegateAssignmentKind::Unrecognized(kind) if kind.is_empty() => {
+            return Err(LEGACY_REQUEST.into());
+        }
+        DelegateAssignmentKind::New
+            if brief.is_empty() || !seed_id.is_empty() || assignment.handover.is_some() =>
+        {
             return Err("new assignment requires a non-empty brief and no seed or handover".into());
         }
-        SEED if seed_id.is_empty() || !brief.is_empty() => {
+        DelegateAssignmentKind::Seed if seed_id.is_empty() || !brief.is_empty() => {
             return Err("seed assignment requires seed_id and no brief".into());
         }
-        NEW | SEED => {}
-        kind => return Err(format!("unsupported assignment kind {}", quote(kind))),
+        DelegateAssignmentKind::New | DelegateAssignmentKind::Seed => {}
+        DelegateAssignmentKind::Unrecognized(kind) => {
+            return Err(format!("unsupported assignment kind {}", quote(kind)));
+        }
     }
     if msg.cwd.trim().is_empty() == said(&msg.repo).is_empty() {
         return Err("pass exactly one of cwd or repo".into());
@@ -116,16 +112,22 @@ fn validate_checkout(checkout: &DelegateCheckout) -> Result<(), String> {
     if checkout.branch.trim().is_empty() {
         return Err("checkout branch is required".into());
     }
-    match &checkout.kind[..] {
-        REUSE if !from.is_empty() || !path.is_empty() => {
+    match &checkout.kind {
+        DelegateCheckoutKind::Reuse if !from.is_empty() || !path.is_empty() => {
             Err("reuse checkout accepts branch only".into())
         }
-        NEW_WORKTREE if from.is_empty() => Err("new worktree requires an explicit from ref".into()),
-        EXISTING_BRANCH_WORKTREE if !from.is_empty() => {
+        DelegateCheckoutKind::NewWorktree if from.is_empty() => {
+            Err("new worktree requires an explicit from ref".into())
+        }
+        DelegateCheckoutKind::ExistingBranchWorktree if !from.is_empty() => {
             Err("existing branch worktree does not accept from".into())
         }
-        REUSE | NEW_WORKTREE | EXISTING_BRANCH_WORKTREE => Ok(()),
-        kind => Err(format!("unsupported checkout kind {}", quote(kind))),
+        DelegateCheckoutKind::Reuse
+        | DelegateCheckoutKind::NewWorktree
+        | DelegateCheckoutKind::ExistingBranchWorktree => Ok(()),
+        DelegateCheckoutKind::Unrecognized(kind) => {
+            Err(format!("unsupported checkout kind {}", quote(kind)))
+        }
     }
 }
 
@@ -232,7 +234,7 @@ fn worktree_of(
         (false, Some(checkout)) => checkout,
     };
     let (branch, on) = (checkout.branch.trim(), &inspection.branch);
-    if checkout.kind == REUSE {
+    if checkout.kind == DelegateCheckoutKind::Reuse {
         if on.is_empty() {
             return Err(format!(
                 "cannot reuse detached or unreadable checkout {root}"
@@ -254,7 +256,7 @@ fn worktree_of(
     };
     let exists = !checkout_commit(inspection, &format!("refs/heads/{branch}")).is_empty();
     let branch = quote(branch);
-    if checkout.kind == EXISTING_BRANCH_WORKTREE {
+    if checkout.kind == DelegateCheckoutKind::ExistingBranchWorktree {
         if !exists {
             return Err(format!(
                 "local branch {branch} does not exist; create it with --branch and --from when starting from a remote ref"

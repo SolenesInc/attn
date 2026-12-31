@@ -281,14 +281,14 @@ fn type_world(app: &App, opened: &DocBlockSnapshotMessage) -> DocBlockOpsMessage
 
 fn conversion(from: &str, to: &str) -> DocConvertMessage {
     let target = if to.ends_with(".md") {
-        "markdown"
+        attn_protocol::DocConvertTarget::Markdown
     } else {
-        "attndoc"
+        attn_protocol::DocConvertTarget::Attndoc
     };
     DocConvertMessage {
         request_id: "convert".into(),
         path: from.into(),
-        target: target.into(),
+        target,
         ..DocConvertMessage::new()
     }
 }

@@ -55,7 +55,7 @@ impl Role {
     pub const ALL: [Role; 3] = [Role::Reviewer, Role::BotReviewer, Role::Author];
 
     pub(crate) fn of(pr: &PR) -> Role {
-        if pr.role == "author" {
+        if pr.role == attn_protocol::PRRole::Author {
             Role::Author
         } else if pr.author.to_lowercase().contains("bot") {
             Role::BotReviewer
@@ -651,10 +651,14 @@ fn pr_card(state: &State, t: &Tokens) -> El {
     let yours: Vec<&PR> = active
         .iter()
         .copied()
-        .filter(|p| p.role == "author")
+        .filter(|p| p.role == attn_protocol::PRRole::Author)
         .collect();
     let mut repos: Vec<(&str, Vec<&PR>)> = Vec::new();
-    for pr in active.iter().copied().filter(|p| p.role != "author") {
+    for pr in active
+        .iter()
+        .copied()
+        .filter(|p| p.role != attn_protocol::PRRole::Author)
+    {
         match repos.iter_mut().find(|(repo, _)| *repo == pr.repo) {
             Some((_, prs)) => prs.push(pr),
             None => repos.push((&pr.repo, vec![pr])),

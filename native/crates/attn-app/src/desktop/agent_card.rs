@@ -128,7 +128,7 @@ pub(super) fn name_of(link: Link<'_>, facts: &Facts) -> String {
 }
 
 pub(super) fn role_ink(role: &attn_protocol::SessionDelegationRole, t: &Tokens) -> Color {
-    if role.builtin.as_deref() == Some("orchestrator") {
+    if role.builtin == Some(attn_protocol::BuiltinDelegationRole::Orchestrator) {
         t.accent
     } else {
         t.text_tertiary

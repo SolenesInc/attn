@@ -2165,7 +2165,7 @@ fn agent_sublines(dark: bool) {
             host: Some(host.into()),
             delegation_role: Some(attn_protocol::SessionDelegationRole {
                 name: "Orchestrator".into(),
-                builtin: Some("orchestrator".into()),
+                builtin: Some(attn_protocol::BuiltinDelegationRole::Orchestrator),
                 icon: Some("spark".into()),
             }),
             delegates_to: Some(attn_protocol::SessionDelegatesTo {
@@ -2289,7 +2289,7 @@ fn shelf_stack(dark: bool) {
     let role = |builtin: &str| {
         Some(attn_protocol::SessionDelegationRole {
             name: builtin.into(),
-            builtin: Some(builtin.into()),
+            builtin: Some(attn_protocol::BuiltinDelegationRole::from_wire(builtin)),
             ..Default::default()
         })
     };
@@ -6060,7 +6060,7 @@ fn empty_delegation_world(dark: bool, settings: &[(&str, &str)]) -> World {
                     preferences: Some(DelegationPreferences::default()),
                     templates: Some(vec![DelegationRole {
                         id: "builder".into(),
-                        builtin: Some("builder".into()),
+                        builtin: Some(attn_protocol::BuiltinDelegationRole::Builder),
                         ..DelegationRole::default()
                     }]),
                     expanded_roles: Some(Vec::new()),
@@ -6112,7 +6112,7 @@ fn delegation_role(
 
 fn delegation_roles() -> Vec<DelegationRole> {
     let builder = DelegationRole {
-        builtin: Some("builder".into()),
+        builtin: Some(attn_protocol::BuiltinDelegationRole::Builder),
         ..delegation_role(
             "builder",
             "Builder",
@@ -9660,7 +9660,7 @@ fn home_full_state(dark: bool) -> InitialStateMessage {
     let pr = |id: &str, number: i64, role: &str, repo: &str, title: &str| PR {
         id: id.into(),
         number,
-        role: role.into(),
+        role: attn_protocol::PRRole::from_wire(role),
         title: title.into(),
         repo: repo.into(),
         author: if role == "author" { "me" } else { "someone" }.into(),
@@ -14261,7 +14261,7 @@ fn session_chain_wide(dark: bool) {
         |state| {
             let role = |name: &str, builtin: Option<&str>| attn_protocol::SessionDelegationRole {
                 name: name.into(),
-                builtin: builtin.map(Into::into),
+                builtin: builtin.map(attn_protocol::BuiltinDelegationRole::from_wire),
                 ..Default::default()
             };
             let sessions = state.sessions.as_mut().expect("the tour's sessions");
@@ -14357,7 +14357,7 @@ fn session_chain_wide(dark: bool) {
                 wait: Some(attn_protocol::SeedWaitView {
                     note: "Merge once CI is green".into(),
                     deadline: "2026-11-12T13:30:00Z".into(),
-                    wakes: "closed_session".into(),
+                    wakes: attn_protocol::SeedWaitWakes::ClosedSession,
                     resume_blocked: Some("the harness is not installed here".into()),
                     set_at: "2026-11-12T07:30:00Z".into(),
                     tender: Some(attn_protocol::WaitTender {
@@ -14409,7 +14409,7 @@ fn session_pr_wide(dark: bool) {
                     review_status: Some("pending".into()),
                     mergeable_state: Some("clean".into()),
                     watching: Some(true),
-                    watch_mode: Some("codex".into()),
+                    watch_mode: Some(attn_protocol::PullRequestWatchMode::Codex),
                     readiness_state: Some("waiting".into()),
                     readiness_reason: Some("codex_settling".into()),
                     settling_until: Some("2026-11-12T09:03:00Z".into()),
@@ -14429,7 +14429,7 @@ fn session_pr_wide(dark: bool) {
                     review_status: Some("changes_requested".into()),
                     mergeable_state: Some("dirty".into()),
                     watching: Some(true),
-                    watch_mode: Some("formal-review".into()),
+                    watch_mode: Some(attn_protocol::PullRequestWatchMode::FormalReview),
                     watch_reviewer: Some("octo-reviewer".into()),
                     readiness_state: Some("blocked".into()),
                     readiness_reason: Some("merge_conflict".into()),
@@ -14606,7 +14606,7 @@ fn naming_agents(dark: bool) -> World {
             sessions[1].id = LIVE_AGENT.into();
             sessions[1].delegation_role = Some(attn_protocol::SessionDelegationRole {
                 name: "Builder".into(),
-                builtin: Some("builder".into()),
+                builtin: Some(attn_protocol::BuiltinDelegationRole::Builder),
                 ..Default::default()
             });
             state.seeds_total = Some(1);
@@ -14657,7 +14657,7 @@ fn terminal_role_icons(dark: bool) {
     const GARDENER: &str = "ded1de86-3c4a-4b5e-9f60-718293a4b5c6";
     let role = |name: &str, builtin: Option<&str>| attn_protocol::SessionDelegationRole {
         name: name.into(),
-        builtin: builtin.map(Into::into),
+        builtin: builtin.map(attn_protocol::BuiltinDelegationRole::from_wire),
         ..Default::default()
     };
     let mut world = popover_world(
@@ -14922,7 +14922,7 @@ fn merge_confirmation(dark: bool) {
             state.prs = Some(vec![PR {
                 id: "a1".into(),
                 number: 7,
-                role: "author".into(),
+                role: attn_protocol::PRRole::Author,
                 title: "Route every key through the keymap".into(),
                 repo: "victorarias/attn".into(),
                 author: "me".into(),
@@ -14945,7 +14945,7 @@ fn home_pull_requests(dark: bool) {
         |id: &str, number: i64, role: &str, author: &str, repo: &str, host: &str, title: &str| PR {
             id: id.into(),
             number,
-            role: role.into(),
+            role: attn_protocol::PRRole::from_wire(role),
             title: title.into(),
             repo: repo.into(),
             author: author.into(),

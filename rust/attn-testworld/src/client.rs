@@ -182,7 +182,7 @@ impl Client {
             cwd: cwd.to_str().unwrap().into(),
             request_id: Uuid::new_v4().to_string(),
             assignment: DelegateAssignment {
-                kind: "new".into(),
+                kind: attn_protocol::DelegateAssignmentKind::New,
                 brief: Some(task.into()),
                 ..DelegateAssignment::default()
             },
@@ -252,7 +252,11 @@ impl Client {
 
     fn ended_delegation(&self, delegation: &DelegateMessage) -> DelegationOperation {
         let mut operation = self.send(delegation).delegation_operation.unwrap();
-        while ["accepted", "preparing"].contains(&&*operation.state) {
+        while matches!(
+            operation.state,
+            attn_protocol::DelegationOperationState::Accepted
+                | attn_protocol::DelegationOperationState::Preparing
+        ) {
             let next = DelegateStatusMessage {
                 id: operation.operation_id,
                 wait_past: Some(operation.updated_at),

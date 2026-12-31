@@ -11,7 +11,8 @@ use attn_garden::inbox::{ATTEMPT_DELAY, MAX_ATTEMPTS, QUICK_CAPTURE, Receipt, du
 use attn_harness::harness::Voice;
 use attn_protocol::go_values::CREW_KEY_REF_PREFIX;
 use attn_protocol::{
-    InboxRingRecord, InboxRingSettleMessage, QuickCaptureUnreadMessage, Session, SessionID,
+    InboxRingOutcome, InboxRingRecord, InboxRingSettleMessage, QuickCaptureUnreadMessage, Session,
+    SessionID,
 };
 use attn_rt::bus::Event;
 use attn_rt::receive::PartError;
@@ -37,7 +38,7 @@ use crate::prelude::*;
 use crate::tender_resume::Tripwire;
 use crate::worker_reopen::worker_is_back;
 use attnd_base::agents::agent_msg::reads_inbox_doorbells;
-use attnd_base::agents::inbox_delivery::{PLACED, Recipient, Result};
+use attnd_base::agents::inbox_delivery::{Recipient, Result};
 use attnd_base::crew::CannotStart;
 use attnd_base::crew::crew_start::CrewStartRequest;
 use attnd_base::daemon::facts::{
@@ -1215,7 +1216,7 @@ impl Daemon {
         if resume_settled {
             bell.held_resume.clear();
         }
-        if m.outcome == PLACED {
+        if m.outcome == InboxRingOutcome::Placed {
             let placed =
                 self.store
                     .place_held_ring(addresses, typed.clone(), &ring.stamp, m.taken_as);

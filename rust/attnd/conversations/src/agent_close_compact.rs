@@ -8,8 +8,8 @@ use attn_garden::garden::trim_reason;
 use attn_garden::inbox::{Item, NOTICE};
 use attn_harness::harness::{Compaction, CompactionResult};
 use attn_protocol::{
-    CompactingCloseBeginMessage, CompactingCloseCheckMessage, CompactingCloseFinishMessage,
-    CompactingCloseVerdict, SessionInputReopenedMessage,
+    AgentCloseRule, CompactingCloseBeginMessage, CompactingCloseCheckMessage,
+    CompactingCloseFinishMessage, CompactingCloseVerdict, SessionInputReopenedMessage,
 };
 use attn_rt::clock::FuncTimer;
 use attn_rt::receive::PartError;
@@ -18,7 +18,6 @@ use attn_session_monitor::{Stage, prompt_ready};
 use attn_store::SessionClose;
 use uuid::Uuid;
 
-use crate::agent_close::RULE_SELF;
 use crate::prelude::*;
 use attnd_base::daemon::route::Nothing;
 use attnd_base::pausepoints::{COMPACTING_CLOSE_FINISHING, COMPACTING_CLOSE_PLACING};
@@ -593,7 +592,7 @@ impl Daemon {
             "agent close: session {} closes itself after its compact: {}",
             target.id, m.reason
         ));
-        self.note_close_on_tended_seeds(&target, &target, RULE_SELF, &m.reason)
+        self.note_close_on_tended_seeds(&target, &target, &AgentCloseRule::Itself, &m.reason)
             .await;
         self.terminate_session_async(teardown, libc::SIGTERM).await;
         Ok(())

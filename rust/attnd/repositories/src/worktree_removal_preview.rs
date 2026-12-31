@@ -11,9 +11,9 @@ use attn_git::{Cause, Error, Result, disk};
 use attn_machine::machinehealth::DISK_FREE;
 use attn_machine::machinevitals::{Disk, read_process_command, read_process_paths};
 use attn_protocol::{
-    Response, WorktreeRemovalDecision, WorktreeRemovalPreview, WorktreeRemovalPreviewMessage,
-    WorktreeRemovalPreviewProgress, WorktreeRemovalPreviewProgressEvent,
-    WorktreeRemovalPreviewResultEvent, WorktreeRemovalVolume,
+    Response, WorktreeRemovalAction, WorktreeRemovalDecision, WorktreeRemovalPreview,
+    WorktreeRemovalPreviewMessage, WorktreeRemovalPreviewProgress,
+    WorktreeRemovalPreviewProgressEvent, WorktreeRemovalPreviewResultEvent, WorktreeRemovalVolume,
 };
 use attn_rt::golang::filepath::base;
 use attn_rt::golang::{parse_rfc3339, rfc3339};
@@ -405,7 +405,7 @@ impl Daemon {
         let days = |of: Duration| (of.as_secs() / (24 * 60 * 60)) as i64;
         let decisions = plan.decisions.into_iter().zip(&plan.rows);
         let decisions = decisions.map(|(decision, row)| WorktreeRemovalDecision {
-            action: decision.action.as_str().into(),
+            action: WorktreeRemovalAction::from_wire(decision.action.as_str()),
             branch: Some(live_branch_of(row, &plan.states)),
             eligible_at: decision.eligible_at.map(rfc3339),
             last_use_at: decision.last_use.map(rfc3339),

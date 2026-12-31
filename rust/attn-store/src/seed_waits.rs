@@ -2,9 +2,7 @@ use std::collections::HashMap;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use attn_foundation::who::{Actor, Address, NOBODY, Party};
-use attn_garden::garden::{
-    Moment, WAIT_END_NEW_TENDER, WAIT_SEED_CLOSES, WAIT_WAKE_KEY, Wait, WaitCondition, WaitEnd,
-};
+use attn_garden::garden::{Moment, WAIT_WAKE_KEY, Wait, WaitCondition, WaitEnd};
 use attn_garden::inbox::{Item, NOTICE};
 use attn_rt::bus::Event;
 use attn_rt::docstore::{self, Write, Written};
@@ -33,7 +31,7 @@ impl WaitEnding {
         WaitEnding {
             end: WaitEnd {
                 at: Moment(now),
-                cause: WAIT_END_NEW_TENDER.into(),
+                cause: attn_protocol::SeedWaitEndCause::NewTender,
                 ..WaitEnd::default()
             },
             unless_tender: tender,
@@ -289,7 +287,8 @@ impl Store {
         let closed = closed_seed_id.to_string();
         self.seed_ids(query, move || {
             Ok(vec![
-                Box::new(WAIT_SEED_CLOSES) as Box<dyn ToSql>,
+                Box::new(attn_protocol::SeedWaitConditionKind::SeedCloses.as_str())
+                    as Box<dyn ToSql>,
                 Box::new(closed),
             ])
         })

@@ -366,7 +366,7 @@ fn hand_over(spot: &Spot, state: &mut State, tx: &mut Tx) {
     }
     let path = words(&draft.path);
     let checkout = draft.checkout.wire().map(|kind| DelegateCheckout {
-        kind: kind.into(),
+        kind: attn_protocol::DelegateCheckoutKind::from_wire(kind),
         branch,
         from: (draft.checkout == Checkout::NewWorktree).then_some(from),
         path: (draft.checkout.worktree() && !path.is_empty()).then_some(path),
@@ -393,7 +393,7 @@ fn hand_over(spot: &Spot, state: &mut State, tx: &mut Tx) {
             request_id,
             source_session_id,
             assignment: DelegateAssignment {
-                kind: "seed".into(),
+                kind: attn_protocol::DelegateAssignmentKind::Seed,
                 seed_id: Some(seed_id),
                 handover: Some(DelegateHandover { note }),
                 ..DelegateAssignment::default()

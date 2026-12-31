@@ -11,7 +11,7 @@ use attn_harness::attention;
 use attn_harness::attention::{
     Background, Checkpoint, Facts, Kind, Label, LogEntry, LogKind, Recipient, Task, Verdict,
 };
-use attn_protocol::{Session, SessionAttention, SessionID, SupervisorNotice};
+use attn_protocol::{Session, SessionAttention, SessionID, SupervisorNotice, SupervisorNoticeKind};
 use attn_rt::golang::quote;
 use attn_rt::{BoxFuture, golang};
 use attn_session_monitor::View;
@@ -195,7 +195,7 @@ impl Daemon {
 
     pub(super) async fn send_supervisor_notice(
         self: &Arc<Self>,
-        kind: &str,
+        kind: SupervisorNoticeKind,
         entry: &LogEntry,
         to: Address,
         key: &str,
@@ -213,7 +213,7 @@ impl Daemon {
         let notice = SupervisorNotice {
             about: about.clone(),
             checkpoint: checkpoint.unwrap_or_default(),
-            kind: kind.into(),
+            kind,
             verdict_at: stamp(entry.at),
         };
         let item = Item {
@@ -262,7 +262,13 @@ impl Daemon {
         };
         let text = wait_check_text(entry.checkpoint, facts, elapsed(since, noticed_at), &answer);
         let to = Address::session(session);
-        let sent = self.send_supervisor_notice("wait_check", entry, to, WAIT_NOTICE_KEY, text);
+        let sent = self.send_supervisor_notice(
+            SupervisorNoticeKind::WaitCheck,
+            entry,
+            to,
+            WAIT_NOTICE_KEY,
+            text,
+        );
         if !sent.await {
             let mut kept = self.monitors.attention.kept.lock();
             if kept.end_wait(session, id)
@@ -466,7 +472,7 @@ impl Daemon {
         };
         let key = format!("delegate/{delegate}");
         if !self
-            .send_supervisor_notice("delegate_check", entry, to, &key, text)
+            .send_supervisor_notice(SupervisorNoticeKind::DelegateCheck, entry, to, &key, text)
             .await
         {
             return;

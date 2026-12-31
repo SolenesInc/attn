@@ -11,7 +11,9 @@ use attn_garden::inbox::{Item, NOTICE};
 use attn_protocol::go_values::{
     MAX_NOTE_BYTES, NOTE_KIND_NOTE, REFUSAL_CONFLICT, REFUSAL_LIMIT, REFUSAL_WRONG_STATE,
 };
-use attn_protocol::{SeedContinuation, SeedSendToChiefMessage, SeedSendToChiefResult, SessionID};
+use attn_protocol::{
+    AgentMsgStatus, SeedContinuation, SeedSendToChiefMessage, SeedSendToChiefResult, SessionID,
+};
 use attn_rt::{CancelCtx, golang};
 use attn_transcript::prompts::render_text;
 
@@ -177,13 +179,13 @@ impl Daemon {
         wire.continuation = self.seed_continuation(&next).await;
         Ok(SeedSendToChiefResult {
             chief_session_id: chief_session,
-            delivery_status: status.into(),
+            delivery_status: status,
             detail,
             seed: wire,
         })
     }
 
-    async fn deliver_assignment(&self, chief: &SessionID, seed: &str) -> (&'static str, String) {
+    async fn deliver_assignment(&self, chief: &SessionID, seed: &str) -> (AgentMsgStatus, String) {
         let item = Item {
             id: String::new(),
             to: Address::tender_of(seed),
@@ -200,12 +202,12 @@ impl Daemon {
                     "seed send to Chief: queue {seed} for {chief}: {err}"
                 ));
                 (
-                    "refused",
+                    AgentMsgStatus::Refused,
                     "Chief now tends the seed, but its inbox item could not be recorded; the assignment remains on the seed log".into(),
                 )
             }
-            Ok(receipt) if !receipt.rang => ("queued", receipt.detail),
-            Ok(_) => ("notified", "notified Chief".into()),
+            Ok(receipt) if !receipt.rang => (AgentMsgStatus::Queued, receipt.detail),
+            Ok(_) => (AgentMsgStatus::Notified, "notified Chief".into()),
         }
     }
 

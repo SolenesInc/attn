@@ -16,8 +16,9 @@ use attn_git::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use attn_machine::jobs::{EnqueueOptions, Failure, Followed, HandlerConfig, NewJob};
 use attn_protocol::go_values::REFUSAL_NOT_FOUND;
 use attn_protocol::{
-    DelegateCheckout, DelegateMessage, DelegateResult, DelegateStatusMessage, DelegationOperation,
-    DelegationOperationMessage, DelegationRoute, RepositoryPlacement, SessionID,
+    DelegateAssignmentKind, DelegateCheckout, DelegateCheckoutKind, DelegateMessage,
+    DelegateResult, DelegateStatusMessage, DelegationOperation, DelegationOperationMessage,
+    DelegationOperationState, DelegationRoute, RepositoryPlacement, SessionID,
 };
 use attn_rt::golang::{filepath, quote};
 use attn_rt::receive::{Denied, From};
@@ -33,14 +34,11 @@ use serde_json::{Value, json};
 
 use crate::delegate::LaunchFailure;
 use crate::delegate_request::{
-    DelegationLaunch, LEGACY_REQUEST, NEW, NEW_WORKTREE, REUSE, Reserved, SEED, said,
-    unavailable_base, validate_shape,
+    DelegationLaunch, LEGACY_REQUEST, Reserved, said, unavailable_base, validate_shape,
 };
 use crate::prelude::*;
 use attnd_base::delegation::delegation_failed::{FailedDelegation, KIND};
-use attnd_base::delegation::delegation_operation::{
-    PREPARING, WORKER_CLOSED_SOURCE, WaitEnded, settled,
-};
+use attnd_base::delegation::delegation_operation::{WORKER_CLOSED_SOURCE, WaitEnded, settled};
 use attnd_base::garden::notes::NewNote;
 use attnd_base::pausepoints;
 use attnd_base::repositories::checkout_machine::checkout_commit;
@@ -48,10 +46,6 @@ use attnd_macros::methods;
 use attnd_state::daemon::features::{Features, Runs};
 use attnd_state::daemon::{Daemon, STOPPING};
 use attnd_state::delegation::delegation_operation::Operations;
-
-const COMPLETED: &str = "completed";
-
-pub const FAILED: &str = "failed";
 
 const REQUEST_CONFLICT: &str = "delegation request id already has different inputs";
 
@@ -299,13 +293,13 @@ impl Daemon {
             false => SessionID::default(),
         };
         let (mut seed_id, mut parent, mut handover) = Default::default();
-        if msg.assignment.kind == SEED {
+        if msg.assignment.kind == DelegateAssignmentKind::Seed {
             seed_id = said(&msg.assignment.seed_id).to_string();
             if msg.assignment.handover.is_some() {
                 handover = self.seed_to_hand_over(&seed_id).await?;
             }
         }
-        if msg.assignment.kind == NEW && !source.is_empty() {
+        if msg.assignment.kind == DelegateAssignmentKind::New && !source.is_empty() {
             parent = self.dispatch_crown(&source).await.unwrap_or_default();
         }
         let mut target = Target {
@@ -323,7 +317,9 @@ impl Daemon {
             let checkout = msg.checkout.as_ref();
             let inspection = self.require_checkout(&target.host, &cwd, checkout).await?;
             target.cwd = inspection.cwd.as_unverified_str().into();
-            if let Some(checkout) = checkout.filter(|checkout| checkout.kind == NEW_WORKTREE) {
+            if let Some(checkout) =
+                checkout.filter(|checkout| checkout.kind == DelegateCheckoutKind::NewWorktree)
+            {
                 if inspection.main_repo.is_empty() {
                     let cwd = &inspection.cwd;
                     return Err(format!("checkout flags are invalid outside Git: {cwd}").into());
@@ -427,7 +423,10 @@ impl Daemon {
             Ok(record) => record,
             Err(err) => return self.logf(&format!("delegate operation {id} disappeared: {err}")),
         };
-        if [COMPLETED, FAILED].contains(&&*record.operation.state) {
+        if matches!(
+            record.operation.state,
+            DelegationOperationState::Completed | DelegationOperationState::Failed
+        ) {
             return;
         }
         let ready = match gojson::parse::<Target>(record.request_json.as_bytes()) {
@@ -497,7 +496,7 @@ impl Daemon {
         worktree_path: &str,
     ) -> Result<(), StoreError> {
         let progress = Ending {
-            state: PREPARING,
+            state: DelegationOperationState::Preparing.as_str(),
             progress,
             profile_id,
             worktree_path,
@@ -789,7 +788,7 @@ impl Daemon {
             identity: parse_identity(&target.repository)?,
             scans: Default::default(),
         };
-        let reuse = checkout.filter(|checkout| checkout.kind == REUSE);
+        let reuse = checkout.filter(|checkout| checkout.kind == DelegateCheckoutKind::Reuse);
         let reuse = reuse.map_or("", |checkout| checkout.branch.trim());
         let (d, operation) = (self.clone(), id.to_string());
         let report = move |progress: String| -> BoxFuture<()> {
@@ -885,8 +884,8 @@ impl Daemon {
         let request = gojson::parse::<DelegateMessage>(record.request_json.as_bytes());
         let request = request.map_err(|err| err.to_string())?;
         let operation = record.operation;
-        let replaced_words = match &*request.assignment.kind {
-            SEED => said(&request.authorization),
+        let replaced_words = match request.assignment.kind {
+            DelegateAssignmentKind::Seed => said(&request.authorization),
             _ => "",
         };
         let restored =
@@ -1162,7 +1161,7 @@ pub struct Done {
 impl Done {
     fn ending(&self) -> Ending<'_> {
         Ending {
-            state: COMPLETED,
+            state: DelegationOperationState::Completed.as_str(),
             progress: self.progress,
             profile_id: &self.profile_id,
             worktree_path: &self.worktree_path,

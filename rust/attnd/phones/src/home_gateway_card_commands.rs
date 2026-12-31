@@ -181,10 +181,10 @@ impl CardCall {
         }
     }
 
-    async fn end_wait(&self, action: &str) -> Said<String> {
+    async fn end_wait(&self, action: SeedWaitEndAction) -> Said<String> {
         said(&SeedWaitEndMessage {
             seed_id: self.waiting_seed().await?.0,
-            action: action.into(),
+            action,
             request_id: self.request.clone(),
             ..SeedWaitEndMessage::new()
         })
@@ -456,7 +456,7 @@ impl CardCall {
             }
             "bot.revert" => said(&BotRevertMessage {
                 bot: self.bot()?,
-                what: self.needs("what", "instructions or description")?,
+                what: BotText::from_wire(self.needs("what", "instructions or description")?),
                 version: self.whole("version"),
                 request_id,
                 ..BotRevertMessage::new()
@@ -548,7 +548,7 @@ impl CardCall {
                     cron: self.given("cron"),
                     at: self.given("at"),
                     time_zone: self.given("time_zone"),
-                    catch_up: self.given("catch_up"),
+                    catch_up: self.given("catch_up").map(RoutineCatchUp::from_wire),
                     request_id,
                     ..RoutineNewMessage::new()
                 })
@@ -562,7 +562,7 @@ impl CardCall {
                 cron: self.given("cron"),
                 at: self.given("at"),
                 time_zone: self.given("time_zone"),
-                catch_up: self.given("catch_up"),
+                catch_up: self.given("catch_up").map(RoutineCatchUp::from_wire),
                 request_id,
                 ..RoutineSetMessage::new()
             }),
@@ -588,8 +588,8 @@ impl CardCall {
 
     async fn other_message(&self) -> Said<String> {
         match &self.name[..] {
-            "seed.wakeNow" => self.end_wait("wake_now").await,
-            "seed.cancelWait" => self.end_wait("cancel").await,
+            "seed.wakeNow" => self.end_wait(SeedWaitEndAction::WakeNow).await,
+            "seed.cancelWait" => self.end_wait(SeedWaitEndAction::Cancel).await,
             "seed.resumeHere" => said(&SeedResumeMessage {
                 seed_id: self.waiting_seed().await?.0,
                 request_id: self.request(),

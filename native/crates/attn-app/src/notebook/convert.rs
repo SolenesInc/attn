@@ -110,7 +110,7 @@ fn convert_flushed(state: &mut State, id: &SurfaceId, target: &'static str, tx: 
         move |request_id| DocConvertMessage {
             path,
             host,
-            target: target.to_owned(),
+            target: attn_protocol::DocConvertTarget::from_wire(target),
             request_id,
             ..DocConvertMessage::new()
         },

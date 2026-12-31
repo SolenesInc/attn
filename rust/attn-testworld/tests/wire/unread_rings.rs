@@ -72,7 +72,11 @@ fn a_message_to_a_chat_whose_agent_is_gone_stays_unread_until_an_agent_can_start
     w.settle();
 
     let sent = tells(&cli, &chat, "Check the release notes.");
-    assert_eq!(sent.status, "queued", "{sent:?}");
+    assert_eq!(
+        sent.status,
+        attn_protocol::AgentMsgStatus::Queued,
+        "{sent:?}"
+    );
     w.settle();
     stays_unread(&cli, &sent);
 
@@ -104,7 +108,11 @@ fn an_agent_that_ends_before_it_reads(harness: &str, ends: &str) {
     ended.held().release();
     stays_unread(&cli, &first);
     let second = tells(&cli, &chat, "Second audit.");
-    assert_eq!(second.status, "queued", "{second:?}");
+    assert_eq!(
+        second.status,
+        attn_protocol::AgentMsgStatus::Queued,
+        "{second:?}"
+    );
     w.settle();
     stays_unread(&cli, &second);
     assert_eq!(fs::read_to_string(&starts).unwrap(), "x\n");

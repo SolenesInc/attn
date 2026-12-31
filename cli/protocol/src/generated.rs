@@ -182,7 +182,11 @@ pub struct AgentCloseResult {
 }
 
 read_object!(AgentCloseResult requires [0, 2, 3, 4, 5] reads [0 "label" label required, 1 "pending_compact" pending_compact plain, 2 "reason" reason required, 3 "rule" rule required, 4 "seed_ids" seed_ids many, 5 "target_session_id" target_session_id required]);
-pub type AgentCloseRule = String;
+wire_enum!(AgentCloseRule {
+    Itself => "self",
+    Dispatcher => "dispatcher",
+    ChiefOfStaff => "chief_of_staff",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct AgentInboxBatchResult {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -311,7 +315,11 @@ pub struct AgentListRow {
 }
 
 read_object!(AgentListRow requires [0, 1, 2, 3, 4, 6, 7, 8, 9] reads [0 "agent" agent required, 1 "directory" directory required, 2 "id" id required, 3 "label" label required, 4 "member" member required, 5 "member_key" member_key plain, 6 "profile" profile required, 7 "state" state required, 8 "tended_seeds" tended_seeds many, 9 "turn_owed" turn_owed required]);
-pub type AgentMessageState = String;
+wire_enum!(AgentMessageState {
+    Queued => "queued",
+    Notified => "notified",
+    Read => "read",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct AgentMsgResult {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -323,7 +331,13 @@ pub struct AgentMsgResult {
 }
 
 read_object!(AgentMsgResult requires [1, 2, 3, 4] reads [0 "as_user" as_user plain, 1 "detail" detail required, 2 "message_id" message_id required, 3 "status" status required, 4 "target_session_id" target_session_id required]);
-pub type AgentMsgStatus = String;
+wire_enum!(AgentMsgStatus {
+    Notified => "notified",
+    Queued => "queued",
+    Refused => "refused",
+    Steered => "steered",
+    Interrupted => "interrupted",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct AgentPeekExit {
     pub at: String,
@@ -4023,7 +4037,10 @@ impl BotSkillsMessage {
         Self::default()
     }
 }
-pub type BotText = String;
+wire_enum!(BotText {
+    Instructions => "instructions",
+    Description => "description",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct BotVersion {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -4425,7 +4442,13 @@ pub struct BrowserTab {
 }
 
 read_object!(BrowserTab requires [0, 4] reads [0 "id" id required, 1 "name" name plain, 2 "pinned" pinned plain, 3 "title" title plain, 4 "url" url required]);
-pub type BuiltinDelegationRole = String;
+wire_enum!(BuiltinDelegationRole {
+    Pathfinder => "pathfinder",
+    Builder => "builder",
+    Reviewer => "reviewer",
+    Orchestrator => "orchestrator",
+    Prototyper => "prototyper",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct BusConsumerStatus {
     pub cursor: i64,
@@ -8262,7 +8285,11 @@ impl CrewApplyMessage {
 impl Command for CrewApplyMessage {
     const CMD: &'static str = "crew_apply";
 }
-pub type CrewApplyOutcome = String;
+wire_enum!(CrewApplyOutcome {
+    Reloaded => "reloaded",
+    LetterRequested => "letter_requested",
+    BetweenSessions => "between_sessions",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct CrewApplyResult {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -8567,7 +8594,10 @@ impl CrewCloseResultMessage {
         Self::default()
     }
 }
-pub type CrewDayClose = String;
+wire_enum!(CrewDayClose {
+    Successor => "successor",
+    Closed => "closed",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct CrewHandoffDocument {
     pub content: String,
@@ -9242,7 +9272,10 @@ pub struct DelegateAssignment {
 }
 
 read_object!(DelegateAssignment requires [2] reads [0 "brief" brief plain, 1 "handover" handover plain, 2 "kind" kind required, 3 "seed_id" seed_id plain]);
-pub type DelegateAssignmentKind = String;
+wire_enum!(DelegateAssignmentKind {
+    New => "new",
+    Seed => "seed",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct DelegateCheckout {
     pub branch: String,
@@ -9254,7 +9287,11 @@ pub struct DelegateCheckout {
 }
 
 read_object!(DelegateCheckout requires [0, 2] reads [0 "branch" branch required, 1 "from" from plain, 2 "kind" kind required, 3 "path" path plain]);
-pub type DelegateCheckoutKind = String;
+wire_enum!(DelegateCheckoutKind {
+    Reuse => "reuse",
+    NewWorktree => "new_worktree",
+    ExistingBranchWorktree => "existing_branch_worktree",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct DelegateHandover {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -9599,7 +9636,12 @@ impl DelegationOperationMessage {
         Self::default()
     }
 }
-pub type DelegationOperationState = String;
+wire_enum!(DelegationOperationState {
+    Accepted => "accepted",
+    Preparing => "preparing",
+    Completed => "completed",
+    Failed => "failed",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct DelegationPreferences {
     pub enabled: bool,
@@ -9666,7 +9708,10 @@ pub struct DelegationPreferencesHistoryResult {
 }
 
 read_object!(DelegationPreferencesHistoryResult requires [0] reads [0 "revisions" revisions many]);
-pub type DelegationPreferencesOrigin = String;
+wire_enum!(DelegationPreferencesOrigin {
+    Settings => "settings",
+    Cli => "cli",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct DelegationPreferencesResultMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -9788,7 +9833,11 @@ pub struct DelegationRoute {
 }
 
 read_object!(DelegationRoute requires [0, 1, 2, 3] reads [0 "from" from required, 1 "machine" machine required, 2 "reason" reason required, 3 "routing" routing required]);
-pub type DelegationRouteSource = String;
+wire_enum!(DelegationRouteSource {
+    Call => "call",
+    Chain => "chain",
+    Setting => "setting",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct DelegationSelection {
     pub effort: String,
@@ -11377,7 +11426,10 @@ impl DocConvertResultMessage {
         Self::default()
     }
 }
-pub type DocConvertTarget = String;
+wire_enum!(DocConvertTarget {
+    Attndoc => "attndoc",
+    Markdown => "markdown",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct DocCopyToNotebookMessage {
     pub cmd: String,
@@ -14459,7 +14511,10 @@ impl GitOperationFinishedMessage {
         Self::default()
     }
 }
-pub type GitOperationKind = String;
+wire_enum!(GitOperationKind {
+    DeleteWorktree => "delete_worktree",
+    RefreshRepository => "refresh_repository",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct GitOperationStartedMessage {
     pub event: String,
@@ -14483,7 +14538,11 @@ impl GitOperationStartedMessage {
         Self::default()
     }
 }
-pub type GitOperationStatus = String;
+wire_enum!(GitOperationStatus {
+    Running => "running",
+    Succeeded => "succeeded",
+    Failed => "failed",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Harness {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -15477,7 +15536,10 @@ wire_enum!(HookTurn {
     PromptIdle => "prompt_idle",
     Unknown => "unknown",
 });
-pub type InboxRingOutcome = String;
+wire_enum!(InboxRingOutcome {
+    Placed => "placed",
+    Returned => "returned",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct InboxRingRecord {
     pub address: String,
@@ -16060,7 +16122,10 @@ pub struct KeptConversationCrewLetter {
 }
 
 read_object!(KeptConversationCrewLetter requires [0, 1, 2] reads [0 "filename" filename required, 1 "member" member required, 2 "occurred_at" occurred_at required]);
-pub type KeptConversationDeletedBy = String;
+wire_enum!(KeptConversationDeletedBy {
+    Sweep => "sweep",
+    User => "user",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct KeptConversationForgetMessage {
     pub cmd: String,
@@ -16952,7 +17017,12 @@ pub struct LiveDocAuthor {
 }
 
 read_object!(LiveDocAuthor requires [1] reads [0 "harness" harness plain, 1 "kind" kind required, 2 "model_call" model_call plain, 3 "name" name plain, 4 "session_id" session_id plain]);
-pub type LiveDocAuthorKind = String;
+wire_enum!(LiveDocAuthorKind {
+    User => "user",
+    Refine => "refine",
+    Agent => "agent",
+    Unknown => "unknown",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct LiveDocCloseMessage {
     pub client: String,
@@ -17037,7 +17107,19 @@ pub struct LiveDocEntry {
 }
 
 read_object!(LiveDocEntry requires [3, 8] reads [0 "collab" collab plain, 1 "edit" edit plain, 2 "edit_id" edit_id plain, 3 "kind" kind required, 4 "message" message plain, 5 "message_ids" message_ids many_or_none, 6 "op" op plain, 7 "resolved" resolved plain, 8 "rev" rev required, 9 "suggestion" suggestion plain, 10 "suggestion_id" suggestion_id plain, 11 "thread" thread plain, 12 "thread_id" thread_id plain, 13 "thread_ids" thread_ids many_or_none]);
-pub type LiveDocEntryKind = String;
+wire_enum!(LiveDocEntryKind {
+    Splices => "splices",
+    Revert => "revert",
+    Review => "review",
+    Author => "author",
+    Suggest => "suggest",
+    Dismiss => "dismiss",
+    ThreadOpen => "thread_open",
+    ThreadReply => "thread_reply",
+    ThreadResolve => "thread_resolve",
+    ThreadsPublish => "threads_publish",
+    Collab => "collab",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct LiveDocFragment {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -17156,7 +17238,13 @@ impl LiveDocOpsMessage {
         Self::default()
     }
 }
-pub type LiveDocRefineAction = String;
+wire_enum!(LiveDocRefineAction {
+    Tighten => "tighten",
+    Clarify => "clarify",
+    List => "list",
+    Diagram => "diagram",
+    Ask => "ask",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct LiveDocRefineMessage {
     pub action: LiveDocRefineAction,
@@ -17385,7 +17473,11 @@ pub struct LiveDocSuggestion {
 }
 
 read_object!(LiveDocSuggestion requires [3, 4, 5, 6, 8, 9, 11, 12] reads [0 "action" action plain, 1 "alternatives" alternatives many_or_none, 2 "ask" ask plain, 3 "asked" asked required, 4 "author" author required, 5 "edit" edit required, 6 "end" end required, 7 "error" error plain, 8 "id" id required, 9 "mode" mode required, 10 "note" note plain, 11 "start" start required, 12 "state" state required]);
-pub type LiveDocSuggestionAct = String;
+wire_enum!(LiveDocSuggestionAct {
+    Accept => "accept",
+    Dismiss => "dismiss",
+    Retry => "retry",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct LiveDocSuggestionMessage {
     pub act: LiveDocSuggestionAct,
@@ -17425,8 +17517,16 @@ impl LiveDocSuggestionMessage {
 impl Command for LiveDocSuggestionMessage {
     const CMD: &'static str = "live_doc_suggestion";
 }
-pub type LiveDocSuggestionMode = String;
-pub type LiveDocSuggestionState = String;
+wire_enum!(LiveDocSuggestionMode {
+    Replace => "replace",
+    InsertAfter => "insert-after",
+});
+wire_enum!(LiveDocSuggestionState {
+    Pending => "pending",
+    Ready => "ready",
+    Failed => "failed",
+    Stale => "stale",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct LiveDocThread {
     pub end: i64,
@@ -20492,7 +20592,10 @@ impl PRActionResultMessage {
         Self::default()
     }
 }
-pub type PRRole = String;
+wire_enum!(PRRole {
+    Author => "author",
+    Reviewer => "reviewer",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct PRVisitedMessage {
     pub cmd: String,
@@ -21587,7 +21690,10 @@ impl PullRequestCreatedMessage {
 impl Command for PullRequestCreatedMessage {
     const CMD: &'static str = "pull_request_created";
 }
-pub type PullRequestLinkKind = String;
+wire_enum!(PullRequestLinkKind {
+    Record => "record",
+    Forget => "forget",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct PullRequestLinkMessage {
     pub cmd: String,
@@ -21663,7 +21769,11 @@ pub struct PullRequestResult {
 }
 
 read_object!(PullRequestResult requires [1, 2] reads [0 "seed" seed plain, 1 "session_id" session_id required, 2 "url" url required]);
-pub type PullRequestWatchMode = String;
+wire_enum!(PullRequestWatchMode {
+    Green => "green",
+    Codex => "codex",
+    FormalReview => "formal-review",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct PullRequestWatchResult {
     pub mode: PullRequestWatchMode,
@@ -22068,7 +22178,9 @@ impl RateLimitedMessage {
         Self::default()
     }
 }
-pub type ReactOutcome = String;
+wire_enum!(ReactOutcome {
+    Reacted => "reacted",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ReactResult {
     pub outcome: ReactOutcome,
@@ -23955,7 +24067,10 @@ pub struct Routine {
 }
 
 read_object!(Routine requires [1, 2, 4, 5, 6, 8, 9, 10, 14] reads [0 "at" at plain, 1 "bot" bot required, 2 "catch_up" catch_up required, 3 "cron" cron plain, 4 "enabled" enabled required, 5 "id" id required, 6 "name" name required, 7 "next_run_at" next_run_at plain, 8 "prompt" prompt required, 9 "removed" removed required, 10 "revision" revision required, 11 "runs" runs many_or_none, 12 "session" session plain, 13 "time_zone" time_zone plain, 14 "when" when required]);
-pub type RoutineCatchUp = String;
+wire_enum!(RoutineCatchUp {
+    Latest => "latest",
+    Skip => "skip",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct RoutineListResult {
     pub routines: Vec<Routine>,
@@ -24039,7 +24154,9 @@ impl RoutineRemoveMessage {
 impl Command for RoutineRemoveMessage {
     const CMD: &'static str = "routine_remove";
 }
-pub type RoutineReportOutcome = String;
+wire_enum!(RoutineReportOutcome {
+    HandedAtEnd => "handed_at_end",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct RoutineReportResult {
     pub outcome: RoutineReportOutcome,
@@ -24359,8 +24476,14 @@ pub struct SavedWorktree {
 }
 
 read_object!(SavedWorktree requires [0, 1, 2, 3, 4, 6] reads [0 "branch" branch required, 1 "generation" generation required, 2 "main_repo" main_repo required, 3 "path" path required, 4 "phase" phase required, 5 "recovery" recovery plain, 6 "saved_at" saved_at required]);
-pub type SavedWorktreePhase = String;
-pub type SayOutcome = String;
+wire_enum!(SavedWorktreePhase {
+    Saving => "saving",
+    Saved => "saved",
+    Restoring => "restoring",
+});
+wire_enum!(SayOutcome {
+    Sent => "sent",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct SayResult {
     pub outcome: SayOutcome,
@@ -25985,7 +26108,10 @@ pub struct SeedWaitCondition {
 }
 
 read_object!(SeedWaitCondition requires [0, 1] reads [0 "kind" kind required, 1 "target" target required]);
-pub type SeedWaitConditionKind = String;
+wire_enum!(SeedWaitConditionKind {
+    SeedCloses => "seed_closes",
+    PullRequest => "pull_request",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct SeedWaitEnd {
     pub at: String,
@@ -25997,8 +26123,21 @@ pub struct SeedWaitEnd {
 }
 
 read_object!(SeedWaitEnd requires [0, 1] reads [0 "at" at required, 1 "cause" cause required, 2 "detail" detail plain, 3 "woke" woke plain]);
-pub type SeedWaitEndAction = String;
-pub type SeedWaitEndCause = String;
+wire_enum!(SeedWaitEndAction {
+    WakeNow => "wake_now",
+    Cancel => "cancel",
+});
+wire_enum!(SeedWaitEndCause {
+    Deadline => "deadline",
+    Condition => "condition",
+    Message => "message",
+    Answer => "answer",
+    News => "news",
+    Canceled => "canceled",
+    SeedClosed => "seed_closed",
+    NewTender => "new_tender",
+    WakeNow => "wake_now",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct SeedWaitEndMessage {
     pub action: SeedWaitEndAction,
@@ -26090,7 +26229,11 @@ pub struct SeedWaitView {
 }
 
 read_object!(SeedWaitView requires [1, 2, 4, 5, 7, 8, 10] reads [0 "check" check plain, 1 "conditions" conditions many, 2 "deadline" deadline required, 3 "ended" ended plain, 4 "note" note required, 5 "pull_requests" pull_requests many, 6 "resume_blocked" resume_blocked plain, 7 "set_at" set_at required, 8 "set_by" set_by required, 9 "tender" tender plain, 10 "wakes" wakes required]);
-pub type SeedWaitWakes = String;
+wire_enum!(SeedWaitWakes {
+    OpenSession => "open_session",
+    ClosedSession => "closed_session",
+    Member => "member",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct SeedWatchResult {
     pub changed: bool,
@@ -29124,7 +29267,11 @@ pub struct SupervisorNotice {
 }
 
 read_object!(SupervisorNotice requires [0, 1, 2, 3] reads [0 "about" about required, 1 "checkpoint" checkpoint required, 2 "kind" kind required, 3 "verdict_at" verdict_at required]);
-pub type SupervisorNoticeKind = String;
+wire_enum!(SupervisorNoticeKind {
+    WaitCheck => "wait_check",
+    FinishedCheck => "finished_check",
+    DelegateCheck => "delegate_check",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct SupplyOutpostBuildMessage {
     pub cmd: String,
@@ -31906,7 +32053,11 @@ pub struct WorktreeRecovery {
 }
 
 read_object!(WorktreeRecovery requires [0] reads [0 "actions" actions many, 1 "failure" failure plain, 2 "occupied_by" occupied_by plain, 3 "problem" problem plain]);
-pub type WorktreeRecoveryAction = String;
+wire_enum!(WorktreeRecoveryAction {
+    Restore => "restore",
+    FinishRemoval => "finish_removal",
+    Discard => "discard",
+});
 #[derive(Debug, Clone, Serialize)]
 pub struct WorktreeRefreshMessage {
     pub cmd: String,
@@ -31967,7 +32118,11 @@ impl WorktreeRefreshResultEvent {
         Self::default()
     }
 }
-pub type WorktreeRemovalAction = String;
+wire_enum!(WorktreeRemovalAction {
+    Keep => "keep",
+    Idle => "idle",
+    LowSpace => "low_space",
+});
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct WorktreeRemovalDecision {
     pub action: WorktreeRemovalAction,

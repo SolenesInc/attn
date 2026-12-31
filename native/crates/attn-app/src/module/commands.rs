@@ -794,7 +794,7 @@ fn on_seed(
                 SeedWaitEndMessage {
                     request_id,
                     seed_id: id.to_owned(),
-                    action: "wake_now".to_owned(),
+                    action: attn_protocol::SeedWaitEndAction::WakeNow,
                     ..SeedWaitEndMessage::new()
                 },
             )
@@ -985,7 +985,7 @@ fn on_routine(state: &mut State, command: &str, args: &Args) -> Result<Ran, Stri
                 cron,
                 at,
                 time_zone,
-                catch_up,
+                catch_up: catch_up.map(attn_protocol::RoutineCatchUp::from_wire),
                 prompt,
                 request_id,
                 ..RoutineNewMessage::new()
@@ -1008,7 +1008,7 @@ fn on_routine(state: &mut State, command: &str, args: &Args) -> Result<Ran, Stri
                 cron,
                 at,
                 time_zone,
-                catch_up,
+                catch_up: catch_up.map(attn_protocol::RoutineCatchUp::from_wire),
                 prompt: args.text("prompt"),
                 enabled: args.flag("enabled"),
                 request_id,
@@ -1106,7 +1106,7 @@ fn on_bot(state: &mut State, command: &str, args: &Args, tx: &mut Tx) -> Result<
                 request_id.clone(),
                 BotRevertMessage {
                     bot,
-                    what,
+                    what: attn_protocol::BotText::from_wire(what),
                     version: args.whole("version"),
                     request_id,
                     ..BotRevertMessage::new()

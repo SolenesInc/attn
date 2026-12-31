@@ -574,7 +574,11 @@ impl Client {
                 title: item.title,
                 url: item.html_url,
                 author: item.user.login,
-                role: if authored { "author" } else { "reviewer" }.into(),
+                role: if authored {
+                    attn_protocol::PRRole::Author
+                } else {
+                    attn_protocol::PRRole::Reviewer
+                },
                 state: "waiting".into(),
                 reason: if authored { "" } else { "review_needed" }.into(),
                 comment_count: Some(item.comments),

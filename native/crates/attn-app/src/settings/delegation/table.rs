@@ -65,7 +65,9 @@ pub(super) fn view<'a>(
 pub(super) fn label(view: &DelegationRole) -> String {
     [
         Some(view.name.as_str()),
-        view.builtin.as_deref(),
+        view.builtin
+            .as_ref()
+            .map(attn_protocol::BuiltinDelegationRole::as_str),
         Some(view.id.as_str()),
     ]
     .into_iter()
@@ -78,8 +80,8 @@ pub(super) fn label(view: &DelegationRole) -> String {
 pub(super) fn template_key(template: &DelegationRole) -> String {
     template
         .builtin
-        .clone()
-        .unwrap_or_else(|| template.id.clone())
+        .as_ref()
+        .map_or_else(|| template.id.clone(), |b| b.as_str().to_owned())
 }
 
 pub(super) fn missing_templates<'a>(

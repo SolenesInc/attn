@@ -166,7 +166,8 @@ fn trigger_of(session: &Session, facts: &Facts) -> Trigger {
         },
         text: role.unwrap_or_else(|| "Delegation chain".into()),
         mark: Mark::of(role_of),
-        leads: role_of.and_then(|r| r.builtin.as_deref()) == Some("orchestrator"),
+        leads: role_of.and_then(|r| r.builtin.as_ref())
+            == Some(&attn_protocol::BuiltinDelegationRole::Orchestrator),
     }
 }
 

@@ -6,13 +6,12 @@ use attn_git::failure::{INTEGRATION_REF_UNRESOLVED, STASHES_UNREADABLE, named};
 use attn_git::git::{Client, Operation, WorktreeState, newest_tree_mod_time};
 use attn_git::git_executor::GitLane;
 use attn_git::{Cause, Error, Result, disk};
-use attn_protocol::Worktree as WireWorktree;
+use attn_protocol::{GitOperationKind, Worktree as WireWorktree};
 use attn_rt::bus::Event;
 use attn_rt::golang::{parse_rfc3339, rfc3339_local};
 use attn_rt::{CancelCtx, files};
 use attn_store::*;
 
-use crate::git_operation::REFRESH_REPOSITORY;
 use crate::prelude::*;
 use attnd_base::repositories::github_polling;
 use attnd_base::repositories::worktree_surface::normalized;
@@ -288,7 +287,7 @@ impl Daemon {
     ) -> Result<Vec<WorktreeState>> {
         let profiles = self.repo_owner_profiles(repo).await;
         let operation = self
-            .begin_git_operation(REFRESH_REPOSITORY, repo, profiles)
+            .begin_git_operation(GitOperationKind::RefreshRepository, repo, profiles)
             .await;
         let states = self
             .list_worktree_states(ctx, GitLane::Deferred, repo)
@@ -356,7 +355,7 @@ impl Daemon {
 
         let profiles = self.repo_owner_profiles(repo).await;
         let operation = self
-            .begin_git_operation(REFRESH_REPOSITORY, repo, profiles)
+            .begin_git_operation(GitOperationKind::RefreshRepository, repo, profiles)
             .await;
         let git = &self.repositories.git;
         let observed = git.run(

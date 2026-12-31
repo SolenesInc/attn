@@ -7,8 +7,8 @@ use attn_foundation::delegationprefs;
 use attn_foundation::who::Actor;
 use attn_network::codenav::State;
 use attn_protocol::{
-    CodeNavSetupMessage, CodeNavSetupResultMessage, DelegateAssignment, DelegateCheckout,
-    DelegateMessage, SessionID,
+    CodeNavSetupMessage, CodeNavSetupResultMessage, DelegateAssignment, DelegateAssignmentKind,
+    DelegateCheckout, DelegateCheckoutKind, DelegateMessage, DelegationOperationState, SessionID,
 };
 use attn_rt::golang::{filepath, quote};
 use attn_rt::receive::{Beside, From, Recovery, Rules, within_profile};
@@ -148,7 +148,7 @@ impl Daemon {
             request_id: msg.request_id.clone().unwrap_or_default(),
             profile_id: Some(profile.into()),
             assignment: DelegateAssignment {
-                kind: "new".into(),
+                kind: DelegateAssignmentKind::New,
                 brief: Some(brief),
                 ..DelegateAssignment::default()
             },
@@ -172,7 +172,7 @@ impl Daemon {
             delegate.cwd = "~".into();
         } else {
             delegate.checkout = Some(DelegateCheckout {
-                kind: "reuse".into(),
+                kind: DelegateCheckoutKind::Reuse,
                 branch: checkout.branch,
                 ..DelegateCheckout::default()
             });
@@ -189,7 +189,7 @@ impl Daemon {
             WaitEnded::Stopping => STOPPING.into(),
             WaitEnded::CallerGone => "the caller is gone".into(),
         })?;
-        if operation.state == "failed" {
+        if operation.state == DelegationOperationState::Failed {
             let failure = operation.failure.map(|failure| failure.message);
             return Err(failure.unwrap_or(operation.progress).into());
         }

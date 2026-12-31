@@ -8,8 +8,8 @@ use attn_asks::automation::zone;
 use attn_asks::automation::zone::Zone;
 use attn_foundation::command::{Caller, HandlerError};
 use attn_protocol::{
-    ClosedDispatcher, SeedRow, SeedWaitView, Session, SessionListResult, SessionTreeProfile,
-    SessionTreeRow, WaitTender, session_id,
+    ClosedDispatcher, SeedRow, SeedWaitConditionKind, SeedWaitView, Session, SessionListResult,
+    SessionTreeProfile, SessionTreeRow, WaitTender, session_id,
 };
 use attn_rt::golang::parse_rfc3339;
 
@@ -279,7 +279,10 @@ fn waits_for(wait: &SeedWaitView, zone: &Zone, now: SystemTime) -> String {
         let id = &request.pr_id;
         format!("PR {}", &id[id.rfind('#').unwrap_or_default()..])
     });
-    let closing = wait.conditions.iter().filter(|c| c.kind == "seed_closes");
+    let closing = wait
+        .conditions
+        .iter()
+        .filter(|c| c.kind == SeedWaitConditionKind::SeedCloses);
     let mut awaited: Vec<String> = requests.collect();
     awaited.extend(closing.map(|condition| condition.target.clone()));
     match awaited.is_empty() {

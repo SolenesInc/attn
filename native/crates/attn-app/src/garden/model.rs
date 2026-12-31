@@ -389,7 +389,7 @@ pub(crate) fn wait_of(seed: &Seed, now_ms: i64) -> Option<Wait> {
         seeds_closing: wait
             .conditions
             .iter()
-            .filter(|c| c.kind == "seed_closes")
+            .filter(|c| c.kind == attn_protocol::SeedWaitConditionKind::SeedCloses)
             .map(|c| format!("{} closes", c.target))
             .collect(),
         deadline: crate::sidebar::queue::wake_time_short(Some(wait.deadline.as_str()), now_ms),

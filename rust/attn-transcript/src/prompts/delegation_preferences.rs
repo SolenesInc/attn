@@ -47,7 +47,7 @@ fn preference_text(event: &str, values: Values) -> String {
 pub fn delegation_role_templates() -> Vec<DelegationRole> {
     let template = |spec: &RoleSpec| DelegationRole {
         id: spec.id.into(),
-        builtin: Some(spec.id.into()),
+        builtin: Some(attn_protocol::BuiltinDelegationRole::from_wire(spec.id)),
         enabled: true,
         default_choice_id: "default".into(),
         choices: vec![DelegationChoice {
@@ -65,7 +65,12 @@ pub fn expand_delegation_roles(roles: &[DelegationRole]) -> Vec<DelegationRole> 
     let mut expanded = roles.to_vec();
     for role in &mut expanded {
         let mut specs = ROLE_SPECS.iter();
-        let Some(spec) = specs.find(|spec| role.builtin.as_deref() == Some(spec.id)) else {
+        let Some(spec) = specs.find(|spec| {
+            role.builtin
+                .as_ref()
+                .map(attn_protocol::BuiltinDelegationRole::as_str)
+                == Some(spec.id)
+        }) else {
             continue;
         };
         role.name = spec.name.into();

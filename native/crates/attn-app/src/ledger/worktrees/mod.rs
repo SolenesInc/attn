@@ -506,7 +506,12 @@ pub(crate) fn active_rows(state: &State) -> Vec<Row<'_>> {
         .saved()
         .iter()
         .filter(|s| parsed.repo_matches(&s.main_repo))
-        .filter(|s| matches_words(&[&s.path, &s.branch, "saved", &s.phase], &parsed.words))
+        .filter(|s| {
+            matches_words(
+                &[&s.path, &s.branch, "saved", s.phase.as_str()],
+                &parsed.words,
+            )
+        })
         .map(Row::Saved);
     let mut rows: Vec<Row> = live.chain(saved).collect();
     rows.sort_by(|a, b| {

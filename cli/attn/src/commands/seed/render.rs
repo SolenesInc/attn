@@ -365,7 +365,7 @@ fn wait_suffix(wait: Option<&SeedWaitView>) -> String {
     awaited.extend(
         wait.conditions
             .iter()
-            .filter(|c| c.kind == "seed_closes")
+            .filter(|c| c.kind == attn_protocol::SeedWaitConditionKind::SeedCloses)
             .map(|c| format!("{} closes", c.target)),
     );
     let mut line = format!("waiting until {}", short_stamp(&wait.deadline));
@@ -787,7 +787,7 @@ pub fn authorization_reply(
 pub fn wait_line(wait: &SeedWaitView) -> String {
     let mut line = format!("until {}", short_stamp(&wait.deadline));
     for condition in &wait.conditions {
-        if condition.kind == "pull_request" {
+        if condition.kind == attn_protocol::SeedWaitConditionKind::PullRequest {
             let _ = write!(
                 line,
                 " or an update from {}",
@@ -823,7 +823,7 @@ pub fn wait_end_line(wait: &SeedWaitView) -> Option<String> {
     let ended = wait.ended.as_ref()?;
     let mut line = format!(
         "{} at {}",
-        ended.cause.replace('_', " "),
+        ended.cause.as_str().replace('_', " "),
         short_stamp(&ended.at)
     );
     if let Some(detail) = ended.detail.as_deref().filter(|d| !d.is_empty()) {
@@ -1133,7 +1133,9 @@ fn kept_conversation_line(out: &mut String, seed: &Seed) {
     let deleted_at = kept.deleted_at.as_deref().unwrap_or_default();
     let pinned_at = kept.pinned_at.as_deref().unwrap_or_default();
     let delete_after = kept.delete_after.as_deref().unwrap_or_default();
-    if !deleted_at.is_empty() && kept.deleted_by.as_deref() == Some("user") {
+    if !deleted_at.is_empty()
+        && kept.deleted_by == Some(attn_protocol::KeptConversationDeletedBy::User)
+    {
         let _ = writeln!(
             out,
             "conversation  you deleted attn's copy on {}",

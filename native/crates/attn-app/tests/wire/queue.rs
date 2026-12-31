@@ -324,7 +324,7 @@ pub(super) fn tending(id: &str, seed: &str) -> Session {
 fn with_role(id: &str, builtin: Option<&str>, name: &str) -> Session {
     Session {
         delegation_role: Some(attn_protocol::SessionDelegationRole {
-            builtin: builtin.map(str::to_owned),
+            builtin: builtin.map(attn_protocol::BuiltinDelegationRole::from_wire),
             name: name.into(),
             icon: None,
         }),

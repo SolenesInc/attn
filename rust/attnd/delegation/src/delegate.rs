@@ -15,9 +15,9 @@ use attn_git::worktree_maintenance::{CleanupProtection, ForegroundProtection};
 use attn_harness::harness::{Kind, Request};
 use attn_protocol::{
     AgentCatalogMessage, AgentCatalogResult, CreateWorktreeFromBranchMessage,
-    CreateWorktreeMessage, DelegateResult, DelegateWorktreeRequest, DelegationWorktreeOwner,
-    HarnessModel, ProfileErrorCode, Session, SessionID, SessionPlacement, SpawnSessionMessage,
-    WorktreeCreation,
+    CreateWorktreeMessage, DelegateAssignmentKind, DelegateResult, DelegateWorktreeRequest,
+    DelegationWorktreeOwner, HarnessModel, ProfileErrorCode, Session, SessionID, SessionPlacement,
+    SpawnSessionMessage, WorktreeCreation,
 };
 use attn_rt::golang::text::{equal_fold, to_lower};
 use attn_rt::golang::{filepath, quote};
@@ -27,7 +27,7 @@ use attn_transcript::prompts::{
     delegation_execution_guidance, delegation_opening_with_guidance, render_text,
 };
 
-use crate::delegate_request::{DelegationLaunch, SEED, said};
+use crate::delegate_request::{DelegationLaunch, said};
 use crate::delegate_seed::Delegate;
 use crate::prelude::*;
 use crate::seed_handover::Handover;
@@ -750,7 +750,7 @@ impl Daemon {
     async fn check_seed_is_free(&self, launch: &DelegationLaunch) -> Result<(), HandlerError> {
         let (seed_id, source) = (launch.seed_id.trim(), launch.source());
         self.validate_dispatch_crown(seed_id, source).await?;
-        if launch.request.assignment.kind != SEED {
+        if launch.request.assignment.kind != DelegateAssignmentKind::Seed {
             return Ok(());
         }
         let (seed, _) = self.read_seed(seed_id).await?;

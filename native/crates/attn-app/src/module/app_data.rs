@@ -84,7 +84,7 @@ pub(super) fn pull_requests(facts: &Facts) -> BTreeMap<String, Data> {
                 crate::home::pull_requests::Role::Reviewer => "reviewer",
             };
             let repo_name = crate::home::pull_requests::repo_name(&pr.repo);
-            let yours = pr.role == "author";
+            let yours = pr.role == attn_protocol::PRRole::Author;
             let heading = if yours {
                 format!("{repo_name} #{}", pr.number)
             } else {
@@ -240,7 +240,7 @@ fn conditions(wait: &SeedWaitView) -> String {
     let pull_requests = (wait.pull_requests.iter())
         .map(|pr| format!("PR {}", crate::garden::model::pull_request_ref(&pr.pr_id).1));
     let closes = (wait.conditions.iter())
-        .filter(|c| c.kind == "seed_closes")
+        .filter(|c| c.kind == attn_protocol::SeedWaitConditionKind::SeedCloses)
         .map(|c| format!("{} closes", c.target));
     pull_requests.chain(closes).collect::<Vec<_>>().join(" · ")
 }

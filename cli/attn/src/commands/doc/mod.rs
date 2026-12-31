@@ -160,7 +160,11 @@ impl Family for Doc {
                         thread.id, thread.kind, status, quote
                     ));
                     for msg in &thread.messages {
-                        let who = msg.author.name.as_deref().unwrap_or(&msg.author.kind);
+                        let who = msg
+                            .author
+                            .name
+                            .as_deref()
+                            .unwrap_or(msg.author.kind.as_str());
                         print_stdout(&format!("  {who}: {}\n", msg.text));
                     }
                 }

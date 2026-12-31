@@ -82,7 +82,7 @@ impl Family for Handoff {
             );
             return Err(Stop(1));
         }
-        if handed.outcome.as_deref() == Some("closed") {
+        if handed.outcome == Some(attn_protocol::CrewDayClose::Closed) {
             print_stdout(&format!(
                 "{name} is between sessions. attn started no session behind you; the sidebar has {name} one click from a new session.\n"
             ));

@@ -3,7 +3,7 @@ use attn_protocol::BotVersion;
 
 pub fn versions_wire(versions: Vec<Version>) -> Vec<BotVersion> {
     let wire = |version: Version| BotVersion {
-        what: version.what,
+        what: attn_protocol::BotText::from_wire(version.what),
         version: version.version,
         title: version.title,
         text: version.text,

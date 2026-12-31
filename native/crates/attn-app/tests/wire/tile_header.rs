@@ -611,7 +611,7 @@ fn waiting(id: &str, tender: &str, label: &str, dispatcher: &str) -> Seed {
         note: "Waits for the npm login\nthen publishes 0.4.0".into(),
         deadline: "2026-11-17T15:00:00Z".into(),
         set_at: "2026-11-17T09:00:00Z".into(),
-        wakes: "closed_session".into(),
+        wakes: attn_protocol::SeedWaitWakes::ClosedSession,
         tender: Some(WaitTender {
             session_id: format!("s-{tender}"),
             label: label.into(),
@@ -703,7 +703,7 @@ fn the_details_list_pull_requests_open_then_merged_then_closed_newest_first_say_
     );
     let watched = SessionPullRequest {
         watching: Some(true),
-        watch_mode: Some("formal-review".into()),
+        watch_mode: Some(attn_protocol::PullRequestWatchMode::FormalReview),
         watch_reviewer: Some("octo".into()),
         readiness_state: Some("blocked".into()),
         readiness_reason: Some("merge_conflict".into()),
@@ -1080,7 +1080,7 @@ fn with_role(name: &str, builtin: &str, session: Session) -> Session {
     Session {
         delegation_role: Some(SessionDelegationRole {
             name: name.into(),
-            builtin: Some(builtin.into()),
+            builtin: Some(attn_protocol::BuiltinDelegationRole::from_wire(builtin)),
             ..SessionDelegationRole::default()
         }),
         ..session
@@ -1100,7 +1100,7 @@ fn closed_orchestrator(id: &str, label: &str, dispatcher: &str) -> ClosedDispatc
         },
         delegation_role: Some(SessionDelegationRole {
             name: "Orchestrator".into(),
-            builtin: Some("orchestrator".into()),
+            builtin: Some(attn_protocol::BuiltinDelegationRole::Orchestrator),
             ..SessionDelegationRole::default()
         }),
         dispatcher_session_id: Some(format!("s-{dispatcher}")),

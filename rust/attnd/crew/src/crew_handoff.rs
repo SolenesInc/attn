@@ -9,7 +9,9 @@ use attn_foundation::who::Actor;
 use attn_garden::crew::{HANDOFFS_DIR_NAME, Member, file_handoff, validate_handoff_note};
 use attn_git::checkout::Admission;
 use attn_protocol::go_values::REFUSAL_WRONG_STATE;
-use attn_protocol::{CrewHandoffResult, Session, SessionID, SpawnSessionMessage, session_id};
+use attn_protocol::{
+    CrewDayClose, CrewHandoffResult, Session, SessionID, SpawnSessionMessage, session_id,
+};
 use attn_rt::bus::Event;
 use attn_rt::files::Fs;
 use attn_rt::golang::filepath;
@@ -34,10 +36,6 @@ use attnd_base::sessions::spawn_pipeline::SpawnPolicy;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
-
-const CLOSED: &str = "closed";
-
-const SUCCESSOR: &str = "successor";
 
 pub fn register(f: &mut Features) {
     f.catalog_legacy("handoff", Daemon::run_handoff);
@@ -196,7 +194,7 @@ impl Daemon {
             match self.crew_switch_harness(&member, session, teardown).await {
                 Ok(successor) => {
                     result.session_id = Some(successor);
-                    result.outcome = Some(SUCCESSOR.into());
+                    result.outcome = Some(CrewDayClose::Successor);
                 }
                 Err(err) => {
                     self.logf(&format!(
@@ -213,7 +211,7 @@ impl Daemon {
             "crew: {} is between sessions — session {session} ended and no successor started",
             member.name
         ));
-        result.outcome = Some(CLOSED.into());
+        result.outcome = Some(CrewDayClose::Closed);
         Ok(result)
     }
 

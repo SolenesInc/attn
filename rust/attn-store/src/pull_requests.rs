@@ -7,7 +7,7 @@ use attn_foundation::protocol::{
     HEAT_COLD_INTERVAL, HEAT_HOT_DURATION, HEAT_HOT_INTERVAL, HEAT_WARM_DURATION,
     HEAT_WARM_INTERVAL, PrId, format_pr_id, timestamp_time,
 };
-use attn_protocol::{AuthorState, HeatState, PR, RepoState};
+use attn_protocol::{AuthorState, HeatState, PR, PRRole, RepoState};
 use attn_rt::bus::Event;
 use attn_rt::golang::{self, rfc3339_local};
 use rusqlite::{Connection, params};
@@ -17,8 +17,6 @@ use crate::error::{Doing, Result};
 use crate::files::Files;
 use crate::sql::{Row, Sql};
 use crate::store::Store;
-
-const AUTHOR: &str = "author";
 
 const SELECT_PRS: &str = "SELECT id, host, repo, number, title, url, author, role, state, reason,
 	muted, details_fetched, details_fetched_at,
@@ -91,7 +89,7 @@ fn pull_request(row: &Row) -> rusqlite::Result<PR> {
         title: row.get(4)?,
         url: row.get(5)?,
         author: row.get(6)?,
-        role: row.get(7)?,
+        role: PRRole::from_wire(row.get::<String>(7)?),
         state: row.get(8)?,
         reason: row.get(9)?,
         muted: is_one(10)?,
@@ -243,7 +241,7 @@ fn save(tx: &Connection, pr: &mut PR) -> rusqlite::Result<()> {
             pr.title,
             pr.url,
             pr.author,
-            pr.role,
+            pr.role.as_str(),
             pr.state,
             pr.reason,
             pr.muted,
@@ -285,7 +283,7 @@ impl Seen {
             return true;
         }
         let settled = matches!(text(&pr.ci_status), "success" | "failure");
-        (pr.role == AUTHOR || pr.approved_by_me) && self.ci_status == "pending" && settled
+        (pr.role == PRRole::Author || pr.approved_by_me) && self.ci_status == "pending" && settled
     }
 }
 

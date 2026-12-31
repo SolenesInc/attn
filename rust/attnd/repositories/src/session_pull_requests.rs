@@ -11,8 +11,8 @@ use attn_git::prreadiness::{
 };
 use attn_protocol::go_values::REFUSAL_NOT_FOUND;
 use attn_protocol::{
-    PullRequestCreatedMessage, PullRequestLinkMessage, PullRequestLinkResult, Session, SessionID,
-    SessionPullRequest,
+    PullRequestCreatedMessage, PullRequestLinkKind, PullRequestLinkMessage, PullRequestLinkResult,
+    PullRequestWatchMode, Session, SessionID, SessionPullRequest,
 };
 use attn_rt::CancelCtx;
 use attn_rt::bus::Event;
@@ -148,7 +148,7 @@ pub fn wire_pull_requests(
 fn show_watch(entry: &mut SessionPullRequest, watch: &PullRequestWatch) {
     let (health, error) = watch.health();
     entry.watching = Some(true);
-    entry.watch_mode = Some(watch.mode.as_str().to_string());
+    entry.watch_mode = Some(PullRequestWatchMode::from_wire(watch.mode.as_str()));
     entry.watch_reviewer = field(&watch.reviewer);
     entry.readiness_state = field(&watch.readiness_state);
     entry.readiness_reason = field(&watch.readiness_reason);
@@ -435,7 +435,7 @@ impl Daemon {
     ) -> Result<(), HandlerError> {
         let link = PullRequestLinkMessage {
             session_id: rec.session_id.clone(),
-            kind: "record".to_string(),
+            kind: PullRequestLinkKind::Record,
             pr_id: rec.pr_id.clone(),
             repository: Some(rec.repository.clone()),
             number: Some(rec.number),
@@ -458,7 +458,7 @@ impl Daemon {
     ) -> Result<(), HandlerError> {
         let link = PullRequestLinkMessage {
             session_id: session.clone(),
-            kind: "forget".to_string(),
+            kind: PullRequestLinkKind::Forget,
             pr_id: pr_id.to_string(),
             ..PullRequestLinkMessage::default()
         };

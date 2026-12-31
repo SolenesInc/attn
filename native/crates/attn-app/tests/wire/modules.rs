@@ -705,7 +705,7 @@ fn the_module_guide_s_types_name_every_field_attn_feeds_a_screen() {
         url: format!("https://{host}/acme/app/pull/{number}"),
         author: "alice".into(),
         host: host.into(),
-        role: "author".into(),
+        role: attn_protocol::PRRole::Author,
         has_new_changes: true,
         approved_by_me: true,
         merge_queue_state: Some("MERGEABLE".into()),

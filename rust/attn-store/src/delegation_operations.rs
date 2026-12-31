@@ -111,7 +111,7 @@ fn record(row: &Row) -> rusqlite::Result<(DelegationOperationRecord, String, Str
     let mut operation = DelegationOperation {
         request_id: row.get(0)?,
         operation_id: row.get(1)?,
-        state: row.get(3)?,
+        state: attn_protocol::DelegationOperationState::from_wire(row.get::<String>(3)?),
         progress: row.get(4)?,
         session_id: row.get(5)?,
         created_at: row.get(22)?,

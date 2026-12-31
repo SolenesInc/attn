@@ -8,9 +8,9 @@ use attn_harness::Error;
 use attn_harness::harness::Kind as HarnessKind;
 use attn_protocol::{
     DelegateMessage, DelegationPreferences, DelegationPreferencesGetMessage,
-    DelegationPreferencesResultMessage, DelegationPreferencesRevision as WireRevision,
-    DelegationPreferencesSaveMessage, DelegationRole, DelegationSelection, Harness, HarnessModel,
-    SessionDelegationRole,
+    DelegationPreferencesOrigin, DelegationPreferencesResultMessage,
+    DelegationPreferencesRevision as WireRevision, DelegationPreferencesSaveMessage,
+    DelegationRole, DelegationSelection, Harness, HarnessModel, SessionDelegationRole,
 };
 use attn_rt::bus::Event;
 use attn_rt::golang::{quote, rfc3339};
@@ -31,10 +31,6 @@ use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
 
 const PREFERENCES_CHANGED: &str = "delegation_preferences_changed";
-
-const ORIGIN_SETTINGS: &str = "settings";
-
-const ORIGIN_CLI: &str = "cli";
 
 pub fn register(f: &mut Features) {
     let c = &mut f.commands;
@@ -99,7 +95,7 @@ pub fn resolve_role(
 
 pub fn cli_note(message: &str) -> DelegationPreferencesNote {
     DelegationPreferencesNote {
-        origin: ORIGIN_CLI.into(),
+        origin: DelegationPreferencesOrigin::Cli.as_str().into(),
         message: message.trim().into(),
     }
 }
@@ -113,7 +109,7 @@ pub fn wire_revision(revision: DelegationPreferencesRevision) -> WireRevision {
         },
         preferences: revision.config,
         restores: revision.restores,
-        origin: given(revision.note.origin),
+        origin: given(revision.note.origin).map(DelegationPreferencesOrigin::from_wire),
         message: given(revision.note.message),
         created_at: revision.created_at.map(rfc3339),
     }
@@ -202,7 +198,7 @@ impl Daemon {
         } else {
             let install = m.install_workflow_skill.unwrap_or_default();
             let note = DelegationPreferencesNote {
-                origin: ORIGIN_SETTINGS.into(),
+                origin: DelegationPreferencesOrigin::Settings.as_str().into(),
                 message: String::new(),
             };
             let (installed, saved) = match self.store.delegation_preferences().await {

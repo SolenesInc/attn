@@ -65,13 +65,13 @@ impl Mark {
     pub(crate) fn of(role: Option<&SessionDelegationRole>) -> Mark {
         let Some(role) = role else { return Mark::Chain };
         let named = role.icon.as_deref().filter(|i| !i.is_empty()).or_else(|| {
-            Some(match role.builtin.as_deref()? {
-                "pathfinder" => "search",
-                "builder" => "code",
-                "reviewer" => "list",
-                "orchestrator" => "spark",
-                "prototyper" => "layers",
-                _ => return None,
+            Some(match role.builtin.as_ref()? {
+                attn_protocol::BuiltinDelegationRole::Pathfinder => "search",
+                attn_protocol::BuiltinDelegationRole::Builder => "code",
+                attn_protocol::BuiltinDelegationRole::Reviewer => "list",
+                attn_protocol::BuiltinDelegationRole::Orchestrator => "spark",
+                attn_protocol::BuiltinDelegationRole::Prototyper => "layers",
+                attn_protocol::BuiltinDelegationRole::Unrecognized(_) => return None,
             })
         });
         match named.and_then(|n| ROLES.iter().find(|(name, _)| *name == n)) {

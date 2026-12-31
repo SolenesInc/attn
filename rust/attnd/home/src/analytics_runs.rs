@@ -108,7 +108,7 @@ impl Daemon {
         let notice = run.notice.unwrap_or_default();
         let mut props = RunProps {
             started_by: run.started_by.as_str(),
-            notice_kind: notice.kind,
+            notice_kind: notice.kind.as_str().to_owned(),
             notice_checkpoint: notice.checkpoint,
             notice_verdict_at: notice.verdict_at,
             notice_about: notice.about,

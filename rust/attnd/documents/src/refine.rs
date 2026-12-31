@@ -10,8 +10,8 @@ use attn_harness::RawJson;
 use attn_harness::harness::{Bound, OneShotRequest};
 use attn_harness::headless::Task;
 use attn_protocol::{
-    DocumentRefineMessage, DocumentRefineResultMessage, LiveDocRefineMessage,
-    LiveDocRefusedMessage, LiveDocSuggestionMessage,
+    DocumentRefineMessage, DocumentRefineResultMessage, LiveDocRefineAction, LiveDocRefineMessage,
+    LiveDocRefusedMessage, LiveDocSuggestionAct, LiveDocSuggestionMessage,
 };
 use attn_rt::cancel::CtxError;
 use attn_rt::golang::quote;
@@ -37,10 +37,6 @@ const REFINE_LIMIT_TIMER: &str = "editor-refine-limit";
 
 const SCHEMA: &str = r#"{"type":"object","properties":{"alternatives":{"type":"array","items":{"type":"string"}}},"required":["alternatives"],"additionalProperties":false}"#;
 
-const ASK: &str = "ask";
-
-const DIAGRAM: &str = "diagram";
-
 const NOT_OPENED: &str = "this client has not opened the document";
 
 struct Refinement {
@@ -48,14 +44,14 @@ struct Refinement {
     activity: &'static str,
 }
 
-fn refinement(action: &str) -> Option<Refinement> {
+fn refinement(action: &LiveDocRefineAction) -> Option<Refinement> {
     let (tier, activity) = match action {
-        "tighten" => (modeltiers::LIGHT, "Tighten"),
-        "clarify" => (modeltiers::LIGHT, "Clarify"),
-        "list" => (modeltiers::LIGHT, "Make a list"),
-        DIAGRAM => (modeltiers::STANDARD, "Diagram"),
-        ASK => (modeltiers::STANDARD, "Refine"),
-        _ => return None,
+        LiveDocRefineAction::Tighten => (modeltiers::LIGHT, "Tighten"),
+        LiveDocRefineAction::Clarify => (modeltiers::LIGHT, "Clarify"),
+        LiveDocRefineAction::List => (modeltiers::LIGHT, "Make a list"),
+        LiveDocRefineAction::Diagram => (modeltiers::STANDARD, "Diagram"),
+        LiveDocRefineAction::Ask => (modeltiers::STANDARD, "Refine"),
+        LiveDocRefineAction::Unrecognized(_) => return None,
     };
     Some(Refinement { tier, activity })
 }
@@ -161,10 +157,13 @@ impl Daemon {
         msg: DocumentRefineMessage,
     ) -> Option<Result<Vec<String>, String>> {
         if refinement(&msg.action).is_none() {
-            return Some(Err(format!("{} is not a refinement", quote(&msg.action))));
+            return Some(Err(format!(
+                "{} is not a refinement",
+                quote(msg.action.as_str())
+            )));
         }
         let ask = msg.ask.unwrap_or_default().trim().to_owned();
-        if msg.action == ASK && ask.is_empty() {
+        if msg.action == LiveDocRefineAction::Ask && ask.is_empty() {
             return Some(Err("an ask needs the words to ask".to_owned()));
         }
         if msg.passage.trim().is_empty() {
@@ -228,8 +227,12 @@ impl Daemon {
         let effort = self.tier_effort(&name, tier);
         (author.harness, author.name) = (name, model.clone());
         let ask = [("ask", asked.ask.as_str())];
-        let values: prompts::Values = if asked.action == ASK { &ask } else { &[] };
-        let instruction = prompts::render_text("editor-refine", &asked.action, values);
+        let values: prompts::Values = if asked.action == LiveDocRefineAction::Ask {
+            &ask
+        } else {
+            &[]
+        };
+        let instruction = prompts::render_text("editor-refine", asked.action.as_str(), values);
         let input = [
             ("instruction", instruction.trim()),
             ("before", &asked.before),
@@ -278,7 +281,7 @@ impl Daemon {
 }
 
 struct Asked {
-    action: String,
+    action: LiveDocRefineAction,
     ask: String,
     passage: String,
     before: String,
@@ -356,9 +359,12 @@ impl Actor {
             return Err("a refinement needs a suggestion id".to_owned());
         }
         if refinement(&msg.action).is_none() {
-            return Err(format!("{} is not a refinement", quote(&msg.action)));
+            return Err(format!(
+                "{} is not a refinement",
+                quote(msg.action.as_str())
+            ));
         }
-        if msg.action == ASK && ask.is_empty() {
+        if msg.action == LiveDocRefineAction::Ask && ask.is_empty() {
             return Err("an ask needs the words to ask".to_owned());
         }
         if msg.base > self.rev || msg.base < floor {
@@ -380,7 +386,7 @@ impl Actor {
                 kind: AuthorKind::Refine,
                 ..Author::default()
             },
-            action: msg.action.clone(),
+            action: msg.action.as_str().to_owned(),
             ask: ask.to_owned(),
             note: String::new(),
             start: msg.start,
@@ -389,7 +395,7 @@ impl Actor {
             state: SuggestionState::Pending,
             alternatives: Vec::new(),
             error: String::new(),
-            mode: if msg.action == DIAGRAM {
+            mode: if msg.action == LiveDocRefineAction::Diagram {
                 SuggestionMode::InsertAfter
             } else {
                 SuggestionMode::Replace
@@ -415,7 +421,10 @@ impl Actor {
         let admitted = self.d.admit_model_call().ok_or_else(no_room)?;
         let id = suggestion.id.clone();
         let place = passage(&suggestion);
-        let (action, ask) = (suggestion.action.clone(), suggestion.ask.clone());
+        let (action, ask) = (
+            LiveDocRefineAction::from_wire(&suggestion.action),
+            suggestion.ask.clone(),
+        );
         let asked_passage = suggestion.asked.clone();
         self.refining.remove(&id);
         self.sequence(Entry::suggest(suggestion), client_id).await?;
@@ -497,8 +506,8 @@ impl Actor {
         let Some(mut suggestion) = self.document.suggestion(&msg.suggestion).cloned() else {
             return Err(format!("no suggestion {}", msg.suggestion));
         };
-        match msg.act.as_str() {
-            "dismiss" => {
+        match &msg.act {
+            LiveDocSuggestionAct::Dismiss => {
                 self.refining.remove(&suggestion.id);
                 let dismiss = Entry {
                     suggestion_id: suggestion.id,
@@ -506,7 +515,7 @@ impl Actor {
                 };
                 self.sequence(dismiss, &msg.client).await
             }
-            "retry" => {
+            LiveDocSuggestionAct::Retry => {
                 if suggestion.author.kind == AuthorKind::Agent {
                     return Err("an agent's suggestion asks no model to try again; dismiss it or ask the agent".to_owned());
                 }
@@ -515,7 +524,8 @@ impl Actor {
                     return Err("its passage is gone; select the text again".to_owned());
                 }
                 if !ask.is_empty() {
-                    (suggestion.action, suggestion.ask) = (ASK.to_owned(), ask.to_owned());
+                    (suggestion.action, suggestion.ask) =
+                        (LiveDocRefineAction::Ask.as_str().to_owned(), ask.to_owned());
                     suggestion.mode = SuggestionMode::Replace;
                 }
                 suggestion.asked = self.text()[passage(&suggestion)].to_owned();
@@ -524,11 +534,13 @@ impl Actor {
                 suggestion.error.clear();
                 self.start_refine(&msg.client, profile, suggestion).await
             }
-            "accept" => {
+            LiveDocSuggestionAct::Accept => {
                 let alternative = msg.alternative.unwrap_or_default();
                 self.accept(&suggestion, alternative).await
             }
-            act => Err(format!("{} is not an act on a suggestion", quote(act))),
+            LiveDocSuggestionAct::Unrecognized(act) => {
+                Err(format!("{} is not an act on a suggestion", quote(act)))
+            }
         }
     }
 
@@ -568,7 +580,8 @@ impl Actor {
         };
         let activity = match suggestion.author.kind {
             AuthorKind::Agent => AGENT_EDIT_ACTIVITY,
-            _ => refinement(&suggestion.action).map_or(suggestion.action.as_str(), |r| r.activity),
+            _ => refinement(&LiveDocRefineAction::from_wire(&suggestion.action))
+                .map_or(suggestion.action.as_str(), |r| r.activity),
         };
         let edit = Edit {
             id: suggestion.edit.clone(),
