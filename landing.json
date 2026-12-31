@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "b56d661239ffc915e416469766801d44154f8863",
+  "head": "756cf59ec2b88d871deae524cfdbf22f4ff909fa",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 933.667,
+    "ranOn": "756cf59ec2b88d871deae524cfdbf22f4ff909fa"
+  },
+  "acknowledgedFlake": {
+    "test": "cargo attn-app --test wire",
+    "owner": "b56d661239"
+  },
+  "recordings": [
+    {
+      "sha256": "9bb9ac3f7b7ac30929f2e23c96fcf44f442775501b768b2f4b53132758583976",
+      "ext": "png",
+      "bytes": 423779
+    },
+    {
+      "sha256": "a971a80a21770f0f3db1a5ad6443108afbfd82906df086dc03b14aec93f00535",
+      "ext": "png",
+      "bytes": 424397
+    },
+    {
+      "sha256": "dca13520903c7cf56fd1b6a81bdd79c1ffd8c9e9aacf56b27b23fb00e3968776",
+      "ext": "png",
+      "bytes": 610854
+    }
+  ]
+}
