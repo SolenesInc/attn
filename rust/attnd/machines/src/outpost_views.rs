@@ -21,8 +21,8 @@ use attn_session_monitor::{
 };
 
 use crate::prelude::*;
-use attnd_base::monitor::home::{CRASH_CONVERSATION_APPLIED, moved_the_view};
-use attnd_base::monitor::index::Applying;
+use attnd_base::monitor::index::Committing;
+use attnd_base::monitor::{CRASH_CONVERSATION_APPLIED, moved_the_view};
 use attnd_base::pausepoints::{
     CONVERSATION_DECISION, CONVERSATION_MOVE_SAVED, OUTPOST_VIEWS_SENDING,
 };
@@ -130,17 +130,25 @@ impl Daemon {
             let stored = self.stored_runtime_view(session).await.unwrap_or_default();
             index.bind_if_absent(session, stored);
         }
-        let from = Applying {
+        let from = Committing {
             session: session.into(),
             monitor: None,
             bridge,
-            save: true,
         };
-        let (applied, after) = self.apply_view(from, view).await;
-        if let Some(after) = after {
-            after.await;
+        match self.commit_runtime(from, view, None).await {
+            Ok(after) => {
+                if let Some(after) = after {
+                    after.await;
+                }
+                true
+            }
+            Err(err) => {
+                self.logf(&format!(
+                    "outpost view commit failed: session={session}: {err}"
+                ));
+                false
+            }
         }
-        applied
     }
 
     /// Sends the home each view of this machine's agents that it does not have, until the bridge ends.

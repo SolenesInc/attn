@@ -141,6 +141,7 @@ struct Launch {
     argv: Vec<String>,
     env: Option<Vec<String>>,
     attn_session_id: String,
+    conversation_id: String,
     polls_as_mod: bool,
     error: String,
 }
@@ -446,10 +447,23 @@ impl Run {
         env(self.launch.env.as_deref()?, name)
     }
 
+    pub fn conversation_id(&self) -> &str {
+        &self.launch.conversation_id
+    }
+
     /// The next prompt that the agent took.
     pub fn prompted(&self) -> String {
         let prompted = self.wire.call("prompted", &json!({}));
         prompted["text"].as_str().unwrap().into()
+    }
+
+    /// The next prompt that the agent took, with the conversation it ran in.
+    pub fn prompted_conversation(&self) -> (String, String) {
+        let prompted = self.wire.call("prompted", &json!({}));
+        (
+            prompted["text"].as_str().unwrap().into(),
+            prompted["conversation_id"].as_str().unwrap().into(),
+        )
     }
 
     pub fn exit(&self, code: i32) {

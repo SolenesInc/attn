@@ -7,6 +7,7 @@ use std::fs::OpenOptions;
 use std::io::Write;
 use std::time::Duration;
 
+use attn_protocol::SessionClosedMessage;
 use attn_protocol::go_values::{
     STATE_IDLE, STATE_PENDING_APPROVAL, STATE_WAITING_INPUT, STATE_WORKING,
 };
@@ -14,9 +15,12 @@ use attn_testworld::{
     CLAUDE, CODEX, OPENCODE, World, await_successor, queried_session, settle_turn,
 };
 use jiff::Timestamp;
+use rusqlite::{Connection, OptionalExtension};
 use serde_json::json;
 
 const CONVERSATION_DECISION: &str = "conversation-decision";
+const CONVERSATION_MOVE_SAVED: &str = "conversation-move-saved";
+const CONVERSATION_RECEIPT_AWAITED: &str = "conversation-receipt-awaited";
 const MONITOR_WORKING_PUBLISHING: &str = "monitor-working-publishing";
 const PROGRAM_SETTLED_RECORDED: &str = "program-settled-recorded";
 const CLASSIFIER_VERDICT_REACHED: &str = "classifier-verdict-reached";
@@ -668,6 +672,102 @@ fn a_held_verdict_persisted_before_restart_opens_the_turn_once_without_rejudging
     after.await_session(&session, |s| {
         s.state == STATE_WAITING_INPUT && !s.turn_owed.unwrap_or(false)
     });
+}
+
+#[test]
+fn a_seeded_monitor_start_persists_its_merged_runtime_row_on_first_publish() {
+    let mut home = World::new(&[]);
+    let mut outpost = World::new(&[CLAUDE]);
+    let app = home.app();
+    let paired = home.pair_outpost(&app, "studio", &outpost);
+
+    let shop = outpost.path("shop");
+    let spawned = home.try_spawn(&app, CLAUDE, &shop, |spawn| {
+        spawn.host = Some(paired.id.clone());
+    });
+    assert!(
+        spawned.success,
+        "spawn claude on outpost: {:?}",
+        spawned.error
+    );
+    let session = spawned.id;
+    let run = outpost.next_launched();
+    app.type_line(&session, "warmup");
+    run.prompted();
+    app.await_session(&session, |s| s.state == STATE_WORKING);
+
+    paired.disconnect(&app, &mut outpost);
+    outpost.end_hosts();
+
+    let mirror = Connection::open(outpost.data().join("mirror.db")).unwrap();
+    let before: Option<String> = mirror
+        .query_row(
+            "SELECT state FROM session_runtime WHERE session_id = ?1",
+            [&session],
+            |row| row.get(0),
+        )
+        .optional()
+        .unwrap();
+    assert_eq!(before.as_deref(), Some(STATE_WORKING));
+
+    let activating = outpost.pause_at("agent-launch-activating");
+    paired.reconnect(&app, &mut outpost);
+    let activating = activating.held();
+
+    let stored: Option<String> = mirror
+        .query_row(
+            "SELECT state FROM session_runtime WHERE session_id = ?1",
+            [&session],
+            |row| row.get(0),
+        )
+        .optional()
+        .unwrap();
+    activating.release();
+    assert_eq!(
+        stored.as_deref(),
+        Some("launching"),
+        "seeded monitor start must persist its merged runtime row on first publish"
+    );
+}
+
+#[test]
+fn a_codex_resume_into_a_closed_session_settles_session_start_arriving_before_bind() {
+    let mut w = World::new(&[CODEX]);
+    let (app, cli) = (w.app(), w.client());
+    let cwd = w.path("shop");
+    w.set_codex_folder_trust(&cwd, "trusted");
+    let first = w.spawn(&app, CODEX, &cwd, |_| {});
+    let codex = w.launched_in(&app.terminal(&first));
+    app.type_line(&first, "find the flaky test");
+    codex.prompted();
+    codex.reply("It races the tax lookup. <!-- attn:state=idle -->");
+    let flaky = codex.conversation_id().to_string();
+    app.await_session(&first, |s| s.state == STATE_IDLE);
+    cli.unregister(&first);
+    app.await_event("session_closed", |m: &SessionClosedMessage| {
+        m.session_ledger_entry.id == first
+    });
+
+    let fresh = w.spawn(&app, CODEX, &cwd, |_| {});
+    let resumed = w.launched_in(&app.terminal(&fresh));
+    let move_saved = w.pause_at(CONVERSATION_MOVE_SAVED);
+    app.type_line(&fresh, &format!("/resume {flaky}"));
+    resumed.prompted();
+    let moved = move_saved.held();
+    let back = await_successor(&app, &fresh);
+    assert_eq!(back.id, first);
+
+    let receipt_awaited = w.pause_at(CONVERSATION_RECEIPT_AWAITED);
+    app.type_line(&first, "now fix it");
+    receipt_awaited.held().release();
+    receipt_awaited.disarm();
+    moved.release();
+    move_saved.disarm();
+
+    let (got, conversation) = resumed.prompted_conversation();
+    assert_eq!(got, "now fix it");
+    assert_eq!(conversation, flaky);
+    app.await_session(&first, |s| s.state == STATE_WORKING);
 }
 
 fn append_turn(path: &str, asked: Timestamp, replied: Timestamp, id: &str, text: &str) {

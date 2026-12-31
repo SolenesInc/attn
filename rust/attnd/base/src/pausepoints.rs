@@ -172,6 +172,8 @@ pub const SESSION_SNOOZE_DECIDED: &str = "session-snooze-decided";
 
 pub const SESSION_TEARDOWN_PREPARED: &str = "session-teardown-prepared";
 
+pub const SESSION_CLOSE_FORGETTING_MONITOR: &str = "session-close-forgetting-monitor";
+
 pub const SESSION_CLOSE_AWAITED: &str = "session-close-awaited";
 
 pub const SESSION_RELEASE_AWAITED: &str = "session-release-awaited";
@@ -249,8 +251,6 @@ pub const MEMBER_RETIRED_CLEAR_CLOSE: &str = "member-retired-clear-close";
 pub const CONVERSATION_DROPPED: &str = "conversation-dropped";
 
 pub const CONVERSATION_REPORT_READY: &str = "conversation-report-ready";
-
-pub const CONVERSATION_APPLY_AWAITED: &str = "conversation-apply-awaited";
 
 pub const CONVERSATION_SETTLED: &str = "conversation-settled";
 

@@ -1,5 +1,5 @@
 use std::collections::HashSet;
-use std::sync::{Arc, OnceLock, Weak};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use attn_git::git::BranchInfo;
@@ -60,12 +60,10 @@ pub struct World {
     pub enter: Mutex<Option<Arc<Gate>>>,
     pub live: Mutex<Option<Arc<Gate>>>,
     pub after_view: Mutex<Option<Arc<Gate>>>,
+    pub after_commit: Mutex<Option<attn_rt::BoxFuture<()>>>,
     pub refuses_steers: Mutex<bool>,
-    pub refuses_views: Mutex<bool>,
     pub refuses_saves: Mutex<bool>,
     pub refuses_moves: Mutex<bool>,
-    /// The saves that no view let go of yet, each with its session, epoch and revision.
-    pub held: Mutex<Vec<(String, String, u64)>>,
     pub shown: Mutex<Vec<View>>,
 }
 
@@ -101,7 +99,7 @@ pub async fn session_in(
         clock: clock::process(),
         world: world.clone(),
     });
-    let registry = Registry::new(host, Some(world.clone()));
+    let registry = Registry::new(host);
     let mut launch = Launch {
         known: true,
         agent: "claude".into(),
@@ -131,70 +129,10 @@ pub async fn session_in(
     }
 }
 
-struct TestHome(Arc<World>);
-
-impl Home for TestHome {
-    fn apply_view(&self, view: View) -> BoxFuture<'_, (bool, After)> {
-        Box::pin(async move {
-            let applies = !*self.0.refuses_views.lock();
-            if applies {
-                self.0.shown.lock().push(view);
-            }
-            let after: After =
-                self.0.after_view.lock().take().map(|gate| {
-                    Box::pin(async move { gate.pass().await }) as BoxFuture<'static, ()>
-                });
-            (applies, after)
-        })
-    }
-
-    fn resolve_conversation(&self, _view: View) -> BoxFuture<'_, ConversationOutcome> {
-        Box::pin(async { ConversationOutcome::default() })
-    }
-}
-
 fn refused(refuses: &Mutex<bool>) -> Result<(), Error> {
     match *refuses.lock() {
         true => Err("disk full".into()),
         false => Ok(()),
-    }
-}
-
-impl Saver for World {
-    fn save_runtime<'a>(
-        &'a self,
-        session: &'a str,
-        _saved: &'a View,
-        view: &'a View,
-        _cost: Option<CostSave>,
-    ) -> BoxFuture<'a, Result<(), Error>> {
-        Box::pin(async move {
-            refused(&self.refuses_saves)?;
-            let save = (
-                session.into(),
-                view.record.core.epoch.clone(),
-                view.record.core.revision,
-            );
-            self.held.lock().push(save);
-            Ok(())
-        })
-    }
-
-    fn release_save(&self, session: &str, epoch: &str, revision: u64) -> After {
-        self.held
-            .lock()
-            .retain(|(saved, kept, at)| saved != session || kept != epoch || *at > revision);
-        None
-    }
-
-    fn move_pending<'a>(
-        &'a self,
-        _from: &'a str,
-        _to: &'a str,
-        _remaining: Vec<SavedConversation>,
-        _moved: Vec<SavedConversation>,
-    ) -> BoxFuture<'a, Result<(), Error>> {
-        Box::pin(async { refused(&self.refuses_moves) })
     }
 }
 
@@ -316,8 +254,40 @@ impl Host for TestHost {
         false
     }
 
-    fn home_for(&self, _monitor: Weak<Monitor>) -> Arc<dyn Home> {
-        Arc::new(TestHome(self.world.clone()))
+    fn commit_runtime<'a>(
+        &'a self,
+        _monitor: &'a Arc<Monitor>,
+        view: View,
+        _cost: Option<CostSave>,
+    ) -> BoxFuture<'a, Result<After, Error>> {
+        Box::pin(async move {
+            refused(&self.world.refuses_saves)?;
+            self.world.shown.lock().push(view);
+            let after: After = self.world.after_commit.lock().take().or_else(|| {
+                self.world.after_view.lock().take().map(|gate| {
+                    Box::pin(async move { gate.pass().await }) as BoxFuture<'static, ()>
+                })
+            });
+            Ok(after)
+        })
+    }
+
+    fn resolve_conversation<'a>(
+        &'a self,
+        _monitor: &'a Arc<Monitor>,
+        _view: View,
+    ) -> BoxFuture<'a, ConversationOutcome> {
+        Box::pin(async { ConversationOutcome::default() })
+    }
+
+    fn move_pending<'a>(
+        &'a self,
+        _from: &'a str,
+        _to: &'a str,
+        _remaining: Vec<SavedConversation>,
+        _moved: Vec<SavedConversation>,
+    ) -> BoxFuture<'a, Result<(), Error>> {
+        Box::pin(async { refused(&self.world.refuses_moves) })
     }
 
     fn classify<'a>(
