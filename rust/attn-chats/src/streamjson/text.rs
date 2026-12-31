@@ -6,7 +6,6 @@ use serde::{Deserialize, Serialize};
 use super::calls::Told;
 use super::effects::{Fx, read};
 use super::ends::{CallUsage, TokenDelta, Tokens};
-use super::notices::is_compact_output;
 use crate::chat::Words;
 
 /// The message that the program streams, and the entry that its open block goes to.
@@ -177,7 +176,7 @@ impl Fx<'_> {
 
     pub(super) fn replayed(&mut self, user: &User) {
         let raw = user.raw.as_ref().map_or("", |raw| raw.get());
-        if !user.is_replay || user.parent_tool_use_id.is_some() || is_compact_output(raw) {
+        if !user.is_replay || user.parent_tool_use_id.is_some() || self.is_in_a_notice(raw) {
             return;
         }
         let message = user.message.as_ref().map_or("", |message| message.get());

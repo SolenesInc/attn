@@ -9,6 +9,7 @@ use super::mapper::config_of;
 use super::state::Model;
 
 const COMPACT_COMMAND: &str = "compact";
+const MODEL_COMMAND: &str = "model";
 /// The level of a message that Claude Code shows in its transcript only.
 const TRANSCRIPT_ONLY: &str = "info";
 
@@ -210,8 +211,17 @@ impl Fx<'_> {
     }
 }
 
-/// Whether a replayed line is the output of /compact, which the compaction notice already shows.
-pub(super) fn is_compact_output(raw: &str) -> bool {
-    let replayed = read::<Replayed>(raw);
-    replayed.is_some_and(|replayed| replayed.local_command_run.command == COMPACT_COMMAND)
+impl Fx<'_> {
+    /// Whether a replayed line says what a notice of the chat already does: the output of /compact, or that the model is now
+    /// the one that attn asked for, which Claude Code also says once the run is over.
+    pub(super) fn is_in_a_notice(&self, raw: &str) -> bool {
+        let Some(replayed) = read::<Replayed>(raw) else {
+            return false;
+        };
+        match &replayed.local_command_run.command[..] {
+            COMPACT_COMMAND => true,
+            MODEL_COMMAND => self.s.switching.is_some(),
+            _ => false,
+        }
+    }
 }

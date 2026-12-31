@@ -681,6 +681,10 @@ recording or contract page it names.
   `effortLevel` for an effort ([control](../sdk-contract/control.md),
   [settings](../sdk-contract/settings.md)). When Claude Code refuses, the chat
   says it could not switch the model, and the prompt still goes.
+  Once a session has had a turn, the CLI answers `set_model` with a replayed
+  `<local-command-stdout>Set model to …` line ahead of its response, also
+  while idle (`permissions/allow-bash-then-set-model`) `[2.1.358]`. attn
+  leaves out the line of its own switch, because no run would end after it.
 - **Sign-in and sign-out:** attn runs `claude auth login` and `claude auth
   logout` in a terminal on the chat's machine, then discovers again. It
   offers sign-out when the `account` names a `tokenSource`, an email or an
