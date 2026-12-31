@@ -9,7 +9,9 @@ use std::time::Duration;
 use attn_app::Action;
 use attn_app::browser::engine::FRAMEWORK;
 use attn_app::browser::extensions::{Added, ExtensionId};
-use attn_app::browser::{self, Chromium, Devices, Heard, MacRefusal, PageId, Question, Tab, Wish};
+use attn_app::browser::{
+    self, Awaits, Chromium, Devices, Heard, MacRefusal, PageId, Question, Tab, Wish,
+};
 use attn_client::TileKey;
 use attn_protocol::{Profile, SettingsUpdatedMessage};
 use attn_testkit::tree::row;
@@ -600,6 +602,121 @@ fn restart_browser_is_offered_only_when_turned_on_while_chromium_runs() {
         restart_browser(&mut world);
         assert!(engines.chromium.restarted().is_empty(), "{settings:?}");
     }
+}
+
+fn stuck_key() -> String {
+    format!("tile.{BROWSER}.stuck.{DESKTOP}")
+}
+
+fn tab_awaits(world: &mut World, on: Option<Awaits>) {
+    let PageId::Tile(tile) = tile_page(BROWSER) else {
+        unreachable!("a tile's page")
+    };
+    page_says(world, Heard::Awaits { tile, on });
+}
+
+fn nothing_answers(world: &mut World, on: Awaits) {
+    let PageId::Tile(tile) = tile_page(BROWSER) else {
+        unreachable!("a tile's page")
+    };
+    page_says(world, Heard::Unanswered { tile, on });
+}
+
+fn checks(engines: &Engines) -> usize {
+    (engines.chromium.of(&tile_page(BROWSER)).iter())
+        .filter(|asked| matches!(asked, Asked::CheckAnswers(_)))
+        .count()
+}
+
+#[test]
+fn a_tab_with_no_page_after_five_seconds_offers_a_restart_until_the_page_comes() {
+    let (mut world, engines) = start_on_desktop(&[ON, RESTARTS]);
+    tab_awaits(&mut world, Some(Awaits::Page(1)));
+    world.advance(Duration::from_secs(4));
+    assert!(!offers(&world, &stuck_key()));
+    world.advance(Duration::from_secs(2));
+    assert!(offers(&world, &stuck_key()));
+    idles(&mut world);
+
+    tab_awaits(&mut world, None);
+    assert!(!offers(&world, &stuck_key()));
+    assert_eq!(checks(&engines), 0);
+}
+
+#[test]
+fn a_page_still_loading_after_ten_seconds_offers_a_restart_only_when_chromium_does_not_answer() {
+    let (mut world, engines) = start_on_desktop(&[ON, RESTARTS]);
+    let (slow, stuck) = (Awaits::Load(1), Awaits::Load(2));
+    tab_awaits(&mut world, Some(slow));
+    world.advance(Duration::from_secs(9));
+    assert_eq!(checks(&engines), 0);
+    world.advance(Duration::from_secs(2));
+    assert_eq!(checks(&engines), 1);
+    world.advance(Duration::from_secs(30));
+    assert_eq!(checks(&engines), 1, "a load is checked once");
+    assert!(!offers(&world, &stuck_key()), "a slow site is no fault");
+    idles(&mut world);
+
+    tab_awaits(&mut world, Some(stuck));
+    nothing_answers(&mut world, slow);
+    assert!(!offers(&world, &stuck_key()), "that load is over");
+    world.advance(Duration::from_secs(11));
+    assert_eq!(checks(&engines), 2);
+    nothing_answers(&mut world, stuck);
+    assert!(offers(&world, &stuck_key()));
+
+    let restart = format!("{}.restart", stuck_key());
+    world.gesture(|app| app.click(Target::key(&restart)));
+    assert!(
+        engines.chromium.restarted().is_empty(),
+        "a press meant for what was there before the offer restarts nothing"
+    );
+    world.advance(Duration::from_secs(1));
+    world.gesture(|app| app.click(Target::key(&restart)));
+    assert_eq!(engines.chromium.restarted(), ["work"]);
+    assert!(!offers(&world, &stuck_key()));
+}
+
+#[test]
+fn with_restart_browser_off_a_stuck_page_is_neither_checked_nor_offered_a_restart() {
+    let (mut world, engines) = start_on_desktop(&[ON]);
+    tab_awaits(&mut world, Some(Awaits::Page(1)));
+    world.advance(Duration::from_secs(6));
+    tab_awaits(&mut world, Some(Awaits::Load(2)));
+    world.advance(Duration::from_secs(11));
+    assert_eq!(checks(&engines), 0);
+    nothing_answers(&mut world, Awaits::Load(2));
+    assert!(!offers(&world, &stuck_key()));
+}
+
+#[test]
+fn a_restart_pressed_in_a_popped_out_tile_shows_the_main_windows_page_again_too() {
+    let mut popped = browser_at(START);
+    popped["window"] = json!({"x": 10.0, "y": 20.0, "width": 500.0, "height": 400.0});
+    let mut docked = browser_at("https://docked.example/");
+    docked["tile_id"] = json!(LATER);
+    let (mut world, engines) = start_in(
+        &[ON, RESTARTS],
+        frameworks_folder(true),
+        tempfile::tempdir().expect("a temporary folder"),
+        row(vec![docked, popped]),
+    );
+    show_tile(&mut world);
+    let window = world.tile_windows()[0].key.clone();
+    let (inside, outside) = (tile_page(LATER), tile_page(BROWSER));
+    let placed = engines.chromium.shown_of(&inside);
+    assert!(placed.is_some(), "the docked page shows");
+
+    tab_awaits(&mut world, Some(Awaits::Page(1)));
+    world.advance(Duration::from_secs(6));
+    world.advance(Duration::from_secs(1));
+    let restart = format!("{}.restart", stuck_key());
+    world.tile_gesture(&window, |app| app.click(Target::key(&restart)));
+    world.settle();
+    assert_eq!(engines.chromium.restarted(), ["work"]);
+    assert_eq!(engines.chromium.shown_of(&inside), placed);
+    let shown = engines.chromium.shown_of(&outside);
+    assert_eq!(shown.and_then(|at| at.window), Some(window));
 }
 
 const DARK_READER: &str = "eimadpbcbfnmbkopoojfekhnkhdbieeh";

@@ -163,9 +163,9 @@ var (
 		Since:   "2026-12-17",
 		Search:  "chromium chrome cef browser engine webkit extensions 1password",
 	})
-	BrowserRestartEnabled = feature("browser_restart_enabled", "Offer Restart browser in the command palette, which restarts one profile's Chromium browser without restarting attn: true or false. Needs browser_chromium_enabled. Experimental; off by default.", Info{
+	BrowserRestartEnabled = feature("browser_restart_enabled", "Offer Restart browser in the command palette, and above a page when the browser stops loading pages. It restarts one profile's Chromium browser without restarting attn: true or false. Needs browser_chromium_enabled. Experimental; off by default.", Info{
 		Name:    "Restart browser",
-		Summary: "Offer Restart browser in the command palette while browser tiles run on Chromium. It restarts this profile's browser and opens its tabs again.",
+		Summary: "Offer Restart browser in the command palette while browser tiles run on Chromium, and above a page when the browser stops loading pages. It restarts this profile's browser and opens its tabs again.",
 		Group:   Interface,
 		Applies: Now,
 		Stage:   Experimental,

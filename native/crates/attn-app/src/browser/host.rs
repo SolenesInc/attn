@@ -74,6 +74,11 @@ pub trait BrowserHost {
     fn restart(&mut self, profile: &str) {
         let _ = profile;
     }
+    /// Tells [`Heard::Unanswered`] when the browser behind `page` does not answer while its shown
+    /// tab waits for `on`.
+    fn check_answers(&mut self, page: &PageId, on: Awaits) {
+        let _ = (page, on);
+    }
     fn extensions_changed(&mut self, profile: &str) {
         let _ = profile;
     }
@@ -192,6 +197,15 @@ impl History {
     }
 }
 
+/// What a tab waits for, with a number no other wait has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Awaits {
+    /// The page the engine was asked to make.
+    Page(u64),
+    /// The end of a load.
+    Load(u64),
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Heard {
     /// The page left the find key it was offered to attn.
@@ -220,6 +234,16 @@ pub enum Heard {
     History {
         page: PageId,
         history: History,
+    },
+    /// What the tile's shown tab waits for now, if anything.
+    Awaits {
+        tile: TileKey,
+        on: Option<Awaits>,
+    },
+    /// The browser did not answer while the tile's shown tab waited for `on`.
+    Unanswered {
+        tile: TileKey,
+        on: Awaits,
     },
     Focused {
         page: PageId,
@@ -707,6 +731,9 @@ impl BrowserHost for Hosts {
         if let Some(tiles) = &mut self.tiles {
             tiles.restart(profile);
         }
+    }
+    fn check_answers(&mut self, page: &PageId, on: Awaits) {
+        self.host(page).check_answers(page, on);
     }
     fn extensions_changed(&mut self, profile: &str) {
         if self.tiles_started()

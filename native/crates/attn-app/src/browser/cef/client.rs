@@ -185,6 +185,8 @@ handler! { wrap_load_handler!
         ) {
             if is_loading == 0 {
                 self.owner.stopped();
+            } else {
+                self.owner.loads();
             }
             self.owner.history_changed();
         }
