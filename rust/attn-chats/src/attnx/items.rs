@@ -16,7 +16,8 @@ use super::stream::StreamStep;
 use super::wire::{ANSWERED, Command, Decided, Item, Mode};
 use crate::approval::{self, Decision, Port};
 use crate::chat::{
-    Step, Words, bound, call_id, command_label, description, diff, passed_to, patch, subject,
+    Step, Words, bound, call_id, command_label, description, diff, ended_in_background, passed_to,
+    patch, subject,
 };
 
 const BASH: &str = "bash";
@@ -334,15 +335,10 @@ impl StreamStep<'_> {
         let call = self.known(entry).await;
         let what = call.as_ref().map(command_label);
         let what = what.filter(|label| !label.is_empty());
-        let what = what.unwrap_or_else(|| "A command".into());
-        let how = match () {
-            () if status == CallStatus::DONE => "finished",
-            () if status == CallStatus::INTERRUPTED => "was interrupted",
-            () => "failed",
-        };
+        let what = what.unwrap_or_else(|| "a command".into());
         let notice = Notice {
             event: NoticeEvent::BACKGROUND,
-            text: format!("{what} {how}"),
+            text: ended_in_background(&status, &what),
             at: self.at(),
             ..Notice::default()
         };

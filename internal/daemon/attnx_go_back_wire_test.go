@@ -62,7 +62,7 @@ func TestAnAttnxChatThatLeavesARunningCommandSaysOnceThatItWasInterrupted(t *tes
 		}
 		times := 0
 		for _, text := range said {
-			times += strings.Count(text, command+" was interrupted")
+			times += strings.Count(text, "Stopped in the background: "+command)
 		}
 		if times != 1 {
 			t.Fatalf("%s the branches say %v, want once that %q was interrupted", when, said, command)

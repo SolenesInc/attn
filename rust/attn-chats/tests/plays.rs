@@ -925,9 +925,9 @@ async fn attnx_skills_populate_update_deduplicate_clear_and_reset_on_switch() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn claude_background_notice_fallback_uses_single_line_command_label() {
+async fn claude_says_in_one_line_which_background_command_ended() {
     let mut stage = Stage::new("claude", None);
-    background::claude_fallback(&mut stage).await;
+    background::claude_labels(&mut stage).await;
     stage.end().await;
 }
 

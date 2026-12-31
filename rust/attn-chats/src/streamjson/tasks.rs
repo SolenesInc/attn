@@ -5,7 +5,7 @@ use attn_harness::chatlog::{
 use attn_rt::gojson::from_json;
 
 use super::effects::{Fx, read};
-use crate::chat::{bound, call_id, command_label};
+use crate::chat::{bound, call_id, command_label, ended_in_background, first_line};
 
 const SUBAGENT_TASK: &str = "local_agent";
 const COMMAND_TASK: &str = "local_bash";
@@ -31,12 +31,11 @@ from_json! {
     }
 }
 
-/// How a task that ended in that status shows, and what a notice says of it.
-fn ended_as(status: &str) -> Option<(CallStatus, &'static str)> {
+fn ended_as(status: &str) -> Option<CallStatus> {
     match status {
-        "completed" => Some((CallStatus::DONE, "finished")),
-        "failed" => Some((CallStatus::FAILED, "failed")),
-        "stopped" => Some((CallStatus::INTERRUPTED, "stopped")),
+        "completed" => Some(CallStatus::DONE),
+        "failed" => Some(CallStatus::FAILED),
+        "stopped" => Some(CallStatus::INTERRUPTED),
         _ => None,
     }
 }
@@ -101,7 +100,7 @@ impl Fx<'_> {
         let Some(mut call) = self.running_subagent(&frame.tool_use_id).await else {
             return;
         };
-        let Some((status, _)) = ended_as(&frame.status) else {
+        let Some(status) = ended_as(&frame.status) else {
             return;
         };
         let took = frame.usage.map_or(0, |usage| usage.duration_ms);
@@ -126,7 +125,7 @@ impl Fx<'_> {
 
     /// Notes, before the turn Claude starts by itself, which work it left in the background ended.
     async fn background(&mut self, frame: &TaskFrame) {
-        let Some((_, words)) = ended_as(&frame.status) else {
+        let Some(status) = ended_as(&frame.status) else {
             return;
         };
         if self.m.turn.open || !frame.reason.is_empty() {
@@ -140,7 +139,7 @@ impl Fx<'_> {
             id: self.line_id("task"),
             data: Data::Notice(Notice {
                 event: NoticeEvent::BACKGROUND,
-                text: format!("{what} {words}"),
+                text: ended_in_background(&status, &what),
                 at: self.at(),
                 ..Notice::default()
             }),
@@ -157,7 +156,7 @@ impl Fx<'_> {
             .map(|task| BackgroundTask {
                 id: task.id,
                 kind: kind_of(&task.task_type),
-                description: task.description,
+                description: first_line(&task.description),
                 started: task.start_time,
             })
             .collect();
@@ -166,10 +165,11 @@ impl Fx<'_> {
     }
 
     async fn task_description(&mut self, frame: &TaskFrame) -> String {
-        let named = self.known_tasks().iter();
-        let mut named = named.filter(|task| task.id == frame.task_id);
-        if let Some(task) = named.find(|task| !task.description.is_empty()) {
-            return task.description.clone();
+        let mut named = (self.known_tasks().iter())
+            .filter(|task| task.id == frame.task_id)
+            .map(|task| first_line(&task.description));
+        if let Some(described) = named.find(|described| !described.is_empty()) {
+            return described;
         }
         if !frame.tool_use_id.is_empty()
             && let Some(call) = self.call(&frame.tool_use_id).await
@@ -179,7 +179,7 @@ impl Fx<'_> {
                 return label;
             }
         }
-        frame.summary.clone()
+        first_line(&frame.summary)
     }
 
     /// The call entry a subagent's call goes under: the call that started the subagent, or, for a subagent a subagent

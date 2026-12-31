@@ -101,7 +101,9 @@ func TestAnOpenAttnxChatFollowsAnUpdateOnlyOnceItsCommandInTheBackgroundHasEnded
 		t.Fatalf("attn started attnx %d times while its command ran, want once", started)
 	}
 	ends()
-	screen.awaitRow(func(r chatRow) bool { return r.Event == "background" && r.Text == command+" finished" })
+	screen.awaitRow(func(r chatRow) bool {
+		return r.Event == "background" && r.Text == "Finished in the background: "+command
+	})
 	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "the command ended: done" })
 	screen.awaitState(statusIs(protocol.ChatStatusIdle))
 	answerTo(t, app, session, "words-3", "and now?")

@@ -342,7 +342,7 @@ func TestAnAttnxChatKeepsItsCommandInTheBackgroundPastItsIdleTimeAndADaemonResta
 	rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows
 	requireEachRowOnce(t, rows)
 	shown := rowTexts(rows[len(before):])
-	if want := []string{"user: leave " + path, "call: ", "assistant: it runs in the background", "notice: wait " + path + " finished", "assistant: the command ended: done"}; !slices.Equal(shown, want) {
+	if want := []string{"user: leave " + path, "call: ", "assistant: it runs in the background", "notice: Finished in the background: wait " + path, "assistant: the command ended: done"}; !slices.Equal(shown, want) {
 		t.Fatalf("the chat shows %q, want %q", shown, want)
 	}
 }
@@ -357,7 +357,9 @@ func TestAnAttnxChatWhoseHarnessHostDiedHearsThatItsCommandInTheBackgroundWasInt
 	screen := watchChat(t, app, session, "screen-1", nil)
 
 	s.KillHarnessHosts()
-	screen.awaitRow(func(r chatRow) bool { return r.Event == "background" && r.Text == "wait "+path+" was interrupted" })
+	screen.awaitRow(func(r chatRow) bool {
+		return r.Event == "background" && r.Text == "Stopped in the background: wait "+path
+	})
 	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "the command ended: interrupted" })
 	screen.awaitState(statusIs(protocol.ChatStatusIdle))
 	screen.awaitBackground()
@@ -374,7 +376,9 @@ func TestAnAttnxChatWhoseCommandWasInterruptedAndThatCannotStartAgainSaysSoAndGo
 	setSetting(t, app, setting.AttnxOpenAIKey.Key, "")
 
 	s.KillHarnessHosts()
-	screen.awaitRow(func(r chatRow) bool { return r.Event == "background" && r.Text == "wait "+path+" was interrupted" })
+	screen.awaitRow(func(r chatRow) bool {
+		return r.Event == "background" && r.Text == "Stopped in the background: wait "+path
+	})
 	screen.awaitBackground()
 	screen.awaitState(statusIs(protocol.ChatStatusIdle))
 

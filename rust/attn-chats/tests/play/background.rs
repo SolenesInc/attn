@@ -240,11 +240,11 @@ pub async fn attnx(stage: &mut Stage) {
     })
     .await;
 
-    let want_clipped = format!("{long_prefix}… failed");
+    let want_clipped = format!("Failed in the background: {long_prefix}…");
     let rows = play.rows().await;
     assert_eq!(
         background_notices(&rows),
-        ["Build release finished", &want_clipped],
+        ["Finished in the background: Build release", &want_clipped],
         "{rows:?}"
     );
 
@@ -291,10 +291,10 @@ pub async fn attnx(stage: &mut Stage) {
     assert_eq!(
         background_notices(&rows),
         [
-            "Build release finished",
+            "Finished in the background: Build release",
             &want_clipped,
-            "Watch dev server was interrupted",
-            "python3 -c ' was interrupted",
+            "Stopped in the background: Watch dev server",
+            "Stopped in the background: python3 -c '",
         ],
         "{rows:?}"
     );
@@ -376,12 +376,12 @@ pub async fn attnx_ended_before_run_starts(stage: &mut Stage) {
     let rows = play.rows().await;
     assert_eq!(
         background_notices(&rows),
-        ["Run tests finished"],
+        ["Finished in the background: Run tests"],
         "{rows:?}"
     );
 }
 
-pub async fn claude_fallback(stage: &mut Stage) {
+pub async fn claude_labels(stage: &mut Stage) {
     stage.sees_rests = true;
     stage.replies = Some(|line| match line["type"].as_str() {
         Some("control_request") => Some(json!({
@@ -429,6 +429,7 @@ pub async fn claude_fallback(stage: &mut Stage) {
         program.says.write_all(said.as_bytes()).await.unwrap();
     };
 
+    let script = "cd ~/projects/shop\nland > /tmp/land.log 2>&1\ntail -30 /tmp/land.log";
     let turn_lines = [
         json!({
             "type": "system",
@@ -465,6 +466,12 @@ pub async fn claude_fallback(stage: &mut Stage) {
                             "run_in_background": true,
                         },
                     },
+                    {
+                        "type": "tool_use",
+                        "id": "toolu_script",
+                        "name": "Bash",
+                        "input": {"command": script, "run_in_background": true},
+                    },
                 ],
             },
         }),
@@ -475,6 +482,7 @@ pub async fn claude_fallback(stage: &mut Stage) {
             "tasks": [
                 {"task_id": "task_1", "task_type": "local_bash", "description": "", "start_time": 1},
                 {"task_id": "task_2", "task_type": "local_bash", "description": "", "start_time": 2},
+                {"task_id": "task_3", "task_type": "local_bash", "description": script, "start_time": 3},
             ],
         }),
         json!({
@@ -498,6 +506,16 @@ pub async fn claude_fallback(stage: &mut Stage) {
             "task_type": "local_bash",
         }),
         json!({
+            "type": "system",
+            "subtype": "task_started",
+            "session_id": "s1",
+            "task_id": "task_3",
+            "tool_use_id": "toolu_script",
+            "description": script,
+            "is_backgrounded": true,
+            "task_type": "local_bash",
+        }),
+        json!({
             "type": "user",
             "session_id": "s1",
             "message": {
@@ -505,6 +523,7 @@ pub async fn claude_fallback(stage: &mut Stage) {
                 "content": [
                     {"type": "tool_result", "tool_use_id": "toolu_no_desc", "content": "running"},
                     {"type": "tool_result", "tool_use_id": "toolu_with_desc", "content": "running"},
+                    {"type": "tool_result", "tool_use_id": "toolu_script", "content": "running"},
                 ],
             },
         }),
@@ -535,9 +554,19 @@ pub async fn claude_fallback(stage: &mut Stage) {
     ];
     write_lines(stage, &turn_lines).await;
     wait_until(stage, "turn never ended", |stage| {
-        rows_of(stage, "end") == 1 && background_count(stage) == 2
+        rows_of(stage, "end") == 1 && background_count(stage) == 3
     })
     .await;
+
+    let answer = stage
+        .tell(json!({"do": "timeline", "harness": "claude"}))
+        .await
+        .unwrap();
+    let state = &answer["gives"][0][0]["timeline"]["state"];
+    assert_eq!(
+        state["background"][2]["description"], "cd ~/projects/shop",
+        "{state}"
+    );
 
     let idle_lines = [
         json!({
@@ -574,6 +603,15 @@ pub async fn claude_fallback(stage: &mut Stage) {
         }),
         json!({
             "type": "system",
+            "subtype": "task_notification",
+            "session_id": "s1",
+            "task_id": "task_3",
+            "tool_use_id": "toolu_script",
+            "status": "stopped",
+            "summary": "raw fallback summary",
+        }),
+        json!({
+            "type": "system",
             "subtype": "background_tasks_changed",
             "session_id": "s1",
             "tasks": [],
@@ -581,7 +619,7 @@ pub async fn claude_fallback(stage: &mut Stage) {
     ];
     write_lines(stage, &idle_lines).await;
     wait_until(stage, "background notices never committed", |stage| {
-        rows_of(stage, "notice") == 2 && background_count(stage) == 0
+        rows_of(stage, "notice") == 3 && background_count(stage) == 0
     })
     .await;
 
@@ -592,7 +630,11 @@ pub async fn claude_fallback(stage: &mut Stage) {
     let rows = answer["gives"]["rows"].as_array().unwrap();
     assert_eq!(
         background_notices(rows),
-        ["set -euo pipefail finished", "Build daemon failed"],
+        [
+            "Finished in the background: set -euo pipefail",
+            "Failed in the background: Build daemon",
+            "Stopped in the background: cd ~/projects/shop"
+        ],
         "{rows:?}"
     );
 }

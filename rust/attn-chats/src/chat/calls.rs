@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use attn_harness::chatlog::{Call, Diff, Output};
+use attn_harness::chatlog::{Call, CallStatus, Diff, Output};
 use attn_harness::timeline::SUBJECT_WIDTH;
 use attn_rt::gojson::{self, Raw};
 
@@ -104,17 +104,31 @@ pub fn first_text(input: &str, keys: &[&str]) -> String {
         .unwrap_or_default()
 }
 
-pub fn command_label(call: &Call) -> String {
-    fn first_line(text: &str) -> Option<&str> {
-        text.lines().map(str::trim).find(|line| !line.is_empty())
-    }
-    let Some(line) = first_line(&call.title).or_else(|| first_line(&call.subject)) else {
-        return String::new();
-    };
+/// The first line that says something, cut to the width of a subject.
+pub fn first_line(text: &str) -> String {
+    let mut lines = text.lines().map(str::trim);
+    let line = lines.find(|line| !line.is_empty()).unwrap_or_default();
     match line.chars().nth(SUBJECT_WIDTH) {
         Some(_) => line.chars().take(SUBJECT_WIDTH - 1).chain(['…']).collect(),
         None => line.into(),
     }
+}
+
+pub fn command_label(call: &Call) -> String {
+    match first_line(&call.title) {
+        title if title.is_empty() => first_line(&call.subject),
+        title => title,
+    }
+}
+
+/// What a chat says when work that ran in the background ended.
+pub fn ended_in_background(status: &CallStatus, what: &str) -> String {
+    let how = match () {
+        () if *status == CallStatus::DONE => "Finished",
+        () if *status == CallStatus::INTERRUPTED => "Stopped",
+        () => "Failed",
+    };
+    format!("{how} in the background: {what}")
 }
 
 #[cfg(test)]
