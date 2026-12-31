@@ -23,6 +23,7 @@ mod modules;
 mod outposts;
 mod pauses;
 mod phone;
+mod plugins;
 mod providers;
 mod steps;
 mod terminals;
@@ -39,6 +40,7 @@ pub use modules::{FailingModuleData, can_be_run};
 pub use outposts::PairedOutpost;
 pub use pauses::{Held, Pause};
 pub use phone::Phone;
+pub use plugins::{HarnessLaunch, HarnessPlugin};
 pub use providers::HeldUsage;
 pub use steps::{
     await_successor, branches, git, git_repository, queried_session, register_sessions,

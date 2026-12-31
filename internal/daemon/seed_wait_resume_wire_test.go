@@ -895,14 +895,12 @@ func gardenPushesSince(app *testworld.Peer, mark int) int {
 }
 
 type resumeStorage struct {
-	stalled   atomic.Bool
 	available atomic.Bool
-	stall     chan struct{}
 }
 
 func serveResumeStorage(t *testing.T, driver *driverPeer) *resumeStorage {
 	t.Helper()
-	storage := &resumeStorage{stall: make(chan struct{}, 1)}
+	storage := &resumeStorage{}
 	storage.available.Store(true)
 	done := make(chan struct{})
 	t.Cleanup(func() { close(done) })
@@ -912,10 +910,6 @@ func serveResumeStorage(t *testing.T, driver *driverPeer) *resumeStorage {
 			case <-done:
 				return
 			case request := <-driver.requests:
-				if storage.stalled.Load() {
-					storage.stall <- struct{}{}
-					continue
-				}
 				var check resumeInspection
 				if err := json.Unmarshal(request.Params, &check); err != nil {
 					t.Error(err)
@@ -939,51 +933,7 @@ func noResumeBlocked(t *testing.T, app *testworld.Peer, cli *client.Client, seed
 	}
 }
 
-func retriedResumeDeliversTheOriginalMail(t *testing.T, w *world, driver *driverPeer, delegated *protocol.DelegateResult, retried driverLaunch) {
-	t.Helper()
-	session, seed := string(delegated.SessionID), delegated.SeedID
-	if retried.Method != "driver.resume" || retried.ResumeSessionID != "saved-conversation" {
-		t.Fatalf("the retry was %+v, want it resuming saved-conversation", retried)
-	}
-	if err := driver.state(retried, 1, "waiting_input"); err != nil {
-		t.Fatal(err)
-	}
-	w.settle()
-	if typed := strings.Join(w.terminal(session).Submitted(), "\n"); !strings.Contains(typed, waitNote) {
-		t.Fatalf("the woken tender received %q, want the wait note", typed)
-	}
-	if mail := seedMail(t, w.Client(), session, seed); len(mail) != 1 || mail[0].Content != "the pull request is approved" {
-		t.Fatalf("the woken tender reads %+v, want the original mail", mail)
-	}
-}
-
 func TestATenderResumeWhoseInspectionFailsRetriesAndDeliversTheOriginalMail(t *testing.T) {
-	t.Run("retries_after_inspection_failure", func(t *testing.T) {
-		inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
-			app, cli := w.App(), w.Client()
-			driver, delegated := pluginTender(t, w, map[string]bool{"resume": true, "resume_availability": true, "initial_prompt": true, "state_reporting": true})
-			storage := serveResumeStorage(t, driver)
-			waitingAndClosed(t, w, cli, delegated, nil)
-
-			storage.stalled.Store(true)
-			sending := make(chan *protocol.AgentMsgResult, 1)
-			go func() {
-				sending <- sendAgentMessage(t, cli, "sender", delegated.SeedID, "the pull request is approved")
-			}()
-			<-storage.stall
-			w.advance(10 * time.Second)
-			if sent := <-sending; !strings.Contains(sent.Detail, "resume_availability_timeout") {
-				t.Fatalf("mail during the outage = %+v, want it queued naming the timeout", sent)
-			}
-			storage.stalled.Store(false)
-			w.settle()
-			stillClosed(t, cli, delegated, "a failed inspection")
-			noResumeBlocked(t, app, cli, delegated.SeedID)
-
-			w.advance(5 * time.Minute)
-			retriedResumeDeliversTheOriginalMail(t, w, driver, delegated, driver.launched())
-		})
-	})
 	t.Run("gone_conversation_blocked", func(t *testing.T) {
 		inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 			app, cli := w.App(), w.Client()

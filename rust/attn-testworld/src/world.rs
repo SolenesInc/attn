@@ -583,6 +583,12 @@ impl World {
         terminal
     }
 
+    /// All that the daemon typed at a fake terminal.
+    pub fn typed(&self, terminal: &str) -> String {
+        let terminals = self.terminals.as_ref().expect("fake terminals");
+        terminals.typed(terminal)
+    }
+
     /// Has the host of a fake terminal tell the daemon what the terminal's program said of itself at that time.
     pub fn tell_program_status(&self, terminal: &str, claim: &str, at: Timestamp) {
         self.tell_signal(terminal, ("program_status", claim), at);

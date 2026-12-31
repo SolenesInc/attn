@@ -103,6 +103,13 @@ impl Terminals {
         (self.state).change(|state| state.hosted.contains_key(terminal))
     }
 
+    pub fn typed(&self, terminal: &str) -> String {
+        self.state.change(|state| {
+            let hosted = state.hosted.get(terminal).expect("a fake terminal");
+            String::from_utf8_lossy(&hosted.typed).into_owned()
+        })
+    }
+
     /// Has the host tell the daemon of a signal, and returns once the daemon has taken it. A host can tell of a signal
     /// again after a later one.
     pub fn tell_signal(
@@ -281,6 +288,9 @@ impl State {
         let Some(hosted) = self.hosted.get_mut(terminal) else {
             return;
         };
+        if !hosted.is_probe() {
+            return;
+        }
         while let Some(end) = hosted.typed.iter().position(|byte| *byte == b'\r') {
             let line: Vec<_> = hosted.typed.drain(..=end).collect();
             let line = String::from_utf8_lossy(&line[..end]);
@@ -393,7 +403,7 @@ impl State {
                 }
                 json!({"ok": true, "changed": true, "stream_ordered": false})
             }
-            "input" if probed => {
+            "input" => {
                 let hosted = self.hosted.get_mut(named).ok_or_else(not_found)?;
                 let typed = BASE64_STANDARD.decode(params["data"].as_str().unwrap_or_default());
                 hosted.typed.extend(typed.unwrap());
@@ -403,7 +413,7 @@ impl State {
                 "text": "", "prompt_expected": false, "integration_seen": false, "at_prompt": false,
                 "last_block_id": 0, "prompt_block_id": 0, "last_line_id": 0, "prompts": 0,
             }),
-            "detach" | "watch" | "watch_all" | "shutdown" => done,
+            "detach" | "signal" | "watch" | "watch_all" | "shutdown" => done,
             method => {
                 self.unanswered.push(method.into());
                 return Err(("bad_request", format!("no answer to {method}")));

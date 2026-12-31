@@ -207,6 +207,13 @@ struct Rung {
     reason: String,
 }
 
+/// When mail with no reader has its next try, after one that failed.
+#[derive(Clone, Copy, PartialEq)]
+enum Retry {
+    AtOnce,
+    WhenDue,
+}
+
 /// How a ring went, with the ring as it was sent.
 pub struct Placing {
     ring: InboxRing,
@@ -292,9 +299,13 @@ impl Daemon {
 
     /// Rings whoever reads the mailbox.
     pub fn kick_inbox(&self, of: &Address) {
+        self.kick_inbox_retrying(of, Retry::AtOnce);
+    }
+
+    fn kick_inbox_retrying(&self, of: &Address, retry: Retry) {
         let of = of.clone();
         self.spawn_inbox_delivery(move |d, ctx| async move {
-            if let Err(err) = d.deliver_inbox(&ctx, &of).await {
+            if let Err(err) = d.deliver_inbox(&ctx, &of, retry).await {
                 d.logf(&format!("inbox: {of}: {err}"));
             }
         });
@@ -376,20 +387,32 @@ impl Daemon {
     /// Delivers to a mailbox for a caller that waits for the receipt.
     pub async fn deliver_inbox_now(&self, to: &Address) -> Result<Receipt> {
         match self.agents.daemon.upgrade() {
-            Some(d) => d.deliver_inbox(&CancelCtx::background(), to).await,
+            Some(d) => {
+                let ctx = CancelCtx::background();
+                d.deliver_inbox(&ctx, to, Retry::AtOnce).await
+            }
             None => Ok(Receipt::default()),
         }
     }
 
-    async fn deliver_inbox(self: &Arc<Self>, ctx: &CancelCtx, to: &Address) -> Result<Receipt> {
+    async fn deliver_inbox(
+        self: &Arc<Self>,
+        ctx: &CancelCtx,
+        to: &Address,
+        retry: Retry,
+    ) -> Result<Receipt> {
         if let Some(refusal) = self.role.refusal("not running as home") {
             return Ok(queued(refusal));
         }
         if self.is_recovering() {
-            self.kick_inbox(to);
+            self.kick_inbox_retrying(to, retry);
             return Ok(queued("queued until daemon recovery completes"));
         }
         let mut wake = self.lock_mailbox_wake(ctx, to).await;
+        let retry_ahead = retry == Retry::WhenDue && wake.timer.is_some();
+        if retry_ahead && self.inbox_recipient(to).await?.holder.is_none() {
+            return Ok(Receipt::default());
+        }
         self.deliver_mailbox(ctx, to, &mut wake).await
     }
 
@@ -1424,11 +1447,17 @@ impl Daemon {
         }
     }
 
+    fn kick_inboxes_when_due(&self, addresses: &[Address]) {
+        for address in addresses {
+            self.kick_inbox_retrying(address, Retry::WhenDue);
+        }
+    }
+
     async fn kick_seed_inboxes(&self) {
         match self.store.unread_inbox_addresses().await {
             Ok(mut addresses) => {
                 addresses.retain(|address| address.as_tender_of().is_some());
-                self.kick_inboxes(&addresses);
+                self.kick_inboxes_when_due(&addresses);
             }
             Err(err) => self.logf(&format!("inbox: seed holder change: {err}")),
         }
@@ -1462,7 +1491,10 @@ impl Daemon {
             if launched && d.is_session_launching(&subject).await {
                 return;
             }
-            d.kick_session_inbox_addresses(subject);
+            match d.inbox_addresses_of(&subject).await {
+                Ok(addresses) => d.kick_inboxes_when_due(&addresses),
+                Err(err) => d.logf(&format!("inbox: addresses of {subject}: {err}")),
+            }
             d.kick_seed_inboxes().await;
         });
     }

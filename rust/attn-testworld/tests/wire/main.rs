@@ -69,6 +69,7 @@ mod started_conversations;
 mod stopped_documents;
 mod switch;
 mod tended_seeds;
+mod tender_resumes;
 mod terminal_model;
 mod tile_wait_outpost;
 mod unapplied_verdicts;
