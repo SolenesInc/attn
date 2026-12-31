@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: home-move test walked a backup folder renamed under it",
+  "at": "2026-12-31T19:19:20.027Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/53018250662",
+  "repairs": "cacf778fe5"
+}
