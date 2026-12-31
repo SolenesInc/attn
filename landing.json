@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "f18b550c83ce24baa776b4a33900e0524c5ccae7",
+  "head": "a5d4c0ab1a4cab6b526ff93a29dfe065b121eda9",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 877.272,
+    "ranOn": "a5d4c0ab1a4cab6b526ff93a29dfe065b121eda9"
+  },
+  "noMediaReason": "Type-only SessionID wire scalar migration and allowlist deletion; no visual, focus, key, or behavior changes",
+  "recordings": []
+}
