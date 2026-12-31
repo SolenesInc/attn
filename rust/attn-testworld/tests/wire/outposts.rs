@@ -15,7 +15,7 @@ use attn_links::bridge::{
     Handlers, Identity, NewChannel, Raw, RejectReason, Requests, Route, ServerConfig, dial,
     serve_conn,
 };
-use attn_protocol::go_values::STATE_IDLE;
+use attn_protocol::go_values::{STATE_IDLE, STATE_WORKING};
 use attn_protocol::{
     AttachResultMessage, AttachSessionMessage, GetScreenSnapshotMessage, OutpostsUpdatedMessage,
     RoutingResultMessage, SessionExitedMessage, SetMachineGroupsMessage,
@@ -237,6 +237,86 @@ fn remote_terminal_attach_revives_and_shows_exit_screen_with_rewritten_session_n
 
     revives_held.release();
     drop(proxy);
+}
+
+#[test]
+fn idle_revived_outpost_session_revives_across_repeated_outpost_restarts() {
+    let mut home = World::new(&[]);
+    let mut outpost = World::new(&[CLAUDE]);
+    let app = home.app();
+    let paired = home.pair_outpost(&app, "studio", &outpost);
+
+    let shop = outpost.path("shop");
+    let spawned = home.try_spawn(&app, CLAUDE, &shop, |spawn| {
+        spawn.host = Some(paired.id.clone());
+    });
+    assert!(spawned.success, "spawn claude: {:?}", spawned.error);
+    let session_id = spawned.id;
+    let terminal_id = app.terminal(&session_id);
+    let first = outpost.next_launched();
+    let boot_idle = app.await_session(&session_id, |s| s.state == STATE_IDLE);
+    app.type_line(&session_id, "start conversation");
+    first.prompted();
+    let working = app.await_state_after(&boot_idle, |s| s.state == STATE_WORKING);
+    first.reply("Ready. <!-- attn:state=idle -->");
+    let idle = app.await_state_after(&working, |s| s.state == STATE_IDLE);
+    let original_conversation = first
+        .flag("--session-id")
+        .expect("initial claude session id")
+        .to_string();
+
+    paired.disconnect(&app, &mut outpost);
+    outpost.end_hosts();
+    paired.reconnect(&app, &mut outpost);
+    let revived_once = outpost.next_launched();
+    assert_eq!(
+        revived_once.flag("-r"),
+        Some(original_conversation.as_str()),
+        "first automatic revival should resume the original conversation"
+    );
+    let idle = app.await_state_after(&idle, |s| s.state == STATE_IDLE);
+
+    paired.disconnect(&app, &mut outpost);
+    outpost.end_hosts();
+    paired.reconnect(&app, &mut outpost);
+    let revived_twice = outpost.next_launched();
+    assert_eq!(
+        revived_twice.flag("-r"),
+        Some(original_conversation.as_str()),
+        "second automatic revival should resume the original conversation"
+    );
+    let idle = app.await_state_after(&idle, |s| s.state == STATE_IDLE);
+
+    paired.disconnect(&app, &mut outpost);
+    outpost.end_hosts();
+    let hold_revives = home.pause_at("recoverable-agents-reviving");
+    paired.reconnect(&app, &mut outpost);
+    let revives_held = hold_revives.held();
+    let recoverable = app.await_state_after(&idle, |s| s.state == STATE_RECOVERABLE);
+
+    let attached: AttachResultMessage = app.request(
+        &AttachSessionMessage {
+            id: terminal_id.clone(),
+            attach_policy: Some("revive".into()),
+            cols: Some(100),
+            rows: Some(30),
+            ..AttachSessionMessage::new()
+        },
+        "attach_result",
+        |r: &AttachResultMessage| r.id == terminal_id,
+    );
+    assert!(
+        attached.success && attached.revived == Some(true),
+        "third-restart revive attach answered {attached:?}"
+    );
+    let revived_thrice = outpost.next_launched();
+    assert_eq!(
+        revived_thrice.flag("-r"),
+        Some(original_conversation.as_str()),
+        "third revival should resume the original conversation"
+    );
+    revives_held.release();
+    app.await_state_after(&recoverable, |s| s.state == STATE_IDLE);
 }
 
 struct ProxyState {

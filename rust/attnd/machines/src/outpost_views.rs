@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use attn_foundation::crashpoint;
@@ -30,6 +31,8 @@ use attnd_state::daemon::features::Features;
 use attnd_state::machines::bridge_session::BridgeSession;
 
 const RETRY_TIMER: &str = "outpost-views-retry";
+
+static RECOVERY_EPOCH: AtomicU64 = AtomicU64::new(0);
 
 pub fn register(f: &mut Features) {
     f.commands.machine(false, Daemon::apply_monitor_view);
@@ -255,8 +258,9 @@ impl Daemon {
         core.failure.clear();
         core.pick_failure.clear();
         core.live = false;
-        core.epoch = format!("home:{}", self.daemon_instance_id);
-        core.revision += 1;
+        let recovery = RECOVERY_EPOCH.fetch_add(1, Ordering::Relaxed) + 1;
+        core.epoch = format!("home:{}:{recovery}", self.daemon_instance_id);
+        core.revision = 1;
         view.state_origin = Origin::default();
         view.state_cause = Cause::StartupRecovery.name();
         view.state_touch = false;
