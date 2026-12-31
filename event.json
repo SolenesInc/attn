@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: An approval answered while attn was down showed as pending after restart",
+  "at": "2026-12-31T20:56:33.441Z",
+  "fixesBug": "f01ae85d0f742655e902c5b4e1e3c269ecff5fa5"
+}
