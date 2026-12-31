@@ -2,6 +2,7 @@
 //! begins there can return.
 
 use attn_foundation::protocol::AGENT_SHELL;
+use attn_git::checkout::LocalPath;
 use attn_git::git::{Client, Preview, UNTRACKED_LIMITS};
 use attn_harness::Error;
 use attn_harness::chatlog::{CannotGoBack, Data, GoBack, Input, MovedFiles};
@@ -98,7 +99,13 @@ impl Chat {
     async fn works_in(&self) -> String {
         let session = self.host().sessions().get(&self.id).await;
         session
-            .map(|session| session.directory.into_unverified_string())
+            .map(|session| {
+                LocalPath::saved_here(
+                    &session.directory,
+                    "a chat runs on the machine of its own session",
+                )
+                .into_string()
+            })
             .unwrap_or_default()
     }
 
@@ -115,9 +122,11 @@ impl Chat {
             {
                 continue;
             }
-            let theirs = Client
-                .repo_root(ctx, other.directory.as_unverified_str())
-                .await;
+            let folder = LocalPath::saved_here(
+                &other.directory,
+                "sessions.remote confirmed this session is on this machine",
+            );
+            let theirs = Client.repo_root(ctx, folder.as_str()).await;
             if theirs.is_ok_and(|theirs| theirs == root) {
                 return Err(SHARED.into());
             }

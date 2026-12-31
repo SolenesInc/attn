@@ -247,7 +247,7 @@ impl Daemon {
     ) -> Returned<ReopenWorktreeResult> {
         let (ctx, target) = (protection.ctx(), &msg.target);
         let already_there = || ReopenWorktreeResult {
-            cwd: target.cwd.as_unverified_str().into(),
+            cwd: target.cwd.clone(),
             ..ReopenWorktreeResult::default()
         };
         let id = &target.session_id;
@@ -338,7 +338,7 @@ impl Daemon {
         }
         Ok(ReopenWorktreeResult {
             path,
-            cwd: verdict.execution.cwd.into_unverified_string(),
+            cwd: verdict.execution.cwd,
             refused: None,
         })
     }

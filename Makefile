@@ -339,7 +339,7 @@ lint: lint-go lint-js
 
 GO_PACKAGES ?= ./...
 
-.PHONY: compile-go go-check-header check-go check-js-tools lint-harness lint-js check-mobile check-harness check-browser-runtime check-cli check-native check-rust harness-table test-rust-claude-sdk test-native test-native-wire
+.PHONY: compile-go go-check-header check-go check-js-tools lint-harness lint-js check-mobile check-harness check-browser-runtime check-cli check-protocol-rust check-native check-rust harness-table test-rust-claude-sdk test-native test-native-wire
 compile-go: $(NATIVE_VT_DEP)
 	$(UI_SECTION) "Compiling Go"
 	$(UI_QUIET) go-compile bash -euo pipefail -c 'go list -test -deps -export "$$@" >/dev/null' _ $(GO_PACKAGES)
@@ -403,6 +403,11 @@ check-cli:
 	$(UI_QUIET) workspace-lints $(PYTHON_WITH_TOMLLIB) -c 'import json, pathlib, subprocess, sys, tomllib; pkgs = json.loads(subprocess.check_output(["cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"], cwd="cli"))["packages"]; bad = [p["manifest_path"] for p in pkgs if (l := tomllib.loads(pathlib.Path(p["manifest_path"]).read_text("utf-8")).get("lints")) != {"workspace": True} or l["workspace"] is not True]; sys.exit("cli manifests do not inherit [lints] workspace = true:\n" + "\n".join(f"  {p}" for p in sorted(bad))) if bad else None'
 	$(UI_QUIET_IN) cli rustfmt cargo fmt --all -- --check
 	$(UI_STREAM_IN) cli clippy cargo clippy --locked --all-targets -- -D warnings
+
+check-protocol-rust:
+	$(UI_SECTION) "Checking cli/protocol"
+	$(UI_STREAM_IN) cli "protocol tests" cargo test --locked -p attn-protocol
+	$(UI_STREAM_IN) cli "protocol tests (missing_as_zero)" cargo test --locked -p attn-protocol --features missing_as_zero
 
 check-native: $(NATIVE_VT_DEP)
 	$(UI_SECTION) "Checking native"

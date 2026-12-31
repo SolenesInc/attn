@@ -79,7 +79,10 @@ fn place(ask: &Ask, address: Option<&str>) -> (Option<String>, String) {
         Some(reference) => (reference.host.clone(), reference.path.clone()),
         None => (
             ask.host.clone(),
-            ask.cwd.clone().unwrap_or_else(|| ask.base_dir.clone()),
+            ask.cwd.as_ref().map_or_else(
+                || ask.base_dir.clone(),
+                |cwd| cwd.as_unverified_str().to_owned(),
+            ),
         ),
     };
     (host.filter(|h| !h.is_empty()), cwd)

@@ -249,6 +249,7 @@ run_checks() {
   touches '^internal/prompts/|^cmd/promptgen/|^internal/catalog/content/|^internal/modules/(guide|luau|programs)\.md$|^internal/modules/attn\.d\.luau$|^internal/surface/guide\.md$|^blood/(surfacegen|promptreaders)/' && timed_make check-prompts "PROMPT_READERS_BASE=$base"
   touches '^(pty-host|native|cli|mobile|rust|scripts/harnesslint)/' && timed_make lint-harness
   touches '^cli/' && timed_make check-cli
+  touches '^cli/protocol/|^internal/protocol/schema/|^scripts/generate-rust-protocol\.mjs$' && beside_the_landing_tests check-protocol-rust make check-protocol-rust
   touches '^app/' && timed_make check-harness
   touches '^app/|^sdk/|^cmd/prompt-editor/(web|test)/|^lint/|^\.oxlintrc\.json$' && timed_make lint-js
   touches '^native/browser-runtime/|^native/crates/attn-app/src/browser/runtime\.js$' && timed_make check-browser-runtime

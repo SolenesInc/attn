@@ -2,6 +2,7 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use attn_foundation::crashpoint;
+use attn_git::checkout::LocalPath;
 use attn_harness::Error;
 use attn_harness::harness::{Kind, SessionFacts, TerminalID};
 use attn_harness::moment;
@@ -790,7 +791,9 @@ impl Monitor {
             locked.arm_wake();
             path
         };
-        self.start_transcript_watcher(path.as_unverified_str());
+        let local =
+            LocalPath::saved_here(&path, "transcript watcher runs on the session's machine");
+        self.start_transcript_watcher(local.as_str());
     }
 
     pub(crate) async fn save_pending(self: &Arc<Self>) -> bool {

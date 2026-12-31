@@ -214,7 +214,15 @@ impl Daemon {
         let (folder, session_folder) = self.caller_folder(caller).await;
         let git_environment = &caller.git_environment;
         let names_repository = !ask.commit.is_empty() && !git_environment.is_empty();
-        let host = self.origin_host(ctx);
+        let host = if session_folder && !folder.is_empty() {
+            let place = self.session_place(&caller.session).await;
+            match place.known() {
+                true => place.outpost().to_owned(),
+                false => self.origin_host(ctx),
+            }
+        } else {
+            self.origin_host(ctx)
+        };
         let message = InspectCallerPathsMessage {
             host: Some(host).filter(|host| !host.is_empty()),
             folder,

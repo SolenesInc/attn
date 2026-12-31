@@ -62,7 +62,7 @@ impl Daemon {
             parts,
             base_dir: stored.base_dir.clone(),
             host: self.store.wire_host(&stored.host),
-            cwd: some_text(&stored.cwd),
+            cwd: (!stored.cwd.is_empty()).then(|| stored.cwd.clone()),
             references: Some(references).filter(|references| !references.is_empty()),
             created_at: stored.created_at.clone(),
             re: stored.re.clone(),

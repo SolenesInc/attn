@@ -590,7 +590,7 @@ printf 'true\n' >scripts/example.sh
 printf 'schema\n' >internal/protocol/schema/example.tsp
 printf 'prompt\n' >internal/prompts/example.md
 gate 'Scripts and generated inputs'
-expect_checks 'check-types' "check-prompts PROMPT_READERS_BASE=$(git rev-parse HEAD~1)" 'check-native' 'check-rust' 'landing-tests --rust-crates  --app-crates  --unit cargo . --unit cargo rust'
+expect_checks 'check-types' "check-prompts PROMPT_READERS_BASE=$(git rev-parse HEAD~1)" 'check-protocol-rust' 'check-native' 'check-rust' 'landing-tests --rust-crates  --app-crates  --unit cargo . --unit cargo rust'
 
 mkdir -p internal/setting
 printf 'setting\n' >internal/setting/example.txt
@@ -604,7 +604,21 @@ expect_checks 'check-types' "check-prompts PROMPT_READERS_BASE=$(git rev-parse H
 
 printf 'Home Gateway\n' >internal/protocol/schema/home_gateway.tsp
 gate 'HomeGateway API change'
-expect_checks 'check-types' "check-home-gateway-compat HOME_GATEWAY_COMPAT_BASE=$(git rev-parse HEAD~1)" 'check-native' 'check-rust' 'landing-tests --rust-crates  --app-crates  --unit cargo . --unit cargo rust'
+expect_checks 'check-types' "check-home-gateway-compat HOME_GATEWAY_COMPAT_BASE=$(git rev-parse HEAD~1)" 'check-protocol-rust' 'check-native' 'check-rust' 'landing-tests --rust-crates  --app-crates  --unit cargo . --unit cargo rust'
+
+mkdir -p cli/protocol/src
+printf '\n' >cli/protocol/src/example.rs
+gate 'CLI protocol crate change'
+expect_checks 'check-types' 'lint-harness' 'check-cli' 'check-protocol-rust' 'check-native' 'check-rust' 'landing-tests --rust-crates  --app-crates  --unit cargo . --unit cargo rust'
+
+printf '// gen\n' >scripts/generate-rust-protocol.mjs
+gate 'Rust protocol generator change'
+expect_checks 'check-types' 'check-protocol-rust'
+
+printf '// cli only\n' >>cli/attn/src/example.rs
+gate 'CLI binary change without protocol'
+grep -qxF 'check-cli' "$LAND_CHECK_LOG" || { echo 'cli/attn change missed check-cli' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+! grep -qxF 'check-protocol-rust' "$LAND_CHECK_LOG" || { echo 'cli/attn change unexpectedly ran check-protocol-rust' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 
 mkdir -p internal/store
 printf 'schema\n' >internal/store/schema.sql

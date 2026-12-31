@@ -244,7 +244,7 @@ func TestAHomeMovedAwayIsRepointedAndStartsThere(t *testing.T) {
 	}
 	named := filepath.Join(tidied, "keel")
 	movedNotes := filepath.Join(named, "notes")
-	if got := repointed; got.HomeDir != named || protocol.Deref(got.Cwd) != movedNotes || len(got.AwarenessDirs) != 1 || got.AwarenessDirs[0] != movedNotes {
+	if got := repointed; got.HomeDir != named || string(protocol.Deref(got.Cwd)) != movedNotes || len(got.AwarenessDirs) != 1 || got.AwarenessDirs[0] != movedNotes {
 		t.Fatalf("repointed member: %+v", got)
 	}
 	if _, err := os.Stat(aside); !os.IsNotExist(err) {

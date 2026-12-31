@@ -822,7 +822,7 @@ type Ask struct {
 	CrewMember *string `json:"crew_member,omitempty,omitzero"`
 
 	// Cwd corresponds to the JSON schema field "cwd".
-	Cwd *string `json:"cwd,omitempty,omitzero"`
+	Cwd *SavedPath `json:"cwd,omitempty,omitzero"`
 
 	// Host corresponds to the JSON schema field "host".
 	Host *string `json:"host,omitempty,omitzero"`
@@ -6719,7 +6719,7 @@ type CrewMember struct {
 	Chief *bool `json:"chief,omitempty,omitzero"`
 
 	// Cwd corresponds to the JSON schema field "cwd".
-	Cwd *string `json:"cwd,omitempty,omitzero"`
+	Cwd *SavedPath `json:"cwd,omitempty,omitzero"`
 
 	// Effort corresponds to the JSON schema field "effort".
 	Effort *string `json:"effort,omitempty,omitzero"`
@@ -16725,7 +16725,7 @@ type ReopenWorktreeMessage struct {
 
 type ReopenWorktreeResult struct {
 	// Cwd corresponds to the JSON schema field "cwd".
-	Cwd string `json:"cwd"`
+	Cwd SavedPath `json:"cwd"`
 
 	// Path corresponds to the JSON schema field "path".
 	Path string `json:"path"`

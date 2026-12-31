@@ -802,7 +802,12 @@ impl Daemon {
             let conversation = self.store.resume_session_id(id).await;
             let back = self.execution_return(&execution, &conversation).await;
             match self.return_to_worktree(ctx, back).await {
-                Ok(returned) => directory = LocalPath::here(returned.cwd),
+                Ok(returned) => {
+                    directory = LocalPath::saved_here(
+                        &returned.cwd,
+                        "wire_host confirmed this session's worktree is on this machine",
+                    );
+                }
                 Err(NoReturn::Refused(_)) if self.kind_of(id).await == Kind::Chat => {
                     chat_without_folder = true;
                 }

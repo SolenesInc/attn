@@ -1,6 +1,7 @@
 use attn_protocol::{
-    CheckoutInspectMessage, CheckoutInspection, PathPresence, SavedPath, SeedContinuation, Session,
-    SessionLaunch, SetSessionResumeIDMessage, StopMessage,
+    Ask, CheckoutInspectMessage, CheckoutInspection, CrewMember, PathPresence,
+    ReopenWorktreeResult, SavedPath, SeedContinuation, Session, SessionLaunch,
+    SetSessionResumeIDMessage, StopMessage,
 };
 
 #[test]
@@ -69,6 +70,21 @@ fn saved_path_wire_json_is_byte_identical_to_plain_string() {
     let session: Session = serde_json::from_str(session_json).unwrap();
     assert_eq!(session.directory, SavedPath::new("/work/shop"));
     assert_eq!(serde_json::to_string(&session).unwrap(), session_json);
+
+    let ask_json = r#"{"base_dir":"/work/shop","created_at":"2026-01-01T00:00:00Z","cwd":"/work/shop","host":"studio","id":"a-1","parts":[],"session_id":"s-1","subject":"Ship it?"}"#;
+    let ask: Ask = serde_json::from_str(ask_json).unwrap();
+    assert_eq!(ask.cwd, Some(SavedPath::new("/work/shop")));
+    assert_eq!(serde_json::to_string(&ask).unwrap(), ask_json);
+
+    let crew_json = r#"{"awareness_dirs":[],"charter_path":"/home/c/charter.md","cwd":"/work/shop","home_dir":"/home/c","id":"keel","name":"Keel","profile_id":"p-1","resolved_agent":"claude","retired":false,"revision":1}"#;
+    let member: CrewMember = serde_json::from_str(crew_json).unwrap();
+    assert_eq!(member.cwd, Some(SavedPath::new("/work/shop")));
+    assert_eq!(serde_json::to_string(&member).unwrap(), crew_json);
+
+    let reopen_json = r#"{"cwd":"/work/shop/sub","path":"/work/shop"}"#;
+    let reopen: ReopenWorktreeResult = serde_json::from_str(reopen_json).unwrap();
+    assert_eq!(reopen.cwd, SavedPath::new("/work/shop/sub"));
+    assert_eq!(serde_json::to_string(&reopen).unwrap(), reopen_json);
 
     let missing_cwd = serde_json::from_str::<CheckoutInspectMessage>(
         r#"{"cmd":"checkout_inspect","host":"studio"}"#,

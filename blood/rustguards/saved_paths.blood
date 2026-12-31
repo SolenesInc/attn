@@ -1,0 +1,165 @@
+namespace rustguards
+
+struct SavedPathFinding {
+    path: str
+    line: u64
+    call: str
+    escape: str
+}
+
+priv fn is_fs_method(name: str) -> bool {
+    match name {
+        "open" | "read" | "read_to_string" | "write" | "metadata" | "symlink_metadata"
+        | "read_link" | "create_temp" | "hard_link" | "symlink" | "create_temp_dir"
+        | "read_dir" | "canonicalize" | "set_permissions" | "rename" | "replace_empty_dir"
+        | "remove_file" | "remove_dir_all" | "remove_dir" | "create_dir" | "create_dir_all"
+        | "list" | "exists" | "try_exists" => true,
+        _ => false,
+    }
+}
+
+priv fn is_file_open_method(name: str) -> bool {
+    name == "open" || name == "create" || name == "create_new"
+}
+
+priv fn is_local_path_fn(name: str) -> bool {
+    match name {
+        "canonical" | "normalized" | "canonicalize_path" | "eval_symlinks"
+        | "canonical_runtime_path" | "read_repo_traits" | "repo_traits" => true,
+        _ => false,
+    }
+}
+
+priv fn prev_ident_before_colons(src: str, ident_pos: u64) -> Option<str> {
+    let second = loop (i: u64 = ident_pos) {
+        if i == 0 { return .None }
+        let b = src.byte(i - 1)
+        if rustlex.is_space_byte(b) { continue(i - 1) }
+        if b == 58 && i >= 2 && src.byte(i - 2) == 58 { break i - 2 }
+        return .None
+    }
+    let end = loop (i: u64 = second) {
+        if i == 0 { return .None }
+        if rustlex.is_space_byte(src.byte(i - 1)) { continue(i - 1) }
+        break i
+    }
+    let start = loop (i: u64 = end) {
+        if i > 0 && rustlex.is_ident_byte(src.byte(i - 1)) { continue(i - 1) }
+        break i
+    }
+    if start == end { return .None }
+    .Some(src[start..end].clone())
+}
+
+priv fn prev_bare_word(src: str, ident_pos: u64) -> Option<str> {
+    let end = loop (i: u64 = ident_pos) {
+        if i == 0 { return .None }
+        if rustlex.is_space_byte(src.byte(i - 1)) { continue(i - 1) }
+        break i
+    }
+    if end == 0 || !rustlex.is_ident_byte(src.byte(end - 1)) { return .None }
+    let start = loop (i: u64 = end) {
+        if i > 0 && rustlex.is_ident_byte(src.byte(i - 1)) { continue(i - 1) }
+        break i
+    }
+    .Some(src[start..end].clone())
+}
+
+priv fn call_open_paren(src: str, after_ident: u64) -> Option<u64> {
+    let n = src.len()
+    let p = rustlex.skip_trivia(src, after_ident)
+    let p = if rustlex.starts_at(src, p, "::<") {
+        rustlex.skip_trivia(src, rustlex.skip_balanced(src, p + 3, 60, 62))
+    } else {
+        p
+    }
+    if p < n && src.byte(p) == 40 { return .Some(p) }
+    .None
+}
+
+priv fn local_file_call_name(src: str, ident_pos: u64, word: str) -> Option<str> {
+    if prev_bare_word(src, ident_pos) is .Some("fn") { return .None }
+    if prev_ident_before_colons(src, ident_pos) is .Some(prefix) {
+        if prefix == "LocalPath" && word == "here" { return .Some("LocalPath::here") }
+        if prefix == "Verdict" && word == "local" { return .Some("Verdict::local") }
+        if prefix == "disk" { return .Some("disk::$word") }
+        if prefix == "fs" { return .Some("fs::$word") }
+        if prefix == "File" && is_file_open_method(word) { return .Some("File::$word") }
+        if is_local_path_fn(word) { return .Some("$prefix::$word") }
+        return .None
+    }
+    if prev_ident_before_dot(src, ident_pos) is .Some(recv) {
+        if recv == "fs" && is_fs_method(word) { return .Some("fs.$word") }
+        if is_local_path_fn(word) { return .Some(".$word") }
+        return .None
+    }
+    if is_bare_ident(src, ident_pos) && is_local_path_fn(word) {
+        return .Some(word.clone())
+    }
+    .None
+}
+
+priv fn find_unverified_escape(src: str, start: u64, end: u64) -> Option<(str, u64)> {
+    loop (i: u64 = start) {
+        if i >= end { return .None }
+        if rustlex.skip_non_code(src, i) is .Some(after) {
+            continue(if after > end { end } else { after })
+        }
+        let b = src.byte(i)
+        if rustlex.is_ident_byte(b) && (i == start || !rustlex.is_ident_byte(src.byte(i - 1))) {
+            let (word, after) = read_ident(src, i)
+            if word == "as_unverified_str" || word == "into_unverified_string" {
+                let before_ok = match prev_non_trivia_byte(src, i) {
+                    .Some(46) | .Some(58) => true,
+                    _ => false,
+                }
+                let paren = rustlex.skip_trivia(src, after)
+                if before_ok && paren < end && src.byte(paren) == 40 {
+                    return .Some((word, i))
+                }
+            }
+            continue(after)
+        }
+        continue(i + 1)
+    }
+}
+
+fn scan_saved_path_reads(path: str, src: str) -> Vec<SavedPathFinding> {
+    let n = src.len()
+    let findings: Vec<SavedPathFinding> = []
+    let seen_escapes = Set.new<u64>()
+    loop (i: u64 = 0, line: u64 = 1) {
+        if i >= n { break }
+        if rustlex.skip_non_code(src, i) is .Some(after) {
+            continue(after, line + rustlex.count_lines(src, i, after))
+        }
+        if rustlex.starts_at(src, i, "#[cfg(test)]") {
+            let after = rustlex.skip_cfg_test_item(src, i + 12)
+            continue(after, line + rustlex.count_lines(src, i, after))
+        }
+        let b = src.byte(i)
+        if rustlex.is_ident_byte(b) && (i == 0 || !rustlex.is_ident_byte(src.byte(i - 1))) {
+            let (word, after) = read_ident(src, i)
+            if local_file_call_name(src, i, word) is .Some(call_name) {
+                if call_open_paren(src, after) is .Some(open_paren) {
+                    let close_after = rustlex.skip_balanced(src, open_paren + 1, 40, 41)
+                    let args_end = if close_after > open_paren + 1 { close_after - 1 } else { open_paren + 1 }
+                    if find_unverified_escape(src, open_paren + 1, args_end) is .Some((escape, esc_pos)) {
+                        if seen_escapes.insert(esc_pos) {
+                            findings.push(SavedPathFinding {
+                                path: path.clone(),
+                                line,
+                                call: call_name,
+                                escape,
+                            })
+                        }
+                    }
+                }
+            }
+            continue(after, line)
+        }
+        let next_line = if b == 10 { line + 1 } else { line }
+        continue(i + 1, next_line)
+    }
+    findings
+}

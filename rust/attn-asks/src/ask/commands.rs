@@ -79,7 +79,11 @@ pub fn commands(ask: &Ask) -> Vec<Command> {
                 index: found.len() + 1,
                 text: lines.collect::<String>().trim_end_matches('\n').into(),
                 host: ask.host.clone().unwrap_or_default(),
-                folder: ask.cwd.clone().unwrap_or_default(),
+                folder: ask
+                    .cwd
+                    .as_ref()
+                    .map(|cwd| cwd.as_unverified_str().to_owned())
+                    .unwrap_or_default(),
                 ..Command::default()
             };
             if command.folder.is_empty() {

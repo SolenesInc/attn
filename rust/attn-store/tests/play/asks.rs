@@ -61,7 +61,7 @@ fn ask(given: Value) -> Ask {
         markdown: part("Markdown"),
         base_dir: part("BaseDir"),
         host: part("Host"),
-        cwd: part("Cwd"),
+        cwd: part("Cwd").into(),
         created_at: part("CreatedAt"),
         re: serde_json::from_value(given["Re"].clone()).unwrap(),
         amendments: Vec::new(),

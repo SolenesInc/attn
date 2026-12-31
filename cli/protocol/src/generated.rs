@@ -7,7 +7,7 @@ use crate::wire_types::{wire_enum, wire_scalar};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "1118987ca843";
+pub const PROTOCOL_VERSION: &str = "f7654d33abd8";
 pub const MODULE_API_OLDEST: i64 = 1;
 pub const MODULE_API_NEWEST: i64 = 2;
 
@@ -844,7 +844,7 @@ pub struct Ask {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub crew_member: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub cwd: Option<String>,
+    pub cwd: Option<SavedPath>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
     pub id: String,
@@ -8591,7 +8591,7 @@ pub struct CrewMember {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub chief: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub cwd: Option<String>,
+    pub cwd: Option<SavedPath>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub effort: Option<String>,
     pub home_dir: String,
@@ -22302,7 +22302,7 @@ impl Command for ReopenWorktreeMessage {
 }
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ReopenWorktreeResult {
-    pub cwd: String,
+    pub cwd: SavedPath,
     pub path: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub refused: Option<String>,

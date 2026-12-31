@@ -4706,7 +4706,7 @@ model ReopenWorktreeMessage {
 }
 model ReopenWorktreeResult {
   path: string;
-  cwd: string;
+  cwd: SavedPath;
   refused?: string;
 }
 
@@ -7177,7 +7177,7 @@ model Ask {
   // The ask's default place: the asking session's machine, absent for this
   // daemon's own, and its folder.
   host?: string;
-  cwd?: string;
+  cwd?: SavedPath;
   // The files its links name and the folders its code blocks name, resolved
   // when the ask opened or was amended. Clients follow these and never read an
   // address in the markdown.
@@ -10851,7 +10851,7 @@ model CrewMember {
   charter_path: string;
   home_dir: string;
   // Where the member's sessions launch; absent until one is recorded.
-  cwd?: string;
+  cwd?: SavedPath;
   agent?: string;
   kind?: SessionKind;  // The kind of session the member's days run in; absent: terminal
   // The model this member's days run on with its recorded harness. Absent takes

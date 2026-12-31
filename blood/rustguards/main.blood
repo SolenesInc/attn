@@ -59,6 +59,10 @@ fn check_all(root: str, waivers_path: str, errors_path: str) -> CheckSummary nee
                 failures.push("rustguards: ${m.path}:${m.line}: error-text matching (`${m.snippet}`) in `${m.func}` outside $errors_path; branch on a typed error enum or boolean field instead and wrap display text in DisplayReason")
             }
         }
+        let saved_reads = scan_saved_path_reads(path, text)
+        for f in saved_reads {
+            failures.push("rustguards: ${f.path}:${f.line}: unverified saved path (`${f.escape}`) passed to `${f.call}`; take a local path from Daemon::local_directory or mark it with LocalPath::saved_here(path, \"why\")")
+        }
     }
 
     for row in waiver_rows {

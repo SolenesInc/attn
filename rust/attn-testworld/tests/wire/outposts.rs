@@ -18,7 +18,8 @@ use attn_links::bridge::{
 use attn_protocol::go_values::{STATE_IDLE, STATE_WAITING_INPUT, STATE_WORKING};
 use attn_protocol::{
     AttachResultMessage, AttachSessionMessage, GetScreenSnapshotMessage, OutpostsUpdatedMessage,
-    RoutingResultMessage, Session, SessionExitedMessage, SetMachineGroupsMessage,
+    RoutingResultMessage, RunCommandMessage, SeedPlantResult, Session, SessionExitedMessage,
+    SetMachineGroupsMessage,
 };
 use attn_rt::{Clock, Lifetime};
 use attn_testworld::{App, CLAUDE, CODEX, World, queried_session, settle_turn};
@@ -831,4 +832,120 @@ fn group_home(app: &App, group: &str) {
             done.request_id == request_id
         });
     assert!(done.success, "{done:?}");
+}
+
+#[test]
+fn home_caller_naming_outpost_session_without_folder_refuses_ask_instead_of_reading_home_disk() {
+    let mut home = World::new(&[]);
+    let outpost = World::new(&[]);
+    let app = home.trusted_app();
+    let paired = home.pair_outpost(&app, "studio", &outpost);
+    let profile_id = app.selected_profile();
+
+    let shop = outpost.path("shop");
+    fs::create_dir_all(&shop).unwrap();
+    const ONE_BY_ONE_PNG: &[u8] = &[
+        0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, b'I', b'H', b'D',
+        b'R', 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f,
+        0x15, 0xc4, 0x89, 0x00, 0x00, 0x00, 0x0a, b'I', b'D', b'A', b'T', 0x78, 0x9c, 0x63, 0x00,
+        0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0d, 0x0a, 0x2d, 0xb4, 0x00, 0x00, 0x00, 0x00, b'I',
+        b'E', b'N', b'D', 0xae, 0x42, 0x60, 0x82,
+    ];
+    fs::write(shop.join("shot.png"), ONE_BY_ONE_PNG).unwrap();
+
+    let cli = home.client();
+    cli.inject_session(Session {
+        id: "s-outpost-ask".into(),
+        label: "s-outpost-ask".into(),
+        directory: shop.to_str().unwrap().into(),
+        agent: "claude".into(),
+        state: "idle".into(),
+        host: Some(paired.id.clone()),
+        profile_id,
+        ..Session::default()
+    });
+
+    let refused = cli.refusal_as(
+        "s-outpost-ask",
+        "ask",
+        json!({
+            "markdown": "![shot](shot.png)\n\n:::question\nProceed?\n- [ ] Yes\n:::"
+        }),
+    );
+    assert!(
+        refused.message.contains("no session folder") && refused.message.contains("absolute path"),
+        "expected refusal asking for absolute paths, got: {refused:?}"
+    );
+}
+
+#[test]
+fn home_caller_naming_outpost_session_without_folder_routes_caller_paths_to_outpost() {
+    let mut home = World::new(&[]);
+    let mut outpost = World::new(&[]);
+    let app = home.trusted_app();
+    let paired = home.pair_outpost(&app, "studio", &outpost);
+    let profile_id = app.selected_profile();
+
+    let shop = outpost.path("shop");
+    fs::create_dir_all(&shop).unwrap();
+    fs::write(shop.join("proof.txt"), "home disk at outpost path\n").unwrap();
+
+    let home_dir = home.path("home-work");
+    fs::create_dir_all(&home_dir).unwrap();
+    fs::write(home_dir.join("local.txt"), "caller's own folder on home\n").unwrap();
+
+    let cli = home.client();
+    cli.inject_session(Session {
+        id: "s-outpost-paths".into(),
+        label: "s-outpost-paths".into(),
+        directory: shop.to_str().unwrap().into(),
+        agent: "claude".into(),
+        state: "idle".into(),
+        host: Some(paired.id.clone()),
+        profile_id,
+        ..Session::default()
+    });
+    let planted: SeedPlantResult = cli.run(
+        "seed plant",
+        json!({
+            "title": "Check caller paths",
+            "checks": ["Proof check"]
+        }),
+    );
+
+    paired.disconnect(&app, &mut outpost);
+
+    let refused = cli.refusal_as(
+        "s-outpost-paths",
+        "seed check report",
+        json!({
+            "seed": planted.id,
+            "id": "C1",
+            "summary": "proved from outpost path",
+            "evidence": ["./proof.txt"]
+        }),
+    );
+    assert!(
+        !refused.message.is_empty(),
+        "expected disconnected outpost failure instead of reading home disk: {refused:?}"
+    );
+
+    let explicit: Value = cli
+        .try_run_command(&RunCommandMessage {
+            session_id: Some("s-outpost-paths".into()),
+            directory: Some(home_dir.to_str().unwrap().into()),
+            command: "seed check report".into(),
+            args: Some(
+                serde_json::from_value(json!({
+                    "seed": planted.id,
+                    "id": "C1",
+                    "summary": "proved from explicit caller folder",
+                    "evidence": ["./local.txt"]
+                }))
+                .unwrap(),
+            ),
+            ..RunCommandMessage::new()
+        })
+        .expect("caller naming its own folder on home should still succeed");
+    assert!(!explicit.is_null());
 }

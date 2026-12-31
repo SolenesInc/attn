@@ -388,12 +388,12 @@ func TestCrewSetRecordsAndClearsEachFieldIndependently(t *testing.T) {
 	}
 
 	set := setCrew(t, cli, "keel", protocol.CrewSetMessage{Cwd: protocol.Ptr(workDir), AwarenessDirs: []string{awareness}})
-	if protocol.Deref(set.Cwd) != workDir || !slices.Equal(set.AwarenessDirs, []string{awareness}) {
+	if string(protocol.Deref(set.Cwd)) != workDir || !slices.Equal(set.AwarenessDirs, []string{awareness}) {
 		t.Fatalf("set = cwd %q dirs %q, want %q and [%q]", protocol.Deref(set.Cwd), set.AwarenessDirs, workDir, awareness)
 	}
 	setCrew(t, cli, "keel", protocol.CrewSetMessage{AwarenessDirs: []string{}})
 	keel := crewRosterMember(t, cli, "keel")
-	if len(keel.AwarenessDirs) != 0 || protocol.Deref(keel.Cwd) != workDir {
+	if len(keel.AwarenessDirs) != 0 || string(protocol.Deref(keel.Cwd)) != workDir {
 		t.Fatalf("after clearing awareness dirs keel has cwd %q dirs %q, want %q and none", protocol.Deref(keel.Cwd), keel.AwarenessDirs, workDir)
 	}
 
@@ -404,7 +404,7 @@ func TestCrewSetRecordsAndClearsEachFieldIndependently(t *testing.T) {
 	}
 	_, err := cli.CrewSet("keel", nil, protocol.Ptr(""), nil, nil, nil)
 	crewErrorContains(t, err, "needs a harness")
-	if got := crewRosterMember(t, cli, "keel"); protocol.Deref(got.Agent) != "codex" || protocol.Deref(got.Cwd) != workDir {
+	if got := crewRosterMember(t, cli, "keel"); protocol.Deref(got.Agent) != "codex" || string(protocol.Deref(got.Cwd)) != workDir {
 		t.Fatalf("roster keel = agent %v cwd %q after a refused clear, want codex and %q", protocol.Deref(got.Agent), protocol.Deref(got.Cwd), workDir)
 	}
 	if home := setCrew(t, cli, "keel", protocol.CrewSetMessage{Cwd: protocol.Ptr("")}); protocol.Deref(home.Cwd) != "" {
@@ -570,7 +570,7 @@ func TestARestartReimportsCrewHomesWithoutRewritingTheRoster(t *testing.T) {
 	if got, want := rosterIDs(crewRoster(t, cli)), []string{"alder", "chief", "keel", "trellis"}; !slices.Equal(got, want) {
 		t.Fatalf("roster after a restart = %v, want %v", got, want)
 	}
-	if got := protocol.Deref(crewRosterMember(t, cli, "keel").Cwd); got != workDir {
+	if got := string(protocol.Deref(crewRosterMember(t, cli, "keel").Cwd)); got != workDir {
 		t.Fatalf("keel's cwd after a restart = %q, want %q", got, workDir)
 	}
 

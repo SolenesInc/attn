@@ -130,10 +130,10 @@ fn gateway_ask(wire: Ask, machines: &HashMap<String, String>, api: i64) -> HomeG
     let command_blocks = command_blocks(&wire, machines);
     let runs_at = HomeGatewayAskPlace {
         machine: machine(wire.host.as_deref()),
-        path: wire
-            .cwd
-            .filter(|cwd| !cwd.is_empty())
-            .unwrap_or(wire.base_dir),
+        path: wire.cwd.filter(|cwd| !cwd.is_empty()).map_or(
+            wire.base_dir,
+            attn_protocol::SavedPath::into_unverified_string,
+        ),
     };
     let parts = wire.parts.into_iter().map(|part| HomeGatewayAskPart {
         markdown: part.markdown,

@@ -770,7 +770,7 @@ fn cmd_clicking_a_markdown_link_in_an_ask_shell_shows_the_shells_file_in_a_tab()
     );
     local_ask.base_dir = root.clone();
     local_ask.host = Some("mac".into());
-    local_ask.cwd = Some(root.clone());
+    local_ask.cwd = Some(root.clone().into());
     local_ask.references = Some(vec![AskReference {
         kind: "command".into(),
         text: format!("mac:{root}"),

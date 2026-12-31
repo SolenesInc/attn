@@ -5,7 +5,9 @@ use attn_foundation::who::Address;
 use attn_garden::garden;
 use attn_garden::inbox::Item;
 use attn_protocol::go_values::{STATUS_GROWING, STATUS_PARKED, STATUS_PLANTED};
-use attn_protocol::{AskAnswer, AskReference, AskReply, AskThread, AttachmentOwner, SessionID};
+use attn_protocol::{
+    AskAnswer, AskReference, AskReply, AskThread, AttachmentOwner, SavedPath, SessionID,
+};
 use attn_rt::bus::Event;
 use attn_rt::docstore::{self, DocError, Write, Written};
 use attn_rt::golang;
@@ -31,7 +33,7 @@ pub struct Ask {
     pub markdown: String,
     pub base_dir: String,
     pub host: String,
-    pub cwd: String,
+    pub cwd: SavedPath,
     pub created_at: String,
     pub re: Option<AskThread>,
     pub amendments: Vec<AskAmendment>,
@@ -175,7 +177,7 @@ fn scan_ask(row: &Row) -> Result<Ask> {
         markdown: row.get(4)?,
         base_dir: row.get(5)?,
         host: row.get(6)?,
-        cwd: row.get(7)?,
+        cwd: SavedPath::new(row.get::<String>(7)?),
         created_at: row.get(8)?,
         re,
         amendments: Vec::new(),
@@ -412,9 +414,10 @@ impl Store {
                 let re_answer = re.answer.unwrap_or_default();
                 let re_answered_at = re.answered_at.unwrap_or_default();
                 let re_answered_by = re.answered_by.unwrap_or_default();
+                let cwd = ask.cwd.as_unverified_str();
                 let mut args: Vec<&dyn ToSql> = vec![
                     &ask.id, &ask.session_id, &address, &ask.subject, &ask.markdown, &ask.base_dir,
-                    &ask.host, &ask.cwd, &ask.created_at, &re.ask_id, &re_subject, &re_answer,
+                    &ask.host, &cwd, &ask.created_at, &re.ask_id, &re_subject, &re_answer,
                     &re_answered_at, &re_answered_by, &due_at, &ask.bot, &ask.session_id,
                 ];
                 let seed = ask.to.as_tender_of();

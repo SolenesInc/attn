@@ -221,18 +221,11 @@ impl Client {
         self.try_run_from(None, command, args)
     }
 
-    fn try_run_from<T: DeserializeOwned>(
+    pub fn try_run_command<T: DeserializeOwned>(
         &self,
-        from: Option<&str>,
-        command: &str,
-        args: Value,
+        message: &RunCommandMessage,
     ) -> Result<T, CommandRefusal> {
-        let answer = self.answer(&RunCommandMessage {
-            session_id: from.map(Into::into),
-            command: command.into(),
-            args: Some(serde_json::from_value(args).unwrap()),
-            ..RunCommandMessage::new()
-        });
+        let answer = self.answer(message);
         if answer.ok {
             return Ok(serde_json::from_value(answer.command_result.unwrap()).unwrap());
         }
@@ -240,6 +233,20 @@ impl Client {
             message: answer.error.unwrap_or_default(),
             ..CommandRefusal::default()
         }))
+    }
+
+    fn try_run_from<T: DeserializeOwned>(
+        &self,
+        from: Option<&str>,
+        command: &str,
+        args: Value,
+    ) -> Result<T, CommandRefusal> {
+        self.try_run_command(&RunCommandMessage {
+            session_id: from.map(Into::into),
+            command: command.into(),
+            args: Some(serde_json::from_value(args).unwrap()),
+            ..RunCommandMessage::new()
+        })
     }
 
     fn ended_delegation(&self, delegation: &DelegateMessage) -> DelegationOperation {

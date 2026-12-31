@@ -230,3 +230,92 @@ pub fn unlisted_error_match(err: &Error) -> bool {
         assert bad_res.failures[5].contains("stale error-parse allow row")
     }
 }
+
+test "saved-path rule refuses direct unverified paths into local file calls and allows safe uses" {
+    let refused_src = """
+fn bad(fs: &Fs, session: &Session, path: SavedPath) {
+    let _ = fs.metadata(session.directory.as_unverified_str());
+    let _ = Verdict::local(&LocalPath::here(session.directory.as_unverified_str()));
+    let _ = LocalPath::here(path.into_unverified_string());
+    let _ = disk::read(session.directory.as_unverified_str());
+    let _ = std::fs::read_to_string(session.directory.as_unverified_str());
+    let _ = canonicalize_path(fs, session.directory.as_unverified_str());
+    let _ = self.canonical(session.directory.as_unverified_str());
+    let _ = normalized(session.directory.as_unverified_str());
+    let _ = filepath::eval_symlinks(fs, session.directory.as_unverified_str());
+    let _ = read_repo_traits(fs, session.directory.as_unverified_str());
+    let _ = File::open(SavedPath::as_unverified_str(&session.directory));
+}
+"""
+    let refused = scan_saved_path_reads("rust/demo/src/bad.rs", refused_src)
+    assert refused.len() == 11
+    assert refused[0].line == 2
+    assert refused[0].call == "fs.metadata"
+    assert refused[0].escape == "as_unverified_str"
+    assert refused[1].line == 3
+    assert refused[1].call == "Verdict::local"
+    assert refused[2].line == 4
+    assert refused[2].call == "LocalPath::here"
+    assert refused[2].escape == "into_unverified_string"
+    assert refused[3].line == 5
+    assert refused[3].call == "disk::read"
+    assert refused[4].line == 6
+    assert refused[4].call == "fs::read_to_string"
+    assert refused[5].line == 7
+    assert refused[5].call == "canonicalize_path"
+    assert refused[6].line == 8
+    assert refused[6].call == ".canonical"
+    assert refused[7].line == 9
+    assert refused[7].call == "normalized"
+    assert refused[8].line == 10
+    assert refused[8].call == "filepath::eval_symlinks"
+    assert refused[9].line == 11
+    assert refused[9].call == "read_repo_traits"
+    assert refused[10].line == 12
+    assert refused[10].call == "File::open"
+
+    let allowed_src = """
+fn good(fs: &Fs, session: &Session, local: &LocalPath) {
+    let _ = Verdict::local(&LocalPath::saved_here(&session.directory, "checked"));
+    let _ = fs.metadata(local.as_str());
+    let _ = filepath::clean(session.directory.as_unverified_str());
+    let _ = fs.write(local.as_str(), "session.directory.as_unverified_str()", 0o600);
+    // fs.metadata(session.directory.as_unverified_str());
+    let _ = LocalPath::saved_here(&session.directory, "on this machine");
+}
+
+#[cfg(test)]
+mod tests {
+    fn test_only(fs: &Fs, session: &Session) {
+        let _ = fs.metadata(session.directory.as_unverified_str());
+        let _ = LocalPath::here(session.directory.into_unverified_string());
+    }
+}
+"""
+    let allowed = scan_saved_path_reads("rust/demo/src/good.rs", allowed_src)
+    assert allowed.is_empty()
+}
+
+test "check_all reports saved-path violations with LocalPath and local_directory remedies" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("rust/demo/src")?
+        std.sys.write_text("rust/demo/src/bad.rs", """
+pub fn check(fs: &Fs, session: &Session) {
+    let _ = fs.metadata(session.directory.as_unverified_str());
+    let _ = LocalPath::here(session.directory.into_unverified_string());
+}
+""")?
+        std.sys.write_text("rust/waivers.tsv", "# empty\n")?
+        std.sys.write_text("rust/error-parse-allows.tsv", "# empty\n")?
+
+        let res = check_all("rust", "rust/waivers.tsv", "rust/error-parse-allows.tsv")?
+        assert res.failures.len() == 2
+        assert res.failures[0].contains("rust/demo/src/bad.rs:2:")
+        assert res.failures[0].contains("fs.metadata")
+        assert res.failures[0].contains("Daemon::local_directory")
+        assert res.failures[0].contains("LocalPath::saved_here(path, \"why\")")
+        assert res.failures[1].contains("rust/demo/src/bad.rs:3:")
+        assert res.failures[1].contains("LocalPath::here")
+        assert res.failures[1].contains("into_unverified_string")
+    }
+}

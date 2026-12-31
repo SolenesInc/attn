@@ -220,7 +220,12 @@ fn set_lines(member: &CrewMember) -> String {
     format!(
         "{} launches in {} on {}, model {}, effort {}\nprofile: {}\nlaunch desktop: {}\nawareness dirs: {}\nhome: {}\n",
         member.name,
-        or_dash(member.cwd.as_deref().unwrap_or("")),
+        or_dash(
+            member
+                .cwd
+                .as_ref()
+                .map_or("", attn_protocol::SavedPath::as_unverified_str),
+        ),
         or_dash(&member.resolved_agent),
         or_dash(member.resolved_model.as_deref().unwrap_or("")),
         or_dash(member.resolved_effort.as_deref().unwrap_or("")),

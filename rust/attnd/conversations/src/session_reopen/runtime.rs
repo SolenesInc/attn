@@ -256,7 +256,7 @@ impl Daemon {
             }
         };
         let (created, directory) = match back {
-            Some(back) => (back.path, back.cwd),
+            Some(back) => (back.path, back.cwd.into_unverified_string()),
             None => (
                 String::new(),
                 verdict.execution.cwd.as_unverified_str().to_string(),

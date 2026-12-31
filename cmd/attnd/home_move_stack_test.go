@@ -990,7 +990,7 @@ func (h *notebookPathsHome) requirePaths(t *testing.T, s *testworld.Stack, noteb
 	if want := filepath.Join(notebook, "crew", filepath.Base(h.chiefHome)); member.HomeDir != want {
 		t.Errorf("the Chief's home is %s, want %s", member.HomeDir, want)
 	}
-	if want := filepath.Join(notebook, "projects", "chief-desk"); protocol.Deref(member.Cwd) != want {
+	if want := filepath.Join(notebook, "projects", "chief-desk"); string(protocol.Deref(member.Cwd)) != want {
 		t.Errorf("the Chief launches in %s, want %s", protocol.Deref(member.Cwd), want)
 	}
 	if want := []string{filepath.Join(notebook, "notes"), h.outside}; !slices.Equal(member.AwarenessDirs, want) {
