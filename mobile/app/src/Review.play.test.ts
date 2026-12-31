@@ -247,6 +247,25 @@ describe('the review of a plan', () => {
     ),
   )
 
+  it.effect('names the paragraph of a mark when the plan changed before Send', () =>
+    onReview((w) =>
+      Effect.gen(function* () {
+        yield* w.press(nth(part, 3))
+        yield* w.press(role('button', 'Remove'))
+        yield* w.press(addMark)
+        yield* w.expect(testId('review-lost-part')).toHaveCount(0)
+        yield* w.home(personal).reviewChanged(plan)
+        yield* readsPlan(w, after)
+        yield* w.expect(testId('review-lost-part')).toHaveText('Print the sheet every Monday.')
+        yield* w.press(role('button', 'Send 1 mark'))
+        const [sent] = sentReviews(w)
+        assert.strictEqual(sent?.['text'], after)
+        const [{ quote }] = sent?.['marks'] as [{ quote: string }]
+        assert.strictEqual(quote, 'Print the sheet every Monday.')
+      }),
+    ),
+  )
+
   it.effect('says that an older home needs an update', () =>
     onReview((w) => w.expect(testId('review-screen')).toHaveText(/is too old to take a review/), {
       api: homePlansApi - 1,

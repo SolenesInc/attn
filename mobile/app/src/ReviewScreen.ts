@@ -99,10 +99,17 @@ const chatPaletteOf = (dark: boolean) => (dark ? chatDark : chatLight)
 
 const greenWash = (palette: ChatPalette) => `${palette.added}22`
 
-const Card = (h: H, palette: ChatPalette, mark: PlanMark, number: number, color: string) =>
+const Card = (h: H, palette: ChatPalette, mark: PlanMark, number: number, color: string, isLoose: boolean) =>
   h.view
     .style({ borderLeftWidth: 3, borderLeftColor: color, paddingLeft: 10, paddingVertical: 4, gap: 3 })
     .children(
+      isLoose
+        ? h.text
+            .prop('testID', 'review-lost-part')
+            .prop('numberOfLines', 3)
+            .style({ fontSize: 14, lineHeight: 19, color: palette.muted })
+            .children(passageWords(mark.quote))
+        : null,
       h.text
         .style({ fontSize: 15, lineHeight: 21, color: palette.text })
         .children(
@@ -113,7 +120,7 @@ const Card = (h: H, palette: ChatPalette, mark: PlanMark, number: number, color:
         ),
     )
 
-const DraftCard = (h: H, palette: ChatPalette, mark: PlanMark, number: number) =>
+const DraftCard = (h: H, palette: ChatPalette, mark: PlanMark, number: number, isLoose: boolean) =>
   Pressable(h, {
     onPress: AppMessage.PressedMark({ id: mark.id }),
     props: { pressedStyle: { opacity: 0.5 } },
@@ -127,7 +134,7 @@ const DraftCard = (h: H, palette: ChatPalette, mark: PlanMark, number: number) =
       `${kindName[mark.kind]}: ${mark.text || 'no words'}. Change or delete this mark`,
     )
     .style({ minHeight: 36, justifyContent: 'center' })
-    .children(Card(h, palette, mark, number, palette.removed))
+    .children(Card(h, palette, mark, number, palette.removed, isLoose))
 
 const answerOf = ({ answer, needsUser }: SentMark) => {
   if (answer === null) return { lead: 'Sent. No answer yet.', words: '', isSettled: false }
@@ -136,7 +143,14 @@ const answerOf = ({ answer, needsUser }: SentMark) => {
     : { lead: '✓', words: ` ${answer}`, isSettled: true }
 }
 
-const SentCard = (h: H, palette: ChatPalette, page: string, mark: SentMark, number: number) => {
+const SentCard = (
+  h: H,
+  palette: ChatPalette,
+  page: string,
+  mark: SentMark,
+  number: number,
+  isLoose: boolean,
+) => {
   const { lead, words, isSettled } = answerOf(mark)
   const color = isSettled ? palette.added : mark.answer === null ? palette.muted : palette.removed
   return h.view
@@ -144,7 +158,7 @@ const SentCard = (h: H, palette: ChatPalette, page: string, mark: SentMark, numb
     .prop('testID', 'review-answer')
     .onMount(Placed({ page, name: mark.id }))
     .children(
-      Card(h, palette, mark, number, color).children(
+      Card(h, palette, mark, number, color, isLoose).children(
         h.text
           .style({ fontSize: 15, lineHeight: 21, color: palette.text })
           .children(h.text.style({ fontWeight: '600', color }).children(lead), words),
@@ -197,8 +211,10 @@ const drawPlan = (
   const sent = placing(read, sentMarks, 'before')
   const draft = placing(read, drafts, 'now')
   const edited = chosen === null ? null : partOf(read, JSON.parse(chosen) as Quoted, 'now')
-  const DraftOf = (mark: PlanMark) => DraftCard(h, palette, mark, drafts.indexOf(mark) + 1)
-  const SentOf = (mark: SentMark) => SentCard(h, palette, pageOf(props), mark, sentMarks.indexOf(mark) + 1)
+  const DraftOf = (isLoose: boolean) => (mark: PlanMark) =>
+    DraftCard(h, palette, mark, drafts.indexOf(mark) + 1, isLoose)
+  const SentOf = (isLoose: boolean) => (mark: SentMark) =>
+    SentCard(h, palette, pageOf(props), mark, sentMarks.indexOf(mark) + 1, isLoose)
   const shown = hidesChanges ? withoutChanges(read.plan, new Set(sent.at.keys())) : read.plan.shown
 
   const passage: MarkdownContext['passage'] = (key, node, blocks) => {
@@ -264,7 +280,7 @@ const drawPlan = (
             h.view
               .key(`${key}/marks`)
               .style({ gap: 6, marginBottom: 4 })
-              .children(...answered.map(SentOf), ...drafted.map(DraftOf)),
+              .children(...answered.map(SentOf(false)), ...drafted.map(DraftOf(false))),
           ]),
     ]
   }
@@ -273,7 +289,7 @@ const drawPlan = (
     .prop('testID', 'review-plan')
     .style({ gap: 14 })
     .children(
-      Loose(h, palette, [...sent.loose.map(SentOf), ...draft.loose.map(DraftOf)]),
+      Loose(h, palette, [...sent.loose.map(SentOf(true)), ...draft.loose.map(DraftOf(true))]),
       ParsedMarkdown(
         h,
         {
