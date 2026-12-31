@@ -758,8 +758,11 @@ impl Daemon {
             Some(session) if self.lifetime(&id).await == Lifetime::InServer => Some(session),
             _ => None,
         };
+        let waits_for_an_outpost = !self.session_host(&id).await.is_empty();
+        let held = (!waits_for_an_outpost).then(|| self.clock.hold());
         let d = self.clone();
         let terminate = async move {
+            let _held = held;
             crashpoint::at(CRASH_BEFORE_KILL).await;
             pausepoint::at(pausepoints::SESSION_TEARDOWN_KILLING).await;
             let ended = d
