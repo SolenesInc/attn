@@ -7,7 +7,7 @@ Home shows what needs the user's attention across all agents in a profile: agent
   - On Home, each row opens its agent, ask, or pull request. "New" opens the launcher ([agent-launch.md](agent-launch.md)), and the gear button opens Settings.
   - Notifications open from the bell in the title bar, from "Show notifications" in the palette, or from the strip that a critical notification puts in the sidebar. While the attention queue sidebar is collapsed, the strip is in the queue bar. The collapsed sidebar of desktop flow has no strip.
   - What's new opens from "What's new" in the palette and from the button on Home's banner, which reads "Show me" on the home screen and "What's new" on the Home desktop.
-  - People can open Home's modules on other desktops from the palette. "Show Sessions: Home in a tile", "Show attn in a tile" and "Show Pull requests in a tile" need `modules_enabled`. "Show Sessions in a tile" opens a different screen: the Sessions module's sidebar.
+  - People can open Home's modules on other desktops from the palette. "Open Sessions: Home", "Open attn" and "Open Pull requests" need `modules_enabled`. "Open Sessions" opens a different screen: the Sessions module's sidebar.
   - For the Home desktop, the palette offers "Put Home back to its default".
 - **Agents:** agents reach Home through what they do.
   - `attn ask` adds a row to Home ([asks.md](asks.md)), `attn turn open` puts the agent under "Your turn" ([queue-flow.md](queue-flow.md)), and `attn seed wait` adds a seed to the waiting list.

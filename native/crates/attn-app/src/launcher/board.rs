@@ -150,8 +150,8 @@ pub(crate) fn show(state: &mut State, which: Which, action: &str, tx: &mut Tx) {
 }
 
 pub(crate) fn show_tile(state: &mut State, action: &str, tx: &mut Tx) {
-    let shown =
-        crate::module::show_tile_beside(state, MODULE, SCREEN, None, None, Some(action), tx);
+    let action = Some(crate::module::ScreenAction::without_args(action));
+    let shown = crate::module::show_tile_beside(state, MODULE, SCREEN, None, None, action, tx);
     if let Err(why) = shown {
         state.window.notify(why, tx);
     }

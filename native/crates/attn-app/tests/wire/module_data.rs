@@ -110,7 +110,7 @@ fn a_task_typed_into_the_field_and_one_completed_by_a_press_go_to_the_home_and_s
     });
 
     world.gesture(|app| app.key(chord(Action::UiCommandPalette)));
-    world.gesture(|app| app.type_text("Show Tasks in a tile"));
+    world.gesture(|app| app.type_text("Open Tasks"));
     world.gesture(|app| app.key(plain(rune::Key::Enter)));
     world.settle_until("the Tasks tile lists the saved task", |world| {
         open_tasks(world) == ["Buy milk"]

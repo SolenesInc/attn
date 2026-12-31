@@ -638,7 +638,7 @@ fn other_list(state: &State, launcher: &Launcher, other: &Other, t: &Tokens) -> 
             OtherRow::Existing(kept) => {
                 let used = kept
                     .used_ms
-                    .map_or_else(String::new, |at| since(at, now_ms));
+                    .map_or_else(String::new, |at| crate::calendar::age(at, now_ms));
                 let row = list_row(key, &kept.name, on).lead(glyph(words.mark, on, t));
                 match &kept.folder {
                     Some(folder) => row.aside(quiet(folder.clone(), t).truncate().shrink()),
@@ -1286,15 +1286,5 @@ pub(crate) fn age(time: &str, now_ms: i64) -> String {
     let Some(then) = crate::calendar::seconds_of_rfc3339(time) else {
         return String::new();
     };
-    since((then * 1000.0) as i64, now_ms)
-}
-
-fn since(then_ms: i64, now_ms: i64) -> String {
-    let minutes = (now_ms - then_ms).max(0) / 60_000;
-    match minutes {
-        0 => "now".into(),
-        m if m < 60 => format!("{m}m"),
-        m if m < 60 * 24 => format!("{}h", m / 60),
-        m => format!("{}d", m / 60 / 24),
-    }
+    crate::calendar::age((then * 1000.0) as i64, now_ms)
 }

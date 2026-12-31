@@ -791,9 +791,9 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         self.tiles.borrow().get(key).is_some_and(|t| t.running())
     }
 
-    /// Calls the `action` that the script of the screen drawn at `key` exports, with `id`, as a
+    /// Calls the `action(name, args)` that the script of the screen drawn at `key` exports, as a
     /// person's act. Returns whether the script exports one.
-    pub fn act(&self, key: &K, id: &str, tx: &mut Tx) -> bool {
+    pub fn act(&self, key: &K, name: &str, args: Data, tx: &mut Tx) -> bool {
         let tile = self.tiles.borrow().get(key).cloned();
         let Some(tile) = tile.filter(|t| t.running()) else {
             return false;
@@ -803,9 +803,9 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         let Some(action) = exported else {
             return false;
         };
-        tile.doors.borrow_mut().acting = Some(id.to_owned());
+        tile.doors.borrow_mut().acting = Some(name.to_owned());
         handled(&tile.doors, &tile.screen, Some(tx), &mut |tx| {
-            let _ = script.spawn_fn(&action, id, tx);
+            let _ = script.spawn_fn(&action, (name, args.clone()), tx);
         });
         tile.doors.borrow_mut().acting = None;
         true

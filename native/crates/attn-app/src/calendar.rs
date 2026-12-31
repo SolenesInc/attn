@@ -203,6 +203,17 @@ pub(crate) fn ms_of_rfc3339(time: &str) -> Option<i64> {
     seconds_of_rfc3339(time).map(|s| (s * 1000.0).round() as i64)
 }
 
+/// How long ago it was, in its largest unit, such as `3h`.
+pub(crate) fn age(then_ms: i64, now_ms: i64) -> String {
+    let minutes = (now_ms - then_ms).max(0) / 60_000;
+    match minutes {
+        0 => "now".into(),
+        m if m < 60 => format!("{m}m"),
+        m if m < 60 * 24 => format!("{}h", m / 60),
+        m => format!("{}d", m / 60 / 24),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

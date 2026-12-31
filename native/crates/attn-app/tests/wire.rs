@@ -151,6 +151,7 @@ mod wire {
     mod module_menus;
     mod module_menus_shown;
     mod module_messages;
+    mod module_palette;
     mod module_pictures;
     mod module_problems;
     mod module_programs;

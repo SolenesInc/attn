@@ -1,11 +1,13 @@
 //! The module commands a person runs from the palette or on a key of their own.
 
+use std::collections::BTreeMap;
+
 use attn_client::{Facts, TileKey};
 use attn_protocol::{ModulePersonCommand, ModuleRunTile, RunModuleCommandMessage};
 use rune::Tx;
 use serde_json::Value;
 
-use super::Ended;
+use super::{Ended, ScreenAction};
 use crate::State;
 use crate::action::Action;
 use crate::keymap::{self, Keymap};
@@ -14,15 +16,15 @@ pub(crate) const KEYS: &str = "module.keys";
 
 pub(crate) struct Offer {
     pub(crate) module: String,
-    pub(crate) command: String,
-    pub(crate) title: String,
+    pub(crate) command: ModulePersonCommand,
     pub(crate) module_title: String,
+    pub(crate) built_in: bool,
     pub(crate) action: Action,
 }
 
 impl Offer {
     pub(crate) fn name(&self) -> String {
-        format!("{}: {}", self.module_title, self.title)
+        format!("{}: {}", self.module_title, self.command.title)
     }
 }
 
@@ -40,15 +42,11 @@ pub(crate) fn offers(facts: &Facts) -> Vec<Offer> {
     let profile = &facts.profiles.selected;
     (facts.modules.iter())
         .flat_map(|(module, source)| {
-            let run_by_a_program = |command: &&ModulePersonCommand| {
-                command.screen.is_none() && command.data.is_none() && command.ask.is_none()
-            };
-            let commands = source.commands.iter().filter(run_by_a_program);
-            commands.map(move |command| Offer {
+            source.commands.iter().map(move |command| Offer {
                 module: module.clone(),
-                command: command.name.clone(),
-                title: command.title.clone(),
+                command: command.clone(),
                 module_title: source.title.clone(),
+                built_in: source.built_in,
                 action: Action::RunModuleCommand {
                     profile: profile.clone(),
                     module: module.clone(),
@@ -57,6 +55,10 @@ pub(crate) fn offers(facts: &Facts) -> Vec<Offer> {
             })
         })
         .collect()
+}
+
+pub(crate) fn offer(facts: &Facts, module: &str, command: &str) -> Option<Offer> {
+    (offers(facts).into_iter()).find(|o| o.module == module && o.command.name == command)
 }
 
 /// The keymap of the stored shortcuts: attn's own in `own`, and those of the selected profile's
@@ -97,8 +99,9 @@ pub(crate) fn acted(state: &State, module: &str) -> Option<Acted> {
     })
 }
 
-/// Runs the command as the person's press, once for each press of a key they hold, and says how it
-/// ended. False when the selected profile offers no such command.
+/// Runs the command as the person's press, once for each press of a key they hold. A command that
+/// asks opens the palette at its question. The main window holds the palette and docks tiles, so a
+/// tile's own window hands it a command that needs either. False when the selected profile offers no such command.
 pub(crate) fn run(
     state: &mut State,
     profile: &str,
@@ -109,51 +112,104 @@ pub(crate) fn run(
     if profile != state.facts.profiles.selected {
         return false;
     }
-    let offered = offers(&state.facts);
-    let Some(offer) = (offered.into_iter()).find(|o| o.module == module && o.command == command)
-    else {
+    let Some(offer) = offer(&state.facts, module, command) else {
         return false;
     };
     if tx.key_repeat() {
         return true;
     }
+    let needs_main = offer.command.ask.is_some() || offer.command.screen.is_some();
+    if needs_main && state.window.tile.is_some() {
+        return crate::desktop::forward_to_main(state, offer.action);
+    }
+    match offer.command.ask {
+        Some(_) => crate::palette::ask(state, module, command, tx),
+        None => carry_out(state, offer, None, tx),
+    }
+    true
+}
+
+/// Carries the command out with the person's answer to its question, and says how it ended.
+pub(crate) fn carry_out(state: &mut State, offer: Offer, answer: Option<String>, tx: &mut Tx) {
+    let args: BTreeMap<String, Value> = (offer.command.ask.iter())
+        .zip(answer.clone())
+        .map(|(ask, answer)| (ask.arg.clone(), Value::String(answer)))
+        .collect();
+    if let Some(screen) = &offer.command.screen {
+        let action = ScreenAction {
+            name: offer.command.name.clone(),
+            args,
+        };
+        let shown =
+            super::show_tile_beside(state, &offer.module, screen, None, None, Some(action), tx);
+        if let Err(why) = shown {
+            state.window.notify(why, tx);
+        }
+        return;
+    }
     let run = RunModuleCommandMessage {
-        tile: acted(state, module).map(|acted| ModuleRunTile {
+        args: (!args.is_empty()).then_some(args),
+        tile: acted(state, &offer.module).map(|acted| ModuleRunTile {
             desktop_id: acted.tile.desktop,
             tile_id: acted.tile.tile,
             subject: None,
         }),
         module: offer.module,
-        command: offer.command,
+        command: offer.command.name,
         run_id: state.next_request_id(),
         ..RunModuleCommandMessage::new()
     };
-    let (profile, title) = (profile.to_owned(), offer.title);
+    let profile = state.facts.profiles.selected.clone();
+    let title = offer.command.title;
+    let saves = (offer.command.data).map(|_| Saved {
+        module: offer.module_title,
+        text: answer,
+    });
     super::ask_home(
         state,
         run,
-        move |state, ended, tx| tell(state, profile, title, ended, tx),
+        move |state, ended, tx| tell(state, profile, title, saves, ended, tx),
         tx,
     );
-    true
 }
 
-fn tell(state: &mut State, profile: String, title: String, ended: Ended, tx: &mut Tx) {
+/// What a command that saves put in its module's data.
+struct Saved {
+    module: String,
+    text: Option<String>,
+}
+
+fn tell(
+    state: &mut State,
+    profile: String,
+    title: String,
+    saves: Option<Saved>,
+    ended: Ended,
+    tx: &mut Tx,
+) {
     if state.facts.profiles.selected != profile {
         return;
     }
     let ok = matches!(ended, Ended::Ok(_));
-    let more = match ended {
-        Ended::Ok(result) => result.as_ref().map(line_of).unwrap_or_default(),
-        Ended::Refused(why) | Ended::Lost(why) => why,
-        Ended::Unknown(why) => {
+    let (what, more) = match (ended, saves) {
+        (Ended::Ok(_), Some(saved)) => {
+            let text = saved.text.map(Value::String);
+            let text = text.as_ref().map(line_of).unwrap_or_default();
+            (format!("Saved to {}", saved.module), text)
+        }
+        (Ended::Refused(why) | Ended::Lost(why), Some(saved)) => {
+            (format!("Could not save to {}", saved.module), why)
+        }
+        (Ended::Ok(result), None) => (title, result.as_ref().map(line_of).unwrap_or_default()),
+        (Ended::Refused(why) | Ended::Lost(why), None) => (title, why),
+        (Ended::Unknown(why), _) => {
             let why = why.map(|why| format!(": {why}")).unwrap_or_default();
-            format!("attn cannot tell whether it ran{why}")
+            (title, format!("attn cannot tell whether it ran{why}"))
         }
     };
     let said = match more.is_empty() {
-        true => title,
-        false => format!("{title}: {more}"),
+        true => what,
+        false => format!("{what}: {more}"),
     };
     state.window.notify_ended(profile, said, ok, tx);
 }

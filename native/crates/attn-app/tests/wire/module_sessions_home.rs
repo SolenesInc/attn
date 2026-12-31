@@ -416,7 +416,7 @@ fn homes_sessions_screen_keeps_its_keys_when_the_person_goes_to_its_tile_again()
     world
         .daemon
         .on("get_command_usage", |r| super::palette::history(r, vec![]));
-    super::palette::run_command(&mut world, "Show Sessions in a tile");
+    super::palette::run_command(&mut world, "Open Sessions");
     world.settle();
     assert!(world.screen().find(Target::key("palette")).is_none());
     world.gesture(|app| app.key(chord(Action::DesktopSelect1)));

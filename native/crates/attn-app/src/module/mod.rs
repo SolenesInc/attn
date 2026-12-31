@@ -540,7 +540,7 @@ pub(crate) fn take_action(state: &State, action: &crate::Action, tx: &mut Tx) ->
         crate::Action::SidebarAgentList => sidebar_drawn(state).map(|screen| sidebar_key(&screen)),
         _ => None,
     };
-    filled.is_some_and(|key| state.scripts.act(&key, action.id(), tx))
+    filled.is_some_and(|key| ScreenAction::without_args(action.id()).hand(state, &key, tx))
 }
 
 fn sidebar_in_view(state: &State, vis: &crate::visibility::SurfaceVisibility) -> Option<Screen> {
@@ -2266,16 +2266,40 @@ pub(crate) fn show_tile(
     show_tile_beside(state, module, name, subject, None, None, tx).map(|_| ())
 }
 
-/// What a tile's screen is to hear as its `action` once it runs in this window.
+/// What a screen hears as its exported `action(name, args)`.
+#[derive(Clone)]
+pub(crate) struct ScreenAction {
+    pub(crate) name: String,
+    pub(crate) args: BTreeMap<String, serde_json::Value>,
+}
+
+impl ScreenAction {
+    pub(crate) fn without_args(name: &str) -> ScreenAction {
+        ScreenAction {
+            name: name.to_owned(),
+            args: BTreeMap::new(),
+        }
+    }
+
+    fn hand(&self, state: &State, place: &TileKey, tx: &mut Tx) -> bool {
+        let args =
+            (self.args.iter()).map(|(arg, value)| (arg.clone(), crate::scripts::data_of(value)));
+        let args = Data::Map(args.collect());
+        state.scripts.act(place, &self.name, args, tx)
+    }
+}
+
+/// What a tile's screen is to hear once it runs in this window.
+#[derive(Clone)]
 pub(crate) struct AwaitedAction {
     place: TileKey,
-    id: String,
+    action: ScreenAction,
 }
 
 /// Hands the action this window awaits to its screen, once that runs here.
 pub(crate) fn hand_awaited_action(state: &mut State, tx: &mut Tx) {
     if let Some(awaited) = (state.awaited_action).take_if(|a| state.scripts.runs(&a.place)) {
-        state.scripts.act(&awaited.place, &awaited.id, tx);
+        awaited.action.hand(state, &awaited.place, tx);
     }
 }
 
@@ -2287,7 +2311,7 @@ pub(crate) fn show_tile_beside(
     name: &str,
     subject: Option<&str>,
     beside: Option<(String, String)>,
-    action: Option<&str>,
+    action: Option<ScreenAction>,
     tx: &mut Tx,
 ) -> Result<TileKey, String> {
     let named = format!("{module}/{name}");
@@ -2344,22 +2368,19 @@ pub(crate) fn show_tile_beside(
         desktop: docked.desktop.clone(),
         tile: shown.clone().unwrap_or_else(|| docked.tile.clone()),
     };
-    if let Some(id) = action
-        && crate::desktop::is_popped(state, &at.desktop, &at.tile)
-    {
-        let (place, id) = (at.clone(), id.to_owned());
-        let hears = move |state: &mut State, _: &mut Tx| {
-            state.awaited_action = Some(AwaitedAction { place, id });
-        };
+    let awaited = action.map(|action| AwaitedAction {
+        place: at.clone(),
+        action,
+    });
+    if awaited.is_some() && crate::desktop::is_popped(state, &at.desktop, &at.tile) {
+        let there = awaited.clone();
+        let hears = move |state: &mut State, _: &mut Tx| state.awaited_action = there;
         let windows = &state.window.desk.windows;
         if windows.focus_window(&at.desktop, &at.tile, Box::new(hears)) {
             return Ok(at);
         }
     }
-    state.awaited_action = action.map(|id| AwaitedAction {
-        place: at.clone(),
-        id: id.to_owned(),
-    });
+    state.awaited_action = awaited;
     crate::desktop::show_or_dock(state, shown, docked, tx);
     Ok(at)
 }

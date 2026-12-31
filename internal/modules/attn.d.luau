@@ -667,8 +667,10 @@ declare attn: {
 	-- These run as their keys would: session.new, crew.manage, chief.setup, notifications.toggle,
 	-- automations.toggle, session.goToDashboard, session.jumpToWaiting, session.nextRun,
 	-- sidebar.agentList, desktop.overview, ui.actionMenu, ui.openSettings, whatsNew.open,
-	-- session.toggleSidebar. sidebar.agentList calls action("sidebar.agentList") of the screen that
-	-- draws the sidebar, when it exports action. whatsNew.dismiss hides the What's new banner for this release.
+	-- session.toggleSidebar. A screen's exported action(command, args) receives the name and arguments
+	-- table of a [command.<name>] that opens it from the palette, and sidebar.agentList calls
+	-- action("sidebar.agentList", {}) on the screen that draws the sidebar. whatsNew.dismiss hides the
+	-- What's new banner for this release.
 	-- A command that changes the home gives its outcome once the home answers.
 	-- In a screen the person does not see, a command that opens or moves something in their window is
 	-- refused, and so are agent.message, session.follow, pr.newSession and bot.cancel. Every other command makes its

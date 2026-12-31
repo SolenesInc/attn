@@ -1,6 +1,6 @@
 # Luau screens
 
-A screen script returns a table with `render`, plus optional callbacks: `frame(dt)` (called while `attn.everyFrame(true)` is on and the screen is shown), `disappear()` (called as a shown screen is hidden, the last moment to save what is being written), `reappear(away)` (called when a hidden screen shows again, with seconds hidden), and `action(id)` (below). attn calls `render` when drawing, when any data it read changes, or after a handler or task runs. When `render` returns `nil`, a chat card shows its fallback `text` and any other screen draws nothing. Run `attn module guide types` for all data fields, `ui.*` signatures, and every `attn.run` action.
+A screen script returns a table with `render`, plus optional callbacks: `frame(dt)` (called while `attn.everyFrame(true)` is on and the screen is shown), `disappear()` (called as a shown screen is hidden, the last moment to save what is being written), `reappear(away)` (called when a hidden screen shows again, with seconds hidden), and `action(command, args)` (below). attn calls `render` when drawing, when any data it read changes, or after a handler or task runs. When `render` returns `nil`, a chat card shows its fallback `text` and any other screen draws nothing. Run `attn module guide types` for all data fields, `ui.*` signatures, and every `attn.run` action.
 
 ```luau
 --!strict
@@ -46,7 +46,7 @@ return {
 - `ui.keys` hears unbound typing in `onText({ text, paste })`, including while an inner `ui.list` holds focus, so typing on a list can feed a field with `attn.appendText(key, text)` and `attn.focus(key)`. Space on a focused control presses it instead. Neither `attn.setText` nor `attn.appendText` triggers `onChange`; read `attn.text(key)` for the current text.
 - Each tile, chat card, or linked-file ask panel keeps its own `attn.subject()` for life, with separate field drafts and list cursors.
 - In a `sidebar` screen, put the main agent list first so ⌘↓ and ⌘↑ walk it. A `sidebar` screen draws inside attn's sidebar frame in attention queue flow only and keeps its state across flow switches and reconnects.
-- attn calls `action(id)` for actions that act on the screen's place (keys or `attn.run`). Today only a `sidebar` screen receives one: `sidebar.agentList` (falling back to the Agents palette when omitted).
+- attn calls `action(command, args)` when a `[command.<name>]` opens the screen from the palette, passing the command's name and its arguments table (empty when the command takes none). On a `sidebar` screen, attn also calls `action("sidebar.agentList", {})` for the sidebar agent-list shortcut (falling back to the Agents palette when omitted).
 
 ## Controls in a row
 

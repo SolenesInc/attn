@@ -35,6 +35,7 @@ pub(crate) fn view(state: &State, t: &Tokens) -> El {
             format!("Route {name}'s delegations"),
             format!("Route {name}'s delegations…"),
         ),
+        Mode::Ask(question) => (question.title.clone(), question.words.clone()),
     };
     let field = finder::field(
         TextInput::new(&search.query)
@@ -60,9 +61,10 @@ pub(crate) fn view(state: &State, t: &Tokens) -> El {
     )
     .key("palette.header");
     let empty = listing.rows.is_empty().then(|| {
-        let message = match listing.mode {
+        let message = match &listing.mode {
             Mode::Commands if listing.loading => "Loading command history…",
             Mode::Commands => "No matching commands",
+            Mode::Ask(_) if search.query.text.trim().is_empty() => "Nothing here yet",
             _ => "No match",
         };
         finder::empty(t, "palette.empty", message)
@@ -78,7 +80,7 @@ pub(crate) fn view(state: &State, t: &Tokens) -> El {
             .collect(),
     )
     .label(label.clone());
-    let hints: Vec<Hint> = match listing.mode {
+    let hints: Vec<Hint> = match &listing.mode {
         Mode::Agents => {
             let actions = super::row_actions(state, at.map(|i| &listing.rows[i]));
             let mut hints = vec![
@@ -109,22 +111,24 @@ pub(crate) fn view(state: &State, t: &Tokens) -> El {
         Mode::MoveToDesktop { from_commands, .. } => vec![
             Hint::keys("", "↑↓", " move"),
             Hint::keys("", "↵", " move here"),
-            Hint::keys(
-                "",
-                "esc",
-                if from_commands {
-                    " back to commands"
-                } else {
-                    " closes"
-                },
-            )
-            .at_end(),
+            back_to_commands_or_closes(*from_commands),
         ],
         Mode::Route { .. } => vec![
             Hint::keys("", "↑↓", " move"),
             Hint::keys("", "↵", " route"),
             Hint::keys("", "esc", " back to commands").at_end(),
         ],
+        Mode::Ask(question) => {
+            let leaves = back_to_commands_or_closes(question.from_commands);
+            match question.lists_items {
+                true => vec![
+                    Hint::keys("", "↑↓", " move"),
+                    Hint::keys("", "↵", " choose"),
+                    leaves,
+                ],
+                false => vec![Hint::keys("", "↵", " run"), leaves],
+            }
+        }
     };
     let panel = col()
         .key("palette.dialog")
@@ -143,6 +147,14 @@ pub(crate) fn view(state: &State, t: &Tokens) -> El {
         Some(finder::footer(t, "palette", hints)),
     );
     finder::layer(t, "palette", panel, FinderSize::Palette)
+}
+
+fn back_to_commands_or_closes(from_commands: bool) -> Hint {
+    let does = match from_commands {
+        true => " back to commands",
+        false => " closes",
+    };
+    Hint::keys("", "esc", does).at_end()
 }
 
 pub(super) const LIST: &str = "palette.list";
@@ -237,17 +249,20 @@ pub(crate) fn row_face(r: &Row, key: String, place: Place, t: &Tokens) -> El {
         Look::Command {
             icon,
             description,
+            aside,
             shortcut,
         } => {
             row = row.title(r.label.clone());
             if let Some(icon) = icon {
-                row = row.lead(
-                    Stack::tight()
-                        .key(format!("{key}.icon"))
-                        .role("img")
-                        .label(icon.word())
-                        .child(glyph(icon.glyph(), IconSize::Small, t.text_tertiary)),
-                );
+                let lead = Stack::tight().key(format!("{key}.icon")).child(glyph(
+                    icon.glyph(),
+                    IconSize::Small,
+                    t.text_tertiary,
+                ));
+                row = row.lead(match icon.word() {
+                    Some(word) => lead.role("img").label(word),
+                    None => lead.a11y_hidden(),
+                });
             }
             if let Some(description) = description {
                 row = row.tag(
@@ -255,6 +270,13 @@ pub(crate) fn row_face(r: &Row, key: String, place: Place, t: &Tokens) -> El {
                         .single_line()
                         .truncate()
                         .shrink(),
+                );
+            }
+            if let Some(aside) = aside {
+                row = row.aside(
+                    words(aside.clone(), Type::Small, t.text_tertiary)
+                        .key(format!("{key}.aside"))
+                        .single_line(),
                 );
             }
             if let Some(caps) = shortcut {

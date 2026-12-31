@@ -690,6 +690,74 @@ drive "The palette offers a module's titled command that needs no arguments, and
   pick "count the rows" module-command-drive-lab/count
   named notice.text "Count the rows: rows 1"
 
+drive "A module command asks its question in the palette, from its row and from its key, and Escape leads back"
+  trap 'forget drive-notes; setting module.keys ""' EXIT
+  mkdir "$W/notes"
+  cat > "$W/notes/module.toml" <<'J'
+name = "drive-notes"
+title = "Drive notes"
+api = 3
+
+[screen.notes]
+script = "notes.luau"
+place = "tile"
+
+[data.notes]
+saved = true
+list = { title = "text", newest = "at" }
+
+[command.open]
+title = "Read a drive note"
+description = "Pick the note to read"
+icon = "notebook"
+screen = "notes"
+ask = "Search notes"
+args = { item = "data.notes" }
+new = "add"
+
+[command.add]
+title = "Add a drive note"
+icon = "pencil"
+data = "notes"
+ask = "Write a note"
+args = { text = "string" }
+J
+  cat > "$W/notes/notes.luau" <<'J'
+local ui = require("@rune/ui")
+local asked = "nothing"
+return {
+	action = function(command, args) asked = command .. " " .. args.item end,
+	render = function() return ui.col({ key = "root" }, { ui.text("Asked: " .. asked, { key = "asked" }) }) end,
+}
+J
+  attn module install "$W/notes"
+  exits 0
+  pick "add a drive note" module-command-drive-notes/add
+  shows palette.row.ask-text:add
+  text "Buy milk"
+  key enter
+  named notice.text "Saved to Drive notes: Buy milk"
+  hides tile.tile-module-drive-notes-notes
+  attn module data get drive-notes '["notes"]'
+  prints "Buy milk"
+  NOTE=$(./attn module data get drive-notes '["notes"]' | jq -r 'keys[0]')
+  pick "read a drive note" module-command-drive-notes/open
+  shows "palette.row.ask-item:$NOTE"
+  shows palette.row.ask-text:add
+  key escape
+  shows palette.row.command:module-command-drive-notes/open
+  hides "palette.row.ask-item:$NOTE"
+  key enter
+  shows "palette.row.ask-item:$NOTE"
+  key enter
+  holds tile.tile-module-drive-notes-notes "Asked: open $NOTE"
+  setting module.keys '{"drive-notes/add":{"key":"y","meta":true,"alt":true}}'
+  key mod+alt+y
+  shows palette.row.ask-text:add
+  key escape
+  hides palette.row.ask-text:add
+  hides palette.field
+
 drive "The palette reloads a folder module and updates a Git module, sorts each to the top when its tile is active, and reports each outcome in a notice"
   SRV_PID=
   cleanup_refresh() {

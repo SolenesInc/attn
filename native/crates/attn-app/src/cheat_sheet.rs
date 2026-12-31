@@ -369,7 +369,7 @@ pub(crate) fn modules(keymap: &Keymap, facts: &attn_client::Facts, t: &Tokens) -
         .into_iter()
         .filter_map(|offer| {
             let caps = keymap.keycaps(keymap.binding(&offer.action)?);
-            let key = format!("shortcut.module.{}.{}", offer.module, offer.command);
+            let key = format!("shortcut.module.{}.{}", offer.module, offer.command.name);
             let keys = keycap::Keys::raised(&caps)
                 .build(t)
                 .key(format!("{key}.keys"));

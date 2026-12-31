@@ -356,6 +356,7 @@ pub(crate) fn open_page(
     };
     let beside = chat_placement(&state.facts, bot.session_id.as_str());
     let subject = serde_json::json!({ "bot": bot.id }).to_string();
+    let tab = tab.map(crate::module::ScreenAction::without_args);
     crate::module::show_tile_beside(state, "bots", "page", Some(&subject), beside, tab, tx)
         .map(|_| ())
 }

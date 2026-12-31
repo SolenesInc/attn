@@ -5,6 +5,7 @@ use attn_protocol::go_values::FEATURES;
 use super::{Icon, Look, Pick, Row};
 use crate::action::{Resize, Stacking};
 use crate::desktop::{FocusStyle, TileLook};
+use crate::module::offered::Offer;
 use crate::setting;
 use crate::sidebar::{model, queue, width};
 use crate::{Action, State};
@@ -28,6 +29,8 @@ pub(crate) struct Command {
     search_only: bool,
     action: Action,
     shortcut: Option<Action>,
+    icon: Option<Icon>,
+    aside: Option<String>,
 }
 
 impl Command {
@@ -40,6 +43,8 @@ impl Command {
             pinned: false,
             search_only: false,
             shortcut: None,
+            icon: icon_of(id),
+            aside: None,
             action,
         }
     }
@@ -51,6 +56,11 @@ impl Command {
 
     fn shortcut(mut self, action: Option<Action>) -> Command {
         self.shortcut = action;
+        self
+    }
+
+    fn aside(mut self, said: Option<String>) -> Command {
+        self.aside = said;
         self
     }
 
@@ -550,20 +560,34 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
         .describe("Dock an editor beside your terminals, opened on any folder")
         .shortcut(Some(Action::NotebookOpenTile)),
     );
+    let offers = crate::module::offered::offers(facts);
     for screen in crate::module::screens(facts) {
-        if screen.opens_alone_in_a_tile() && facts.current_desktop().is_some() {
+        let is_opened_by = |offer: &Offer| {
+            offer.module == screen.module && offer.command.screen.as_ref() == Some(&screen.name)
+        };
+        if screen.opens_alone_in_a_tile()
+            && facts.current_desktop().is_some()
+            && !offers.iter().any(is_opened_by)
+        {
+            let source = &facts.modules[&screen.module];
             commands.push(
                 Command::new(
                     &format!("module-tile-{}", screen.named()),
-                    &format!("Show {} in a tile", screen.title),
-                    &["module", "screen", "tile", "dock", &screen.module, &screen.name],
+                    &format!("Open {}", screen.title),
+                    &[
+                        "module",
+                        "tile",
+                        &screen.module,
+                        &source.title,
+                        &screen.name,
+                    ],
                     Action::ShowModuleScreen {
                         module: screen.module.clone(),
                         screen: screen.name.clone(),
                         subject: None,
                     },
                 )
-                .describe("Put the module's screen in a tile on this desktop, or go to the tile that shows it"),
+                .aside((!source.built_in).then(|| "Module".to_owned())),
             );
         }
         if screen.place == attn_protocol::ModulePlace::Sidebar
@@ -600,24 +624,13 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
         }
     }
     commands.extend(shelf_commands(facts));
-    for offer in crate::module::offered::offers(facts) {
-        let acted = crate::module::offered::acted(state, &offer.module);
-        let described = match &acted {
-            Some(acted) if acted.active => format!("{}, in the active tile", offer.module_title),
-            Some(_) => format!("{}, in its tile on this desktop", offer.module_title),
-            None => offer.module_title.clone(),
-        };
-        let command = Command::new(
-            &format!("module-command-{}/{}", offer.module, offer.command),
-            &offer.title,
-            &["module", "command", &offer.module, &offer.module_title],
-            offer.action,
-        )
-        .describe(&described);
-        commands.push(match acted.is_some_and(|acted| acted.active) {
-            true => command.pin(),
-            false => command,
-        });
+    for offer in offers {
+        if offer.command.screen.is_some() && facts.current_desktop().is_none() {
+            continue;
+        }
+        let command = module_command(&offer);
+        let active = crate::module::offered::acted(state, &offer.module).is_some_and(|a| a.active);
+        commands.push(if active { command.pin() } else { command });
     }
     if crate::module::enabled(facts) {
         for (module, source) in &*facts.modules {
@@ -1120,6 +1133,8 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
             search_only: false,
             action: Action::SessionPriority,
             shortcut: None,
+            icon: Some(Icon::Attention),
+            aside: None,
         });
         commands.push(
             Command::new(
@@ -1272,6 +1287,30 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
         );
     }
     commands
+}
+
+fn module_command(offer: &Offer) -> Command {
+    let declared = &offer.command;
+    let own = ["module", "command", &offer.module, &offer.module_title];
+    let search = declared.search.iter().flatten().map(String::as_str);
+    let command = Command {
+        icon: Some(Icon::declared(declared.icon.as_deref())),
+        ..Command::new(
+            &module_command_id(&offer.module, &declared.name),
+            &declared.title,
+            &own.into_iter().chain(search).collect::<Vec<_>>(),
+            offer.action.clone(),
+        )
+    }
+    .aside((!offer.built_in).then(|| offer.module_title.clone()));
+    match &declared.description {
+        Some(description) => command.describe(description),
+        None => command,
+    }
+}
+
+pub(super) fn module_command_id(module: &str, command: &str) -> String {
+    format!("module-command-{module}/{command}")
 }
 
 /// Which module screen the title bar shows as its shelf, in either flow. A pick can be taken back
@@ -1515,8 +1554,9 @@ pub(crate) fn ranked(state: &State, query: &str, history: &[CommandUsage]) -> Ve
         .map(|(_, c)| Row {
             key: format!("command:{}", c.id),
             look: Look::Command {
-                icon: icon_of(&c.id),
+                icon: c.icon,
                 description: c.description,
+                aside: c.aside,
                 shortcut: super::keycaps_of(state, c.shortcut.as_ref().unwrap_or(&c.action)),
             },
             label: c.title,

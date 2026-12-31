@@ -169,7 +169,8 @@ impl Phone {
             return;
         }
         if let Some(action) = self.act.take() {
-            self.scripts.act(&(), &action, tx);
+            self.scripts
+                .act(&(), &action, Data::Map(Default::default()), tx);
             tx.wake_after(Duration::ZERO);
         }
     }

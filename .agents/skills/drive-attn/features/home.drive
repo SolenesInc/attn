@@ -494,13 +494,13 @@ drive "Home's modules open in tiles on another desktop, at most once each"
   setting modules_enabled true
   press "sidebar.session.$A"
   onscreen "$A"
-  pick "show attn in a tile" module-tile-about/attn
+  pick "open attn" module-tile-about/attn
   desktop_holds "$FIRST" 'index("tile-module-about-attn") != null'
-  pick "show sessions: home in a tile" module-tile-sessions/home
+  pick "open sessions: home" module-tile-sessions/home
   desktop_holds "$FIRST" 'index("tile-module-sessions-home") != null'
   press "sidebar.session.$A"
   onscreen "$A"
-  pick "show sessions: home in a tile" module-tile-sessions/home
+  pick "open sessions: home" module-tile-sessions/home
   state window '.keyboard.pane == "tile-module-sessions-home"'
   desktop_holds "$FIRST" 'map(select(. == "tile-module-sessions-home")) | length == 1'
   press "sidebar.tile.$FIRST.tile-module-about-attn"
@@ -508,7 +508,7 @@ drive "Home's modules open in tiles on another desktop, at most once each"
   shows settings-dialog
   key escape
   hides settings-dialog
-  pick "show pull requests in a tile" module-tile-pull-requests/pull-requests
+  pick "open pull requests" module-tile-pull-requests/pull-requests
   desktop_holds "$FIRST" 'index("tile-module-pull-requests-pull-requests") != null'
   for tile in about-attn sessions-home pull-requests-pull-requests; do
     close_tile "$FIRST" "$tile"

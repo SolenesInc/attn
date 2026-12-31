@@ -111,7 +111,7 @@ fn keymap(state: &State) -> Keymap {
 
 /// What the editor calls an action: a module's command by the title its module gives it.
 fn title_of(state: &State, action: &Action) -> String {
-    offer_of(state, action).map_or_else(|| action.label().to_owned(), |offer| offer.title)
+    offer_of(state, action).map_or_else(|| action.label().to_owned(), |offer| offer.command.title)
 }
 
 /// What a sentence calls an action: a module's command with its module's title too.

@@ -636,7 +636,7 @@ fn a_screen_the_home_opens_draws_in_its_tile_and_leaves_the_keyboard_and_the_pal
     );
 
     press(&mut world, Action::UiCommandPalette);
-    world.gesture(|app| app.type_text("Show Reply in a tile"));
+    world.gesture(|app| app.type_text("Open Reply"));
     world.gesture(|app| app.press("enter"));
     world.settle();
     world.gesture(|app| app.press("down"));
@@ -1996,7 +1996,7 @@ fn offered(world: &mut World) -> Vec<String> {
         .daemon
         .on("get_command_usage", |r| super::palette::history(r, vec![]));
     world.gesture(|app| app.key(super::sidebar::chord(Action::UiCommandPalette)));
-    world.gesture(|app| app.type_text("in a tile"));
+    world.gesture(|app| app.type_text("module tile"));
     let titles = super::palette::titles(world);
     world.gesture(|app| app.press("escape"));
     titles
@@ -2027,9 +2027,9 @@ fn a_module_screens_tile_and_palette_command_carry_the_modules_title() {
         "the palette offers a screen that shows nothing without a file: {titles:?}"
     );
     for want in [
-        "Show Glance: Inbox in a tile",
-        "Show Glance: Unread list in a tile",
-        "Show Scratch pad in a tile",
+        "Open Glance: Inbox",
+        "Open Glance: Unread list",
+        "Open Scratch pad",
     ] {
         assert!(
             titles.iter().any(|t| t == want),

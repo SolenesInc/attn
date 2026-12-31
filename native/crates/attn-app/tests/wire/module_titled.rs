@@ -68,7 +68,12 @@ fn started(daemon: Daemon) -> World {
     world
 }
 
-fn ended(request: &Request, outcome: &str, reason: Option<&str>, result: Option<Value>) -> Value {
+pub(super) fn ended(
+    request: &Request,
+    outcome: &str,
+    reason: Option<&str>,
+    result: Option<Value>,
+) -> Value {
     message(RunModuleCommandResultEvent {
         request_id: request["request_id"].as_str().map(str::to_owned),
         success: true,
@@ -99,7 +104,12 @@ fn press(world: &mut World, spec: &str) {
     world.settle();
 }
 
-fn selected(world: &mut World, profile: &str, settings: BTreeMap<String, String>) {
+pub(super) fn selected(
+    world: &mut World,
+    profile: &str,
+    settings: BTreeMap<String, String>,
+    module: ModuleSourceEvent,
+) {
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
             id: profile.into(),
@@ -121,7 +131,7 @@ fn selected(world: &mut World, profile: &str, settings: BTreeMap<String, String>
         settings: Some(settings),
         ..SettingsUpdatedMessage::new()
     });
-    world.daemon.emit(tables(profile, "Count the pages"));
+    world.daemon.emit(module);
     world.settle();
 }
 
@@ -267,7 +277,8 @@ fn a_command_and_its_key_stay_in_their_profile_even_with_the_palette_open() {
     assert!(palette::titles(&world).contains(&"Count the rows".to_owned()));
 
     settings.insert("module.keys".into(), keys("p").to_string());
-    selected(&mut world, "home", settings);
+    let theirs = tables("home", "Count the pages");
+    selected(&mut world, "home", settings, theirs);
     assert!(!palette::titles(&world).contains(&"Count the rows".to_owned()));
     world.gesture(|app| app.press("enter"));
     world.settle();

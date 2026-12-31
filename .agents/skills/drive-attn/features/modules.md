@@ -3,11 +3,12 @@
 Modules let you and your agents change what attn shows without building attn. Each module, declared by `module.toml`, adds screens to attn over attn's own data and the data that the module keeps. A Luau script draws a screen, or a module program fills a surface. A module screen can fill the sidebar, stand in the title bar or on the title bar's shelf, open in a tile, or appear as a card in a chat. This card also covers surfaces, which are the forms, tables, and steps that an agent draws beside its session for one task. Modules and surfaces are experimental, and both need `modules_enabled`.
 
 - **People:**
-  - From the palette, people can put a module screen in the sidebar, in a tile, or on the shelf, and switch back to attn's own sidebar or shelf. The sidebar and shelf choices are the settings `sidebar.screen` and `shelf.screen`.
+  - From the palette, people can open a module screen in a tile, put one in the sidebar or on the shelf, and switch back to attn's own sidebar or shelf. The sidebar and shelf choices are the settings `sidebar.screen` and `shelf.screen`.
   - The palette also reloads a folder module (`module-reload-<module>`) or updates a Git module (`module-update-<module>`), sorting to the top when its tile is active and reporting the outcome in a notice. Modules running as built-in or from a plugin, or with no recorded source, offer neither.
   - A module screen for the title bar appears as soon as its module runs, with nothing to choose. Only a screen in the middle of the title bar waits for the conditions under "Title bar" below.
-  - Any module command that has a title and needs no arguments appears in the palette, and people can give that command a shortcut ([shortcuts.md](shortcuts.md)). After the command runs, a notice says how it ended.
-  - People can scaffold a starter module folder with `attn module new` without registering it until `attn module install`.
+  - A module command with a title is a palette row (`module-command-<module>/<command>`) when it needs no arguments or has `ask`, and the user can give it a shortcut ([shortcuts.md](shortcuts.md)). It runs a program, opens a screen with the command, or saves an item to the module's data.
+  - `ask` turns the palette into the command's question, also from its shortcut.
+  - A `tile` or `sidebar` screen that no command opens has the row "Open <title>" (`module-tile-<module>/<screen>`).
   - When an agent opens a surface, the surface appears in a tile beside that agent's session. What the user sends from the surface arrives in that session as a message from the user.
   - When an ask links to a surface or to a file that a module screen opens, pressing the link shows that surface or file beside the question in the Asks panel ([asks.md](asks.md)).
   - `drawing.open`, the launcher and the Notebook's files pane open or make a board. The pane and the Board's menu rename and delete it.
@@ -29,7 +30,7 @@ Modules let you and your agents change what attn shows without building attn. Ea
 | `draw` | `board`, titled "Board", is a canvas on which the user and agents draw together. A board has pages, and its message to an agent names the one on screen. | With `modules_enabled` and `board_enabled`. |
 | `video` | `player` plays MP4, MOV, and M4V files in a tile, or beside the ask that links to the file. | With `modules_enabled`, on macOS. |
 
-The repository also holds example modules that you can install with `attn module install examples/modules/<name>`. The `files` and `table` examples open files. The `board`, `game`, `motion`, and `paint` examples draw on a canvas, and `kanban` is a surface that a program draws. Installing a new module also starts its programs.
+The repository also holds example modules that you can install with `attn module install examples/modules/<name>`. Installing a new module also starts its programs.
 
 ## Differs
 

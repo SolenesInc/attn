@@ -1,7 +1,9 @@
 mod agents;
+mod asking;
 pub(crate) mod commands;
 mod view;
 
+pub(crate) use asking::ask;
 pub(crate) use view::{Place, row_face};
 
 use attn_protocol::{
@@ -50,6 +52,7 @@ pub struct Search {
     snoozing: Option<Snoozing>,
     moving: Option<Moving>,
     routing: Option<Routing>,
+    asking: Option<asking::Asking>,
 }
 
 #[derive(Default)]
@@ -89,7 +92,7 @@ impl Row {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) enum Icon {
     Context,
     Attention,
@@ -104,11 +107,14 @@ pub(crate) enum Icon {
     ChiefSetup,
     ChiefStart,
     ChiefClose,
+    OfModule(&'static rune::Icon),
 }
 
 impl Icon {
-    pub(crate) fn word(self) -> &'static str {
-        match self {
+    /// A module's icon has no word: the row's title says what the command does.
+    pub(crate) fn word(self) -> Option<&'static str> {
+        Some(match self {
+            Icon::OfModule(_) => return None,
             Icon::Context => "Context",
             Icon::Attention => "Attention",
             Icon::Keys => "Keys",
@@ -120,7 +126,13 @@ impl Icon {
             Icon::Automations => "Automations",
             Icon::Editor => "Editor",
             Icon::ChiefSetup | Icon::ChiefStart | Icon::ChiefClose => "Chief",
-        }
+        })
+    }
+
+    /// The icon a module names for its command, or the one of a row that names none.
+    fn declared(name: Option<&str>) -> Icon {
+        name.and_then(attn_ui::icon::named)
+            .map_or(Icon::Context, Icon::OfModule)
     }
 
     pub(crate) fn glyph(self) -> attn_ui::Glyph {
@@ -139,6 +151,7 @@ impl Icon {
             Icon::ChiefSetup => (&icon::CHIEF).into(),
             Icon::ChiefStart => glyph::SUNRISE.into(),
             Icon::ChiefClose => (&icon::MOON).into(),
+            Icon::OfModule(icon) => icon.into(),
         }
     }
 }
@@ -172,6 +185,7 @@ pub(crate) enum Look {
     Command {
         icon: Option<Icon>,
         description: Option<String>,
+        aside: Option<String>,
         shortcut: Option<Vec<String>>,
     },
     Agent {
@@ -218,6 +232,7 @@ enum Pick {
     Snooze(Choice),
     MoveToDesktop(Option<String>),
     Route(Option<String>),
+    Answer(asking::Answer),
 }
 
 pub(crate) enum Mode {
@@ -226,6 +241,7 @@ pub(crate) enum Mode {
     Snooze { name: String },
     MoveToDesktop { name: String, from_commands: bool },
     Route { name: String },
+    Ask(asking::Question),
 }
 
 pub(crate) struct Listing {
@@ -253,13 +269,18 @@ pub(crate) fn open(state: &mut State, wanted: Face, tx: &mut Tx) {
         return;
     }
     if is_open(state) {
-        if state.window.search.routing.take().is_some() {
+        let asking = state.window.search.asking.take();
+        if state.window.search.routing.take().is_some() || asking.is_some() {
             let search = &mut state.window.search;
             search.query = at_end(match wanted {
                 Face::Commands => ">".to_owned(),
                 Face::Agents => String::new(),
             });
             search.highlight = None;
+            if wanted == Face::Commands && asking.is_some_and(|a| !a.is_from_commands()) {
+                search.opening += 1;
+                ask_history(state, tx);
+            }
             return;
         }
         if let Some(moving) = state.window.search.moving.take() {
@@ -306,6 +327,7 @@ pub(crate) fn open(state: &mut State, wanted: Face, tx: &mut Tx) {
     search.snoozing = None;
     search.moving = None;
     search.routing = None;
+    search.asking = None;
     search.opening += 1;
     ask_history(state, tx);
     tx.focus_and_reveal(FIELD, false);
@@ -345,6 +367,7 @@ fn choose_destination(state: &mut State, moving: Moving, tx: &mut Tx) {
     }
     search.snoozing = None;
     search.routing = None;
+    search.asking = None;
     search.moving = Some(moving);
     attn_ui::finder::reveal(tx, view::LIST, None);
     tx.focus_and_reveal(FIELD, false);
@@ -471,6 +494,7 @@ fn clear_search_modes(state: &mut State) {
     state.window.search.snoozing = None;
     state.window.search.moving = None;
     state.window.search.routing = None;
+    state.window.search.asking = None;
 }
 
 fn is_open(state: &State) -> bool {
@@ -650,6 +674,9 @@ pub(crate) fn listing(state: &State) -> Listing {
             loading: false,
         };
     }
+    if let Some(listing) = asking::listing(state) {
+        return listing;
+    }
     let query = &search.query.text;
     match face(query) {
         Face::Agents => {
@@ -743,6 +770,10 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             }
             Mode::Route { .. } => {
                 leave_route(state);
+                return true;
+            }
+            Mode::Ask(question) if question.from_commands => {
+                asking::leave(state);
                 return true;
             }
             _ => {}
@@ -849,6 +880,9 @@ pub(crate) fn follow(state: &mut State) {
     if move_gone {
         leave_move(state);
     }
+    if state.window.search.asking.is_some() && asking::asked(state).is_none() {
+        asking::leave(state);
+    }
 }
 
 pub(crate) fn pointed(state: &mut State, key: &str, at: (f32, f32)) {
@@ -893,6 +927,7 @@ fn pick(state: &mut State, row: Row, tx: &mut Tx) {
             route(state, picked.session, routing, tx);
             return;
         }
+        Some(Pick::Answer(answer)) => return asking::answer(state, answer, tx),
         Some(Pick::Tab { page, id, index }) => {
             state.window.search.tile = None;
             leave_for_action(state);
@@ -922,6 +957,16 @@ fn pick(state: &mut State, row: Row, tx: &mut Tx) {
                 },
                 tx,
             );
+            return;
+        }
+        Some(Pick::Command {
+            id,
+            action: Action::RunModuleCommand {
+                module, command, ..
+            },
+        }) if asking::asks(state, &module, &command) => {
+            record(state, id, tx);
+            asking::ask_from_commands(state, &module, &command, tx);
             return;
         }
         Some(Pick::Command { id, action }) => {
@@ -1032,6 +1077,7 @@ pub(crate) fn badge(state: &State, mode: &Mode) -> Option<String> {
         Mode::Commands => Action::UiCommandPalette,
         Mode::Agents | Mode::Snooze { .. } => Action::UiActionMenu,
         Mode::MoveToDesktop { .. } | Mode::Route { .. } => return None,
+        Mode::Ask(question) => return Some(question.title.clone()),
     };
     label_of(state, &action)
 }

@@ -26,11 +26,12 @@ use attn_protocol::{
     GetRepoInfoResultMessage, Harness, HarnessModel, HarnessModelsResultMessage,
     InitialStateMessage, InstallCodexUpdateResultMessage, LaunchDesktopResultMessage,
     LaunchDesktopSetting, LaunchStep, MachineAgents, MachineCapacity, MachineDisk, MachineReading,
-    MachineVitals, MachinesReadResultMessage, ModuleScreen, ModuleSourceEvent, Notification,
-    NotificationListResultMessage, OutpostInfo, OutpostUpdate, PR, PartyView, PhoneLink,
-    PhonesUpdatedMessage, Profile, RateLimitedMessage, RecentFilesResultMessage, RecentLocation,
-    RecentLocationsResultMessage, RecordCommandUsageResultMessage, RefreshPRsResultMessage,
-    RepoInfo, RepositoriesReadResultMessage, Repository, RepositoryCheckout, RepositoryPlace,
+    MachineVitals, MachinesReadResultMessage, ModuleAsk, ModuleItemList, ModulePersonCommand,
+    ModuleScreen, ModuleSourceEvent, Notification, NotificationListResultMessage, OutpostInfo,
+    OutpostUpdate, PR, PartyView, PhoneLink, PhonesUpdatedMessage, Profile, RateLimitedMessage,
+    RecentFilesResultMessage, RecentLocation, RecentLocationsResultMessage,
+    RecordCommandUsageResultMessage, RefreshPRsResultMessage, RepoInfo,
+    RepositoriesReadResultMessage, Repository, RepositoryCheckout, RepositoryPlace,
     ResolveSessionsResultMessage, ResolvedSession, ReviewBundle, ReviewFile, ReviewFlow,
     ReviewFlowGroup, ReviewFlowMessage, ReviewFlowParticipant, ReviewNotShown, ReviewNote,
     ReviewRow, ReviewStop, Seed, SeedAnswer, SeedCheck, SeedContinuation, SeedDocument,
@@ -3160,6 +3161,142 @@ fn palette_no_match(dark: bool) {
     press(&mut world, Action::UiCommandPalette);
     world.gesture(|app| app.type_text("nothing matches this"));
     snap(&mut world, "palette-no-match", dark);
+}
+
+/// The rows of three modules in the palette, and the questions some of them ask.
+fn module_rows(dark: bool) {
+    let asks = |words: &str, arg: &str, optional: bool, list: Option<ModuleItemList>| {
+        Some(ModuleAsk {
+            words: words.into(),
+            arg: arg.into(),
+            optional,
+            list,
+        })
+    };
+    let command = |name: &str, title: &str, description: &str, icon: &str| ModulePersonCommand {
+        name: name.into(),
+        title: title.into(),
+        description: Some(description.into()),
+        icon: Some(icon.into()),
+        ..ModulePersonCommand::default()
+    };
+    let listed = |data: &str| {
+        Some(ModuleItemList {
+            data: data.into(),
+            title: "name".into(),
+            newest: Some("used".into()),
+        })
+    };
+    let loaded = |module: &str,
+                  title: &str,
+                  screen: &str,
+                  commands: Vec<ModulePersonCommand>,
+                  data: Value| {
+        let blank = "return { render = function() end }".to_owned();
+        let files = BTreeMap::from([(format!("{screen}.luau"), blank)]);
+        let mut loaded = message(ModuleSourceEvent {
+            title: title.into(),
+            version: 1,
+            commands,
+            ..built_in_screen(module, screen, files)
+        });
+        loaded["built_in"] = json!(false);
+        loaded["data"] = data;
+        loaded["programs"] = json!([]);
+        loaded
+    };
+    let modules = [
+        loaded(
+            "quick-notes",
+            "Quick notes",
+            "notes",
+            vec![
+                ModulePersonCommand {
+                    screen: Some("notes".into()),
+                    ..command(
+                        "open",
+                        "Open quick notes",
+                        "Everything you wrote down, newest first",
+                        "notebook",
+                    )
+                },
+                ModulePersonCommand {
+                    data: Some("notes".into()),
+                    ask: asks("Write a note", "text", false, None),
+                    ..command(
+                        "add",
+                        "Add a quick note",
+                        "Write it here without opening a tile",
+                        "pencil",
+                    )
+                },
+            ],
+            json!({}),
+        ),
+        loaded(
+            "ascii",
+            "ASCII art",
+            "canvas",
+            vec![
+                ModulePersonCommand {
+                    screen: Some("canvas".into()),
+                    ask: asks("Find a drawing", "drawing", false, listed("drawings")),
+                    new: Some("new".into()),
+                    ..command(
+                        "open",
+                        "Open a drawing",
+                        "Your ASCII drawings, the last one opened first",
+                        "pencil",
+                    )
+                },
+                ModulePersonCommand {
+                    screen: Some("canvas".into()),
+                    ask: asks("Drawing name", "name", true, None),
+                    ..command("new", "New drawing", "An empty ASCII canvas", "pencil")
+                },
+            ],
+            json!({"drawings": {
+                "whale": {"name": "Whale", "used": "2026-11-12T03:00:00Z"},
+                "banner": {"name": "Release banner", "used": "2026-11-09T07:00:00Z"},
+                "cat": {"name": "Sleeping cat", "used": "2026-10-24T10:00:00Z"}}}),
+        ),
+        loaded("pomodoro", "Pomodoro", "timer", Vec::new(), json!({})),
+    ];
+    let open = |query: &str| {
+        let mut world = with_document(dark);
+        let mut settings = settings(dark).unwrap_or_default();
+        settings.insert("modules_enabled".into(), "true".into());
+        world.daemon.emit(SettingsUpdatedMessage {
+            settings: Some(settings),
+            ..SettingsUpdatedMessage::new()
+        });
+        world
+            .daemon
+            .emit(json!({"event": "module_sources", "profile_id": PROFILE, "modules": modules}));
+        world.settle();
+        press(&mut world, Action::UiCommandPalette);
+        world.gesture(|app| app.type_text(query));
+        world.settle();
+        world
+    };
+    for (query, name) in [
+        ("quick", "quick-notes"),
+        ("ascii", "ascii"),
+        ("pomo", "nothing-declared"),
+    ] {
+        snap(&mut open(query), &format!("palette-module-{name}"), dark);
+    }
+    for (query, typed, name) in [
+        ("add a quick", "Buy milk before Friday", "text"),
+        ("open a drawing", "", "item"),
+        ("open a drawing", "whale", "item-typed"),
+    ] {
+        let mut world = open(query);
+        world.gesture(|app| app.press("enter"));
+        world.gesture(|app| app.type_text(typed));
+        world.settle();
+        snap(&mut world, &format!("palette-asks-{name}"), dark);
+    }
 }
 
 fn opener(dark: bool) {
@@ -15938,6 +16075,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("close_desktop", || close_desktop(dark));
         scene("palette", || palette(dark));
         scene("palette_no_match", || palette_no_match(dark));
+        scene("module_rows", || module_rows(dark));
         scene("opener", || opener(dark));
         scene("opener_outposts", || opener_outposts(dark, false));
         scene("opener_outpost_scope", || opener_outposts(dark, true));
