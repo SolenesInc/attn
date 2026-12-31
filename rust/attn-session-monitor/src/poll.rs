@@ -55,6 +55,7 @@ fn arm(host: &dyn Host, due: mpsc::Sender<oneshot::Sender<()>>) -> FuncTimer {
             Box::pin(async move {
                 let (done, passed) = oneshot::channel();
                 if due.send(done).await.is_ok() {
+                    drop(due);
                     let _ = passed.await;
                 }
             })
