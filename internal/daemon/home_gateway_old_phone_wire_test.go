@@ -142,6 +142,8 @@ var oldPhoneSteps = []oldPhoneStep{
 	{54, `{"cmd":"chat_file_bring","session_id":"$session","attachment_id":"6f9619ff-8b86-4d01-b42d-00cf4fc964fb","request_id":"chat-file-bring"}`, []string{"chat_file_bring_result"}},
 	{58, `{"cmd":"chat_dismiss_failure","session_id":"$session","request_id":"chat-dismiss-failure"}`, []string{"chat_result"}},
 	{59, `{"cmd":"harness_logo","hash":"no-such-logo","request_id":"harness-logo"}`, []string{"harness_logo_result"}},
+	{60, `{"cmd":"plan_get","plan":{"seed_id":"$seed"},"request_id":"plan"}`, []string{"plan_read"}},
+	{60, `{"cmd":"plan_review_send","id":"review-1","plan":{"note":"start.md"},"text":"# Start\n","marks":[{"id":"mark-1","kind":"change","quote":"Start","line":1,"text":"Say why."}],"request_id":"plan-review"}`, []string{"plan_review_send_result"}},
 	{13, `{"cmd":"plant_seed_from_the_future","request_id":"future"}`, []string{"unserved"}},
 }
 
