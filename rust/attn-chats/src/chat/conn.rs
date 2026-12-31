@@ -263,7 +263,7 @@ impl Step {
     }
 
     pub fn hold_inputs(&mut self, inputs: Vec<String>) {
-        self.batch.holding = inputs;
+        self.batch.holding = Some(inputs);
     }
 
     pub async fn stored_input(&self, id: &str, due: &[Input]) -> Option<Input> {
@@ -646,7 +646,10 @@ impl Conn {
             journal_ended: self.agent.journal(),
             ..Batch::default()
         };
-        task.commit(batch, Next::GoOn(offset)).await?;
+        let committed = task.commit_step(batch, Next::GoOn(offset)).await?;
+        if committed.returned_words {
+            self.chat.return_unread().await;
+        }
         self.agent.cleanup().await
     }
 
@@ -760,6 +763,7 @@ impl Conn {
         });
         (batch.passed, batch.answered) = (passed, std::mem::take(&mut step.answered));
         if !ended {
+            batch.holding.get_or_insert_with(Vec::new);
             let still = step.still();
             if step.head.ending.is_none() && batch.ending.is_none() && self.chat.has_rested(&still)
             {

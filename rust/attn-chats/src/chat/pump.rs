@@ -92,7 +92,17 @@ pub async fn pump(
     if of.turn().1.holds_back() {
         stored.clear();
     }
-    let unanswered = stored.iter().any(|input| opts.waits_for(input));
+    let unanswered = stored.iter().any(|input| opts.waits_for(input))
+        || (!opts.unanswered.is_empty()
+            && of
+                .turn()
+                .1
+                .chat
+                .log()
+                .stored()
+                .await?
+                .iter()
+                .any(|input| opts.waits_for(input)));
     if opts.active_turn {
         if cancel(of, stored).await? || of.turn().0.stopped {
             return Ok(());

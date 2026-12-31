@@ -604,6 +604,7 @@ impl Chat {
                 ..Batch::default()
             };
             self.log.commit(gone).await?;
+            self.return_unread().await;
             return Ok(false);
         }
         let running = match agent.pids().await {

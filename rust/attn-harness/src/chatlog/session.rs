@@ -397,6 +397,7 @@ struct InputPlace {
     prompt: String,
     compact_open: bool,
     goes_back: bool,
+    comes_back: bool,
     owes_ring: bool,
     owes_words: bool,
     bot_told: BotTold,
@@ -410,6 +411,7 @@ impl InputPlace {
             prompt: row.prompt.clone(),
             compact_open: row.compact_open,
             goes_back: row.input.go_back.is_some(),
+            comes_back: row.input.comes_back,
             owes_ring: row.input.ring.is_some() && !row.ring_settled,
             owes_words: row.owes_words,
             bot_told: BotTold {

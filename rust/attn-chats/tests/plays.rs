@@ -1221,6 +1221,186 @@ async fn in_doubt_attnx_failed_run_with_background_keeps_agent_and_steer_waiting
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn in_doubt_attnx_failed_run_with_background_returns_steer_when_unanswered() {
+    let mut stage = Stage::new("attnx", None);
+    play::in_doubt_steers::attnx_failed_run_with_background_returns_steer_when_unanswered(
+        &mut stage, false,
+    )
+    .await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn in_doubt_attnx_failed_run_with_background_returns_steer_when_unanswered_after_restart() {
+    let mut stage = Stage::new("attnx", None);
+    play::in_doubt_steers::attnx_failed_run_with_background_returns_steer_when_unanswered(
+        &mut stage, true,
+    )
+    .await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn in_doubt_attnx_failed_run_with_background_returns_steer_when_agent_exits() {
+    let mut stage = Stage::new("attnx", None);
+    play::in_doubt_steers::attnx_failed_run_with_background_returns_steer_when_agent_exits(
+        &mut stage, false,
+    )
+    .await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn in_doubt_attnx_failed_run_with_background_returns_steer_when_agent_exits_after_restart() {
+    let mut stage = Stage::new("attnx", None);
+    play::in_doubt_steers::attnx_failed_run_with_background_returns_steer_when_agent_exits(
+        &mut stage, true,
+    )
+    .await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn in_doubt_claude_failed_run_with_background_returns_steer_when_cancelled() {
+    let mut stage = Stage::new("claude", None);
+    play::in_doubt_steers::claude_failed_run_with_background_returns_steer_when_cancelled(
+        &mut stage, false,
+    )
+    .await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn in_doubt_claude_failed_run_with_background_returns_steer_when_cancelled_after_restart() {
+    let mut stage = Stage::new("claude", None);
+    play::in_doubt_steers::claude_failed_run_with_background_returns_steer_when_cancelled(
+        &mut stage, true,
+    )
+    .await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn in_doubt_claude_failed_run_with_background_returns_steer_when_agent_exits() {
+    let mut stage = Stage::new("claude", None);
+    play::in_doubt_steers::claude_failed_run_with_background_returns_steer_when_agent_exits(
+        &mut stage, false,
+    )
+    .await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn in_doubt_claude_failed_run_with_background_returns_steer_when_agent_exits_after_restart() {
+    let mut stage = Stage::new("claude", None);
+    play::in_doubt_steers::claude_failed_run_with_background_returns_steer_when_agent_exits(
+        &mut stage, true,
+    )
+    .await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn in_doubt_claude_failed_run_background_ends_first_keeps_steer_held_until_taken() {
+    let mut stage = Stage::new("claude", None);
+    play::in_doubt_steers::claude_failed_run_background_ends_first_keeps_steer_held_until_taken(
+        &mut stage, false,
+    )
+    .await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn in_doubt_claude_failed_run_background_ends_first_keeps_steer_held_across_restart() {
+    let mut stage = Stage::new("claude", None);
+    play::in_doubt_steers::claude_failed_run_background_ends_first_keeps_steer_held_until_taken(
+        &mut stage, true,
+    )
+    .await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn in_doubt_attnx_failed_run_background_ends_first_keeps_steer_held_until_taken() {
+    let mut stage = Stage::new("attnx", None);
+    play::in_doubt_steers::attnx_failed_run_background_ends_first_keeps_steer_held_until_taken(
+        &mut stage, false,
+    )
+    .await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn in_doubt_attnx_failed_run_background_ends_first_keeps_steer_held_across_restart() {
+    let mut stage = Stage::new("attnx", None);
+    play::in_doubt_steers::attnx_failed_run_background_ends_first_keeps_steer_held_until_taken(
+        &mut stage, true,
+    )
+    .await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn in_doubt_claude_failed_run_with_background_keeps_bot_steer_stored_when_cancelled() {
+    let mut stage = Stage::new("claude", None);
+    play::in_doubt_steers::claude_failed_run_with_background_keeps_bot_steer_stored_when_cancelled(
+        &mut stage,
+    )
+    .await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn in_doubt_attnx_failed_run_with_background_keeps_bot_steer_stored_when_agent_exits() {
+    let mut stage = Stage::new("attnx", None);
+    play::in_doubt_steers::attnx_failed_run_with_background_keeps_bot_steer_stored_when_agent_exits(
+        &mut stage,
+    )
+    .await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn in_doubt_attnx_new_message_while_steer_in_doubt_returns_steer_when_unanswered() {
+    let mut stage = Stage::new("attnx", None);
+    play::in_doubt_steers::attnx_new_message_while_steer_in_doubt_returns_steer_when_unanswered(
+        &mut stage,
+    )
+    .await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn in_doubt_attnx_new_message_while_steer_in_doubt_returns_steer_when_agent_exits() {
+    let mut stage = Stage::new("attnx", None);
+    play::in_doubt_steers::attnx_new_message_while_steer_in_doubt_returns_steer_when_agent_exits(
+        &mut stage,
+    )
+    .await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn in_doubt_claude_new_message_while_steer_in_doubt_returns_steer_when_cancelled() {
+    let mut stage = Stage::new("claude", None);
+    play::in_doubt_steers::claude_new_message_while_steer_in_doubt_returns_steer_when_cancelled(
+        &mut stage,
+    )
+    .await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn in_doubt_claude_new_message_while_steer_in_doubt_returns_steer_when_agent_exits() {
+    let mut stage = Stage::new("claude", None);
+    play::in_doubt_steers::claude_new_message_while_steer_in_doubt_returns_steer_when_agent_exits(
+        &mut stage,
+    )
+    .await;
+    stage.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn in_doubt_attnx_dead_process_that_took_steer_starts_no_run_and_sends_followup() {
     let mut stage = Stage::new("attnx", None);
     play::in_doubt_steers::attnx_dead_process_that_took_steer_starts_no_run_and_sends_followup(

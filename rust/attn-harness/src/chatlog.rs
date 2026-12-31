@@ -507,8 +507,8 @@ pub struct Batch {
     pub undone: bool,
     /// Client request admitted (and optionally settled) in this commit.
     pub request: Option<AdmitRequest>,
-    /// Stored inputs currently held by an agent kept running for background work. Not persisted.
-    pub holding: Vec<String>,
+    /// Stored inputs currently held by the agent, when this commit speaks for it. Not persisted.
+    pub holding: Option<Vec<String>>,
 }
 
 #[derive(Clone, Debug)]

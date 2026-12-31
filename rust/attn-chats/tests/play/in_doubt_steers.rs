@@ -92,6 +92,19 @@ fn returned_words(stage: &Stage) -> Vec<String> {
         .collect()
 }
 
+fn all_returned_words(stage: &Stage) -> Vec<String> {
+    stage
+        .steps
+        .iter()
+        .chain(std::iter::once(&stage.step))
+        .flat_map(|step| step.said.iter())
+        .filter_map(|said| serde_json::from_str::<Value>(said).ok())
+        .filter(|said| said[0] == "unread")
+        .flat_map(|said| said[2].as_array().cloned().unwrap_or_default())
+        .filter_map(|message| message["text"].as_str().map(str::to_owned))
+        .collect()
+}
+
 fn waits_for_end(stage: &Stage) -> bool {
     stage
         .timers()
@@ -154,109 +167,7 @@ fn claude_answered() -> Value {
 }
 
 async fn claude_running_with_steer(stage: &mut Stage, with_background: bool) -> String {
-    stage.sees_rests = true;
-    stage.start().await;
-    stage
-        .tell(json!({"do": "launch", "harness": "claude", "reason": "start"}))
-        .await;
-    stage
-        .tell(json!({
-            "do": "deliver",
-            "harness": "claude",
-            "input": "input-1",
-            "text": "first prompt"
-        }))
-        .await;
-    let init_id = loop {
-        if let Some(id) = stage.running().and_then(|program| {
-            program.reads.iter().find_map(|line| {
-                let value: Value = serde_json::from_str(line).ok()?;
-                (value["type"] == "control_request" && value["request"]["subtype"] == "initialize")
-                    .then(|| value["request_id"].as_str().map(str::to_owned))
-                    .flatten()
-            })
-        }) {
-            break id;
-        }
-        next(stage, "claude never asked initialize").await;
-    };
-    say_batch(
-        stage,
-        &[
-            json!({
-                "type": "control_response",
-                "response": {
-                    "subtype": "success",
-                    "request_id": init_id,
-                    "response": {
-                        "claude_code_version": "2.1.356",
-                        "mcp_servers_applied": true,
-                        "models": [{"value": "claude-opus-5-6", "displayName": "Opus"}],
-                        "commands": []
-                    }
-                }
-            }),
-            json!({
-                "type": "system",
-                "subtype": "init",
-                "session_id": SESSION,
-                "model": "claude-opus-5-6",
-                "claude_code_version": "2.1.356",
-                "slash_commands": [],
-                "tools": [],
-            }),
-        ],
-    )
-    .await;
-    while !stage
-        .running()
-        .is_some_and(|p| p.reads.iter().any(|l| l.contains("first prompt")))
-    {
-        next(stage, "claude never got first prompt").await;
-    }
-    say(stage, claude_state("running")).await;
-    if with_background {
-        say(
-            stage,
-            json!({
-                "type": "system",
-                "subtype": "background_tasks_changed",
-                "session_id": SESSION,
-                "tasks": [{
-                    "task_id": "bg-task-1",
-                    "task_type": "local_bash",
-                    "description": "sleep 60",
-                    "start_time": 1000,
-                }],
-            }),
-        )
-        .await;
-    }
-    while rows_of(stage, "user") == 0 {
-        next(stage, "first user row never landed").await;
-    }
-    stage
-        .tell(json!({
-            "do": "deliver",
-            "harness": "claude",
-            "input": "input-2",
-            "text": "in doubt steer",
-            "turn": "steer"
-        }))
-        .await;
-    loop {
-        if let Some(uuid) = stage.running().and_then(|p| {
-            p.reads.iter().find_map(|l| {
-                let v: Value = serde_json::from_str(l).ok()?;
-                l.contains("in doubt steer")
-                    .then(|| v["uuid"].as_str().map(str::to_owned))
-                    .flatten()
-            })
-        }) {
-            return uuid;
-        }
-        next(stage, "claude never got steer").await;
-    }
+    claude_running_with_steer_voice(stage, with_background, None).await
 }
 
 pub async fn claude_failed_run_ends_agent_and_returns_steer(stage: &mut Stage) {
@@ -3096,5 +3007,980 @@ pub async fn come_to_rest_racing_failed_go_back_starts_no_empty_agent(stage: &mu
         stage.started(),
         before_rewind + 1,
         "come_to_rest racing a failed go-back must not start an empty idle agent"
+    );
+}
+
+async fn claude_running_with_steer_voice(
+    stage: &mut Stage,
+    with_background: bool,
+    voice: Option<&str>,
+) -> String {
+    stage.sees_rests = true;
+    stage.start().await;
+    stage
+        .tell(json!({"do": "launch", "harness": "claude", "reason": "start"}))
+        .await;
+    stage
+        .tell(json!({
+            "do": "deliver",
+            "harness": "claude",
+            "input": "input-1",
+            "text": "first prompt"
+        }))
+        .await;
+    let init_id = loop {
+        if let Some(id) = stage.running().and_then(|program| {
+            program.reads.iter().find_map(|line| {
+                let value: Value = serde_json::from_str(line).ok()?;
+                (value["type"] == "control_request" && value["request"]["subtype"] == "initialize")
+                    .then(|| value["request_id"].as_str().map(str::to_owned))
+                    .flatten()
+            })
+        }) {
+            break id;
+        }
+        next(stage, "claude never asked initialize").await;
+    };
+    say_batch(
+        stage,
+        &[
+            json!({
+                "type": "control_response",
+                "response": {
+                    "subtype": "success",
+                    "request_id": init_id,
+                    "response": {
+                        "claude_code_version": "2.1.356",
+                        "mcp_servers_applied": true,
+                        "models": [{"value": "claude-opus-5-6", "displayName": "Opus"}],
+                        "commands": []
+                    }
+                }
+            }),
+            json!({
+                "type": "system",
+                "subtype": "init",
+                "session_id": SESSION,
+                "model": "claude-opus-5-6",
+                "claude_code_version": "2.1.356",
+                "slash_commands": [],
+                "tools": [],
+            }),
+        ],
+    )
+    .await;
+    while !stage
+        .running()
+        .is_some_and(|p| p.reads.iter().any(|l| l.contains("first prompt")))
+    {
+        next(stage, "claude never got first prompt").await;
+    }
+    say(stage, claude_state("running")).await;
+    if with_background {
+        say(
+            stage,
+            json!({
+                "type": "system",
+                "subtype": "background_tasks_changed",
+                "session_id": SESSION,
+                "tasks": [{
+                    "task_id": "bg-task-1",
+                    "task_type": "local_bash",
+                    "description": "sleep 60",
+                    "start_time": 1000,
+                }],
+            }),
+        )
+        .await;
+    }
+    while rows_of(stage, "user") == 0 {
+        next(stage, "first user row never landed").await;
+    }
+    let mut deliver = json!({
+        "do": "deliver",
+        "harness": "claude",
+        "input": "input-2",
+        "text": "in doubt steer",
+        "turn": "steer"
+    });
+    if let Some(voice) = voice {
+        deliver["voice"] = json!(voice);
+    }
+    stage.tell(deliver).await;
+    loop {
+        if let Some(uuid) = stage.running().and_then(|p| {
+            p.reads.iter().find_map(|l| {
+                let v: Value = serde_json::from_str(l).ok()?;
+                l.contains("in doubt steer")
+                    .then(|| v["uuid"].as_str().map(str::to_owned))
+                    .flatten()
+            })
+        }) {
+            return uuid;
+        }
+        next(stage, "claude never got steer").await;
+    }
+}
+
+async fn fail_attnx_with_background(stage: &mut Stage, voice: Option<&str>) -> String {
+    let steer_req = attnx_running_with_steer(stage, true, voice).await;
+    say_batch(
+        stage,
+        &[
+            json!({"type": "submission", "request": steer_req, "status": "queued"}),
+            json!({"type": "item", "id": "2", "item": {"kind": "end", "end": "modelError", "detail": "upstream 503", "failure": {"kind": "unavailable"}}}),
+            json!({"type": "position", "after": 2}),
+            json!({"type": "status", "working": false}),
+        ],
+    )
+    .await;
+    while rows_of(stage, "end") == 0 {
+        next(stage, "attnx failed run never ended").await;
+    }
+    let position = stage.position();
+    assert!(stage.rests(position).await, "daemon exited unexpectedly");
+    assert!(
+        stage.runs(),
+        "attnx with active background command must stay running after failure"
+    );
+    assert!(
+        all_returned_words(stage).is_empty(),
+        "held steer must stay waiting while background work keeps attnx alive: {:?}",
+        all_returned_words(stage)
+    );
+    steer_req
+}
+
+async fn fail_claude_with_background(stage: &mut Stage, voice: Option<&str>) -> String {
+    let steer_uuid = claude_running_with_steer_voice(stage, true, voice).await;
+    say_batch(
+        stage,
+        &[
+            claude_rate_limit_event(),
+            claude_rate_limited(),
+            claude_state("idle"),
+        ],
+    )
+    .await;
+    while rows_of(stage, "end") == 0 {
+        next(stage, "claude failed run never ended").await;
+    }
+    let position = stage.position();
+    assert!(stage.rests(position).await, "daemon exited unexpectedly");
+    assert!(
+        stage.runs(),
+        "claude with active background work must stay running after failure"
+    );
+    assert!(
+        all_returned_words(stage).is_empty(),
+        "held steer must stay waiting while background work keeps claude alive: {:?}",
+        all_returned_words(stage)
+    );
+    steer_uuid
+}
+
+async fn initialize_fresh_claude(stage: &mut Stage, before_spawns: usize) {
+    while stage.started() == before_spawns {
+        next(stage, "fresh claude never spawned").await;
+    }
+    let init_id = loop {
+        if let Some(id) = stage.running().and_then(|program| {
+            program.reads.iter().find_map(|line| {
+                let value: Value = serde_json::from_str(line).ok()?;
+                (value["type"] == "control_request" && value["request"]["subtype"] == "initialize")
+                    .then(|| value["request_id"].as_str().map(str::to_owned))
+                    .flatten()
+            })
+        }) {
+            break id;
+        }
+        next(stage, "fresh claude never asked initialize").await;
+    };
+    say_batch(
+        stage,
+        &[
+            json!({
+                "type": "control_response",
+                "response": {
+                    "subtype": "success",
+                    "request_id": init_id,
+                    "response": {
+                        "claude_code_version": "2.1.356",
+                        "mcp_servers_applied": true,
+                        "models": [{"value": "claude-opus-5-6", "displayName": "Opus"}],
+                        "commands": []
+                    }
+                }
+            }),
+            json!({
+                "type": "system",
+                "subtype": "init",
+                "session_id": SESSION,
+                "model": "claude-opus-5-6",
+                "claude_code_version": "2.1.356",
+                "slash_commands": [],
+                "tools": [],
+            }),
+        ],
+    )
+    .await;
+}
+
+pub async fn attnx_failed_run_with_background_returns_steer_when_unanswered(
+    stage: &mut Stage,
+    restarts: bool,
+) {
+    let steer_req = fail_attnx_with_background(stage, None).await;
+    if restarts {
+        stage.restart().await;
+        assert!(
+            all_returned_words(stage).is_empty(),
+            "held steer must stay held across restart before unanswered: {:?}",
+            all_returned_words(stage)
+        );
+    }
+    let before = stage.position();
+    say(
+        stage,
+        json!({"type": "submission", "request": steer_req, "status": "unanswered", "entry": 0}),
+    )
+    .await;
+    while stage.position() == before {
+        next(stage, "attnx unanswered submission was never processed").await;
+    }
+    let settled = stage.position();
+    assert!(stage.rests(settled).await, "daemon exited unexpectedly");
+    assert_eq!(
+        all_returned_words(stage),
+        ["in doubt steer"],
+        "attnx unanswered steer must return to the message box once"
+    );
+    if restarts {
+        stage.restart().await;
+        assert_eq!(
+            all_returned_words(stage),
+            ["in doubt steer"],
+            "returned steer must not be returned again after restart"
+        );
+    }
+
+    stage
+        .tell(json!({
+            "do": "deliver",
+            "harness": "attnx",
+            "input": "input-3",
+            "text": "after failure"
+        }))
+        .await;
+    while !stage
+        .running()
+        .is_some_and(|p| p.reads.iter().any(|l| l.contains("after failure")))
+    {
+        next(stage, "new message never reached attnx").await;
+    }
+    let reads = &stage.running().unwrap().reads;
+    let steer_submits = reads
+        .iter()
+        .filter(|l| {
+            serde_json::from_str::<Value>(l)
+                .is_ok_and(|v| v["type"] == "submit" && l.contains("in doubt steer"))
+        })
+        .count();
+    assert_eq!(
+        steer_submits, 1,
+        "returned attnx steer must not be sent again behind the new message: {reads:?}"
+    );
+    assert_eq!(all_returned_words(stage), ["in doubt steer"]);
+}
+
+pub async fn attnx_failed_run_with_background_returns_steer_when_agent_exits(
+    stage: &mut Stage,
+    restarts: bool,
+) {
+    let _steer_req = fail_attnx_with_background(stage, None).await;
+    if restarts {
+        stage.restart().await;
+        assert!(
+            all_returned_words(stage).is_empty(),
+            "held steer must stay held across restart before exit: {:?}",
+            all_returned_words(stage)
+        );
+    }
+    let before = stage.position();
+    exit_agent(stage, 1).await;
+    while stage.position() == before {
+        next(stage, "attnx exit was never processed").await;
+    }
+    let settled = stage.position();
+    assert!(stage.rests(settled).await, "daemon exited unexpectedly");
+    assert!(
+        !stage.runs(),
+        "exited attnx after failed run must not auto-restart"
+    );
+    assert_eq!(
+        all_returned_words(stage),
+        ["in doubt steer"],
+        "exited attnx must return held person steer to the message box once"
+    );
+    if restarts {
+        stage.restart().await;
+        assert_eq!(
+            all_returned_words(stage),
+            ["in doubt steer"],
+            "returned steer must not be returned again after restart"
+        );
+    }
+
+    let before_spawns = stage.started();
+    stage
+        .tell(json!({
+            "do": "deliver",
+            "harness": "attnx",
+            "input": "input-3",
+            "text": "after failure"
+        }))
+        .await;
+    await_fresh_attnx_open(stage, before_spawns).await;
+    open_fresh_attnx_and_settle(stage).await;
+
+    let reads = &stage.running().unwrap().reads;
+    let stop_pos = reads
+        .iter()
+        .position(|l| serde_json::from_str::<Value>(l).is_ok_and(|v| v["type"] == "stop"))
+        .unwrap_or_else(|| {
+            panic!("fresh attnx must send stop on open after exited process held steer: {reads:?}")
+        });
+    let next_pos = reads
+        .iter()
+        .position(|l| l.contains("after failure"))
+        .unwrap_or_else(|| panic!("new message never reached fresh attnx: {reads:?}"));
+    assert!(stop_pos < next_pos, "{reads:?}");
+    assert!(
+        !reads.iter().any(|l| l.contains("in doubt steer")),
+        "returned steer must never reach fresh attnx: {reads:?}"
+    );
+    assert_eq!(all_returned_words(stage), ["in doubt steer"]);
+}
+
+pub async fn claude_failed_run_with_background_returns_steer_when_cancelled(
+    stage: &mut Stage,
+    restarts: bool,
+) {
+    let steer_uuid = fail_claude_with_background(stage, None).await;
+    if restarts {
+        stage.restart().await;
+        assert!(
+            all_returned_words(stage).is_empty(),
+            "held steer must stay held across restart before cancelled: {:?}",
+            all_returned_words(stage)
+        );
+    }
+    let before = stage.position();
+    say(
+        stage,
+        json!({
+            "type": "command_lifecycle",
+            "command_uuid": steer_uuid,
+            "state": "cancelled",
+            "uuid": "life-cancel",
+            "session_id": SESSION,
+        }),
+    )
+    .await;
+    while stage.position() == before {
+        next(stage, "claude cancelled lifecycle was never processed").await;
+    }
+    let settled = stage.position();
+    assert!(stage.rests(settled).await, "daemon exited unexpectedly");
+    assert_eq!(
+        all_returned_words(stage),
+        ["in doubt steer"],
+        "claude cancelled steer must return to the message box once"
+    );
+    if restarts {
+        stage.restart().await;
+        assert_eq!(
+            all_returned_words(stage),
+            ["in doubt steer"],
+            "returned steer must not be returned again after restart"
+        );
+    }
+
+    stage
+        .tell(json!({
+            "do": "deliver",
+            "harness": "claude",
+            "input": "input-3",
+            "text": "after failure"
+        }))
+        .await;
+    while !stage
+        .running()
+        .is_some_and(|p| p.reads.iter().any(|l| l.contains("after failure")))
+    {
+        next(stage, "new message never reached claude").await;
+    }
+    let reads = &stage.running().unwrap().reads;
+    let steer_sends = reads
+        .iter()
+        .filter(|l| l.contains("in doubt steer"))
+        .count();
+    assert_eq!(
+        steer_sends, 1,
+        "returned claude steer must not be sent again behind the new message: {reads:?}"
+    );
+    assert_eq!(all_returned_words(stage), ["in doubt steer"]);
+}
+
+pub async fn claude_failed_run_with_background_returns_steer_when_agent_exits(
+    stage: &mut Stage,
+    restarts: bool,
+) {
+    let _steer_uuid = fail_claude_with_background(stage, None).await;
+    if restarts {
+        stage.restart().await;
+        assert!(
+            all_returned_words(stage).is_empty(),
+            "held steer must stay held across restart before exit: {:?}",
+            all_returned_words(stage)
+        );
+    }
+    let before = stage.position();
+    exit_agent(stage, 1).await;
+    while stage.runs() || stage.position() == before {
+        next(stage, "claude exit was never processed").await;
+    }
+    let settled = stage.position();
+    assert!(stage.rests(settled).await, "daemon exited unexpectedly");
+    assert_eq!(
+        all_returned_words(stage),
+        ["in doubt steer"],
+        "exited claude must return held person steer to the message box once"
+    );
+    if restarts {
+        stage.restart().await;
+        assert_eq!(
+            all_returned_words(stage),
+            ["in doubt steer"],
+            "returned steer must not be returned again after restart"
+        );
+    }
+
+    let before_spawns = stage.started();
+    stage
+        .tell(json!({
+            "do": "deliver",
+            "harness": "claude",
+            "input": "input-3",
+            "text": "after failure"
+        }))
+        .await;
+    initialize_fresh_claude(stage, before_spawns).await;
+    while !stage
+        .running()
+        .is_some_and(|p| p.reads.iter().any(|l| l.contains("after failure")))
+    {
+        next(stage, "new message never reached fresh claude").await;
+    }
+    let reads = &stage.running().unwrap().reads;
+    assert!(
+        !reads.iter().any(|l| l.contains("in doubt steer")),
+        "returned steer must never reach fresh claude: {reads:?}"
+    );
+    assert_eq!(all_returned_words(stage), ["in doubt steer"]);
+}
+
+pub async fn claude_failed_run_background_ends_first_keeps_steer_held_until_taken(
+    stage: &mut Stage,
+    restarts: bool,
+) {
+    let steer_uuid = fail_claude_with_background(stage, None).await;
+    let before = stage.position();
+    say(
+        stage,
+        json!({
+            "type": "system",
+            "subtype": "background_tasks_changed",
+            "session_id": SESSION,
+            "tasks": [],
+        }),
+    )
+    .await;
+    while stage.position() == before {
+        next(stage, "claude background completion was never processed").await;
+    }
+    let settled = stage.position();
+    assert!(stage.rests(settled).await, "daemon exited unexpectedly");
+    assert!(
+        stage.runs(),
+        "claude with in-doubt steer must stay running when background ends first"
+    );
+    assert!(
+        all_returned_words(stage).is_empty(),
+        "in-doubt steer must stay held after background ends first: {:?}",
+        all_returned_words(stage)
+    );
+    if restarts {
+        stage.restart().await;
+        assert!(
+            all_returned_words(stage).is_empty(),
+            "in-doubt steer must stay held across restart after background ends: {:?}",
+            all_returned_words(stage)
+        );
+    }
+
+    say_batch(
+        stage,
+        &[
+            json!({
+                "type": "command_lifecycle",
+                "command_uuid": steer_uuid,
+                "state": "started",
+                "uuid": "life-taken",
+                "session_id": SESSION,
+            }),
+            claude_state("running"),
+        ],
+    )
+    .await;
+    while rows_of(stage, "user") < 2 {
+        next(stage, "taken steer never wrote user row").await;
+    }
+    say_batch(stage, &[claude_answered(), claude_state("idle")]).await;
+    while rows_of(stage, "end") < 2 {
+        next(stage, "taken steer turn never ended").await;
+    }
+    let settled = stage.position();
+    assert!(stage.rests(settled).await, "daemon exited unexpectedly");
+    assert!(
+        all_returned_words(stage).is_empty(),
+        "taken steer must never be returned: {:?}",
+        all_returned_words(stage)
+    );
+    assert_eq!(rows_of(stage, "user"), 2);
+
+    stage
+        .tell(json!({
+            "do": "deliver",
+            "harness": "claude",
+            "input": "input-3",
+            "text": "after taken steer"
+        }))
+        .await;
+    while !stage
+        .running()
+        .is_some_and(|p| p.reads.iter().any(|l| l.contains("after taken steer")))
+    {
+        next(stage, "next prompt never reached claude").await;
+    }
+    let steer_sends = stage
+        .running()
+        .unwrap()
+        .reads
+        .iter()
+        .filter(|l| l.contains("in doubt steer"))
+        .count();
+    assert_eq!(steer_sends, 1, "taken steer must never be sent again");
+    assert!(all_returned_words(stage).is_empty());
+}
+
+pub async fn attnx_failed_run_background_ends_first_keeps_steer_held_until_taken(
+    stage: &mut Stage,
+    restarts: bool,
+) {
+    let steer_req = fail_attnx_with_background(stage, None).await;
+    let before = stage.position();
+    say_batch(
+        stage,
+        &[
+            json!({"type": "item", "id": "3", "item": {"kind": "background", "call": "1/call0", "end": "done", "text": "The command has ended."}}),
+            json!({"type": "background", "calls": []}),
+            json!({"type": "position", "after": 3}),
+        ],
+    )
+    .await;
+    while stage.position() == before {
+        next(stage, "attnx background completion was never processed").await;
+    }
+    let settled = stage.position();
+    assert!(stage.rests(settled).await, "daemon exited unexpectedly");
+    assert!(
+        stage.runs(),
+        "attnx with in-doubt steer must stay running when background ends first"
+    );
+    assert!(
+        all_returned_words(stage).is_empty(),
+        "in-doubt steer must stay held after background ends first: {:?}",
+        all_returned_words(stage)
+    );
+    if restarts {
+        stage.restart().await;
+        assert!(
+            all_returned_words(stage).is_empty(),
+            "in-doubt steer must stay held across restart after background ends: {:?}",
+            all_returned_words(stage)
+        );
+    }
+
+    say_batch(
+        stage,
+        &[
+            json!({"type": "submission", "request": steer_req, "status": "placed", "entry": 4}),
+            json!({"type": "item", "id": "4", "item": {"kind": "user", "request": steer_req, "text": "in doubt steer"}}),
+            json!({"type": "position", "after": 4}),
+            json!({"type": "status", "working": true}),
+        ],
+    )
+    .await;
+    while rows_of(stage, "user") < 2 {
+        next(stage, "taken attnx steer never wrote user row").await;
+    }
+    say_batch(
+        stage,
+        &[
+            json!({"type": "item", "id": "5", "item": {"kind": "end", "end": "answered"}}),
+            json!({"type": "position", "after": 5}),
+            json!({"type": "status", "working": false}),
+        ],
+    )
+    .await;
+    while rows_of(stage, "end") < 2 {
+        next(stage, "taken attnx steer turn never ended").await;
+    }
+    let settled = stage.position();
+    assert!(stage.rests(settled).await, "daemon exited unexpectedly");
+    assert!(
+        all_returned_words(stage).is_empty(),
+        "taken attnx steer must never be returned: {:?}",
+        all_returned_words(stage)
+    );
+    assert_eq!(rows_of(stage, "user"), 2);
+}
+
+pub async fn claude_failed_run_with_background_keeps_bot_steer_stored_when_cancelled(
+    stage: &mut Stage,
+) {
+    let steer_uuid = fail_claude_with_background(stage, Some("attn")).await;
+    let before = stage.position();
+    say(
+        stage,
+        json!({
+            "type": "command_lifecycle",
+            "command_uuid": steer_uuid,
+            "state": "cancelled",
+            "uuid": "life-cancel",
+            "session_id": SESSION,
+        }),
+    )
+    .await;
+    while stage.position() == before {
+        next(stage, "claude cancelled bot steer was never processed").await;
+    }
+    let settled = stage.position();
+    assert!(stage.rests(settled).await, "daemon exited unexpectedly");
+    assert!(
+        all_returned_words(stage).is_empty(),
+        "non-person steer must never return to the message box: {:?}",
+        all_returned_words(stage)
+    );
+
+    stage
+        .tell(json!({
+            "do": "deliver",
+            "harness": "claude",
+            "input": "input-3",
+            "text": "after failure"
+        }))
+        .await;
+    while stage.running().is_none_or(|p| {
+        p.reads
+            .iter()
+            .filter(|l| l.contains("in doubt steer"))
+            .count()
+            < 2
+    }) {
+        next(
+            stage,
+            "stored non-person steer never went out on next message",
+        )
+        .await;
+    }
+    assert!(all_returned_words(stage).is_empty());
+}
+
+pub async fn attnx_failed_run_with_background_keeps_bot_steer_stored_when_agent_exits(
+    stage: &mut Stage,
+) {
+    let steer_req = fail_attnx_with_background(stage, Some("attn")).await;
+    let before = stage.position();
+    exit_agent(stage, 1).await;
+    while stage.position() == before {
+        next(stage, "attnx exit with bot steer was never processed").await;
+    }
+    let settled = stage.position();
+    assert!(stage.rests(settled).await, "daemon exited unexpectedly");
+    assert!(!stage.runs());
+    assert!(
+        all_returned_words(stage).is_empty(),
+        "non-person steer must never return to the message box: {:?}",
+        all_returned_words(stage)
+    );
+
+    let before_spawns = stage.started();
+    stage
+        .tell(json!({
+            "do": "deliver",
+            "harness": "attnx",
+            "input": "input-3",
+            "text": "after failure"
+        }))
+        .await;
+    await_fresh_attnx_open(stage, before_spawns).await;
+    open_fresh_attnx_and_settle(stage).await;
+
+    let reads = &stage.running().unwrap().reads;
+    let stop_pos = reads
+        .iter()
+        .position(|l| serde_json::from_str::<Value>(l).is_ok_and(|v| v["type"] == "stop"))
+        .unwrap_or_else(|| panic!("fresh attnx must send stop on open: {reads:?}"));
+    let submit_pos = reads
+        .iter()
+        .position(|l| {
+            serde_json::from_str::<Value>(l).is_ok_and(|v| {
+                v["type"] == "submit" && v["request"] == "input-2" && v["mode"] == "followUp"
+            })
+        })
+        .unwrap_or_else(|| panic!("stored bot steer must resend as followUp: {reads:?}"));
+    assert!(stop_pos < submit_pos, "{reads:?}");
+    assert!(
+        !reads.iter().any(|l| {
+            serde_json::from_str::<Value>(l)
+                .is_ok_and(|v| v["type"] == "submit" && v["request"] == steer_req)
+        }),
+        "old steer request id must not be replayed: {reads:?}"
+    );
+    assert!(all_returned_words(stage).is_empty());
+}
+
+pub async fn attnx_new_message_while_steer_in_doubt_returns_steer_when_unanswered(
+    stage: &mut Stage,
+) {
+    let steer_req = fail_attnx_with_background(stage, None).await;
+    let before_deliver = stage.position();
+    stage
+        .tell(json!({
+            "do": "deliver",
+            "harness": "attnx",
+            "input": "input-3",
+            "text": "after failure"
+        }))
+        .await;
+    while stage.position() == before_deliver {
+        next(stage, "new message was never committed").await;
+    }
+    let settled = stage.position();
+    assert!(stage.rests(settled).await, "daemon exited unexpectedly");
+    assert!(
+        all_returned_words(stage).is_empty(),
+        "steer still held by live attnx must not return before unanswered: {:?}",
+        all_returned_words(stage)
+    );
+    assert!(
+        !stage
+            .running()
+            .unwrap()
+            .reads
+            .iter()
+            .any(|l| l.contains("after failure")),
+        "new message must wait while steer is still in doubt"
+    );
+
+    say(
+        stage,
+        json!({"type": "submission", "request": steer_req, "status": "unanswered", "entry": 0}),
+    )
+    .await;
+    while !stage
+        .running()
+        .is_some_and(|p| p.reads.iter().any(|l| l.contains("after failure")))
+        || all_returned_words(stage).is_empty()
+    {
+        next(
+            stage,
+            "unanswered steer never returned or new message never went out",
+        )
+        .await;
+    }
+    let settled = stage.position();
+    assert!(stage.rests(settled).await, "daemon exited unexpectedly");
+    assert_eq!(all_returned_words(stage), ["in doubt steer"]);
+    let reads = &stage.running().unwrap().reads;
+    let steer_submits = reads
+        .iter()
+        .filter(|l| {
+            serde_json::from_str::<Value>(l)
+                .is_ok_and(|v| v["type"] == "submit" && l.contains("in doubt steer"))
+        })
+        .count();
+    assert_eq!(
+        steer_submits, 1,
+        "old steer must not be sent again ahead of the new message: {reads:?}"
+    );
+}
+
+pub async fn attnx_new_message_while_steer_in_doubt_returns_steer_when_agent_exits(
+    stage: &mut Stage,
+) {
+    let _steer_req = fail_attnx_with_background(stage, None).await;
+    let before_deliver = stage.position();
+    stage
+        .tell(json!({
+            "do": "deliver",
+            "harness": "attnx",
+            "input": "input-3",
+            "text": "after failure"
+        }))
+        .await;
+    while stage.position() == before_deliver {
+        next(stage, "new message was never committed").await;
+    }
+    let settled = stage.position();
+    assert!(stage.rests(settled).await, "daemon exited unexpectedly");
+    assert!(all_returned_words(stage).is_empty());
+
+    let before_spawns = stage.started();
+    exit_agent(stage, 1).await;
+    await_fresh_attnx_open(stage, before_spawns).await;
+    open_fresh_attnx_and_settle(stage).await;
+
+    assert_eq!(all_returned_words(stage), ["in doubt steer"]);
+    let reads = &stage.running().unwrap().reads;
+    let stop_pos = reads
+        .iter()
+        .position(|l| serde_json::from_str::<Value>(l).is_ok_and(|v| v["type"] == "stop"))
+        .unwrap_or_else(|| {
+            panic!("fresh attnx must send stop on open after exited process held steer: {reads:?}")
+        });
+    let next_pos = reads
+        .iter()
+        .position(|l| l.contains("after failure"))
+        .unwrap_or_else(|| panic!("new message never reached fresh attnx: {reads:?}"));
+    assert!(stop_pos < next_pos, "{reads:?}");
+    assert!(
+        !reads.iter().any(|l| l.contains("in doubt steer")),
+        "returned steer must never reach fresh attnx: {reads:?}"
+    );
+}
+
+pub async fn claude_new_message_while_steer_in_doubt_returns_steer_when_cancelled(
+    stage: &mut Stage,
+) {
+    let steer_uuid = fail_claude_with_background(stage, None).await;
+    let before_deliver = stage.position();
+    stage
+        .tell(json!({
+            "do": "deliver",
+            "harness": "claude",
+            "input": "input-3",
+            "text": "after failure"
+        }))
+        .await;
+    while stage.position() == before_deliver {
+        next(stage, "new message was never committed").await;
+    }
+    let settled = stage.position();
+    assert!(stage.rests(settled).await, "daemon exited unexpectedly");
+    assert!(
+        all_returned_words(stage).is_empty(),
+        "steer still held by live claude must not return before cancelled: {:?}",
+        all_returned_words(stage)
+    );
+    assert!(
+        !stage
+            .running()
+            .unwrap()
+            .reads
+            .iter()
+            .any(|l| l.contains("after failure")),
+        "new message must wait while steer is still in doubt"
+    );
+
+    say(
+        stage,
+        json!({
+            "type": "command_lifecycle",
+            "command_uuid": steer_uuid,
+            "state": "cancelled",
+            "uuid": "life-cancel",
+            "session_id": SESSION,
+        }),
+    )
+    .await;
+    while !stage
+        .running()
+        .is_some_and(|p| p.reads.iter().any(|l| l.contains("after failure")))
+        || all_returned_words(stage).is_empty()
+    {
+        next(
+            stage,
+            "cancelled steer never returned or new message never went out",
+        )
+        .await;
+    }
+    let settled = stage.position();
+    assert!(stage.rests(settled).await, "daemon exited unexpectedly");
+    assert_eq!(all_returned_words(stage), ["in doubt steer"]);
+    let reads = &stage.running().unwrap().reads;
+    let steer_sends = reads
+        .iter()
+        .filter(|l| l.contains("in doubt steer"))
+        .count();
+    assert_eq!(
+        steer_sends, 1,
+        "old steer must not be sent again ahead of the new message: {reads:?}"
+    );
+}
+
+pub async fn claude_new_message_while_steer_in_doubt_returns_steer_when_agent_exits(
+    stage: &mut Stage,
+) {
+    let _steer_uuid = fail_claude_with_background(stage, None).await;
+    let before_deliver = stage.position();
+    stage
+        .tell(json!({
+            "do": "deliver",
+            "harness": "claude",
+            "input": "input-3",
+            "text": "after failure"
+        }))
+        .await;
+    while stage.position() == before_deliver {
+        next(stage, "new message was never committed").await;
+    }
+    let settled = stage.position();
+    assert!(stage.rests(settled).await, "daemon exited unexpectedly");
+    assert!(all_returned_words(stage).is_empty());
+
+    let before_spawns = stage.started();
+    exit_agent(stage, 1).await;
+    initialize_fresh_claude(stage, before_spawns).await;
+    while !stage
+        .running()
+        .is_some_and(|p| p.reads.iter().any(|l| l.contains("after failure")))
+        || all_returned_words(stage).is_empty()
+    {
+        next(
+            stage,
+            "exited claude never returned steer or new message never reached fresh claude",
+        )
+        .await;
+    }
+    let settled = stage.position();
+    assert!(stage.rests(settled).await, "daemon exited unexpectedly");
+    assert_eq!(all_returned_words(stage), ["in doubt steer"]);
+    let reads = &stage.running().unwrap().reads;
+    assert!(
+        !reads.iter().any(|l| l.contains("in doubt steer")),
+        "returned steer must never reach fresh claude: {reads:?}"
     );
 }

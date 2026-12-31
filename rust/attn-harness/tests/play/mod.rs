@@ -235,7 +235,7 @@ impl BatchAsked {
             places: Vec::new(),
             only_when_idle_at: None,
             drop_idle_compact: false,
-            holding: Vec::new(),
+            holding: None,
             ending: None,
             lost_session: String::new(),
             undone: false,

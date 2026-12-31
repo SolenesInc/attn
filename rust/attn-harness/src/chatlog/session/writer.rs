@@ -410,17 +410,32 @@ impl Kept {
                 .input_change(change, waited, &mut go_back_failed)
                 .await?;
         }
-        let held_by_agent = match batch.journal_ended.is_empty() {
-            true => batch.holding,
-            false => Vec::new(),
+        let closed_journal = !batch.journal_ended.is_empty();
+        let holding = match closed_journal {
+            true => Some(Vec::new()),
+            false => batch.holding,
         };
         if fails {
             self.small.head.failed_after_input = self.last_input_seq();
         }
-        if fails || go_back_failed {
-            let gave_back = self.return_waiting_on_failure(&held_by_agent).await?;
+        let return_up_to = if go_back_failed {
+            Some(i64::MAX)
+        } else if fails || (self.small.head.failed_after_input > 0 && holding.is_some()) {
+            Some(self.small.head.failed_after_input)
+        } else {
+            None
+        };
+        if let Some(up_to) = return_up_to {
+            let held_by_agent = holding.as_deref().unwrap_or(&[]);
+            let gave_back = self.return_waiting_on_failure(held_by_agent, up_to).await?;
             changed |= gave_back;
             returned_words |= gave_back;
+        }
+        if !self.small.head.waits_after_failure
+            && self.small.head.failed_after_input > 0
+            && !self.has_stored_pre_failure_person()
+        {
+            self.small.head.failed_after_input = 0;
         }
         if let Some(journal) = batch.journal {
             if journal.host != self.small.head.journal.host {
@@ -434,7 +449,6 @@ impl Kept {
         if let Some(still) = batch.still {
             changed |= replace(&mut self.small.head.still, still);
         }
-        let closed_journal = !batch.journal_ended.is_empty();
         if closed_journal {
             self.small.head.still = Still::default();
             let restarts = batch.ending.is_some_and(|ending| ending.again)
@@ -860,19 +874,26 @@ impl Kept {
         Ok(dropped)
     }
 
-    async fn return_waiting_on_failure(&mut self, holding: &[String]) -> Result<bool> {
+    fn has_stored_pre_failure_person(&self) -> bool {
+        let after = self.small.head.failed_after_input;
+        after > 0
+            && self.inputs.now.values().any(|at| {
+                at.state == InputState::STORED && !at.goes_back && at.comes_back && at.seq <= after
+            })
+    }
+
+    async fn return_waiting_on_failure(&mut self, holding: &[String], up_to: i64) -> Result<bool> {
         let waiting = self
             .inputs_where(|id, at| {
                 at.state == InputState::STORED
                     && !at.goes_back
+                    && at.comes_back
+                    && at.seq <= up_to
                     && !holding.iter().any(|held| held == id)
             })
             .await?;
         let mut changed = false;
         for mut row in waiting {
-            if !row.input.comes_back {
-                continue;
-            }
             row.input.state = InputState::UNSENT;
             row.ring_settled = row.input.ring.is_none();
             row.compact_open = false;
@@ -920,8 +941,9 @@ impl Kept {
                     took |= self.take(input)?;
                 }
                 let stays_waiting = self.small.head.waits_after_failure;
+                let after = self.small.head.failed_after_input;
                 for mut row in waiting {
-                    if !stays_waiting {
+                    if !stays_waiting && !(row.input.comes_back && after > 0 && row.seq <= after) {
                         row.seq = self.next_input_seq();
                     }
                     if row.input.turn == TurnUse::Interrupt {

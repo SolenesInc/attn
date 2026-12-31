@@ -342,10 +342,16 @@ impl Kept {
     /// The stored inputs that an agent gets now.
     pub(in super::super) async fn due(&self) -> Result<Vec<Input>> {
         let head = &self.small.head;
-        if !head.waits_after_failure {
-            return self.stored().await;
-        }
         let after = head.failed_after_input;
+        if !head.waits_after_failure {
+            return self
+                .inputs_of(|_, at| {
+                    at.state == InputState::STORED
+                        && !at.goes_back
+                        && !(at.comes_back && after > 0 && at.seq <= after)
+                })
+                .await;
+        }
         let rows = self
             .inputs_where(|_, at| at.state == InputState::STORED && !at.goes_back && at.seq > after)
             .await?;

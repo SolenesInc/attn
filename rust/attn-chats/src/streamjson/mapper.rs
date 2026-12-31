@@ -216,7 +216,7 @@ impl Mapper {
         if fx.exit.is_none() {
             fx.pump(&ctx).await?;
             fx.ask_beside().await;
-            if !fx.s.core.tasks().is_empty() {
+            if fx.m.turn.can_open(fx.st) {
                 fx.st.hold_inputs(fx.s.steering_inputs());
             }
             let idle = fx.s.core.ready()

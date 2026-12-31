@@ -358,6 +358,15 @@ impl StreamStep<'_> {
         }
     }
 
+    fn clear_steers_on_exit(&mut self) {
+        if !self.state.steering.is_empty() {
+            self.config.stop_on_open = true;
+            for steered in std::mem::take(&mut self.state.steering) {
+                self.placed(&steered.request);
+            }
+        }
+    }
+
     pub(super) async fn exited(&mut self) -> bool {
         let interrupted = self.state.background.clone();
         for task in &interrupted {
@@ -366,12 +375,7 @@ impl StreamStep<'_> {
         self.state.background.clear();
         if self.st.ending() {
             approval::drop_all(self).await;
-            if !self.state.steering.is_empty() {
-                self.config.stop_on_open = true;
-                for steered in std::mem::take(&mut self.state.steering) {
-                    self.placed(&steered.request);
-                }
-            }
+            self.clear_steers_on_exit();
             if self.stream.turn.open && self.st.switching() {
                 self.config.stop_on_open = true;
                 let end = End::cut_short("", self.stream.tail.unreturned(self.ctx.session));
@@ -380,6 +384,14 @@ impl StreamStep<'_> {
                 self.state.stopping = self.stream.turn.open;
             }
             return false;
+        }
+        if !self.stream.turn.open {
+            self.clear_steers_on_exit();
+        }
+        let waiting_after_failure = self.st.head.waits_after_failure || self.st.holds_back();
+        if waiting_after_failure && !self.stream.turn.open {
+            approval::drop_all(self).await;
+            return !self.st.holds_back() && !self.stored.is_empty();
         }
         self.stream.turn.open
             || self.state.has_unsent()
@@ -526,7 +538,7 @@ impl StreamStep<'_> {
     }
 
     pub(super) async fn finish(self, is_ready: bool, exited: bool) {
-        if !self.state.background.is_empty() {
+        if !exited && self.stream.turn.can_open(self.st) {
             self.st.hold_inputs(self.state.steering_inputs());
         }
         let rests =

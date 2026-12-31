@@ -816,6 +816,7 @@ impl Kept {
         head.journal_ended.clear();
         head.background.clear();
         head.waits_after_failure = false;
+        head.failed_after_input = 0;
     }
 
     /// The words go to the agent before all else that waits.
