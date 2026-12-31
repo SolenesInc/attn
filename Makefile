@@ -492,7 +492,9 @@ mac-check-pty-upgrade: check-pty-host
 	$(Q)$(MAKE) $(MAKE_QUIET) test-pty-upgrade
 
 MAC_CHECK_INSTANCE := release-checks
-MAC_CHECK_SCENARIOS = $(filter-out native-quick-capture,$(shell sed -n 's/^ *SCENARIOS: //p' .github/workflows/ci-macos.yml))
+# Matches the four Mac app scenarios in .github/workflows/release-nightly.yml, minus native-quick-capture
+# (which replaces the local clipboard and needs the global shortcut that prod attn holds).
+MAC_CHECK_SCENARIOS := native-terminal-core native-browser native-browser-chromium
 
 mac-check-app-build:
 	$(Q)$(MAKE) $(MAKE_QUIET) build-app INSTANCE=$(MAC_CHECK_INSTANCE) ATTN_RUST_ATTND_PROFILE=debug MACOS_CODESIGN_IDENTITY=-

@@ -10,17 +10,9 @@ runs:
   using: composite
   steps:
     - name: Install Linux desktop dependencies
-      if: runner.os == 'Linux'
       uses: ./.github/actions/setup-linux-app-deps
       with:
         on-miss: publish
-
-    - name: Set up macOS signing tools
-      if: runner.os == 'macOS'
-      shell: bash
-      run: |
-        brew install openssl@3
-        echo "$(brew --prefix openssl@3)/bin" >> "$GITHUB_PATH"
 
     - name: Set up Go
       uses: ./.github/actions/setup-toolchains
@@ -55,9 +47,7 @@ runs:
     - name: Ensure ghostty-vt artifacts
       uses: ./.github/actions/cache-ghostty-vt
 
-    # A Mac job takes its build with scripts/nightly-build.
     - name: Cache Rust build
-      if: runner.os != 'macOS'
       uses: Swatinem/rust-cache@c8037a86dde8214a8310e9f54a8fc61ab362aa31 # 2.9.3 and #395
       with:
         shared-key: app-acceptance-native-fast-profile
@@ -80,7 +70,6 @@ runs:
         CI: 'true'
         ATTN_RUST_ATTND_PROFILE: debug
         ATTN_RUST_CLI_PROFILE: debug
-        MACOS_CODESIGN_IDENTITY: ${{ runner.os == 'macOS' && '-' || '' }}
       run: make build-app INSTANCE="${{ inputs.instance }}"
 
     - name: Save Go build cache

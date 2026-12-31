@@ -359,9 +359,3 @@ jobs:
         # 2026-12-25: rust-cache 2.9 takes attn-<word> for the dependency attn and saves its build: 2.06 GB, 0.34 GB without.
         if: always() && github.ref == 'refs/heads/main'
         run: find rust/target -type d -path '*/build/attn*' -prune -exec rm -rf {} +
-
-  release-preflight:
-    name: Release preflight
-    permissions:
-      contents: read
-    uses: ./.github/workflows/release-preflight.yml

@@ -66,7 +66,12 @@ process that this page describes.
 `Release` skips a test suite when the release commit changes only `CHANGELOG.md`,
 `VERSION`, and `changelog.d` and its exact parent commit already has a green
 run: a `push` run of `ci.yml` for Linux, or a `schedule` or `workflow_dispatch`
-run of `ci-macos.yml` for macOS. `scripts/release.sh` prints those run links
+run of `ci-macos.yml` for macOS. `ci-macos.yml` checks the daemon, Rust crates,
+native workspace, module checker, and PTY upgrade on macOS; the four Mac app
+scenarios run in `Release nightly` on reviewed commits, so releasing a commit
+that did not go through `Release nightly` (such as an unreviewed `--commit` or a
+second `reviewed` push on the same day) publishes without a Mac scenario run
+unless you use `--mac local`. `scripts/release.sh` prints those run links
 before it asks, and `Prepare` prints them in its job summary. A GitHub API error
 stops `scripts/release.sh` or `Prepare` instead of guessing. When the parent has
 a green Mac run, `github` and `blacksmith` start no Mac test machine, `local`
@@ -88,8 +93,9 @@ alone and the screen unlocked, and allow the terminal under Accessibility if
 macOS asks. The rest takes over an hour on an M-series MacBook Air. The command
 keeps the Mac awake as long as its lid is open.
 
-It leaves out one test of CI, `native-quick-capture`: that one replaces your
-clipboard, and it needs the shortcut that your own attn holds.
+It leaves out `native-quick-capture`, one of the four app scenarios `Release
+nightly` runs: that one replaces your clipboard, and it needs the shortcut that
+your own attn holds.
 
 **To stop waiting for Macs in a release that is running**, publish what it has
 built. The command waits until everything but the Mac tests has passed:

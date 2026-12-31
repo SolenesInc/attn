@@ -144,8 +144,7 @@ gathered through fast reads without reproducing bugs or burning context.
   `gh api --allow-escape-sequences repos/{owner}/{repo}/actions/jobs/<job-id>/logs`.
   Drill past aggregate jobs (`Result`, `Full macOS run`).
   For App failures, note the evidence artifact
-  (`app-acceptance-evidence-<attempt>` or
-  `app-acceptance-macos-native-evidence-<attempt>`).
+  (`app-acceptance-evidence-<attempt>`).
 - Check the flaky tests page, https://attn-test-history.int.caketroll.cloud/flaky
   (no login on the tailnet, `curl` reads it too), or `go tool test-history
   explain --test '<unit>'`, for every lane. Use that history to see whether the

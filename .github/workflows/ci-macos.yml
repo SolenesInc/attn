@@ -207,11 +207,13 @@ jobs:
 
   native:
     name: Native
+    needs: daemon-build
+    if: "!cancelled()"
     permissions:
       actions: read
       contents: read
     runs-on: ${{ inputs.runner || 'macos-15' }}
-    # 2026-12-30 (run 52733846442): 30.0 min (41 min max on 2026-12-28, run 51742372168).
+    # 2026-12-30 (run 52733846442): 30.0 min; 2026-12-31 (run 52908270040): 22.4 min + ~1.5 min TestModules*.
     timeout-minutes: 100
     defaults:
       run:
@@ -262,6 +264,33 @@ jobs:
           RUST_TEST_THREADS: '16'
         run: go tool test-history capture cargo -- --locked --no-fail-fast --workspace
 
+      # Daemon jobs skip TestModules*: they have no attn-module-check, which took 13 min to compile (2026-12-26, run 51980815711).
+      # Native already compiled attn-tile above, so linking the one checker binary here costs seconds.
+      - name: Build attn-module-check
+        id: module-check
+        if: "!cancelled() && steps.setup.outcome == 'success'"
+        run: cargo build --locked -p attn-tile --bin attn-module-check
+
+      - if: "!cancelled() && steps.module-check.outcome == 'success'"
+        uses: ./.github/actions/take-built-attnd
+
+      - if: "!cancelled() && steps.module-check.outcome == 'success'"
+        uses: ./.github/actions/cache-attnd-linked
+
+      - name: Ensure the attn CLI
+        if: "!cancelled() && steps.module-check.outcome == 'success'"
+        uses: ./.github/actions/cache-attn-cli
+        with:
+          out: ${{ runner.temp }}/attn-cli-out/attn
+          profile: debug
+
+      - name: Module script check tests
+        if: "!cancelled() && steps.module-check.outcome == 'success'"
+        working-directory: .
+        env:
+          ATTN_MODULE_CHECK_BIN: ${{ github.workspace }}/native/target/debug/attn-module-check
+        run: ./scripts/test-go.sh --packages -run '^TestModules' -v ./internal/daemon
+
       - name: Upload test receipts
         if: always()
         uses: ./.github/actions/upload-test-receipts
@@ -274,165 +303,71 @@ jobs:
         with:
           job: native
 
-  app:
-    name: App and PTY upgrade
+  pty-upgrade:
+    name: PTY upgrade
     needs: daemon-build
     permissions:
       actions: read
       contents: read
     runs-on: ${{ inputs.runner || 'macos-15' }}
-    # 2026-12-30 (run 52733846442): App acceptance 26.8 min + PTY upgrade 4.7 min.
-    timeout-minutes: 150
+    # 2026-12-31 (run 52908270040): check-pty-host 0.1 min + test-pty-upgrade 3.6 min; ~6 min with setup.
+    timeout-minutes: 45
     env:
-      ATTN_INSTANCE: app-acceptance
-      ATTN_HARNESS_INSTANCE: app-acceptance
-      ATTN_HARNESS_PARK_VISIBLE_PX: '0'
       ATTN_RUST_ATTND_PROFILE: debug
       ATTN_RUST_CLI_PROFILE: debug
-      SCENARIOS: native-terminal-core native-quick-capture native-browser native-browser-chromium
     steps:
-      - name: Configure artifact directory
-        run: echo "ATTN_REAL_APP_ARTIFACTS_DIR=$RUNNER_TEMP/attn-real-app-harness" >> "$GITHUB_ENV"
-
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Report runner class
-        run: ./scripts/ci-runner-class.sh
-
       - name: Take the build of an earlier night
         uses: ./.github/actions/take-nightly-build
         with:
-          job: app-acceptance
+          job: pty-upgrade
 
-      - name: Build the App acceptance tree
-        uses: ./.github/actions/build-app-acceptance
+      - id: setup
+        uses: ./.github/actions/setup-rust-daemon
+
+      - uses: ./.github/actions/take-built-attnd
+
+      - uses: ./.github/actions/cache-attnd-linked
+
+      - name: Ensure the attn CLI
+        uses: ./.github/actions/cache-attn-cli
         with:
-          instance: ${{ env.ATTN_INSTANCE }}
+          out: ${{ runner.temp }}/attn-cli-out/attn
+          profile: debug
 
-      - name: Ensure the Rust library that Go's bridge links
-        uses: ./.github/actions/cache-attnd-linked
-
-      - name: Install macOS shell dependencies
-        run: brew install fish neovim
-
-      # The runner's display starts at 1024x768, below the 1000-point-tall windows
-      # scenarios ask for; Linux's Xvfb screen is 2560x1440.
-      - name: Make the macOS display tall enough for the scenarios' windows
-        run: swift scripts/ci-macos-display-mode.swift 1600 1200
-
-      - name: Set up Node.js
-        uses: ./.github/actions/setup-toolchains
-        with:
-          node: 'true'
-
-      - name: Install pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 10.24.0
-
-      - name: Install harness dependencies
-        run: pnpm --dir app install --frozen-lockfile
-
-      - name: Install the packaged app
-        run: make install-staged INSTANCE="${{ env.ATTN_INSTANCE }}"
+      - name: Install fish
+        run: brew install fish
 
       - name: Provide the PTY host test variants
-        id: setup
+        id: variants
         run: echo "ATTN_TEST_PTY_HOST_VARIANTS=$(bash scripts/lib/rust-build-store.sh provide-variants pty-host/test-variants)" >> "$GITHUB_ENV"
-
-      # Daemon jobs skip them: they have no attn-module-check, which took 13 min to compile (2026-12-26, run 51980815711).
-      - name: Module script check tests
-        if: "!cancelled() && steps.setup.outcome == 'success'"
-        run: |
-          app_name="$(./attn instance resolve --instance "$ATTN_INSTANCE" --field appName)"
-          bin_dir="$PWD/native/target/staged/$app_name.app/Contents/MacOS"
-          ATTN_MODULE_CHECK_BIN="$bin_dir/attn-module-check" \
-          ATTN_E2E_BIN="$bin_dir/attn" \
-            ./scripts/test-go.sh --packages -run '^TestModules' -v ./internal/daemon
-
-      - name: Run the macOS-only scenarios
-        id: scenarios
-        if: "!cancelled() && steps.setup.outcome == 'success'"
-        run: |
-          scenario_args=(); for scenario in $SCENARIOS; do scenario_args+=(--scenario "$scenario"); done
-          pnpm --dir app run real-app:serial-matrix -- "${scenario_args[@]}"
-
-      - name: Require executed macOS coverage
-        if: "!cancelled() && steps.scenarios.outcome == 'success'"
-        run: |
-          node --input-type=module <<'NODE'
-          import assert from 'node:assert/strict';
-          import fs from 'node:fs';
-          const { results } = JSON.parse(fs.readFileSync(`${process.env.ATTN_REAL_APP_ARTIFACTS_DIR}/last-matrix.json`, 'utf8'));
-          assert.deepEqual(
-            results.map(({ id, code, skipped = false }) => ({ id, code, skipped })),
-            process.env.SCENARIOS.split(' ').map((id) => ({ id, code: 0, skipped: false })),
-          );
-          NODE
-
-      - name: Collect daemon and worker logs
-        if: always()
-        env:
-          EVIDENCE_DIR: ${{ runner.temp }}/attn-real-app-harness
-        run: |
-          data_dir="$(./attn instance resolve --field dataDir 2>/dev/null || true)"
-          mkdir -p "$EVIDENCE_DIR/daemon"
-          if [ -d "$data_dir" ]; then
-            find "$data_dir" -name '*.log' -exec cp {} "$EVIDENCE_DIR/daemon/" \;
-          fi
-          app_debug_dir="$(./attn instance resolve --field appLocalDataDir 2>/dev/null || true)/debug"
-          mkdir -p "$EVIDENCE_DIR/app"
-          for file in ui-automation-server.log ui-diagnostics.jsonl; do
-            if [ -f "$app_debug_dir/$file" ]; then
-              cp "$app_debug_dir/$file" "$EVIDENCE_DIR/app/"
-            fi
-          done
-
-      - name: Clean instance before PTY upgrade
-        if: always()
-        run: ./attn instance clean "$ATTN_INSTANCE"
 
       - name: PTY host fmt, clippy, and test
         if: "!cancelled() && steps.setup.outcome == 'success'"
         run: make check-pty-host
 
       - name: Verify updates, the shared host's protocol and lifecycle, and its output on the daemon wire
-        if: "!cancelled() && steps.setup.outcome == 'success'"
-        run: env -u ATTN_INSTANCE -u ATTN_HARNESS_INSTANCE -u ATTN_HARNESS_PARK_VISIBLE_PX make test-pty-upgrade
+        if: "!cancelled() && steps.setup.outcome == 'success' && steps.variants.outcome == 'success'"
+        run: make test-pty-upgrade
 
       - name: Upload test receipts
         if: always()
         uses: ./.github/actions/upload-test-receipts
         with:
-          name: app-and-pty-upgrade-macos
-
-      - name: Upload macOS acceptance evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: app-acceptance-macos-native-evidence-${{ github.run_attempt }}
-          if-no-files-found: warn
-          path: |
-            ${{ runner.temp }}/attn-real-app-harness/**/*.txt
-            ${{ runner.temp }}/attn-real-app-harness/**/*.png
-            ${{ runner.temp }}/attn-real-app-harness/**/*.mp4
-            ${{ runner.temp }}/attn-real-app-harness/**/*.json
-            ${{ runner.temp }}/attn-real-app-harness/**/app-launch-*.log
-            ${{ runner.temp }}/attn-real-app-harness/**/native-*.log
-            ${{ runner.temp }}/attn-real-app-harness/daemon/*.log
-            ${{ runner.temp }}/attn-real-app-harness/app/*
+          name: pty-upgrade-macos
 
       - name: Keep the build for the next night
         if: "!cancelled()"
         uses: ./.github/actions/keep-nightly-build
         with:
-          job: app-acceptance
+          job: pty-upgrade
 
   full-macos:
     name: Full macOS run
-    needs: [daemon-build, daemon, crates, native, app]
+    needs: [daemon-build, daemon, crates, native, pty-upgrade]
     if: always() && github.workflow != 'Release'
     permissions: {}
     runs-on: ubuntu-24.04

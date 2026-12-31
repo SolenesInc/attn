@@ -33,13 +33,13 @@ export FAKE_RERUNS="$work/reruns"
 
 passed='{"name":"Daemon build","conclusion":"success","runner_name":"GitHub Actions 1","labels":["macos-15"]}'
 lost='{"name":"Native","conclusion":"cancelled","runner_name":null,"labels":["macos-15"]}'
-behind_lost='{"name":"App and PTY upgrade","conclusion":"skipped","runner_name":null,"labels":["macos-15"]}'
+behind_lost='{"name":"PTY upgrade","conclusion":"skipped","runner_name":null,"labels":["macos-15"]}'
 failed='{"name":"Crates and CLI","conclusion":"failure","runner_name":"GitHub Actions 2","labels":["macos-15"]}'
 timed_out='{"name":"Daemon (1)","conclusion":"cancelled","runner_name":"GitHub Actions 2","labels":["macos-15"]}'
 gate='{"name":"Full macOS run","conclusion":"failure","runner_name":"GitHub Actions 3","labels":["ubuntu-24.04"]}'
 
 linux_failed='{"name":"Linux / App","conclusion":"failure","runner_name":"GitHub Actions 4","labels":["ubuntu-24.04"]}'
-blacksmith_lost='{"name":"macOS / App and PTY upgrade","conclusion":"cancelled","runner_name":"","labels":["blacksmith-6vcpu-macos-15"]}'
+blacksmith_lost='{"name":"macOS / PTY upgrade","conclusion":"cancelled","runner_name":"","labels":["blacksmith-6vcpu-macos-15"]}'
 publish='{"name":"Publish","conclusion":"failure","runner_name":"GitHub Actions 5","labels":["ubuntu-24.04"]}'
 
 created() { jq -nr --argjson minutes "$1" 'now - $minutes * 60 | floor | todate'; }
