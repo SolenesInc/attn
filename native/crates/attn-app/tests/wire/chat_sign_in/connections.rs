@@ -2413,3 +2413,40 @@ fn a_refusal_unrelated_to_the_model_returns_the_draft_without_a_connection_check
     assert!(!shows(&world, FILTER));
     assert_eq!(composed(&world), "first");
 }
+
+fn press_outside_route_picker(in_key_field: bool) {
+    let mut world = not_connected("");
+    let [cx, cy, cw, ch] = world.screen().bounds(Target::key(COMPOSER)).unwrap();
+    send_words(&mut world, "read this");
+    let expected_focus = if in_key_field {
+        paste(&mut world, "sk-ant-copper");
+        FIELD
+    } else {
+        FILTER
+    };
+    assert_eq!(
+        focused(&world).as_deref(),
+        Some(expected_focus),
+        "{}",
+        world.screen()
+    );
+    world.gesture(|app| app.click_at((cx + cw / 2.0, cy + ch / 2.0)));
+    world.settle();
+    assert!(!shows(&world, FILTER), "{}", world.screen());
+    assert_eq!(
+        focused(&world).as_deref(),
+        Some(COMPOSER),
+        "{}",
+        world.screen()
+    );
+}
+
+#[test]
+fn a_press_outside_the_route_picker_closes_it_from_search() {
+    press_outside_route_picker(false);
+}
+
+#[test]
+fn a_press_outside_the_route_picker_closes_it_from_the_key_field() {
+    press_outside_route_picker(true);
+}

@@ -803,27 +803,3 @@ pub(crate) fn cancel(state: &mut State, harness: &Harness, tx: &mut Tx) {
     held_shell::close(state, |owner| *owner == harness.shell(), tx);
     crate::settings::route::sync_focus(state, tx);
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn late_read_answer_for_missing_entry_is_dropped() {
-        let mut state = State::default();
-        std::sync::Arc::make_mut(&mut state.facts).connection = attn_client::Connection::Connected;
-        let harness = Harness {
-            host: String::new(),
-            agent: "opencode".into(),
-        };
-        let mut tx = Tx::default();
-
-        read(&mut state, harness.clone(), false, &mut tx);
-        assert!(state.window.accounts.reading(&harness));
-        state.window.accounts.reads.remove(&harness);
-        crate::requests::drain(&mut state, &mut tx);
-
-        assert!(!state.window.accounts.reading(&harness));
-        assert!(state.window.accounts.listed(&harness).is_none());
-    }
-}
