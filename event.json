@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Prompt after Codex /resume never reaches Codex",
+  "at": "2026-12-31T09:29:10.562Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52934079348",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "cd5250118597f5b3cde3f3901ee4c873ff798496"
+}
