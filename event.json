@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Escape in the Note picker leaves the old results, so Enter can open or create the wrong note",
+  "at": "2026-12-31T05:35:31.047Z",
+  "detail": "Commit ed51b62d13 (Open or make notes from one picker, s-pc4gf6). P1, checked at 9390e40a96.\n\nWhere: native/crates/attn-app/src/launcher/mod.rs:1739-1741, launcher/other.rs, launcher/note.rs:52-106.\n\nTrigger: open the Note picker (dialog or an empty desktop's inline launcher), type a filter, press Escape once. Also: press Enter while the file index is still in flight, then Escape.\n\nEffect: step_back clears the query without calling other::edited, so Note::found keeps the old results. Recent notes disappear or stay filtered, Enter creates writing-inbox/untitled.md or opens the stale match, and a pending enter_waits still fires on the cleared query. The Board picker shares the unreset highlight. Reproduced by a verifier with a wire test.\n\nA fix needs: call other::edited(state, which) when step_back clears the query (select_first only when it does not handle it), and a wire test for dialog Escape, inline Escape and a cancelled pending Enter.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/launcher/mod.rs",
+    "line": 1739
+  },
+  "culprit": "ed51b62d1318fc2c7e3cbdf6eb8d55f7f4989e34"
+}
