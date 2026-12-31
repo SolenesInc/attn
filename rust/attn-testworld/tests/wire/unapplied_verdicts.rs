@@ -21,8 +21,6 @@ use serde_json::json;
 const CONVERSATION_DECISION: &str = "conversation-decision";
 const CONVERSATION_MOVE_SAVED: &str = "conversation-move-saved";
 const CONVERSATION_RECEIPT_AWAITED: &str = "conversation-receipt-awaited";
-const MONITOR_WORKING_PUBLISHING: &str = "monitor-working-publishing";
-const PROGRAM_SETTLED_RECORDED: &str = "program-settled-recorded";
 const CLASSIFIER_VERDICT_REACHED: &str = "classifier-verdict-reached";
 const CLASSIFIER_VERDICT_APPLIED: &str = "classifier-verdict-applied";
 
@@ -528,11 +526,10 @@ fn a_restart_while_working_after_a_verdict_does_not_bring_back_waiting() {
 }
 
 #[test]
-fn a_stop_with_background_work_and_a_fast_run_emit_no_spurious_intermediate_states() {
+fn a_stop_with_background_work_emits_no_spurious_intermediate_states() {
     let mut w = World::new(&[CLAUDE]);
-    let (app, cli) = (w.app(), w.client());
+    let app = w.app();
     let session = w.spawn(&app, CLAUDE, &w.path("shop"), |_| {});
-    let terminal = app.terminal(&session);
     let run = w.launched(&session);
     app.await_session(&session, |s| s.state == STATE_IDLE);
     settle_turn(&app, &session);
@@ -558,55 +555,6 @@ fn a_stop_with_background_work_and_a_fast_run_emit_no_spurious_intermediate_stat
             .iter()
             .all(|s| s.state == STATE_WORKING && s.turn_owed != Some(true)),
         "stop with background work emitted a spurious intermediate frame: {bg_frames:?}"
-    );
-
-    app.type_line(&session, "finish up");
-    run.prompted();
-    run.reply("All done. <!-- attn:state=idle -->");
-    let owed = app.await_state_after(&parked, |s| {
-        s.state == STATE_IDLE && s.turn_owed == Some(true)
-    });
-    settle_turn(&app, &session);
-    let settled = app.await_session(&session, |s| {
-        s.state == STATE_IDLE && s.state_since == owed.state_since && !s.turn_owed.unwrap_or(false)
-    });
-
-    let fast_watcher = w.app();
-    let publishing = w.pause_at(MONITOR_WORKING_PUBLISHING);
-    let classifying = w.pause_at(CLASSIFIER_VERDICT_REACHED);
-    let applied = w.pause_at(CLASSIFIER_VERDICT_APPLIED);
-    let working_cli = w.client();
-    let working_terminal = terminal.clone();
-    let working_thread = std::thread::spawn(move || {
-        working_cli.update_state(&working_terminal, STATE_WORKING);
-    });
-    let held_working = publishing.held();
-
-    app.type_line(&session, "quick question");
-    run.prompted();
-    let ended = w.pause_at(PROGRAM_SETTLED_RECORDED);
-    run.reply("Fast answer. <!-- attn:state=idle -->");
-    ended.held().release();
-    let verdict = classifying.held();
-    held_working.release();
-    working_thread.join().unwrap();
-    assert_eq!(
-        queried_session(&cli, &session).state,
-        STATE_IDLE,
-        "fast run flashed working while verdict was pending"
-    );
-
-    w.elapse(Duration::from_secs(1));
-    verdict.release();
-    applied.held().release();
-    let answered =
-        fast_watcher.await_state_after(&settled, |s| s.state_since != settled.state_since);
-    assert_eq!(answered.state, STATE_IDLE, "{answered:?}");
-    assert_eq!(answered.turn_owed, Some(true), "{answered:?}");
-    let fast_frames = fast_watcher.session_history(&session);
-    assert!(
-        fast_frames.iter().all(|s| s.state != STATE_WORKING),
-        "fast run emitted a working frame to the app: {fast_frames:?}"
     );
 }
 

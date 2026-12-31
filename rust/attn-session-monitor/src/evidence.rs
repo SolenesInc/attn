@@ -13,12 +13,10 @@ use attn_protocol::go_values::{
     STATE_WAITING_INPUT, STATE_WORKING,
 };
 use attn_rt::clock::FuncTimer;
-use attn_rt::pausepoint;
 use attn_terminals::pty;
 use attn_transcript::classifier::VERDICT_PARKED;
 
 use crate::home::Launch;
-use crate::pausepoints;
 use crate::registry::{Evidence, Locked, Monitor};
 use crate::state::{Cause, Change, Ended, Origin};
 use crate::trace::STATE_SOURCE_RESOLVER;
@@ -39,9 +37,7 @@ pub(crate) struct DeadlineTimer {
 #[derive(Default)]
 pub(crate) struct Recomputed {
     pub view: Option<View>,
-    pub defer_working: bool,
-    pub force_view: bool,
-    pub passed_through: Vec<statetrace::Observation>,
+    pub passed_through: Option<statetrace::Observation>,
     pub skipped: Option<(Resolution, &'static str)>,
     pub ended: Ended,
 }
@@ -520,7 +516,7 @@ impl Monitor {
     }
 
     pub(crate) async fn finish_recompute(self: &Arc<Self>, recomputed: Recomputed) -> bool {
-        for observed in recomputed.passed_through {
+        if let Some(observed) = recomputed.passed_through {
             self.log(observed.log_line(&self.label()));
         }
         if let Some((resolution, reason)) = recomputed.skipped {
@@ -534,67 +530,14 @@ impl Monitor {
             });
         }
         self.report_runs(recomputed.ended.runs).await;
-        if recomputed.defer_working {
-            return self.flush_pending_working(recomputed.force_view).await;
-        }
         let Some(view) = recomputed.view else {
             return true;
         };
-        self.publish_and_log_snooze(view, recomputed.ended.snooze, None)
-            .await
-    }
-
-    async fn flush_pending_working(self: &Arc<Self>, force_view: bool) -> bool {
-        pausepoint::at(pausepoints::MONITOR_WORKING_PUBLISHING).await;
-        let gate = self.publish_lock.lock().await;
-        let (view, ended) = {
-            let mut locked = self.lock();
-            locked.fast_run_flushing = false;
-            if locked.stopped {
-                (None, Ended::default())
-            } else {
-                let now = locked.wall();
-                let terminal = locked.watch.terminal.lock().clone();
-                let policy = sessionstate::policy_for(&locked.policy.signals);
-                let resolution = sessionstate::resolve(&terminal, &locked.evidence, &policy, now);
-                if resolution.state == Some(STATE_WORKING)
-                    && locked.fast_run_pending.take().is_some()
-                {
-                    let mut ended = Ended::default();
-                    let applied = locked.apply_state(&resolver_change(&resolution), &mut ended);
-                    let next = sessionstate::next_change(&terminal, &locked.evidence, &policy, now);
-                    locked.arm_deadline(now, next.map(|at| (at, RESOLVER_TIMER)));
-                    (applied.then(|| locked.view()), ended)
-                } else {
-                    (force_view.then(|| locked.view()), Ended::default())
-                }
-            }
-        };
-        let Some(view) = view else {
-            drop(gate);
-            return true;
-        };
-        let applied = self
-            .publish_and_log_snooze(view, ended.snooze, Some(gate))
-            .await;
-        self.report_runs(ended.runs).await;
-        applied
-    }
-
-    async fn publish_and_log_snooze(
-        self: &Arc<Self>,
-        view: View,
-        snooze: Option<SystemTime>,
-        gate: Option<tokio::sync::MutexGuard<'_, ()>>,
-    ) -> bool {
         let state = view.record.core.state.clone();
         let reason = view.record.core.state_reason.clone();
-        let applied = match gate {
-            Some(gate) => self.publish_in_gate(gate, view).await,
-            None => self.publish(view).await,
-        };
+        let applied = self.publish(view).await;
         if applied
-            && let Some(deadline) = snooze
+            && let Some(deadline) = recomputed.ended.snooze
             && self.registry.host.debug()
         {
             let cause = match deadline > self.registry.host.clock().now() {
@@ -639,8 +582,6 @@ impl Locked<'_> {
             ..StateView::default()
         };
         self.follow_state_for_overtime();
-        self.fast_run_pending = None;
-        self.fast_run_flushing = false;
         self.link_rests = false;
         if core.last_model_request_at.is_some() {
             self.last_model_request_at = core.last_model_request_at;
@@ -671,15 +612,14 @@ impl Locked<'_> {
         let mut recomputed = self.recompute(now, force);
         if let Some(passed) = passed
             && self.state.sequence != passed.sequence
-            && let Some(obs) = self.applied_observation(
+        {
+            recomputed.passed_through = self.applied_observation(
                 passed.sequence,
                 passed.quiet,
                 &passed.state,
                 &passed.origin,
                 passed.cause,
-            )
-        {
-            recomputed.passed_through.insert(0, obs);
+            );
         }
         prior.runs.append(&mut recomputed.ended.runs);
         recomputed.ended.runs = prior.runs;
@@ -688,10 +628,7 @@ impl Locked<'_> {
     }
 
     pub(crate) fn recompute(&mut self, now: SystemTime, force_view: bool) -> Recomputed {
-        let mut out = Recomputed {
-            force_view,
-            ..Recomputed::default()
-        };
+        let mut out = Recomputed::default();
         if self.stopped {
             self.deadline_timer = None;
             return out;
@@ -723,10 +660,7 @@ impl Locked<'_> {
             .filter(|_| !link_owns && resolution.reason != Reason::NoEvidence)
         else {
             self.dwell = None;
-            if link_owns {
-                self.fast_run_pending = None;
-            }
-            self.arm_deadline(now, (!link_owns).then_some(next).flatten());
+            self.arm_deadline(now, next);
             if link_owns || resolution.state.is_none() {
                 let reason = if link_owns {
                     "link_owns_state"
@@ -739,15 +673,7 @@ impl Locked<'_> {
             out.view = publish.then(|| self.view());
             return out;
         };
-        let replays = resolver_owns
-            && self
-                .fast_run_pending
-                .as_ref()
-                .is_some_and(|run| run.state == Some(STATE_WORKING))
-            && current != STATE_WORKING
-            && state != STATE_WORKING;
-        if !replays && (!owned || state == current) {
-            self.fast_run_pending = None;
+        if !owned || state == current {
             self.dwell = None;
             let reasoned = self.reason != resolution.reason.as_str() && owned;
             self.reason = resolution.reason.as_str().into();
@@ -784,29 +710,7 @@ impl Locked<'_> {
             }
         }
         self.dwell = None;
-        if state == STATE_WORKING && resolution.reason != Reason::HeartbeatBusy {
-            let flush = !self.fast_run_flushing;
-            self.fast_run_flushing = true;
-            self.fast_run_pending = Some(resolution);
-            self.arm_deadline(now, next);
-            out.defer_working = flush;
-            return out;
-        }
-        let mut accepted = false;
-        if let Some(run) = self.fast_run_pending.take().filter(|_| replays)
-            && self.apply_state(&resolver_change(&run), &mut out.ended)
-        {
-            accepted = true;
-            let st = self.state.clone();
-            out.passed_through.extend(self.applied_observation(
-                st.sequence,
-                st.quiet,
-                &st.state,
-                &st.origin,
-                st.cause,
-            ));
-        }
-        accepted |= self.apply_state(&resolver_change(&resolution), &mut out.ended);
+        let accepted = self.apply_state(&resolver_change(&resolution), &mut out.ended);
         self.arm_deadline(now, next);
         out.view = (accepted || force_view).then(|| self.view());
         out

@@ -114,7 +114,6 @@ const (
 	MonitorViewApplying            = "monitor-view-applying"
 	MonitorRuntimeSaving           = "monitor-runtime-saving"
 	MonitorRuntimeSaved            = "monitor-runtime-saved"
-	MonitorWorkingPublishing       = "monitor-working-publishing"
 	MonitorViewReacting            = "monitor-view-reacting"
 	ConversationDecision           = "conversation-decision"
 	ConversationObserved           = "conversation-observed"

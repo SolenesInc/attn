@@ -8,7 +8,6 @@ pub const SESSION_INPUT_LANE_CONTENDED: &str = "session-input-lane-contended";
 pub const SESSION_SNOOZE_ARRIVED: &str = "session-snooze-arrived";
 pub const SESSION_SNOOZE_DECIDED: &str = "session-snooze-decided";
 pub const CONVERSATION_CANDIDATE_TURN: &str = "conversation-candidate-turn";
-pub const MONITOR_WORKING_PUBLISHING: &str = "monitor-working-publishing";
 pub const CONVERSATION_INPUT_LOOKUP: &str = "conversation-input-lookup";
 pub const TRANSCRIPT_USAGE_READ: &str = "transcript-usage-read";
 pub const TRANSCRIPT_USAGE_DRAINING: &str = "transcript-usage-draining";

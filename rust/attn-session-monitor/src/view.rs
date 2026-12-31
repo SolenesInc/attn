@@ -259,9 +259,6 @@ impl Locked<'_> {
             silent = driver.silent;
             self.state.failure.clone_from(&driver.failure);
         }
-        if !cause.resolved() {
-            self.fast_run_pending = None;
-        }
         let effects = cause.effects();
         self.state = StateView {
             sequence: self.state.sequence + 1,

@@ -792,7 +792,6 @@ impl Monitor {
             locked.evidence = evidence;
             locked.judged_through = judged_through;
             locked.watched_since = watched_since;
-            locked.fast_run_pending = None;
             locked.turn = turn;
             locked.last_model_request_at = last_model_request_at;
             locked.observe_phase();

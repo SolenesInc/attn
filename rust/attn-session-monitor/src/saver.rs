@@ -4,7 +4,6 @@ use std::time::Duration;
 use attn_machine::jobs::{BACKOFF_BASE, BACKOFF_CAP};
 use attn_rt::clock::FuncTimer;
 use attn_rt::{BoxFuture, pausepoint};
-use tokio::sync::MutexGuard;
 
 use crate::conversation::ConversationReceipt;
 use crate::cost::SavedCost;
@@ -84,16 +83,8 @@ impl Monitor {
         self.lock().session.clone()
     }
 
-    pub async fn publish(self: &Arc<Self>, view: View) -> bool {
+    pub async fn publish(self: &Arc<Self>, mut view: View) -> bool {
         let gate = self.publish_lock.lock().await;
-        self.publish_in_gate(gate, view).await
-    }
-
-    pub(crate) async fn publish_in_gate(
-        self: &Arc<Self>,
-        gate: MutexGuard<'_, ()>,
-        mut view: View,
-    ) -> bool {
         let (stopped, unbound) = {
             let locked = self.lock();
             (locked.stopped, locked.session.is_empty())

@@ -10,9 +10,7 @@ use attn_harness::harness::{
     Adapter, Conversation as HarnessConversation, ConversationRef,
     Lifetime as ConversationLifetime, SessionFacts, TerminalID,
 };
-use attn_harness::sessionstate::{
-    ConversationEvidence, Resolution, TerminalEvidence, clear_program_status,
-};
+use attn_harness::sessionstate::{ConversationEvidence, TerminalEvidence, clear_program_status};
 use attn_machine::statetrace::Ring;
 use attn_protocol::{SessionID, SessionState};
 use attn_rt::clock::FuncTimer;
@@ -217,8 +215,6 @@ pub(crate) struct State {
     pub cost_totals: Arc<BTreeMap<String, SourceTotals>>,
     pub cost_owners: HashMap<String, CostOwner>,
     pub evidence: ConversationEvidence,
-    pub fast_run_pending: Option<Resolution>,
-    pub fast_run_flushing: bool,
     pub recompute_pending: bool,
     pub dwell: Option<(&'static str, SystemTime)>,
     pub deadline_timer: Option<DeadlineTimer>,
@@ -308,8 +304,6 @@ impl State {
             cost_totals: Arc::default(),
             cost_owners: HashMap::new(),
             evidence: ConversationEvidence::default(),
-            fast_run_pending: None,
-            fast_run_flushing: false,
             recompute_pending: false,
             dwell: None,
             deadline_timer: None,
@@ -715,8 +709,6 @@ impl Monitor {
         locked.silence = None;
         locked.dwell = None;
         locked.deadline_timer = None;
-        locked.fast_run_pending = None;
-        locked.fast_run_flushing = false;
         locked.recompute_pending = false;
         locked.wake_timer = None;
         locked.folder_trust_read = None;
