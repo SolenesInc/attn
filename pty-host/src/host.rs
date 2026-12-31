@@ -21,9 +21,9 @@ use crate::handover::{self, Fallback, HostHandoff, write_private};
 use crate::outbox::{Outbox, Refused, outbox};
 use crate::protocol::{
     AttachParams, CommitParams, ERR_BAD_REQUEST, ERR_IMAGE_NOT_FOUND, ERR_IO,
-    ERR_SESSION_NOT_FOUND, ERR_UNAUTHORIZED, ERR_UNSUPPORTED_VERSION, HandoverParams, HelloParams,
-    InputParams, KittyImageParams, RPC_MAJOR, RPC_MINOR, Request, ResizeParams, SignalParams,
-    SpawnParams, error, is_compatible_version, response,
+    ERR_SESSION_NOT_FOUND, ERR_SHUTTING_DOWN, ERR_UNAUTHORIZED, ERR_UNSUPPORTED_VERSION,
+    HandoverParams, HelloParams, InputParams, KittyImageParams, RPC_MAJOR, RPC_MINOR, Request,
+    ResizeParams, SignalParams, SpawnParams, error, is_compatible_version, response,
 };
 use crate::quiesce::{Quiesce, set_cloexec};
 use crate::session::{
@@ -81,19 +81,19 @@ struct HostState {
 }
 
 impl HostState {
-    fn begin_spawn(&mut self, id: &str) -> Result<(), String> {
+    fn begin_spawn(&mut self, id: &str) -> Result<(), (&'static str, String)> {
         if id.trim().is_empty() || id.contains('/') || id.contains('\\') || id == "." || id == ".."
         {
-            return Err("invalid session id".to_owned());
+            return Err((ERR_IO, "invalid session id".to_owned()));
         }
         if self.shutting_down || self.handing_over {
-            return Err("host is shutting down".to_owned());
+            return Err((ERR_SHUTTING_DOWN, "host is shutting down".to_owned()));
         }
         if self.sessions.contains_key(id) {
-            return Err(format!("session {id} already exists"));
+            return Err((ERR_IO, format!("session {id} already exists")));
         }
         if !self.spawning.insert(id.to_owned()) {
-            return Err(format!("session {id} spawn already in progress"));
+            return Err((ERR_IO, format!("session {id} spawn already in progress")));
         }
         self.idle_deadline = None;
         Ok(())
@@ -383,7 +383,10 @@ impl Host {
             .cloned()
     }
 
-    fn spawn(self: &Arc<Self>, params: SpawnParams) -> Result<Arc<Session>, String> {
+    fn spawn(
+        self: &Arc<Self>,
+        params: SpawnParams,
+    ) -> Result<Arc<Session>, (&'static str, String)> {
         let id = params.session_id.clone();
         self.idle_changed
             .wait_while(
@@ -415,7 +418,7 @@ impl Host {
                     .remove(&id);
                 self.idle_changed.notify_all();
                 self.schedule_idle_if_empty();
-                return Err(error);
+                return Err((ERR_IO, error));
             }
         };
         {
@@ -1018,7 +1021,7 @@ fn handle_request(host: &Arc<Host>, connection: &mut Connection, request: Reques
                     connection.pending_sessions.push(session);
                     connection.send(&response(&request.id, reply))
                 }
-                Err(message) => connection.fail(&request.id, ERR_IO, message),
+                Err((code, message)) => connection.fail(&request.id, code, message),
             }
         }
         "commit" => {
@@ -1469,15 +1472,18 @@ mod tests {
     use super::HostState;
     use std::time::{Duration, Instant};
 
+    use super::ERR_SHUTTING_DOWN;
+
     #[test]
     fn idle_retirement_closes_spawn_admission() {
         let mut state = HostState::default();
         let now = Instant::now();
         assert!(state.schedule_idle(now));
         assert!(state.begin_idle_shutdown(now));
-        assert!(
-            state.begin_spawn("late-terminal").is_err(),
-            "retiring host admitted a new terminal"
+        assert_eq!(
+            state.begin_spawn("late-terminal").unwrap_err().0,
+            ERR_SHUTTING_DOWN,
+            "retiring host must return ERR_SHUTTING_DOWN"
         );
     }
 

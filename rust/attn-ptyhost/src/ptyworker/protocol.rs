@@ -46,6 +46,7 @@ pub const ERR_IO: &str = "io_error";
 pub const ERR_INPUT_QUEUE_FULL: &str = "input_queue_full";
 pub const ERR_INTERNAL: &str = "internal_error";
 pub const ERR_IMAGE_NOT_FOUND: &str = "image_not_found";
+pub const ERR_SHUTTING_DOWN: &str = "shutting_down";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]

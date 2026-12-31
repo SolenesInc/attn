@@ -22,6 +22,7 @@ pub const ERR_SESSION_NOT_RUNNING: &str = "session_not_running";
 pub const ERR_IO: &str = "io_error";
 pub const ERR_INPUT_QUEUE_FULL: &str = "input_queue_full";
 pub const ERR_IMAGE_NOT_FOUND: &str = "image_not_found";
+pub const ERR_SHUTTING_DOWN: &str = "shutting_down";
 
 #[derive(Deserialize)]
 pub struct Request {

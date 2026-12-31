@@ -113,6 +113,10 @@ pub(super) fn rpc_error(session_id: &str, err: Option<RpcError>) -> Error {
         ptyworker::ERR_SESSION_NOT_FOUND => Error::says(Kind::SessionNotFound, session_id),
         ptyworker::ERR_IMAGE_NOT_FOUND => Error::says(Kind::ImageNotFound, &err.message),
         ptyworker::ERR_INPUT_QUEUE_FULL => Error::says(Kind::InputQueueFull, &err.message),
+        ptyworker::ERR_SHUTTING_DOWN => Error::of(Kind::HostRetired).reworded(err.message),
+        ptyworker::ERR_IO if err.message == "host is shutting down" => {
+            Error::of(Kind::HostRetired).reworded(err.message)
+        }
         _ => Error::new(err.message),
     }
 }
