@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: Notebook file and markdown stack tests raced attnsync",
+  "at": "2026-12-31T06:04:30.823Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/52903234174",
+  "repairs": "c0192ad578"
+}
