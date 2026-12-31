@@ -181,31 +181,11 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
   const body = { fontSize: look.fontSize, lineHeight: look.lineHeight, color: look.color }
   const CodeBlock = look.wide === 'scrolls' ? WideCode : Code
 
-  const drawsEffects = (node: Nodes): boolean => {
-    if (node.data?.change === 'old') return true
-    switch (node.type) {
-      case 'inlineCode':
-        return (
-          look.inlineCode.rounded !== undefined ||
-          idInCode(node.value) !== null ||
-          pathInCode(node.value) !== null
-        )
-      case 'link':
-      case 'linkReference':
-      case 'delete':
-        return true
-      case 'text':
-        return mentionText(node.value, look).some((piece) => typeof piece !== 'string')
-      default:
-        return 'children' in node && node.children.some(drawsEffects)
-    }
-  }
-
   const textBlock = (
     key: string,
-    node: Nodes,
+    effects: boolean,
     text: Native.TextElement<AppMessage, any, Native.TextEvents>,
-  ): Block => (drawsEffects(node) ? roundedBackdrop.key(key).children(text) : text.key(key))
+  ): Block => (effects ? roundedBackdrop.key(key).children(text) : text.key(key))
 
   const pathLink = (path: string, label: string, shown: Inline) =>
     h.text
@@ -247,16 +227,28 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
     inLink: boolean,
     images: 'alt' | 'skip',
     font: MentionFont,
-  ): Array<Inline> =>
-    'children' in node ? node.children.flatMap((child) => inline(child, inLink, images, font)) : []
+    effects?: { flag: boolean },
+  ): Array<Inline> => {
+    if (effects !== undefined && node.data?.change === 'old') effects.flag = true
+    return 'children' in node
+      ? node.children.flatMap((child) => inline(child, inLink, images, font, effects))
+      : []
+  }
 
-  const link = (href: string, node: Nodes, images: 'alt' | 'skip', font: MentionFont): Inline => {
+  const link = (
+    href: string,
+    node: Nodes,
+    images: 'alt' | 'skip',
+    font: MentionFont,
+    effects?: { flag: boolean },
+  ): Inline => {
     const label = textOf(node)
     const mention = mentionOf(href)
     const shown = mention && context.mention(mention)
     if (shown?.status === 'known')
-      return MentionWords(h, shown, font, label, inlineChildren(node, true, images, font))
-    if (shown?.status === 'absent') return h.text.children(...inlineChildren(node, true, images, font))
+      return MentionWords(h, shown, font, label, inlineChildren(node, true, images, font, effects))
+    if (shown?.status === 'absent')
+      return h.text.children(...inlineChildren(node, true, images, font, effects))
     const file = context.files.get(href)
     const pressed = h.text
       .prop('accessibilityRole', 'link')
@@ -264,7 +256,7 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
       .prop('accessibilityHint', href)
       .style({ color: palette.accent, textDecorationLine: 'underline' })
       .on('press', () => context.press(href))
-      .children(...inlineChildren(node, true, images, font))
+      .children(...inlineChildren(node, true, images, font, effects))
     return file
       ? h.text
           .prop('testID', 'ask-file')
@@ -277,31 +269,49 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
     inLink: boolean,
     images: 'alt' | 'skip',
     font: MentionFont,
+    effects?: { flag: boolean },
   ): Array<Inline> => {
+    if (effects !== undefined && node.data?.change === 'old') effects.flag = true
     switch (node.type) {
-      case 'text':
-        return inLink ? [node.value] : [...mentionText(node.value, font)]
+      case 'text': {
+        if (inLink) return [node.value]
+        const pieces = [...mentionText(node.value, font)]
+        if (effects !== undefined && !effects.flag && pieces.some((piece) => typeof piece !== 'string'))
+          effects.flag = true
+        return pieces
+      }
       case 'emphasis':
         if (node.data?.change !== undefined)
           return [
             h.text
               .style(context.changes?.[node.data.change] ?? {})
-              .children(...inlineChildren(node, inLink, images, font)),
+              .children(...inlineChildren(node, inLink, images, font, effects)),
           ]
-        return [h.text.style({ fontStyle: 'italic' }).children(...inlineChildren(node, inLink, images, font))]
+        return [
+          h.text
+            .style({ fontStyle: 'italic' })
+            .children(...inlineChildren(node, inLink, images, font, effects)),
+        ]
       case 'strong':
-        return [h.text.style({ fontWeight: '700' }).children(...inlineChildren(node, inLink, images, font))]
+        return [
+          h.text
+            .style({ fontWeight: '700' })
+            .children(...inlineChildren(node, inLink, images, font, effects)),
+        ]
       case 'delete':
+        if (effects !== undefined) effects.flag = true
         return [
           h.text
             .style({ textDecorationLine: 'line-through' })
-            .children(...inlineChildren(node, inLink, images, font)),
+            .children(...inlineChildren(node, inLink, images, font, effects)),
         ]
       case 'inlineCode': {
         const { rounded, ...style } = look.inlineCode
         const written = broughtName(node.value) ?? node.value
         const known = inLink ? null : idInCode(node.value)
         const path = inLink || known ? null : pathInCode(node.value)
+        if (effects !== undefined && (rounded !== undefined || known !== null || path !== null))
+          effects.flag = true
         const code = h.text.style({
           ...monospace,
           ...style,
@@ -317,10 +327,12 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
       case 'break':
         return ['\n']
       case 'link':
-        return [link(node.url, node, images, font)]
+        if (effects !== undefined) effects.flag = true
+        return [link(node.url, node, images, font, effects)]
       case 'linkReference': {
+        if (effects !== undefined) effects.flag = true
         const href = definitions.get(node.identifier)
-        return href ? [link(href, node, images, font)] : [textOf(node)]
+        return href ? [link(href, node, images, font, effects)] : [textOf(node)]
       }
       case 'image':
       case 'imageReference':
@@ -528,11 +540,12 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
   }
 
   const paragraph = (key: string, node: Nodes, style: object = {}): ReadonlyArray<Block> => {
-    const text = inlineChildren(node, false, 'skip', look)
+    const effects = { flag: false }
+    const text = inlineChildren(node, false, 'skip', look, effects)
     const shown = imagesIn(node)
     return [
       ...(text.some((piece) => typeof piece !== 'string' || piece.trim() !== '')
-        ? [textBlock(key, node, h.text.style({ ...body, ...style }).children(...text))]
+        ? [textBlock(key, effects.flag, h.text.style({ ...body, ...style }).children(...text))]
         : []),
       ...shown.map((one, index) => image(`${key}/image${index}`, one.src, one.alt)),
     ]
@@ -556,6 +569,8 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
               ...node.children.map((row, index) => {
                 const cell = row.children[column]
                 const font = { fontSize: index === 0 ? 13 : 14, lineHeight: 23 }
+                const effects = { flag: false }
+                const children = cell ? inlineChildren(cell, false, 'alt', font, effects) : []
                 const text = h.text
                   .prop('numberOfLines', 1)
                   .style({
@@ -566,8 +581,8 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
                     borderTopColor: palette.line,
                     ...(index === 0 ? { fontWeight: '600', color: palette.muted } : { color: look.color }),
                   })
-                  .children(...(cell ? inlineChildren(cell, false, 'alt', font) : []))
-                return textBlock(String(index), cell ?? row, text)
+                  .children(...children)
+                return textBlock(String(index), effects.flag, text)
               }),
             ),
         ),
@@ -595,20 +610,24 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
     switch (node.type) {
       case 'paragraph':
         return paragraph(key, node)
-      case 'heading':
+      case 'heading': {
+        const effects = { flag: false }
+        const headingLook = look.heading(node.depth)
+        const children = inlineChildren(node, false, 'alt', headingLook, effects)
         return [
           textBlock(
             key,
-            node,
+            effects.flag,
             h.text
               .prop('accessibilityRole', 'header')
               .style({
                 color: look.color,
-                ...look.heading(node.depth),
+                ...headingLook,
               })
-              .children(...inlineChildren(node, false, 'alt', look.heading(node.depth))),
+              .children(...children),
           ),
         ]
+      }
       case 'code':
         if (node.lang === 'mermaid') return [diagram(key, node.value)]
         return context.commands && SHELLS.has(node.lang ?? '')

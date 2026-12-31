@@ -1,10 +1,10 @@
 import type * as View from '@effect/ui/View'
 import { Image } from '@effect/ui-native/kit'
 import type * as Native from '@effect/ui-native/Native'
-import type { SeedStatus } from 'attn-phone-core/garden/seed'
+import type { GardenSeed, SeedStatus } from 'attn-phone-core/garden/seed'
 import { homeMentionsApi } from 'attn-phone-core/link'
 import { wordIndex, type Mention, type MentionedIds, type MentionIndex } from 'attn-phone-core/mentions'
-import { isFailed, sessionOf, type QueueSession } from 'attn-phone-core/queue'
+import { isFailed, type QueueSession } from 'attn-phone-core/queue'
 import { SessionMark, logoUriOf, sessionStateLabel } from './chat/Marks'
 import { AppMessage, type Mentioned, type OwnerModel } from './model'
 import { seedIcons } from './seedIcons.generated'
@@ -74,6 +74,41 @@ const botMentionMark = (
   return { drawn: 'dot', color, label: sessionStateLabel(state, true, false) }
 }
 
+const gardenStatusIndex = new WeakMap<ReadonlyArray<GardenSeed>, ReadonlyMap<string, SeedStatus>>()
+
+const gardenStatusOf = (
+  garden: ReadonlyArray<GardenSeed> | null | undefined,
+): ReadonlyMap<string, SeedStatus> | null => {
+  if (garden === null || garden === undefined) return null
+  const known = gardenStatusIndex.get(garden)
+  if (known) return known
+  const index = new Map<string, SeedStatus>()
+  for (const seed of garden) index.set(seed.id, seed.status)
+  gardenStatusIndex.set(garden, index)
+  return index
+}
+
+type SessionIndex = {
+  readonly byId: ReadonlyMap<string, QueueSession>
+  readonly byBot: ReadonlyMap<string, QueueSession>
+}
+
+const sessionIndexes = new WeakMap<ReadonlyArray<QueueSession>, SessionIndex>()
+
+const sessionsOf = (sessions: ReadonlyArray<QueueSession>): SessionIndex => {
+  const known = sessionIndexes.get(sessions)
+  if (known) return known
+  const byId = new Map<string, QueueSession>()
+  const byBot = new Map<string, QueueSession>()
+  for (const s of sessions) {
+    byId.set(s.id, s)
+    if (s.bot !== null && s.bot !== undefined && !byBot.has(s.bot)) byBot.set(s.bot, s)
+  }
+  const index = { byId, byBot }
+  sessionIndexes.set(sessions, index)
+  return index
+}
+
 export const mentionsShown = (
   owner: Pick<OwnerModel, 'homes' | 'lookedUp' | 'logos' | 'dark' | 'os'>,
   pairingId: string,
@@ -90,19 +125,22 @@ export const mentionsShown = (
     textIsRaised: owner.os === 'ios',
     press,
   })
+  const gardenById = gardenStatusOf(home.garden)
+  const sessions = sessionsOf(home.sessions)
+  const botSessions = sessionsOf(home.forBots)
   const lookedUp = (id: string) => owner.lookedUp[mentionKey(pairingId, id)]
   return ({ kind, id }) => {
     if (kind === 'seed') {
       const found = lookedUp(id)
-      const status =
-        home.garden?.find((seed) => seed.id === id)?.status ?? (found?.found === 'seed' ? found.status : null)
+      const status = gardenById?.get(id) ?? (found?.found === 'seed' ? found.status : null)
       if (status === null) return { status: 'absent' }
       return known(
         { drawn: 'seed', status, color: palette.seeds[status], label: seedLabels[status] },
         AppMessage.PressedSeed({ pairingId, seedId: id }),
       )
     }
-    const session = kind === 'bot' ? home.sessions.find(({ bot }) => bot === id) : sessionOf(home, id)
+    const session =
+      kind === 'bot' ? sessions.byBot.get(id) : (sessions.byId.get(id) ?? botSessions.byId.get(id))
     if (session !== undefined) {
       const live = home.status === 'online' && !session.offline
       const mark: Mark =

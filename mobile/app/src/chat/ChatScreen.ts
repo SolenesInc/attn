@@ -11,6 +11,7 @@ import * as Native from '@effect/ui-native/Native'
 import * as Command from '@effect/ui/Command'
 import * as Subscription from '@effect/ui/Subscription'
 import { ScrollTarget, ScrollTo } from '@effect/ui/Virtualizer'
+import { mermaidBlocksIn } from 'attn-phone-core/asks/markdown'
 import { ChatRefused, type ChatView } from 'attn-phone-core/chat/chat'
 import {
   hiddenCompactionNotices,
@@ -1067,39 +1068,102 @@ const idsInRow = (row: ChatAssistantRow | ChatReasoningRow): MentionedIds => {
   return ids
 }
 
+const rowDiagrams = new WeakMap<ChatRow, ReadonlyArray<string>>()
+
+const diagramsInRow = (row: ChatRow): ReadonlyArray<string> => {
+  if (row._tag !== 'assistant' || row.streaming === true) return []
+  const known = rowDiagrams.get(row)
+  if (known) return known
+  const found = mermaidBlocksIn(row.text)
+  rowDiagrams.set(row, found)
+  return found
+}
+
+const listDiagrams = new WeakMap<ReadonlyArray<ChatRow>, ReadonlyArray<string>>()
+
+const diagramsInList = (rows: ReadonlyArray<ChatRow>): ReadonlyArray<string> => {
+  const known = listDiagrams.get(rows)
+  if (known) return known
+  const diagrams = new Set<string>()
+  for (const row of rows) {
+    for (const diagram of diagramsInRow(row)) diagrams.add(diagram)
+  }
+  const result = [...diagrams]
+  listDiagrams.set(rows, result)
+  return result
+}
+
 const mermaidDiagrams = new WeakMap<ChatView, ReadonlyArray<string>>()
 
 const mermaidDiagramsIn = (view: ChatView): ReadonlyArray<string> => {
   const known = mermaidDiagrams.get(view)
   if (known) return known
-  const diagrams = new Set<string>()
-  for (const shown of [
-    view.rows,
-    view.looked?.rows ?? [],
-    ...Array.from(view.unfolded.values(), (work) => work.rows),
-  ])
-    for (const row of shown) {
-      if (row._tag !== 'assistant' || row.streaming === true || !row.text.includes('mermaid')) continue
-      for (const diagram of parsedRow(row).diagrams) diagrams.add(diagram)
+  const lists: Array<ReadonlyArray<ChatRow>> = [view.rows]
+  if (view.looked !== undefined && view.looked.rows.length > 0) lists.push(view.looked.rows)
+  for (const work of view.unfolded.values()) {
+    if (work.rows.length > 0) lists.push(work.rows)
+  }
+  let result: ReadonlyArray<string>
+  if (lists.length === 1) {
+    result = diagramsInList(lists[0]!)
+  } else {
+    const diagrams = new Set<string>()
+    for (const shown of lists) {
+      for (const diagram of diagramsInList(shown)) diagrams.add(diagram)
     }
-  const result = [...diagrams]
+    result = [...diagrams]
+  }
   mermaidDiagrams.set(view, result)
   return result
 }
 
-const idsInRows = ({ rows, looked, unfolded }: ChatView): MentionedIds => {
+const listIds = new WeakMap<ReadonlyArray<ChatRow>, MentionedIds>()
+
+const idsInList = (rows: ReadonlyArray<ChatRow>): MentionedIds => {
+  const known = listIds.get(rows)
+  if (known) return known
   const seeds = new Set<string>()
   const sessions = new Set<string>()
   const slugs = new Set<string>()
-  for (const shown of [rows, looked?.rows ?? [], ...Array.from(unfolded.values(), (work) => work.rows)])
-    for (const row of shown) {
-      if (row._tag !== 'assistant' && row._tag !== 'reasoning') continue
-      const ids = idsInRow(row)
+  for (const row of rows) {
+    if (row._tag !== 'assistant' && row._tag !== 'reasoning') continue
+    const ids = idsInRow(row)
+    for (const id of ids.seeds) seeds.add(id)
+    for (const id of ids.sessions) sessions.add(id)
+    for (const slug of ids.slugs) slugs.add(slug)
+  }
+  const result = { seeds: [...seeds], sessions: [...sessions], slugs: [...slugs] }
+  listIds.set(rows, result)
+  return result
+}
+
+const viewIds = new WeakMap<ChatView, MentionedIds>()
+
+const idsInRows = (view: ChatView): MentionedIds => {
+  const known = viewIds.get(view)
+  if (known) return known
+  const lists: Array<ReadonlyArray<ChatRow>> = [view.rows]
+  if (view.looked !== undefined && view.looked.rows.length > 0) lists.push(view.looked.rows)
+  for (const work of view.unfolded.values()) {
+    if (work.rows.length > 0) lists.push(work.rows)
+  }
+  let result: MentionedIds
+  if (lists.length === 1) {
+    result = idsInList(lists[0]!)
+  } else {
+    const seeds = new Set<string>()
+    const sessions = new Set<string>()
+    const slugs = new Set<string>()
+    for (const shown of lists) {
+      const ids = idsInList(shown)
       for (const id of ids.seeds) seeds.add(id)
       for (const id of ids.sessions) sessions.add(id)
       for (const slug of ids.slugs) slugs.add(slug)
     }
-  return { seeds: [...seeds], sessions: [...sessions], slugs: [...slugs] }
+    result = { seeds: [...seeds], sessions: [...sessions], slugs: [...slugs] }
+  }
+  viewIds.set(view, result)
+  return result
 }
 
 const Feed = (

@@ -38,26 +38,39 @@ const indexOf = (listed: ListedFiles): ReadonlyMap<string, string> => {
   return index
 }
 
-/** The listed file that the whole text names. */
-export const fileNamed = (listed: ListedFiles, text: string): string | null => {
-  const index = indexOf(listed)
-  const whole = cleaned(text.trim())
-  return index.get(whole) ?? index.get(whole.replace(lineSuffix, '')) ?? null
+const lookupFile = (index: ReadonlyMap<string, string>, wordText: string): string | null => {
+  const whole = wordText.startsWith('./') ? cleaned(wordText) : wordText
+  const direct = index.get(whole)
+  if (direct !== undefined) return direct
+  if (!whole.includes(':')) return null
+  return index.get(whole.replace(lineSuffix, '')) ?? null
 }
+
+/** The listed file that the whole text names. */
+export const fileNamed = (listed: ListedFiles, text: string): string | null =>
+  lookupFile(indexOf(listed), text.trim())
 
 /** The text with each word that names a listed file taken out as its own piece. */
 export const splitFiles = (listed: ListedFiles, text: string): ReadonlyArray<FilePiece> => {
+  if (listed.files.length === 0 || text.length === 0) return [text]
+  const index = indexOf(listed)
   const pieces: Array<FilePiece> = []
   let last = 0
-  for (const match of listed.files.length === 0 ? [] : text.matchAll(word)) {
-    const written = match[0].replace(sentenceEnd, '')
-    const path = written === '' ? null : fileNamed(listed, written)
+  for (const match of text.matchAll(word)) {
+    const raw = match[0]
+    const lastCh = raw[raw.length - 1]
+    const written =
+      lastCh === '.' || lastCh === ':' || lastCh === '!' || lastCh === '?' || lastCh === '*'
+        ? raw.replace(sentenceEnd, '')
+        : raw
+    const path = written === '' ? null : lookupFile(index, written)
     if (path === null) continue
     if (match.index > last) pieces.push(text.slice(last, match.index))
     pieces.push({ path, text: written })
     last = match.index + written.length
   }
-  if (last < text.length || pieces.length === 0) pieces.push(text.slice(last))
+  if (last === 0) return [text]
+  if (last < text.length) pieces.push(text.slice(last))
   return pieces
 }
 

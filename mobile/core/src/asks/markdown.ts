@@ -60,6 +60,61 @@ export const parseMarkdown = (markdown: string): Parsed => {
   return { root, definitions, images, diagrams }
 }
 
+const emptyDiagrams: ReadonlyArray<string> = []
+const mermaidFenceHint = /(?:`{3,}|~{3,})[ \t]*mermaid(?:\s|$)/
+const fenceOpen = /^( {0,3})(`{3,}|~{3,})[ \t]*([^\s`]*)(.*)$/
+
+const isClosingFence = (line: string, ch: string, minLen: number): boolean => {
+  let i = 0
+  while (i < 3 && i < line.length && line[i] === ' ') i++
+  let count = 0
+  while (i < line.length && line[i] === ch) {
+    count++
+    i++
+  }
+  if (count < minLen) return false
+  while (i < line.length && (line[i] === ' ' || line[i] === '\t')) i++
+  return i === line.length
+}
+
+/** Fenced `mermaid` code blocks in `markdown`, matching `parseMarkdown(markdown).diagrams` without building an mdast tree on standard fences. */
+export const mermaidBlocksIn = (markdown: string): ReadonlyArray<string> => {
+  if (!markdown.includes('mermaid') || !mermaidFenceHint.test(markdown)) return emptyDiagrams
+  if (markdown.includes('\r')) return parseMarkdown(markdown).diagrams
+  const lines = markdown.split('\n')
+  const out: Array<string> = []
+  let openChar = ''
+  let openLen = 0
+  let isMermaid = false
+  let body: Array<string> = []
+  for (const line of lines) {
+    if (openChar === '') {
+      const match = fenceOpen.exec(line)
+      if (match) {
+        const [, indent, fence, lang, rest] = match
+        if (fence![0] === '`' && rest!.includes('`')) continue
+        if (indent!.length > 0) return parseMarkdown(markdown).diagrams
+        openChar = fence![0]!
+        openLen = fence!.length
+        isMermaid = lang === 'mermaid'
+        if (isMermaid) body = []
+        continue
+      }
+      if (mermaidFenceHint.test(line)) return parseMarkdown(markdown).diagrams
+    } else {
+      if (isClosingFence(line, openChar, openLen)) {
+        if (isMermaid) out.push(body.join('\n'))
+        openChar = ''
+        isMermaid = false
+        continue
+      }
+      if (isMermaid) body.push(line)
+    }
+  }
+  if (openChar !== '' && isMermaid) return parseMarkdown(markdown).diagrams
+  return out
+}
+
 let parsed = new Map<string, Parsed>()
 
 export const parsedMarkdown = (markdown: string): Parsed => {

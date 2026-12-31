@@ -189,7 +189,12 @@ export const extendedBack = (held: Timeline, asked: Timeline, page: Page): Timel
   settled: Math.max(page.before ?? 0, Math.min(held.settled, beforeOpenRun(asked.window.state))),
 })
 
-export const shownRows = ({ older, window }: Timeline): ReadonlyArray<ChatRow> => [
-  ...older,
-  ...window.rows.filter(isShown),
-]
+const shownCache = new WeakMap<Timeline, ReadonlyArray<ChatRow>>()
+
+export const shownRows = (timeline: Timeline): ReadonlyArray<ChatRow> => {
+  const known = shownCache.get(timeline)
+  if (known) return known
+  const rows = [...timeline.older, ...timeline.window.rows.filter(isShown)]
+  shownCache.set(timeline, rows)
+  return rows
+}
