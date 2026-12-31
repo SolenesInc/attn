@@ -557,18 +557,24 @@ try {
       runner.assert(behind.includes('first'), 'the tab behind has its own storage once it shows', behind);
     });
 
-    await runner.step('restart_browser_gets_past_a_network_helper_that_answers_nothing', async () => {
+    await runner.step('a_page_a_stuck_network_helper_never_loads_offers_a_restart_that_loads_it', async () => {
       const { pid } = client.readManifest();
       const networkHelper = async () => {
         const { stdout } = await exec('pgrep', ['-P', String(pid), '-f', 'utility-sub-type=network']);
         return Number(stdout.trim());
       };
       const stuck = await networkHelper();
-      await browser('open', at('chat#stuck'));
-      await waitText('Chat #stuck');
+      const offer = `tile.${TILE}.stuck.${desktop.id}`;
+      await browser('open', at('page'));
+      await waitFor('#page');
+      await driver.waitFor({ key: offer }, { gone: true });
       process.kill(stuck, 'SIGSTOP');
-      const since = await restartBrowser();
-      await observer.waitFor(() => since().includes('/chat'), 'the page loads through another helper');
+      const before = requested.length;
+      await browser('open', at('chat#stuck'));
+      await driver.waitFor({ key: offer }, { timeoutMs: 20_000 });
+      const stillOffered = () => driver.waitFor({ key: offer }, { gone: true, timeoutMs: 1_000 }).then(() => false, () => true);
+      do await driver.click({ key: `${offer}.restart` }); while (await stillOffered()); // attn ignores a press in the offer's first half second.
+      await observer.waitFor(() => requested.slice(before).includes('/chat'), 'the page loads through another helper');
       await waitText('Chat #stuck');
       runner.assert(await networkHelper() !== stuck, 'Chromium started another network helper');
     });

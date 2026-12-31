@@ -40,9 +40,9 @@ use super::super::host::{
 };
 use super::super::mac::{PageClip, key_event, next_zoom, reply, same, tell, tile_window, wake};
 use super::super::{
-    Alert, AlertKind, BrowserHost, Control, Found, Heard, History, LinkOpens, PageEdit, PageId,
-    Placement, Seek, Step, Tab, chromium_claims_key, forget_tab, is_tracked_url, is_web_url, kept,
-    page_alert_in_tab, page_edit, steps_find,
+    Alert, AlertKind, Awaits, BrowserHost, Control, Found, Heard, History, LinkOpens, PageEdit,
+    PageId, Placement, Seek, Step, Tab, chromium_claims_key, forget_tab, is_tracked_url,
+    is_web_url, kept, page_alert_in_tab, page_edit, steps_find,
 };
 use super::run::Moment;
 use super::session::{self, Kept};
@@ -76,6 +76,7 @@ type Pages = Rc<RefCell<HashMap<PageId, Shared>>>;
 thread_local! {
     static LIVE: RefCell<HashMap<u64, Weak<RefCell<Page>>>> = RefCell::new(HashMap::new());
     static NEXT_SERIAL: Cell<u64> = const { Cell::new(0) };
+    static NEXT_WAIT: Cell<u64> = const { Cell::new(0) };
     /// Browsers of closed tabs that live on, out of sight on an empty page, until their downloads
     /// end.
     static LEFT: RefCell<Vec<Made>> = const { RefCell::new(Vec::new()) };
@@ -231,17 +232,24 @@ impl Contexts {
         starts
     }
 
+    /// Writes `profile`'s cookies, which takes Chromium's network helper, and runs `then` with
+    /// whether the helper answered.
+    fn helper_answers(&self, profile: &str, then: impl FnOnce(bool) + 'static) {
+        let written = Moment::new();
+        match self.made.borrow().get(profile) {
+            Some(context) => write_cookies(context, move || written.came()),
+            None => written.came(),
+        }
+        written.wait(LONGEST_HELPER_ANSWER_SECONDS, then);
+    }
+
     /// Writes `profile`'s cookies and drops its context, whose pages the caller closes, then lets
     /// what waits make the next one. A network helper that does not say it wrote the cookies is
     /// stuck, and the next context would load nothing through it, so it is ended. A context that
     /// cannot end stays, for the pages to open in again.
     fn replace(self: Rc<Self>, profile: String) {
-        let written = Moment::new();
-        match self.made.borrow().get(&profile) {
-            Some(context) => write_cookies(context, move || written.came()),
-            None => written.came(),
-        }
-        written.wait(LONGEST_HELPER_ANSWER_SECONDS, move |answered| {
+        let (contexts, of) = (self.clone(), profile.clone());
+        contexts.helper_answers(&of, move |answered| {
             if answered {
                 return self.release(profile);
             }
@@ -319,6 +327,7 @@ struct TabPage {
     made: Option<Made>,
     waiting: Vec<Control>,
     document: Document,
+    awaits: Option<Awaits>,
 }
 
 /// Where a tab is with its page, for the visits it reports.
@@ -571,6 +580,7 @@ impl Page {
                 made: None,
                 waiting: Vec::new(),
                 document: Document::default(),
+                awaits: None,
             },
         );
         if index <= self.shown {
@@ -622,6 +632,22 @@ impl Page {
                 page: self.id.clone(),
                 url: tab.url.clone(),
             });
+        }
+    }
+
+    fn tell_awaits(&self) {
+        if let (PageId::Tile(tile), Some(tab)) = (&self.id, self.tabs.get(self.shown)) {
+            tell(Heard::Awaits {
+                tile: tile.clone(),
+                on: tab.awaits,
+            });
+        }
+    }
+
+    fn set_awaits(&mut self, index: usize, on: Option<Awaits>) {
+        self.tabs[index].awaits = on;
+        if index == self.shown {
+            self.tell_awaits();
         }
     }
 
@@ -798,6 +824,7 @@ fn make(shared: &Shared, index: usize) {
             return;
         }
         tab.asked = true;
+        tab.awaits = None;
         let acting_id = tab.acting_id;
         (
             page.id.clone(),
@@ -842,11 +869,21 @@ fn make(shared: &Shared, index: usize) {
             eprintln!("attn-app: Chromium made no page for {url}");
         }
     };
+    let (opens, of_profile) = (contexts.clone(), profile.clone());
+    let owner = Owner {
+        page: shared.borrow().serial,
+        acting_id,
+    };
+    run::when_ready(move || opens.once_open(&of_profile, move || owner.awaits_page()));
     let ask = move || run::when_ready(move || contexts.once_open(&profile, ask));
     match id {
         PageId::Tile(tile) => session::once_left(&tile, ask),
         PageId::Asks => ask(),
     }
+}
+
+fn next_wait() -> u64 {
+    NEXT_WAIT.replace(NEXT_WAIT.get() + 1)
 }
 
 fn show(shared: &Shared, from: Option<usize>) {
@@ -876,6 +913,7 @@ fn show(shared: &Shared, from: Option<usize>) {
         }
         page.tell_location();
         page.tell_history();
+        page.tell_awaits();
         tell(page.told());
         page.shown
     };
@@ -1212,8 +1250,30 @@ impl Owner {
         self.with(|page, index| tell(says(page.id.clone(), page.tabs[index].id.clone())));
     }
 
+    /// The tab waits for its page from now on, unless Chromium made that already.
+    fn awaits_page(&self) {
+        self.with(|page, index| {
+            let tab = &page.tabs[index];
+            if tab.asked && tab.made.is_none() && tab.awaits.is_none() {
+                page.set_awaits(index, Some(Awaits::Page(next_wait())));
+            }
+        });
+    }
+
+    /// The tab loads. Chromium says so again while the same load goes on.
+    pub(super) fn loads(&self) {
+        self.with(|page, index| {
+            if !matches!(page.tabs[index].awaits, Some(Awaits::Load(_))) {
+                page.set_awaits(index, Some(Awaits::Load(next_wait())));
+            }
+        });
+    }
+
     pub(super) fn leaves(&self) {
-        self.with(|page, index| page.tabs[index].document.leaving = true);
+        self.with(|page, index| {
+            page.tabs[index].document.leaving = true;
+            page.set_awaits(index, Some(Awaits::Load(next_wait())));
+        });
         self.tell_of_tab(|tile, tab| Heard::Leaves { tile, tab });
     }
 
@@ -1232,7 +1292,10 @@ impl Owner {
     }
 
     pub(super) fn stopped(&self) {
-        self.with(|page, index| page.tabs[index].document.leaving = false);
+        self.with(|page, index| {
+            page.tabs[index].document.leaving = false;
+            page.set_awaits(index, None);
+        });
     }
 
     fn tell_of_tab(&self, says: impl FnOnce(TileKey, String) -> Heard) {
@@ -1338,15 +1401,17 @@ impl Owner {
 
     /// Loads a restored tab's address, unless the tab has left its blank start.
     fn load_restored(&self) {
+        let mut restored = None;
         self.with(|page, index| {
             let tab = &page.tabs[index];
-            let frame = (tab.made.as_ref()).and_then(|made| made.browser.main_frame());
-            if let Some(frame) = frame
-                && CefString::from(&frame.url()).to_string() == session::BLANK
-            {
-                frame.load_url(Some(&CefString::from(tab.url.as_str())));
-            }
+            restored = (tab.made.as_ref()).map(|made| (made.browser.clone(), tab.url.clone()));
         });
+        if let Some((browser, url)) = restored
+            && let Some(frame) = browser.main_frame()
+            && CefString::from(&frame.url()).to_string() == session::BLANK
+        {
+            frame.load_url(Some(&CefString::from(url.as_str())));
+        }
     }
 
     pub(super) fn focused(&self) {
@@ -1391,6 +1456,9 @@ impl Owner {
         }
         made.blank_behind.set(restore.is_some());
         page.tabs[index].made = Some(made);
+        if matches!(page.tabs[index].awaits, Some(Awaits::Page(_))) {
+            page.set_awaits(index, None);
+        }
         let waiting = std::mem::take(&mut page.tabs[index].waiting);
         let window = page.clip.window().and_then(|window| window.contentView());
         let window = window.map_or(page.frame, |view| view.bounds());
@@ -1557,6 +1625,7 @@ impl Owner {
                 made: None,
                 waiting: Vec::new(),
                 document: Document::default(),
+                awaits: None,
             });
             let last = page.tabs.len() - 1;
             let from = if page.tabs[page.shown].url.is_empty() {
@@ -1698,6 +1767,7 @@ impl BrowserHost for ChromiumHost {
                     made: None,
                     waiting: Vec::new(),
                     document: Document::default(),
+                    awaits: None,
                 })
                 .collect(),
             shown,
@@ -1839,10 +1909,11 @@ impl BrowserHost for ChromiumHost {
             return;
         };
         let agents = shared.borrow().agents();
-        if let Some(made) = &shared.borrow().tabs[agents].made {
-            return made.browser.reload();
+        let browser = (shared.borrow().tabs[agents].made.as_ref()).map(|made| made.browser.clone());
+        match browser {
+            Some(browser) => browser.reload(),
+            None => make(shared, agents),
         }
-        make(shared, agents);
     }
 
     fn find(&mut self, page: &PageId, tab: &str, query: &str, seek: Seek) {
@@ -1961,6 +2032,18 @@ impl BrowserHost for ChromiumHost {
                 self.open(&page, profile, &open.tabs, open.shown);
             }
         }
+    }
+
+    fn check_answers(&mut self, page: &PageId, on: Awaits) {
+        let (Some(shared), PageId::Tile(tile)) = (self.page(page), page) else {
+            return;
+        };
+        let (profile, tile) = (shared.borrow().profile.clone(), tile.clone());
+        self.contexts.helper_answers(&profile, move |answered| {
+            if !answered {
+                tell(Heard::Unanswered { tile, on });
+            }
+        });
     }
 
     fn keep_tiles(&mut self, profile: &str, tiles: &[TileKey]) {

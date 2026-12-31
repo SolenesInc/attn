@@ -6,9 +6,9 @@ use std::time::Duration;
 
 use attn_app::browser::chrome::SiteCookies;
 use attn_app::browser::{
-    self, Alert, AlertKind, BrowserHost, Capture, Control, Devices, Download, DownloadState,
-    Entered, Followed, Heard, History, LinkOpens, OpenTabs, PageId, PickLayer, Placement, Question,
-    Seek, Step, Tab, Wish,
+    self, Alert, AlertKind, Awaits, BrowserHost, Capture, Control, Devices, Download,
+    DownloadState, Entered, Followed, Heard, History, LinkOpens, OpenTabs, PageId, PickLayer,
+    Placement, Question, Seek, Step, Tab, Wish,
 };
 use attn_app::{Action, Binding, Keymap, Zoom};
 use attn_client::TileKey;
@@ -58,6 +58,8 @@ pub(super) enum Asked {
     Pick(PickLayer),
     Proposed(u64, Result<(), String>),
     DevTools,
+    /// Whether the browser still answers, while the shown tab waits for this.
+    CheckAnswers(Awaits),
     /// Searched the tab with this id.
     Find(String, String, Seek),
     StopFinding(String),
@@ -400,6 +402,9 @@ impl BrowserHost for Scripted {
     }
     fn proposed(&mut self, page: &PageId, reply: u64, outcome: Result<(), String>) {
         self.note(page, Asked::Proposed(reply, outcome));
+    }
+    fn check_answers(&mut self, page: &PageId, on: Awaits) {
+        self.note(page, Asked::CheckAnswers(on));
     }
     /// Its pages open again, placed nowhere and without the keyboard.
     fn restart(&mut self, profile: &str) {

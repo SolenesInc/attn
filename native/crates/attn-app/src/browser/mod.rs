@@ -11,6 +11,7 @@ mod host;
 mod kept;
 pub(crate) mod permissions;
 mod rename;
+mod stuck;
 mod suggest;
 mod suggestions;
 pub(crate) mod unread;
@@ -45,11 +46,11 @@ use serde_json::{Map, Value};
 pub use address::{Entered, entered};
 pub use downloads::{Download, DownloadState};
 pub use host::{
-    Alert, AlertKind, BrowserHost, Chromium, Control, Followed, Found, Heard, History, OpenTabs,
-    PageEdit, PageId, Pick, PickLayer, Placement, Proposal, Proposed, Seek, Step, Tab, TileEngine,
-    chromium_claims_key, chromium_profile, claims_key, finds, follow_shown_tab, forget_tab, hear,
-    hosts_pages, links_tab, move_behind_pinned, page_alert, page_alert_in_tab, page_edit, quit,
-    sends_comments, set_shown_tab, steps_find, use_host, use_hosts,
+    Alert, AlertKind, Awaits, BrowserHost, Chromium, Control, Followed, Found, Heard, History,
+    OpenTabs, PageEdit, PageId, Pick, PickLayer, Placement, Proposal, Proposed, Seek, Step, Tab,
+    TileEngine, chromium_claims_key, chromium_profile, claims_key, finds, follow_shown_tab,
+    forget_tab, hear, hosts_pages, links_tab, move_behind_pinned, page_alert, page_alert_in_tab,
+    page_edit, quit, sends_comments, set_shown_tab, steps_find, use_host, use_hosts,
 };
 pub use permissions::{Capture, Devices, MacRefusal, Question, Wish};
 pub(crate) use view::{address_input, page_area, page_key, page_slot, pin_label};
@@ -168,6 +169,8 @@ pub struct Browsers {
     /// Each download waiting for confirmation, by its profile and id.
     confirming: Standing<(String, u32)>,
     offers: Standing<adding::Asks>,
+    /// The tiles that offer to restart the browser.
+    stuck: Standing<TileKey>,
     suggestions: Option<suggestions::Suggestions>,
     rename: Option<rename::Rename>,
     finds: find::Finds,
@@ -237,6 +240,7 @@ struct Page {
     /// The id of the tab agents' verbs act on, once the engine has told the page's tabs.
     agents_tab: Option<String>,
     history: History,
+    wait: Option<stuck::Wait>,
     drivers: visits::Drivers,
 }
 
@@ -483,6 +487,7 @@ pub(crate) fn follow(
         permissions::follow_fronts(state, tx.clock());
         downloads::follow_confirming(state, tx.clock());
         adding::follow_asks(state, tx.clock());
+        stuck::follow_offers(state, tx.clock());
         return follow_out(state, vis, tx);
     }
     let mut changed = choose_tile_engine(state);
@@ -496,9 +501,11 @@ pub(crate) fn follow(
         place_again(state);
     }
     changed |= heard(state, tx);
+    changed |= stuck::follow(state, tx);
     permissions::follow_fronts(state, tx.clock());
     downloads::follow_confirming(state, tx.clock());
     adding::follow_asks(state, tx.clock());
+    stuck::follow_offers(state, tx.clock());
     tell_due_tabs(state, tx);
     changed |= probe_waits(state, tx);
     place_pages(state, vis, tx);
@@ -796,6 +803,7 @@ fn open_page(state: &mut State, key: &TileKey, url: &str, now: f64) {
                 empty: None,
                 agents_tab: None,
                 history: History::default(),
+                wait: None,
                 drivers,
             },
         );
@@ -967,6 +975,10 @@ fn heard(state: &mut State, tx: &mut Tx) -> bool {
             Heard::History {
                 page: PageId::Asks, ..
             } => {}
+            Heard::Awaits { tile, on } => {
+                changed |= stuck::waits(state, &tile, on, tx.clock());
+            }
+            Heard::Unanswered { tile, on } => changed |= stuck::unanswered(state, &tile, on),
             Heard::Served { page, url, version } => {
                 let took = crate::artifact::served(state, &page, &url, version);
                 match (&page, took) {
@@ -2881,13 +2893,19 @@ pub(crate) fn restart(state: &mut State, tx: &mut Tx) -> bool {
     if !can_restart(state) {
         return false;
     }
+    if state.window.tile.is_some() {
+        (state.shared).wake_main_for(Box::new(restart));
+        return true;
+    }
     let profile = state.facts.profiles.selected.clone();
     host::with_host(|h| h.restart(&profile));
     for page in state.shared.browser.lock().pages.values_mut() {
         if page.profile == profile {
             page.shown = None;
+            page.wait = None;
         }
     }
+    share(state, |_| {});
     place_again(state);
     sync_focus(state, tx);
     true
