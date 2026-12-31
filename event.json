@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: A standalone bot say after a failed run clears the failed, waiting state",
+  "at": "2026-12-31T06:33:50.966Z",
+  "fixesBug": "9dfb0f5746616290489d6b955fec2ea203f84b9b"
+}
