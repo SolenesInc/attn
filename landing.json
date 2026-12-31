@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "2b95da34bb349af4a0625ac4e958808cf2075ef9",
+  "head": "e07f5f6e6095fbb6cbd75c8900d8c0fdf792d762",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 552.058,
+    "ranOn": "41b573eadecdff6404705ffd67055da860535b1e"
+  },
+  "acknowledgedFlake": {
+    "test": "cargo attn-chats --test plays",
+    "owner": "s-zhmf5b"
+  },
+  "recordings": []
+}
