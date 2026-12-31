@@ -159,8 +159,7 @@ impl Sources {
     fn mark(&self, mention: &Mention) -> Answer<MentionMark> {
         match mention {
             Mention::Subject(Subject::Seed(id)) => {
-                let mut held = self.facts.garden.of(self.profile()).iter();
-                match held.find(|seed| seed.id == *id) {
+                match self.facts.garden.seed_of(self.profile(), id) {
                     Some(seed) => Answer::Is(MentionMark::Seed(seed.status.clone())),
                     None => {
                         (self.known.seed(id)).map(|seed| MentionMark::Seed(seed.status.clone()))

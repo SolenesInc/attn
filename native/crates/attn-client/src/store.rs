@@ -1,5 +1,5 @@
 use std::collections::{BTreeMap, HashMap};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 use crate::chat::Chat;
 use crate::layout::{Leaf, Node};
@@ -672,6 +672,7 @@ pub struct Garden {
     pub full_push: u64,
     /// The revision at which something last happened to each seed since the whole garden came.
     pub touched: Arc<HashMap<String, u64>>,
+    by_id: Arc<OnceLock<HashMap<String, usize>>>,
 }
 
 impl Garden {
@@ -682,6 +683,22 @@ impl Garden {
         } else {
             &[]
         }
+    }
+
+    /// One seed of `selected`'s garden by id, indexed lazily for O(1) lookups across mentions and cards.
+    pub fn seed_of(&self, selected: &str, id: &str) -> Option<&Arc<Seed>> {
+        if self.profile != selected {
+            return None;
+        }
+        let index = self.by_id.get_or_init(|| {
+            self.seeds
+                .iter()
+                .enumerate()
+                .map(|(i, seed)| (seed.id.clone(), i))
+                .collect()
+        });
+        let &at = index.get(id)?;
+        self.seeds.get(at)
     }
 
     /// How many seeds the garden of the profile `selected` names holds.
@@ -1246,6 +1263,7 @@ impl Store {
                 revision: facts.garden.revision + 1,
                 full_push: facts.garden.full_push + 1,
                 touched: Arc::default(),
+                by_id: Arc::default(),
             });
             facts.asks = Arc::new(state.asks.unwrap_or_default());
             facts.drafts = Arc::new(Drafts::all(
@@ -1413,6 +1431,7 @@ impl Store {
                 revision: facts.garden.revision + 1,
                 full_push: facts.garden.full_push + 1,
                 touched: Arc::default(),
+                by_id: Arc::default(),
             });
             Slices::GARDEN
         });
@@ -1424,14 +1443,15 @@ impl Store {
             if facts.profiles.selected != profile {
                 return Slices::NONE;
             }
-            let (seeds, total, closed_counts) = if facts.garden.profile == profile {
+            let (seeds, total, closed_counts, by_id) = if facts.garden.profile == profile {
                 (
                     facts.garden.seeds.clone(),
                     facts.garden.total,
                     facts.garden.closed_counts.clone(),
+                    facts.garden.by_id.clone(),
                 )
             } else {
-                (Vec::new(), 0, None)
+                (Vec::new(), 0, None, Arc::default())
             };
             facts.garden = Arc::new(Garden {
                 profile,
@@ -1442,6 +1462,7 @@ impl Store {
                 revision: facts.garden.revision + 1,
                 full_push: facts.garden.full_push,
                 touched: facts.garden.touched.clone(),
+                by_id,
             });
             Slices::GARDEN
         });
@@ -1505,6 +1526,7 @@ impl Store {
                 revision,
                 full_push: facts.garden.full_push,
                 touched: touched_at,
+                by_id: Arc::default(),
             });
             Slices::GARDEN
         });

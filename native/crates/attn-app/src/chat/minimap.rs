@@ -13,45 +13,12 @@ const RAIL_MARGIN: f32 = 96.0;
 const PROMPT_MAX_CHARS: usize = 120;
 const REPLY_MAX_CHARS: usize = 240;
 
-struct Turn {
-    row_index: usize,
-    row_key: String,
-    prompt: String,
-}
-
-fn compact_markdown(source: &str, max_chars: usize) -> String {
-    let cleaned: String = source
-        .lines()
-        .map(|line| {
-            line.trim()
-                .trim_start_matches(['#', '>', '-', '*', '`'])
-                .trim()
-        })
-        .filter(|line| !line.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ");
-    let collapsed = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
-    if collapsed.chars().count() <= max_chars {
-        collapsed
-    } else {
-        let head: String = collapsed.chars().take(max_chars).collect();
-        format!("{}…", head.trim_end())
-    }
-}
-
-fn collect_turns(items: &[Item]) -> Vec<Turn> {
-    let mut turns: Vec<Turn> = Vec::new();
-    for (row_index, item) in items.iter().enumerate() {
-        if !item.starts_turn() {
-            continue;
-        }
-        turns.push(Turn {
-            row_index,
-            row_key: item.key.clone(),
-            prompt: said_in_short(item.row.value()),
-        });
-    }
-    turns
+fn collect_turn_rows(items: &[Item]) -> Vec<usize> {
+    items
+        .iter()
+        .enumerate()
+        .filter_map(|(row_index, item)| item.starts_turn().then_some(row_index))
+        .collect()
 }
 
 /// The words of a person's message on one line, or what it holds in place of words.
@@ -70,6 +37,48 @@ pub(super) fn said_in_short(message: &Value) -> String {
         0 => "User message".to_owned(),
         count => super::pictures::counted(count),
     }
+}
+
+fn compact_markdown(source: &str, max_chars: usize) -> String {
+    let mut out = String::with_capacity(max_chars.min(source.len()) + 4);
+    let mut chars = 0usize;
+    let mut truncated = false;
+    for line in source.lines() {
+        let cleaned = line
+            .trim()
+            .trim_start_matches(['#', '>', '-', '*', '`'])
+            .trim();
+        for word in cleaned.split_whitespace() {
+            if !out.is_empty() {
+                if chars == max_chars {
+                    truncated = true;
+                    break;
+                }
+                out.push(' ');
+                chars += 1;
+            }
+            for ch in word.chars() {
+                if chars == max_chars {
+                    truncated = true;
+                    break;
+                }
+                out.push(ch);
+                chars += 1;
+            }
+            if truncated {
+                break;
+            }
+        }
+        if truncated {
+            break;
+        }
+    }
+    if truncated {
+        let trimmed = out.trim_end().len();
+        out.truncate(trimmed);
+        out.push('…');
+    }
+    out
 }
 
 /// `text`, the start of a person's message, on one line.
@@ -137,31 +146,37 @@ pub(super) fn build(pane: &str, session: &str, tile: &Tile, t: &Tokens) -> Optio
         format!("tile.{pane}.chat.minimap.memo"),
         version,
         || {
-            let turns = collect_turns(&tile.items);
+            let turn_rows = collect_turn_rows(&tile.items);
             let rail_max_h = (viewport_h - RAIL_MARGIN).max(64.0);
             let capacity = ((rail_max_h / TICK_STEP).floor() as usize).max(MIN_TURNS);
-            let indices: Vec<usize> = if turns.len() <= capacity {
-                (0..turns.len()).collect()
+            let indices: Vec<usize> = if turn_rows.len() <= capacity {
+                (0..turn_rows.len()).collect()
             } else {
                 (0..capacity)
-                    .map(|b| (b * (turns.len() - 1)) / (capacity - 1))
+                    .map(|b| (b * (turn_rows.len() - 1)) / (capacity - 1))
                     .collect()
             };
             let selected_idx = tile.row().and_then(|key| tile.at(key));
             let active_turn = match selected_idx {
-                Some(at) => turns
+                Some(at) => turn_rows
                     .iter()
-                    .rposition(|turn| turn.row_index <= at)
+                    .rposition(|&row_index| row_index <= at)
                     .unwrap_or(0),
-                None => turns.len().saturating_sub(1),
+                None => turn_rows.len().saturating_sub(1),
             };
             let hovered = tile.minimap_hover.filter(|&h| h < indices.len());
             let mut ticks = Vec::with_capacity(indices.len());
+            let mut hovered_prompt = None;
             for (tick_idx, &turn_idx) in indices.iter().enumerate() {
-                let turn = &turns[turn_idx];
+                let row_index = turn_rows[turn_idx];
+                let item = &tile.items[row_index];
+                let prompt = said_in_short(item.row.value());
+                if hovered == Some(tick_idx) {
+                    hovered_prompt = Some(prompt.clone());
+                }
                 let pane_click = pane.to_owned();
                 let session_click = session.to_owned();
-                let row_key = turn.row_key.clone();
+                let row_key = item.key.clone();
                 let session_hover = session.to_owned();
                 let tick = minimap_tick(
                     bar_width(tick_idx, hovered),
@@ -171,7 +186,7 @@ pub(super) fn build(pane: &str, session: &str, tile: &Tile, t: &Tokens) -> Optio
                 )
                 .key(format!("tile.{pane}.chat.minimap.tick.{tick_idx}"))
                 .role("button")
-                .label(format!("Jump to turn {}: {}", turn_idx + 1, turn.prompt))
+                .label(format!("Jump to turn {}: {prompt}", turn_idx + 1))
                 .on_hover_change(move |state: &mut State, inside, tx: &mut Tx| {
                     set_hover(state, &session_hover, tick_idx, inside, tx)
                 })
@@ -190,16 +205,17 @@ pub(super) fn build(pane: &str, session: &str, tile: &Tile, t: &Tokens) -> Optio
                 .children(ticks);
             let preview = hovered.map(|tick_idx| {
                 let turn_idx = indices[tick_idx];
-                let turn = &turns[turn_idx];
-                let next_start = turns
+                let row_index = turn_rows[turn_idx];
+                let next_start = turn_rows
                     .get(turn_idx + 1)
-                    .map_or(tile.items.len(), |next| next.row_index);
-                let reply = turn_reply(&tile.items, turn.row_index + 1, next_start);
+                    .copied()
+                    .unwrap_or(tile.items.len());
+                let reply = turn_reply(&tile.items, row_index + 1, next_start);
                 let y = (rail_top + tick_idx as f32 * TICK_STEP - 24.0)
                     .clamp(12.0, (viewport_h - 108.0).max(12.0));
                 minimap_preview(
                     format!("tile.{pane}.chat.minimap.preview"),
-                    turn.prompt.clone(),
+                    hovered_prompt.unwrap_or_default(),
                     reply,
                     t,
                 )

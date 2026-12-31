@@ -211,30 +211,36 @@ struct LiveCalls {
 
 impl LiveCalls {
     fn of(chat: &Chat, works: bool, open: bool) -> LiveCalls {
-        let shown_len = chat.shown().count();
-        let (from, thoughts_from) = match works {
-            true => {
-                let calls_from = live_from(chat);
-                (calls_from, live_thoughts_from(chat, calls_from))
-            }
-            false => (shown_len, shown_len),
-        };
+        if !works {
+            return LiveCalls {
+                open,
+                from: usize::MAX,
+                thoughts_from: usize::MAX,
+                ..LiveCalls::default()
+            };
+        }
+        let calls_from = live_from(chat);
+        let thoughts_from = live_thoughts_from(chat, calls_from);
         let mut live = LiveCalls {
             open,
-            from,
+            from: calls_from,
             thoughts_from,
             ..LiveCalls::default()
         };
+        let start = live.from.min(live.thoughts_from);
+        if start == usize::MAX {
+            return live;
+        }
         let mut prev_stub: Option<&Arc<Row>> = None;
         let mut last_stub: Option<&Arc<Row>> = None;
-        for (i, row) in chat.shown().enumerate() {
+        for (i, row) in chat.shown().enumerate().skip(start) {
             match row.kind() {
                 Some(RowKind::Call) if i >= live.from && !in_background(chat, row) => {
-                    let status = |row: &Row| field_str(row.value(), "status").map(str::to_owned);
-                    let runs = |row: &Row| status(row).as_deref() == Some("running");
+                    let status = field_str(row.value(), "status");
+                    let runs = |row: &Row| field_str(row.value(), "status") == Some("running");
                     live.count += 1;
-                    live.failed += usize::from(status(row).as_deref() == Some("failed"));
-                    if runs(row) || !live.current.as_deref().is_some_and(runs) {
+                    live.failed += usize::from(status == Some("failed"));
+                    if status == Some("running") || !live.current.as_deref().is_some_and(runs) {
                         live.current = Some(row.clone());
                     }
                 }
@@ -610,7 +616,12 @@ impl Tile {
                 continue;
             }
             let id = row.id();
-            let item = Item::of(format!("chat.{session}.{id}"), row);
+            let mut key = String::with_capacity(6 + session.len() + id.len());
+            key.push_str("chat.");
+            key.push_str(session);
+            key.push('.');
+            key.push_str(id);
+            let item = Item::of(key, row);
             self.lay_out(chat, item, &mut raw);
         }
         let len = raw.len();

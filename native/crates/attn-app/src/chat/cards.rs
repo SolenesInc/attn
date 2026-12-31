@@ -210,9 +210,8 @@ fn arrived(facts: &Facts, subject: &Value) -> bool {
         match kind.as_str() {
             "seed" => {
                 let read = facts.plots_read.get(id);
-                let garden = facts.garden.of(&facts.profiles.selected);
                 read.is_some_and(|read| !read.seeds.is_empty())
-                    || garden.iter().any(|seed| seed.id == id)
+                    || facts.garden.seed_of(&facts.profiles.selected, id).is_some()
             }
             "ask" => facts.ask(id).is_some(),
             "exchange" => facts.bot_exchanges.contains_key(id),

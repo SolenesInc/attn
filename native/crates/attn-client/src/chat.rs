@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 
 use attn_protocol::{ChatRowsMessage, ChatWatchMessage, CourierAckMessage, CourierCloseMessage};
@@ -160,7 +160,7 @@ pub struct Chat {
 pub struct Looked {
     place: i64,
     /// Oldest first. Until the first page arrives, the rows the screen showed before.
-    rows: Vec<Arc<Row>>,
+    rows: VecDeque<Arc<Row>>,
     unread: Option<Unread>,
     asked: Option<String>,
     arrived: bool,
@@ -193,8 +193,13 @@ impl Looked {
     fn take(&mut self, page: Page) {
         let limit = self.unread.map_or(FIRST_READ, |unread| unread.limit);
         match std::mem::replace(&mut self.arrived, true) {
-            true => drop(self.rows.splice(0..0, page.rows)),
-            false => self.rows = page.rows,
+            true => {
+                self.rows.reserve(page.rows.len());
+                for row in page.rows.into_iter().rev() {
+                    self.rows.push_front(row);
+                }
+            }
+            false => self.rows = page.rows.into(),
         }
         self.unread = page.before.map(|to| Unread {
             to: Some(to),
@@ -246,7 +251,7 @@ struct Window {
 #[derive(Clone, Debug, Default)]
 struct Behind {
     /// Oldest first: read back through `chat_rows`, and those the window let go as it moved on.
-    older: Vec<Arc<Row>>,
+    older: VecDeque<Arc<Row>>,
     history: History,
     hole: Option<Hole>,
 }
@@ -361,7 +366,7 @@ impl Chat {
 
     /// Every row on the screen's branch, oldest first, including turn-end markers (`_tag: "turn"`).
     pub fn shown_raw(&self) -> impl DoubleEndedIterator<Item = &Arc<Row>> + Clone {
-        let (older, newer): (&[Arc<Row>], &[Arc<Row>]) = match &self.looked {
+        let (older, newer): (&VecDeque<Arc<Row>>, &[Arc<Row>]) = match &self.looked {
             Some(looked) => (&looked.rows, &[]),
             None => (
                 &self.behind.older,
@@ -637,9 +642,10 @@ impl Chat {
         match asked.reads {
             Reading::Hole => {
                 if let Some(hole) = behind.hole.take() {
-                    behind
-                        .older
-                        .splice(hole.at..hole.at + hole.replaces, page.rows);
+                    let tail = behind.older.split_off(hole.at + hole.replaces);
+                    behind.older.truncate(hole.at);
+                    behind.older.extend(page.rows);
+                    behind.older.extend(tail);
                 }
             }
             Reading::Older => {
@@ -649,7 +655,10 @@ impl Chat {
                 if let Some(hole) = &mut behind.hole {
                     hole.at += page.rows.len();
                 }
-                behind.older.splice(0..0, page.rows);
+                behind.older.reserve(page.rows.len());
+                for row in page.rows.into_iter().rev() {
+                    behind.older.push_front(row);
+                }
                 behind.history = match page.before {
                     Some(to) => History::Older {
                         to,
