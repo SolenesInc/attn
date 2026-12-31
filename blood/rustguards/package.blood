@@ -1,0 +1,9 @@
+Package {
+    name: "rustguards"
+    version: "0.1.0"
+    entry: "rustguards.main"
+    caps: [.Env, .Fs, .Stdio]
+    deps: [
+        Dep { name: "rustlex", caps: [.Fs] }
+    ]
+}

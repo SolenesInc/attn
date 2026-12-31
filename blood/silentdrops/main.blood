@@ -2,71 +2,12 @@ namespace silentdrops
 
 priv const DEFAULT_ROOT: str = "rust"
 
-priv fn is_skipped_dir(name: str) -> bool {
-    match name {
-        "target" | "attnd-linked" | "cli" | "attn-testworld" | "attn-test-programs" | "tests" | "examples" | "benches" => true,
-        _ => false,
-    }
-}
-
-priv fn is_skipped_file(name: str) -> bool {
-    !name.ends_with(".rs") || name == "build.rs" || name == "tests.rs" || name.ends_with("_test.rs") || name.ends_with("_tests.rs")
-}
-
-priv fn collect_rs_files(dir: str, mut files: Vec<str>) needs { std.sys.Fs } fails { std.sys.IoError } {
-    let entries = std.sys.Fs.list(dir)?
-    entries.sort_by { a, b => a.name.cmp(b.name) }
-    for entry in entries {
-        let full = std.path.join(dir, entry.name)
-        match entry.kind {
-            .Dir => {
-                if !is_skipped_dir(entry.name) {
-                    collect_rs_files(full, mut files)?
-                }
-            }
-            .File => {
-                if !is_skipped_file(entry.name) {
-                    files.push(move full)
-                }
-            }
-            .Symlink | .Other => {}
-        }
-    }
-}
-
-priv fn stem_of(file_path: str) -> str {
-    let parts = file_path.split("/")
-    let base = if parts.is_empty() { file_path.clone() } else { parts[parts.len() - 1].clone() }
-    if base.ends_with(".rs") { base[0..base.len() - 3].clone() } else { base }
-}
-
-priv fn mark_external_test_files(file_path: str, src: str, mut skipped: Set<str>) {
-    let mods = external_test_mods(src)
-    if mods.is_empty() { return }
-    let parent = std.path.parent(file_path) catch { NotFound => "." }
-    let stem = stem_of(file_path)
-    for name in mods {
-        let _ = skipped.insert(std.path.join(parent, "$name.rs"))
-        let _ = skipped.insert(std.path.join(std.path.join(parent, stem), "$name.rs"))
-        let _ = skipped.insert(std.path.join(std.path.join(parent, name), "mod.rs"))
-    }
-}
-
 fn check_tree(root: str) -> (u64, Vec<Finding>) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
-    let files: Vec<str> = []
-    collect_rs_files(root, mut files)?
-    let texts: Vec<(str, str)> = []
-    let skipped = Set.new<str>()
-    for path in files {
-        let text = std.sys.Fs.read_text(path)?
-        mark_external_test_files(path, text, mut skipped)
-        texts.push((path.clone(), move text))
-    }
+    let texts = rustlex.collect_prod_rs_files(root, ["attnd-linked"])?
     let checked: u64 = 0
     let found: Vec<Finding> = []
     for pair in texts {
         let (path, text) = pair
-        if skipped.contains(path) { continue }
         checked += 1
         let items = scan_source(path, text)?
         for finding in items {

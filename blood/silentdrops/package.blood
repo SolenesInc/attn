@@ -3,4 +3,7 @@ Package {
     version: "0.1.0"
     entry: "silentdrops.main"
     caps: [.Env, .Fs, .Stdio]
+    deps: [
+        Dep { name: "rustlex", caps: [.Fs] }
+    ]
 }

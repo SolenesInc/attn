@@ -1,0 +1,232 @@
+namespace rustguards
+
+test "fn, impl, and mod level disallowed_methods expects are rejected" {
+    let src = """
+#![expect(clippy::disallowed_methods, reason = "too wide")]
+
+#[expect(clippy::disallowed_methods, reason = "fn wide")]
+pub async fn bad_fn() {
+    tokio::spawn(async {});
+}
+
+#[expect(clippy::disallowed_methods, reason = "impl wide")]
+impl Foo {
+    fn bar() {}
+}
+
+#[expect(clippy::disallowed_methods, reason = "mod wide")]
+mod inner {
+    fn baz() {}
+}
+"""
+    let (items, _) = scan_waivers("rust/demo/src/lib.rs", src)?
+    assert items.len() == 4
+    assert items[0].scope == "module"
+    assert items[0].line == 1
+    assert items[1].scope == "fn"
+    assert items[1].line == 3
+    assert items[2].scope == "impl"
+    assert items[2].line == 8
+    assert items[3].scope == "mod"
+    assert items[3].line == 13
+}
+
+test "statement-scoped high-risk waivers classify all seven families" {
+    let src = """
+async fn ok(&self) {
+    #[expect(clippy::disallowed_methods, reason = "r")]
+    self.publish_fact("a", "b").await;
+    #[expect(clippy::disallowed_methods, reason = "r")]
+    self.publish_to_profile("p", &msg);
+    #[expect(clippy::disallowed_methods, reason = "r")]
+    let c = self.hub.clients();
+    #[expect(clippy::disallowed_methods, reason = "r")]
+    let a = Admission::recorded("id", "", "/tmp");
+    #[expect(clippy::disallowed_methods, reason = "r")]
+    tokio::spawn(async {});
+    #[expect(clippy::disallowed_methods, reason = "r")]
+    let _ = files::here(|fs| fs.read("a"));
+    #[expect(clippy::disallowed_methods, reason = "r")]
+    let _ = Connection::open_in_memory();
+}
+"""
+    let (items, high_risk) = scan_waivers("rust/demo/src/lib.rs", src)?
+    assert items.is_empty()
+    assert high_risk.len() == 7
+    assert high_risk[0].family == "publish_fact"
+    assert high_risk[1].family == "publish_to"
+    assert high_risk[2].family == "ws_clients"
+    assert high_risk[3].family == "checkout_bypass"
+    assert high_risk[4].family == "spawn_thread"
+    assert high_risk[5].family == "sync_fs"
+    assert high_risk[6].family == "db_open"
+}
+
+test "comments, strings, raw strings, and cfg(test) blocks are ignored" {
+    let src = """
+fn prod() {
+    // #[expect(clippy::disallowed_methods)]
+    // fn fake() {}
+    /* if err.to_string().contains("bad") {} */
+    let _ = "err.to_string().contains(\"bad\")";
+    let _ = r#"#[expect(clippy::disallowed_methods)] fn fake() {}"#;
+    let _ = '"';
+    let content = read().map_err(|err| err.to_string())?;
+    let _ = content.contains(&0);
+    match mkdirat() {
+        Err(err) if err != Errno::EXIST => return,
+        _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[expect(clippy::disallowed_methods)]
+    fn test_only() {
+        tokio::spawn(async {});
+        let _ = err.to_string().contains("bad");
+    }
+}
+"""
+    let (items, high_risk) = scan_waivers("rust/demo/src/lib.rs", src)?
+    assert items.is_empty()
+    assert high_risk.is_empty()
+    let errs = scan_error_matches("rust/demo/src/lib.rs", src)
+    assert errs.is_empty()
+}
+
+test "internal error-string match spellings record enclosing function" {
+    let src = """
+fn direct_tostr(err: &Error) -> bool {
+    err.to_string().contains("not found")
+}
+
+fn via_local(err: &Error) -> bool {
+    let msg = err.to_string();
+    msg.starts_with("flag provided")
+}
+
+fn via_err_binding(res: Result<(), String>) -> bool {
+    match res {
+        Err(why) if why.ends_with(" does not exist") => true,
+        _ => false,
+    }
+}
+
+fn via_message_eq(err: &RpcError) -> bool {
+    err.message == "host is shutting down"
+}
+
+fn via_reason_contains(reason: &str) -> bool {
+    reason.contains("session not found")
+}
+
+fn via_details_const(details: &str) -> bool {
+    details == CHOOSE_MODEL
+}
+
+fn classify_failure_message(message: &str) -> bool {
+    message.contains("worktree")
+}
+
+fn via_err_path_const(res: Result<(), String>) -> bool {
+    match res {
+        Err(why) if why == png::CUT_SHORT => true,
+        Err(err) if err == pkg::STOPPING => true,
+        _ => false,
+    }
+}
+"""
+    let found = scan_error_matches("rust/demo/src/lib.rs", src)
+    assert found.len() == 9
+    assert found[0].line == 2
+    assert found[0].func == "direct_tostr"
+    assert found[1].line == 7
+    assert found[1].func == "via_local"
+    assert found[2].line == 12
+    assert found[2].func == "via_err_binding"
+    assert found[3].line == 18
+    assert found[3].func == "via_message_eq"
+    assert found[4].line == 22
+    assert found[4].func == "via_reason_contains"
+    assert found[5].line == 26
+    assert found[5].func == "via_details_const"
+    assert found[6].line == 30
+    assert found[6].func == "classify_failure_message"
+    assert found[7].line == 35
+    assert found[7].func == "via_err_path_const"
+    assert found[8].line == 36
+    assert found[8].func == "via_err_path_const"
+}
+
+test "check_all enforces fn-level ban, unlisted waivers, stale TSV rows, and per-function error allows" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("rust/demo/src")?
+        std.sys.write_text("rust/demo/src/lib.rs", """
+#[cfg(test)]
+mod ext_tests;
+
+pub fn good() {
+    #[expect(clippy::disallowed_methods, reason = "listed")]
+    tokio::spawn(async {});
+}
+""")?
+        std.sys.write_text("rust/demo/src/ext_tests.rs", """
+#[expect(clippy::disallowed_methods)]
+fn ignored_external_test() {
+    let _ = err.to_string().contains("ignored");
+}
+""")?
+        std.sys.write_text("rust/demo/src/external_parser.rs", """
+pub fn parse_sqlite(err: &Error) -> bool {
+    err.to_string().contains("clients.name")
+}
+""")?
+        std.sys.write_text("rust/waivers.tsv", "# file\tmethod_family\treason\nrust/demo/src/lib.rs\tspawn_thread\tlisted\n")?
+        std.sys.write_text("rust/error-parse-allows.tsv", "# file\tfunction\treason\nrust/demo/src/external_parser.rs\tparse_sqlite\texternal: SQLite UNIQUE\n")?
+
+        let ok_res = check_all("rust", "rust/waivers.tsv", "rust/error-parse-allows.tsv")?
+        assert ok_res.files_checked == 2
+        assert ok_res.failures.is_empty()
+
+        std.sys.write_text("rust/demo/src/external_parser.rs", """
+pub fn parse_sqlite(err: &Error) -> bool {
+    err.to_string().contains("clients.name")
+}
+
+pub fn sneaked_in_same_file(err: &Error) -> bool {
+    err.to_string().contains("internal bug")
+}
+""")?
+        std.sys.write_text("rust/demo/src/bad.rs", """
+#[expect(clippy::disallowed_methods, reason = "bad fn")]
+pub fn bad_fn() {}
+
+pub fn unlisted_waiver(&self) {
+    #[expect(clippy::disallowed_methods, reason = "unlisted")]
+    let _ = self.hub.clients();
+}
+
+pub fn unlisted_error_match(err: &Error) -> bool {
+    err.to_string().contains("session not found")
+}
+""")?
+        std.sys.write_text("rust/waivers.tsv", "rust/demo/src/lib.rs\tspawn_thread\tlisted\nrust/demo/src/gone.rs\tsync_fs\tstale\n")?
+        std.sys.write_text("rust/error-parse-allows.tsv", "rust/demo/src/external_parser.rs\tparse_sqlite\texternal: SQLite UNIQUE\nrust/demo/src/external_parser.rs\tgone_fn\tstale\n")?
+
+        let bad_res = check_all("rust", "rust/waivers.tsv", "rust/error-parse-allows.tsv")?
+        assert bad_res.failures.len() == 6
+        assert bad_res.failures[0].contains("rust/demo/src/bad.rs:1:")
+        assert bad_res.failures[0].contains("fn-level")
+        assert bad_res.failures[1].contains("rust/demo/src/bad.rs:5:")
+        assert bad_res.failures[1].contains("ws_clients")
+        assert bad_res.failures[2].contains("rust/demo/src/bad.rs:10:")
+        assert bad_res.failures[2].contains("`unlisted_error_match`")
+        assert bad_res.failures[3].contains("rust/demo/src/external_parser.rs:6:")
+        assert bad_res.failures[3].contains("`sneaked_in_same_file`")
+        assert bad_res.failures[4].contains("rust/waivers.tsv:2:")
+        assert bad_res.failures[4].contains("stale waiver row")
+        assert bad_res.failures[5].contains("rust/error-parse-allows.tsv:2:")
+        assert bad_res.failures[5].contains("stale error-parse allow row")
+    }
+}

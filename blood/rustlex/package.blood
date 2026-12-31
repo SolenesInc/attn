@@ -1,0 +1,5 @@
+Package {
+    name: "rustlex"
+    version: "0.1.0"
+    caps: [.Fs]
+}

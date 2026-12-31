@@ -386,6 +386,25 @@ printf 'namespace silentdrops\n' >blood/silentdrops/scan.blood
 gate 'Silent drops check change'
 expect_checks 'check-blood' 'check-rust'
 
+mkdir -p blood/rustguards
+printf 'namespace rustguards\n' >blood/rustguards/main.blood
+gate 'Rust guards check change'
+expect_checks 'check-blood' 'check-rust'
+
+mkdir -p blood/rustlex
+printf 'namespace rustlex\n' >blood/rustlex/lex.blood
+gate 'Rust lexer check change'
+expect_checks 'check-blood' 'check-rust'
+
+mkdir -p rust
+printf '# waivers\n' >rust/waivers.tsv
+gate 'Rust waivers TSV change'
+expect_checks 'lint-harness' 'check-rust'
+
+printf '# error allows\n' >rust/error-parse-allows.tsv
+gate 'Rust error-parse-allows TSV change'
+expect_checks 'lint-harness' 'check-rust'
+
 printf 'Workspace {}\n' >workspace.blood
 gate 'Blood version change'
 expect_checks 'check-types' 'check-blood'

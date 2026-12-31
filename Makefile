@@ -421,6 +421,7 @@ check-rust:
 	$(UI_QUIET) attnd-crates scripts/check-attnd-crates
 	$(UI_QUIET) saved-paths scripts/rust-saved-paths
 	$(UI_QUIET) silent-drops ./scripts/blood run --release silentdrops.main
+	$(UI_QUIET) rust-guards ./scripts/blood run --release rustguards.main
 	$(UI_QUIET_IN) rust rustfmt cargo fmt --all -- --check
 	$(UI_STREAM_IN) rust clippy cargo clippy --locked --workspace --all-targets -- -D warnings
 

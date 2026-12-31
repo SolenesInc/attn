@@ -1,0 +1,115 @@
+namespace rustguards
+
+struct WaiverRow {
+    line: u64
+    file: str
+    family: str
+    reason: str
+}
+
+struct ErrorAllowRow {
+    line: u64
+    file: str
+    func: str
+    reason: str
+}
+
+struct TsvError {
+    path: str
+    line: u64
+    message: str
+}
+
+fn parse_waivers_tsv(path: str, text: str) -> (Vec<WaiverRow>, Vec<TsvError>) {
+    let rows: Vec<WaiverRow> = []
+    let errors: Vec<TsvError> = []
+    let seen = Set.new<str>()
+    let lines = text.lines()
+    for i in 0..lines.len() {
+        let line_no = i + 1
+        let raw = lines[i].trim()
+        if raw.is_empty() || raw.starts_with("#") { continue }
+        let parts = lines[i].split("\t")
+        if parts.len() != 3 {
+            errors.push(TsvError {
+                path: path.clone(),
+                line: line_no,
+                message: "expected 3 tab-separated columns: file, method_family, reason",
+            })
+            continue
+        }
+        let file = parts[0].trim().clone()
+        let family = parts[1].trim().clone()
+        let reason = parts[2].trim().clone()
+        if file.is_empty() || family.is_empty() || reason.is_empty() {
+            errors.push(TsvError {
+                path: path.clone(),
+                line: line_no,
+                message: "file, method_family, and reason must not be empty",
+            })
+            continue
+        }
+        if !is_known_family(family) {
+            errors.push(TsvError {
+                path: path.clone(),
+                line: line_no,
+                message: "unknown method_family `$family`; use one of: publish_fact, publish_to, ws_clients, checkout_bypass, spawn_thread, sync_fs, db_open",
+            })
+            continue
+        }
+        let key = "$file\t$family"
+        if !seen.insert(move key) {
+            errors.push(TsvError {
+                path: path.clone(),
+                line: line_no,
+                message: "duplicate waiver key ($file, $family); remove the duplicate row",
+            })
+            continue
+        }
+        rows.push(WaiverRow { line: line_no, file, family, reason })
+    }
+    (rows, errors)
+}
+
+fn parse_error_allows_tsv(path: str, text: str) -> (Vec<ErrorAllowRow>, Vec<TsvError>) {
+    let rows: Vec<ErrorAllowRow> = []
+    let errors: Vec<TsvError> = []
+    let seen = Set.new<str>()
+    let lines = text.lines()
+    for i in 0..lines.len() {
+        let line_no = i + 1
+        let raw = lines[i].trim()
+        if raw.is_empty() || raw.starts_with("#") { continue }
+        let parts = lines[i].split("\t")
+        if parts.len() != 3 {
+            errors.push(TsvError {
+                path: path.clone(),
+                line: line_no,
+                message: "expected 3 tab-separated columns: file, function, reason",
+            })
+            continue
+        }
+        let file = parts[0].trim().clone()
+        let func = parts[1].trim().clone()
+        let reason = parts[2].trim().clone()
+        if file.is_empty() || func.is_empty() || reason.is_empty() {
+            errors.push(TsvError {
+                path: path.clone(),
+                line: line_no,
+                message: "file, function, and reason must not be empty",
+            })
+            continue
+        }
+        let key = "$file\t$func"
+        if !seen.insert(move key) {
+            errors.push(TsvError {
+                path: path.clone(),
+                line: line_no,
+                message: "duplicate allow key ($file, $func); remove the duplicate row",
+            })
+            continue
+        }
+        rows.push(ErrorAllowRow { line: line_no, file, func, reason })
+    }
+    (rows, errors)
+}

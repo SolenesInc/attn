@@ -1,0 +1,426 @@
+namespace rustguards
+
+struct ErrorMatchFinding {
+    path: str
+    line: u64
+    func: str
+    snippet: str
+}
+
+struct FnFrame {
+    name: str
+    body_depth: u64
+}
+
+priv fn is_upper_const_ident(word: str) -> bool {
+    if word.len() < 4 { return false }
+    let first = word.byte(0)
+    if first < 65 || first > 90 { return false }
+    let has_upper = false
+    for i in 0..word.len() {
+        let b = word.byte(i)
+        let ok = (b >= 65 && b <= 90) || (b >= 48 && b <= 57) || b == 95
+        if !ok { return false }
+        if b >= 65 && b <= 90 { has_upper = true }
+    }
+    has_upper
+}
+
+priv fn is_direct_error_ident(word: str) -> bool {
+    match word {
+        "err" | "error" | "err_msg" | "error_msg" | "error_text" | "err_text" | "stderr" => true,
+        _ => false,
+    }
+}
+
+priv fn is_error_source_ident(word: str) -> bool {
+    match word {
+        "err" | "error" | "err_msg" | "error_msg" | "error_text" | "err_text" | "stderr" | "output" => true,
+        _ => false,
+    }
+}
+
+priv fn is_error_fn_name(name: str) -> bool {
+    name.contains("failure") || name.contains("error")
+}
+
+priv fn prev_non_trivia_byte(src: str, pos: u64) -> Option<u8> {
+    if pos == 0 { return .None }
+    loop (i: u64 = pos) {
+        if i == 0 { return .None }
+        let b = src.byte(i - 1)
+        if rustlex.is_space_byte(b) { continue(i - 1) }
+        return .Some(b)
+    }
+}
+
+priv fn prev_ident_before_dot(src: str, ident_pos: u64) -> Option<str> {
+    let dot_pos = loop (i: u64 = ident_pos) {
+        if i == 0 { return .None }
+        let b = src.byte(i - 1)
+        if rustlex.is_space_byte(b) { continue(i - 1) }
+        if b == 46 { break i - 1 }
+        return .None
+    }
+    let end = loop (i: u64 = dot_pos) {
+        if i == 0 { return .None }
+        if rustlex.is_space_byte(src.byte(i - 1)) { continue(i - 1) }
+        break i
+    }
+    let start = loop (i: u64 = end) {
+        if i > 0 && rustlex.is_ident_byte(src.byte(i - 1)) { continue(i - 1) }
+        break i
+    }
+    if start == end { return .None }
+    .Some(src[start..end].clone())
+}
+
+priv fn is_bare_ident(src: str, pos: u64) -> bool {
+    match prev_non_trivia_byte(src, pos) {
+        .Some(46) => false,
+        .Some(58) => false,
+        _ => true,
+    }
+}
+
+priv fn is_err_conversion_method(name: str) -> bool {
+    match name {
+        "to_string" | "as_str" | "trim" | "to_lowercase" | "to_ascii_lowercase" | "inner" => true,
+        _ => false,
+    }
+}
+
+priv fn is_string_match_method(name: str) -> bool {
+    match name {
+        "contains" | "starts_with" | "ends_with" | "eq_ignore_ascii_case" => true,
+        _ => false,
+    }
+}
+
+priv fn is_strip_method(name: str) -> bool {
+    name == "strip_prefix" || name == "strip_suffix"
+}
+
+priv fn starts_with_string_lit_arg(src: str, open_paren: u64) -> bool {
+    let n = src.len()
+    let p = rustlex.skip_trivia(src, open_paren + 1)
+    if p >= n { return false }
+    if src.byte(p) == 34 { return true }
+    if rustlex.starts_at(src, p, "r\"") || rustlex.starts_at(src, p, "r#") { return true }
+    false
+}
+
+priv fn is_lowercase_ident(word: str) -> bool {
+    if word.is_empty() { return false }
+    let first = word.byte(0)
+    first >= 97 && first <= 122
+}
+
+priv fn read_module_const_path(src: str, start: u64) -> (str, str) {
+    let (first, after) = read_ident(src, start)
+    if first.is_empty() { return ("", "") }
+    loop (pos: u64 = after, last: str = first) {
+        let q = rustlex.skip_trivia(src, pos)
+        if rustlex.starts_at(src, q, "::") {
+            if !is_lowercase_ident(last) { return ("", "") }
+            let next_start = rustlex.skip_trivia(src, q + 2)
+            let (seg, next_after) = read_ident(src, next_start)
+            if seg.is_empty() { return ("", "") }
+            continue(next_after, move seg)
+        }
+        return (src[start..pos].clone(), last)
+    }
+}
+
+priv fn is_eq_to_text_or_const(src: str, pos: u64) -> Option<str> {
+    let n = src.len()
+    let p = rustlex.skip_trivia(src, pos)
+    let op = if rustlex.starts_at(src, p, "==") {
+        "=="
+    } else if rustlex.starts_at(src, p, "!=") {
+        "!="
+    } else {
+        return .None
+    }
+    let rhs = rustlex.skip_trivia(src, p + 2)
+    if rhs >= n { return .None }
+    if src.byte(rhs) == 34 {
+        let after = rustlex.skip_string(src, rhs)
+        if after > rhs + 2 {
+            return .Some("$op ${src[rhs..after]}")
+        }
+        return .None
+    }
+    let (full_path, tail) = read_module_const_path(src, rhs)
+    if is_upper_const_ident(tail) {
+        return .Some("$op $full_path")
+    }
+    .None
+}
+
+priv fn match_error_chain(src: str, after_ident: u64, allow_eq: bool, saw_text_step: bool) -> Option<str> {
+    let n = src.len()
+    loop (pos: u64 = after_ident, text_ready: bool = saw_text_step, chain: str = "") {
+        let q = rustlex.skip_trivia(src, pos)
+        if q < n && src.byte(q) == 46 {
+            let mstart = rustlex.skip_trivia(src, q + 1)
+            let (method, mend) = read_ident(src, mstart)
+            if method.is_empty() { return .None }
+            let after_m = rustlex.skip_trivia(src, mend)
+            if after_m < n && src.byte(after_m) == 40 {
+                if is_string_match_method(method) {
+                    return .Some("$chain.$method(")
+                }
+                if is_strip_method(method) && starts_with_string_lit_arg(src, after_m) {
+                    return .Some("$chain.$method(\"...\")")
+                }
+                let close = rustlex.skip_balanced(src, after_m + 1, 40, 41)
+                if is_err_conversion_method(method) && close == after_m + 2 {
+                    let next_chain = "$chain.$method()"
+                    let next_ready = text_ready || method == "to_string" || method == "as_str"
+                    continue(close, next_ready, move next_chain)
+                }
+                return .None
+            }
+            if method == "message" || method == "stderr" {
+                let next_chain = "$chain.$method"
+                continue(mend, true, move next_chain)
+            }
+            return .None
+        }
+        if allow_eq && text_ready {
+            if is_eq_to_text_or_const(src, q) is .Some(eq_part) {
+                return .Some("$chain $eq_part")
+            }
+        }
+        return .None
+    }
+}
+
+priv fn match_err_pattern_binding(src: str, pos: u64) -> Option<str> {
+    let n = src.len()
+    if !is_bare_ident(src, pos) { return .None }
+    let open = rustlex.skip_trivia(src, pos + 3)
+    if open >= n || src.byte(open) != 40 { return .None }
+    let p = rustlex.skip_trivia(src, open + 1)
+    let (word, after) = read_ident(src, p)
+    let (binding, end_b) = if word == "mut" || word == "ref" {
+        read_ident(src, rustlex.skip_trivia(src, after))
+    } else {
+        (word, after)
+    }
+    if binding.is_empty() || binding == "_" { return .None }
+    let first = binding.byte(0)
+    if first < 97 || first > 122 { return .None }
+    let close = rustlex.skip_trivia(src, end_b)
+    if close >= n || src.byte(close) != 41 { return .None }
+    .Some(binding)
+}
+
+priv fn rhs_is_error_text(src: str, rhs_start: u64, err_vars: Set<str>) -> bool {
+    let n = src.len()
+    let p = rustlex.skip_trivia(src, rhs_start)
+    let p = if p < n && src.byte(p) == 38 { rustlex.skip_trivia(src, p + 1) } else { p }
+    let (first, after_first) = read_ident(src, p)
+    if first.is_empty() { return false }
+    if first == "to_lower" || (first == "text" && rustlex.starts_at(src, rustlex.skip_trivia(src, after_first), "::to_lower")) {
+        let open = loop (j: u64 = after_first) {
+            let k = rustlex.skip_trivia(src, j)
+            if k >= n { return false }
+            if src.byte(k) == 40 { break k }
+            if src.byte(k) == 58 || rustlex.is_ident_byte(src.byte(k)) { continue(k + 1) }
+            return false
+        }
+        let arg = rustlex.skip_trivia(src, open + 1)
+        let arg = if arg < n && src.byte(arg) == 38 { rustlex.skip_trivia(src, arg + 1) } else { arg }
+        let (arg_ident, after_arg) = read_ident(src, arg)
+        if is_error_source_ident(arg_ident) || err_vars.contains(arg_ident) { return true }
+        if arg_ident == "self" {
+            let dot = rustlex.skip_trivia(src, after_arg)
+            if dot < n && src.byte(dot) == 46 {
+                let (field, _) = read_ident(src, rustlex.skip_trivia(src, dot + 1))
+                if field == "stderr" || field == "error" || field == "err" { return true }
+            }
+        }
+        return false
+    }
+    let (base_ok, chain_start) = if first == "self" {
+        let dot = rustlex.skip_trivia(src, after_first)
+        if dot < n && src.byte(dot) == 46 {
+            let (field, after_f) = read_ident(src, rustlex.skip_trivia(src, dot + 1))
+            if field == "stderr" || field == "error" || field == "err" {
+                (true, after_f)
+            } else {
+                (false, after_first)
+            }
+        } else {
+            (false, after_first)
+        }
+    } else if is_error_source_ident(first) || err_vars.contains(first) {
+        (true, after_first)
+    } else {
+        (false, after_first)
+    }
+    if !base_ok { return false }
+    loop (pos: u64 = chain_start) {
+        let q = rustlex.skip_trivia(src, pos)
+        if q >= n || src.byte(q) != 46 { return false }
+        let (m, mend) = read_ident(src, rustlex.skip_trivia(src, q + 1))
+        let after_m = rustlex.skip_trivia(src, mend)
+        if after_m >= n || src.byte(after_m) != 40 { return false }
+        let close = rustlex.skip_balanced(src, after_m + 1, 40, 41)
+        if m == "to_string" || m == "to_lowercase" || m == "to_ascii_lowercase" {
+            return true
+        }
+        if m == "inner" || m == "as_str" || m == "trim" {
+            continue(close)
+        }
+        return false
+    }
+}
+
+priv fn parse_let_binding(src: str, after_let: u64) -> Option<(str, u64)> {
+    let n = src.len()
+    let p = rustlex.skip_trivia(src, after_let)
+    let (w, after_w) = read_ident(src, p)
+    let (var_name, after_var) = if w == "mut" {
+        read_ident(src, rustlex.skip_trivia(src, after_w))
+    } else {
+        (w, after_w)
+    }
+    if var_name.is_empty() || var_name == "_" { return .None }
+    let eq = rustlex.skip_trivia(src, after_var)
+    if eq >= n { return .None }
+    let eq_pos = if src.byte(eq) == 58 {
+        loop (j: u64 = eq + 1) {
+            if j >= n { return .None }
+            if rustlex.skip_non_code(src, j) is .Some(after) { continue(after) }
+            if src.byte(j) == 61 { break j }
+            if src.byte(j) == 59 { return .None }
+            continue(j + 1)
+        }
+    } else if src.byte(eq) == 61 {
+        eq
+    } else {
+        return .None
+    }
+    if eq_pos + 1 < n && src.byte(eq_pos + 1) == 61 { return .None }
+    .Some((var_name, eq_pos + 1))
+}
+
+priv fn current_fn_name(frames: Vec<FnFrame>) -> str {
+    if frames.is_empty() { return "<top>" }
+    frames[frames.len() - 1].name.clone()
+}
+
+fn scan_error_matches(path: str, src: str) -> Vec<ErrorMatchFinding> {
+    let n = src.len()
+    let findings: Vec<ErrorMatchFinding> = []
+    let err_vars = Set.new<str>()
+    let text_vars = Set.new<str>()
+    let seen_lines = Set.new<u64>()
+    let frames: Vec<FnFrame> = []
+    let pending_fn: Option<str> = .None
+    let brace_depth: u64 = 0
+    loop (i: u64 = 0, line: u64 = 1) {
+        if i >= n { break }
+        if rustlex.skip_non_code(src, i) is .Some(after) {
+            continue(after, line + rustlex.count_lines(src, i, after))
+        }
+        if rustlex.starts_at(src, i, "#[cfg(test)]") {
+            let after = rustlex.skip_cfg_test_item(src, i + 12)
+            continue(after, line + rustlex.count_lines(src, i, after))
+        }
+        let b = src.byte(i)
+        if b == 123 {
+            brace_depth += 1
+            if pending_fn is .Some(name) {
+                frames.push(FnFrame { name: name.clone(), body_depth: brace_depth })
+                pending_fn = .None
+                err_vars = Set.new<str>()
+                text_vars = Set.new<str>()
+            }
+            continue(i + 1, line)
+        }
+        if b == 125 {
+            if !frames.is_empty() && frames[frames.len() - 1].body_depth == brace_depth {
+                let _ = frames.pop() catch { NotFound => FnFrame { name: "", body_depth: 0 } }
+                err_vars = Set.new<str>()
+                text_vars = Set.new<str>()
+            }
+            if brace_depth > 0 { brace_depth -= 1 }
+            continue(i + 1, line)
+        }
+        if b == 59 {
+            pending_fn = .None
+            continue(i + 1, line)
+        }
+        if rustlex.is_ident_byte(b) && (i == 0 || !rustlex.is_ident_byte(src.byte(i - 1))) {
+            let (word, after) = read_ident(src, i)
+            if word == "fn" && is_bare_ident(src, i) {
+                let name_pos = rustlex.skip_trivia(src, after)
+                let (fn_name, _) = read_ident(src, name_pos)
+                if !fn_name.is_empty() {
+                    pending_fn = .Some(move fn_name)
+                }
+                continue(after, line)
+            }
+            if word == "Err" {
+                if match_err_pattern_binding(src, i) is .Some(bound) {
+                    let _ = err_vars.insert(move bound)
+                }
+                continue(after, line)
+            }
+            if word == "let" && is_bare_ident(src, i) {
+                if parse_let_binding(src, after) is .Some((var_name, rhs_start)) {
+                    if rhs_is_error_text(src, rhs_start, err_vars) {
+                        let _ = text_vars.insert(var_name.clone())
+                    } else {
+                        let _ = text_vars.remove(var_name)
+                        let _ = err_vars.remove(var_name)
+                    }
+                }
+                continue(after, line)
+            }
+            let cur_fn = current_fn_name(frames)
+            let matched: Option<str> = if is_direct_error_ident(word) {
+                let eq_ready = word == "stderr" || err_vars.contains(word)
+                match_error_chain(src, after, true, eq_ready)
+            } else if word == "reason" {
+                let ok_recv = is_bare_ident(src, i) || match prev_ident_before_dot(src, i) {
+                    .Some("self") | .Some("err") | .Some("error") => true,
+                    _ => false,
+                }
+                if ok_recv { match_error_chain(src, after, false, true) } else { .None }
+            } else if word == "details" {
+                let ok_recv = is_bare_ident(src, i) || match prev_ident_before_dot(src, i) {
+                    .Some("err") | .Some("error") => true,
+                    _ => false,
+                }
+                if ok_recv { match_error_chain(src, after, true, true) } else { .None }
+            } else if word == "message" && is_bare_ident(src, i) && is_error_fn_name(cur_fn) {
+                match_error_chain(src, after, false, true)
+            } else if is_bare_ident(src, i) && text_vars.contains(word) {
+                match_error_chain(src, after, true, true)
+            } else if is_bare_ident(src, i) && err_vars.contains(word) {
+                match_error_chain(src, after, true, true)
+            } else {
+                .None
+            }
+            if matched is .Some(tail) {
+                if seen_lines.insert(line) {
+                    findings.push(ErrorMatchFinding {
+                        path: path.clone(),
+                        line,
+                        func: cur_fn,
+                        snippet: "$word$tail",
+                    })
+                }
+            }
+            continue(after, line)
+        }
+        let next_line = if b == 10 { line + 1 } else { line }
+        continue(i + 1, next_line)
+    }
+    findings
+}

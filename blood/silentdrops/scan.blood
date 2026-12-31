@@ -9,7 +9,6 @@ struct Finding {
 
 priv fn banned_apis() -> Vec<str> {
     [
-        // SQLite / connection & transaction APIs
         ".exec(",
         ".execute(",
         ".execute_batch(",
@@ -20,7 +19,6 @@ priv fn banned_apis() -> Vec<str> {
         "conn.column(",
         "tx.all(",
         "tx.column(",
-        // Store & daemon persistence APIs
         "self.store.",
         "files.home().",
         "self.0.locked(",
@@ -33,7 +31,6 @@ priv fn banned_apis() -> Vec<str> {
         ".back_to_saved(",
         ".record_session_close(",
         ".note_delegation_progress(",
-        // File-write & atomic-replace APIs
         "std::fs::write(",
         "fs::write(",
         "tokio::fs::write(",
@@ -49,251 +46,20 @@ priv fn banned_apis() -> Vec<str> {
     ]
 }
 
-priv fn is_ident_byte(b: u8) -> bool {
-    (b >= 97 && b <= 122) || (b >= 65 && b <= 90) || (b >= 48 && b <= 57) || b == 95
-}
-
-priv fn is_space_byte(b: u8) -> bool {
-    b == 32 || b == 9 || b == 10 || b == 13
-}
-
-priv fn starts_at(src: str, pos: u64, lit: str) -> bool {
-    let n = src.len()
-    let m = lit.len()
-    if pos + m > n { return false }
-    loop (i: u64 = 0) {
-        if i >= m { return true }
-        if src.byte(pos + i) != lit.byte(i) { return false }
-        continue(i + 1)
-    }
-}
-
-priv fn count_lines(src: str, from: u64, to: u64) -> u64 {
-    loop (i: u64 = from, count: u64 = 0) {
-        if i >= to { return count }
-        let next = if src.byte(i) == 10 { count + 1 } else { count }
-        continue(i + 1, next)
-    }
-}
-
-priv fn skip_line_comment(src: str, pos: u64) -> u64 {
-    let n = src.len()
-    loop (i: u64 = pos + 2) {
-        if i >= n { return n }
-        if src.byte(i) == 10 { return i + 1 }
-        continue(i + 1)
-    }
-}
-
-priv fn skip_block_comment(src: str, pos: u64) -> u64 {
-    let n = src.len()
-    loop (i: u64 = pos + 2, depth: u64 = 1) {
-        if i >= n || depth == 0 { return i }
-        if i + 1 < n && src.byte(i) == 47 && src.byte(i + 1) == 42 {
-            continue(i + 2, depth + 1)
-        }
-        if i + 1 < n && src.byte(i) == 42 && src.byte(i + 1) == 47 {
-            continue(i + 2, depth - 1)
-        }
-        continue(i + 1, depth)
-    }
-}
-
-priv fn skip_string(src: str, pos: u64) -> u64 {
-    let n = src.len()
-    loop (i: u64 = pos + 1) {
-        if i >= n { return n }
-        let b = src.byte(i)
-        if b == 92 {
-            continue(if i + 2 <= n { i + 2 } else { n })
-        }
-        if b == 34 { return i + 1 }
-        continue(i + 1)
-    }
-}
-
-/// If `pos` starts a Rust raw string (`r"..."`, `r#"..."#`, `br"..."`, `br#"..."#`), returns the index after it.
-priv fn try_skip_raw_string(src: str, pos: u64) -> Option<u64> {
-    let n = src.len()
-    let start = if pos + 1 < n && src.byte(pos) == 98 && src.byte(pos + 1) == 114 {
-        if pos > 0 && is_ident_byte(src.byte(pos - 1)) { return .None }
-        pos + 2
-    } else if src.byte(pos) == 114 {
-        if pos > 0 && is_ident_byte(src.byte(pos - 1)) { return .None }
-        pos + 1
-    } else {
-        return .None
-    }
-    let after_hashes = loop (j: u64 = start) {
-        if j < n && src.byte(j) == 35 { continue(j + 1) }
-        break j
-    }
-    if after_hashes >= n || src.byte(after_hashes) != 34 { return .None }
-    let hashes = after_hashes - start
-    loop (i: u64 = after_hashes + 1) {
-        if i >= n { return .Some(n) }
-        if src.byte(i) == 34 {
-            let matched = loop (k: u64 = 0) {
-                if k >= hashes { break true }
-                if i + 1 + k >= n || src.byte(i + 1 + k) != 35 { break false }
-                continue(k + 1)
-            }
-            if matched { return .Some(i + 1 + hashes) }
-        }
-        continue(i + 1)
-    }
-}
-
-/// If `pos` starts a char literal (`'a'`, `'\n'`, `'\x7f'`, `'\u{1f}'`) rather than a lifetime (`'a`), skips it.
-priv fn try_skip_char_literal(src: str, pos: u64) -> Option<u64> {
-    let n = src.len()
-    if pos + 2 >= n || src.byte(pos) != 39 { return .None }
-    if src.byte(pos + 1) == 92 {
-        loop (i: u64 = pos + 3) {
-            if i >= n || i > pos + 12 { return .None }
-            if src.byte(i) == 39 { return .Some(i + 1) }
-            if src.byte(i) == 10 { return .None }
-            continue(i + 1)
-        }
-    }
-    if src.byte(pos + 1) != 39 && src.byte(pos + 1) != 10 && src.byte(pos + 2) == 39 {
-        return .Some(pos + 3)
-    }
-    .None
-}
-
-priv fn skip_trivia(src: str, pos: u64) -> u64 {
-    let n = src.len()
-    loop (i: u64 = pos) {
-        if i >= n { return n }
-        if is_space_byte(src.byte(i)) { continue(i + 1) }
-        if i + 1 < n && src.byte(i) == 47 && src.byte(i + 1) == 47 {
-            continue(skip_line_comment(src, i))
-        }
-        if i + 1 < n && src.byte(i) == 47 && src.byte(i + 1) == 42 {
-            continue(skip_block_comment(src, i))
-        }
-        return i
-    }
-}
-
-priv fn skip_non_code(src: str, pos: u64) -> Option<u64> {
-    let n = src.len()
-    if pos >= n { return .None }
-    let b = src.byte(pos)
-    if b == 47 && pos + 1 < n {
-        let next = src.byte(pos + 1)
-        if next == 47 { return .Some(skip_line_comment(src, pos)) }
-        if next == 42 { return .Some(skip_block_comment(src, pos)) }
-    }
-    if b == 34 { return .Some(skip_string(src, pos)) }
-    if b == 114 || b == 98 {
-        if try_skip_raw_string(src, pos) is .Some(after) { return .Some(after) }
-    }
-    if b == 39 {
-        if try_skip_char_literal(src, pos) is .Some(after) { return .Some(after) }
-    }
-    .None
-}
-
-/// Skips an item annotated with `#[cfg(test)]` (its attributes plus `{ ... }` or `;`).
-priv fn skip_cfg_test_item(src: str, after_attr: u64) -> u64 {
-    let n = src.len()
-    let body_start = loop (p: u64 = after_attr) {
-        if p >= n { return n }
-        if skip_non_code(src, p) is .Some(after) { continue(after) }
-        if starts_at(src, p, "#[") {
-            let after_bracket = loop (j: u64 = p + 2, depth: u64 = 1) {
-                if j >= n || depth == 0 { break j }
-                if skip_non_code(src, j) is .Some(after) { continue(after, depth) }
-                let ch = src.byte(j)
-                let next_d = if ch == 91 { depth + 1 } else if ch == 93 { depth - 1 } else { depth }
-                continue(j + 1, next_d)
-            }
-            continue(after_bracket)
-        }
-        let ch = src.byte(p)
-        if ch == 59 { return p + 1 }
-        if ch == 123 { break p + 1 }
-        continue(p + 1)
-    }
-    loop (p: u64 = body_start, depth: u64 = 1) {
-        if p >= n || depth == 0 { return p }
-        if skip_non_code(src, p) is .Some(after) { continue(after, depth) }
-        let ch = src.byte(p)
-        let next_d = if ch == 123 { depth + 1 } else if ch == 125 { depth - 1 } else { depth }
-        continue(p + 1, next_d)
-    }
-}
-
-/// If `#[cfg(test)]` is followed by `mod <name>;`, returns `<name>`.
-priv fn cfg_test_mod_name(src: str, after_attr: u64) -> Option<str> {
-    let n = src.len()
-    let p = loop (pos: u64 = after_attr) {
-        let q = skip_trivia(src, pos)
-        if q >= n { return .None }
-        if starts_at(src, q, "#[") {
-            let after_bracket = loop (j: u64 = q + 2, depth: u64 = 1) {
-                if j >= n || depth == 0 { break j }
-                if skip_non_code(src, j) is .Some(after) { continue(after, depth) }
-                let ch = src.byte(j)
-                let next_d = if ch == 91 { depth + 1 } else if ch == 93 { depth - 1 } else { depth }
-                continue(j + 1, next_d)
-            }
-            continue(after_bracket)
-        }
-        break q
-    }
-    if !starts_at(src, p, "mod") { return .None }
-    if p + 3 >= n || !is_space_byte(src.byte(p + 3)) { return .None }
-    let name_start = skip_trivia(src, p + 3)
-    let name_end = loop (j: u64 = name_start) {
-        if j < n && is_ident_byte(src.byte(j)) { continue(j + 1) }
-        break j
-    }
-    if name_end == name_start { return .None }
-    let semi = skip_trivia(src, name_end)
-    if semi < n && src.byte(semi) == 59 {
-        return .Some(src[name_start..name_end].clone())
-    }
-    .None
-}
-
-/// Collects module names declared with `#[cfg(test)] mod <name>;` in a source file.
-fn external_test_mods(src: str) -> Vec<str> {
-    let n = src.len()
-    let mods: Vec<str> = []
-    loop (i: u64 = 0) {
-        if i >= n { break }
-        if skip_non_code(src, i) is .Some(after) { continue(after) }
-        if starts_at(src, i, "#[cfg(test)]") {
-            if cfg_test_mod_name(src, i + 12) is .Some(name) {
-                mods.push(move name)
-            }
-            continue(skip_cfg_test_item(src, i + 12))
-        }
-        continue(i + 1)
-    }
-    mods
-}
-
-/// Matches `let _ =` at `pos` and returns the index right after `=`.
 priv fn match_let_underscore_eq(src: str, pos: u64) -> Option<u64> {
     let n = src.len()
-    if !starts_at(src, pos, "let") { return .None }
-    if pos > 0 && is_ident_byte(src.byte(pos - 1)) { return .None }
-    if pos + 3 >= n || !is_space_byte(src.byte(pos + 3)) { return .None }
-    let p1 = skip_trivia(src, pos + 3)
+    if !rustlex.starts_at(src, pos, "let") { return .None }
+    if pos > 0 && rustlex.is_ident_byte(src.byte(pos - 1)) { return .None }
+    if pos + 3 >= n || !rustlex.is_space_byte(src.byte(pos + 3)) { return .None }
+    let p1 = rustlex.skip_trivia(src, pos + 3)
     if p1 >= n || src.byte(p1) != 95 { return .None }
-    if p1 + 1 < n && is_ident_byte(src.byte(p1 + 1)) { return .None }
-    let p2 = skip_trivia(src, p1 + 1)
+    if p1 + 1 < n && rustlex.is_ident_byte(src.byte(p1 + 1)) { return .None }
+    let p2 = rustlex.skip_trivia(src, p1 + 1)
     if p2 >= n || src.byte(p2) != 61 { return .None }
     if p2 + 1 < n && src.byte(p2 + 1) == 61 { return .None }
     .Some(p2 + 1)
 }
 
-/// Captures the RHS of `let _ = ...;` up to and including its balanced `;`, collapsing whitespace and removing
-/// spaces around `.` and `::` so multi-line method chains match single-line patterns.
 priv fn capture_statement(src: str, start: u64) -> (str, u64) fails { std.Malformed } {
     let n = src.len()
     let raw = std.bytes.Bytes.new()
@@ -302,27 +68,27 @@ priv fn capture_statement(src: str, start: u64) -> (str, u64) fails { std.Malfor
         let b = src.byte(i)
         if b == 47 && i + 1 < n {
             let next = src.byte(i + 1)
-            if next == 47 { continue(skip_line_comment(src, i), dp, db, dk, true) }
-            if next == 42 { continue(skip_block_comment(src, i), dp, db, dk, true) }
+            if next == 47 { continue(rustlex.skip_line_comment(src, i), dp, db, dk, true) }
+            if next == 42 { continue(rustlex.skip_block_comment(src, i), dp, db, dk, true) }
         }
         if b == 34 {
-            let after = skip_string(src, i)
+            let after = rustlex.skip_string(src, i)
             raw.push_str("\"\"")
             continue(after, dp, db, dk, false)
         }
         if b == 114 || b == 98 {
-            if try_skip_raw_string(src, i) is .Some(after) {
+            if rustlex.try_skip_raw_string(src, i) is .Some(after) {
                 raw.push_str("\"\"")
                 continue(after, dp, db, dk, false)
             }
         }
         if b == 39 {
-            if try_skip_char_literal(src, i) is .Some(after) {
+            if rustlex.try_skip_char_literal(src, i) is .Some(after) {
                 raw.push_str("''")
                 continue(after, dp, db, dk, false)
             }
         }
-        if is_space_byte(b) {
+        if rustlex.is_space_byte(b) {
             if !prev_space { raw.push_byte(32) }
             continue(i + 1, dp, db, dk, true)
         }
@@ -340,14 +106,13 @@ priv fn capture_statement(src: str, start: u64) -> (str, u64) fails { std.Malfor
     (move normalized, end_pos)
 }
 
-/// True when `stmt` contains `store.` as an identifier (not `restore.` etc.) and is not `store.close(`.
 priv fn has_store_call(stmt: str) -> bool {
     let n = stmt.len()
     loop (i: u64 = 0) {
         if i + 6 > n { return false }
-        if starts_at(stmt, i, "store.") {
-            let boundary = i == 0 || !is_ident_byte(stmt.byte(i - 1))
-            if boundary && !starts_at(stmt, i, "store.close(") {
+        if rustlex.starts_at(stmt, i, "store.") {
+            let boundary = i == 0 || !rustlex.is_ident_byte(stmt.byte(i - 1))
+            if boundary && !rustlex.starts_at(stmt, i, "store.close(") {
                 return true
             }
         }
@@ -378,12 +143,12 @@ fn scan_source(path: str, src: str) -> Vec<Finding> fails { std.Malformed } {
     let findings: Vec<Finding> = []
     loop (i: u64 = 0, line: u64 = 1) {
         if i >= n { break }
-        if skip_non_code(src, i) is .Some(after) {
-            continue(after, line + count_lines(src, i, after))
+        if rustlex.skip_non_code(src, i) is .Some(after) {
+            continue(after, line + rustlex.count_lines(src, i, after))
         }
-        if starts_at(src, i, "#[cfg(test)]") {
-            let after = skip_cfg_test_item(src, i + 12)
-            continue(after, line + count_lines(src, i, after))
+        if rustlex.starts_at(src, i, "#[cfg(test)]") {
+            let after = rustlex.skip_cfg_test_item(src, i + 12)
+            continue(after, line + rustlex.count_lines(src, i, after))
         }
         if src.byte(i) == 108 {
             if match_let_underscore_eq(src, i) is .Some(rhs) {
@@ -396,7 +161,7 @@ fn scan_source(path: str, src: str) -> Vec<Finding> fails { std.Malformed } {
                         statement: "let _ = $stmt",
                     })
                 }
-                continue(after, line + count_lines(src, i, after))
+                continue(after, line + rustlex.count_lines(src, i, after))
             }
         }
         let next_line = if src.byte(i) == 10 { line + 1 } else { line }

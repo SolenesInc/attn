@@ -1,0 +1,17 @@
+# Shrinking inventory of allowed error-text matchers in rust/.
+# Keyed by (file, function). Enforced by blood/rustguards in `make check-rust`.
+# Only external-boundary parsers, mixed-version compatibility shims, or tracked internal debt belong here.
+# file	function	reason
+rust/attn-foundation/src/command.rs	as_go_says	external: serde_json::Error unknown field formatting for Go parity
+rust/attn-git/src/git/command.rs	git_output_indicates_disk_full	external: git process output for disk-full classification
+rust/attn-harness/src/chatlog/failure.rs	infer_no_model	compat: saved chats from older attn without explicit no_model bool
+rust/attn-harness/src/headless/run.rs	classify_failure	external: headless AI CLI process output classification
+rust/attn-links/src/bridge/error.rs	decoded	compat: older bridge hosts without structured CallErrorCode
+rust/attn-links/src/outpostssh.rs	connectable	external: ssh exit 255 stderr classification
+rust/attn-modules/src/plugins/archive.rs	in_gos_words	external: flate2/tar io::Error display translation for Go parity
+rust/attn-script/src/engine.rs	failure	external: QuickJS RangeError/ReferenceError message inspection
+rust/attn-store/src/clients.rs	add_client	external: SQLite UNIQUE constraint text (clients.name)
+rust/attn-store/src/delegation_operations.rs	claim_delegation_operation_with_handover_snapshot	external: SQLite UNIQUE constraint text (delegation_operations.ticket_id)
+rust/attn-store/src/delegation_operations.rs	delegation_failure_code	internal debt (s-ebvjxj): substring classification of delegation error text
+rust/attn-terminals/src/ptybackend/link.rs	rpc_error	compat: older PTY hosts returning ERR_IO with exact "host is shutting down"
+rust/attnd/base/src/commands/instance/app.rs	is_app_running	external: macOS osascript stderr (-1728 unknown application)

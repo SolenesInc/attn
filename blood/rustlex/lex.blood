@@ -1,0 +1,285 @@
+namespace rustlex
+
+pub fn is_ident_byte(b: u8) -> bool {
+    (b >= 97 && b <= 122) || (b >= 65 && b <= 90) || (b >= 48 && b <= 57) || b == 95
+}
+
+pub fn is_space_byte(b: u8) -> bool {
+    b == 32 || b == 9 || b == 10 || b == 13
+}
+
+pub fn starts_at(src: str, pos: u64, lit: str) -> bool {
+    let n = src.len()
+    let m = lit.len()
+    if pos + m > n { return false }
+    loop (i: u64 = 0) {
+        if i >= m { return true }
+        if src.byte(pos + i) != lit.byte(i) { return false }
+        continue(i + 1)
+    }
+}
+
+pub fn count_lines(src: str, from: u64, to: u64) -> u64 {
+    loop (i: u64 = from, count: u64 = 0) {
+        if i >= to { return count }
+        let next = if src.byte(i) == 10 { count + 1 } else { count }
+        continue(i + 1, next)
+    }
+}
+
+pub fn skip_line_comment(src: str, pos: u64) -> u64 {
+    let n = src.len()
+    loop (i: u64 = pos + 2) {
+        if i >= n { return n }
+        if src.byte(i) == 10 { return i + 1 }
+        continue(i + 1)
+    }
+}
+
+pub fn skip_block_comment(src: str, pos: u64) -> u64 {
+    let n = src.len()
+    loop (i: u64 = pos + 2, depth: u64 = 1) {
+        if i >= n || depth == 0 { return i }
+        if i + 1 < n && src.byte(i) == 47 && src.byte(i + 1) == 42 {
+            continue(i + 2, depth + 1)
+        }
+        if i + 1 < n && src.byte(i) == 42 && src.byte(i + 1) == 47 {
+            continue(i + 2, depth - 1)
+        }
+        continue(i + 1, depth)
+    }
+}
+
+pub fn skip_string(src: str, pos: u64) -> u64 {
+    let n = src.len()
+    loop (i: u64 = pos + 1) {
+        if i >= n { return n }
+        let b = src.byte(i)
+        if b == 92 {
+            continue(if i + 2 <= n { i + 2 } else { n })
+        }
+        if b == 34 { return i + 1 }
+        continue(i + 1)
+    }
+}
+
+pub fn try_skip_raw_string(src: str, pos: u64) -> Option<u64> {
+    let n = src.len()
+    let start = if pos + 1 < n && src.byte(pos) == 98 && src.byte(pos + 1) == 114 {
+        if pos > 0 && is_ident_byte(src.byte(pos - 1)) { return .None }
+        pos + 2
+    } else if src.byte(pos) == 114 {
+        if pos > 0 && is_ident_byte(src.byte(pos - 1)) { return .None }
+        pos + 1
+    } else {
+        return .None
+    }
+    let after_hashes = loop (j: u64 = start) {
+        if j < n && src.byte(j) == 35 { continue(j + 1) }
+        break j
+    }
+    if after_hashes >= n || src.byte(after_hashes) != 34 { return .None }
+    let hashes = after_hashes - start
+    loop (i: u64 = after_hashes + 1) {
+        if i >= n { return .Some(n) }
+        if src.byte(i) == 34 {
+            let matched = loop (k: u64 = 0) {
+                if k >= hashes { break true }
+                if i + 1 + k >= n || src.byte(i + 1 + k) != 35 { break false }
+                continue(k + 1)
+            }
+            if matched { return .Some(i + 1 + hashes) }
+        }
+        continue(i + 1)
+    }
+}
+
+pub fn try_skip_char_literal(src: str, pos: u64) -> Option<u64> {
+    let n = src.len()
+    if pos + 2 >= n || src.byte(pos) != 39 { return .None }
+    if src.byte(pos + 1) == 92 {
+        loop (i: u64 = pos + 3) {
+            if i >= n || i > pos + 12 { return .None }
+            if src.byte(i) == 39 { return .Some(i + 1) }
+            if src.byte(i) == 10 { return .None }
+            continue(i + 1)
+        }
+    }
+    if src.byte(pos + 1) != 39 && src.byte(pos + 1) != 10 && src.byte(pos + 2) == 39 {
+        return .Some(pos + 3)
+    }
+    .None
+}
+
+pub fn skip_trivia(src: str, pos: u64) -> u64 {
+    let n = src.len()
+    loop (i: u64 = pos) {
+        if i >= n { return n }
+        if is_space_byte(src.byte(i)) { continue(i + 1) }
+        if i + 1 < n && src.byte(i) == 47 && src.byte(i + 1) == 47 {
+            continue(skip_line_comment(src, i))
+        }
+        if i + 1 < n && src.byte(i) == 47 && src.byte(i + 1) == 42 {
+            continue(skip_block_comment(src, i))
+        }
+        return i
+    }
+}
+
+pub fn skip_non_code(src: str, pos: u64) -> Option<u64> {
+    let n = src.len()
+    if pos >= n { return .None }
+    let b = src.byte(pos)
+    if b == 47 && pos + 1 < n {
+        let next = src.byte(pos + 1)
+        if next == 47 { return .Some(skip_line_comment(src, pos)) }
+        if next == 42 { return .Some(skip_block_comment(src, pos)) }
+    }
+    if b == 34 { return .Some(skip_string(src, pos)) }
+    if b == 114 || b == 98 {
+        if try_skip_raw_string(src, pos) is .Some(after) { return .Some(after) }
+    }
+    if b == 39 {
+        if try_skip_char_literal(src, pos) is .Some(after) { return .Some(after) }
+    }
+    .None
+}
+
+pub fn skip_balanced(src: str, start: u64, open: u8, close: u8) -> u64 {
+    let n = src.len()
+    loop (j: u64 = start, depth: u64 = 1) {
+        if j >= n || depth == 0 { return j }
+        if skip_non_code(src, j) is .Some(after) { continue(after, depth) }
+        let ch = src.byte(j)
+        let next_d = if ch == open { depth + 1 } else if ch == close { depth - 1 } else { depth }
+        continue(j + 1, next_d)
+    }
+}
+
+pub fn skip_cfg_test_item(src: str, after_attr: u64) -> u64 {
+    let n = src.len()
+    let body_start = loop (p: u64 = after_attr) {
+        if p >= n { return n }
+        if skip_non_code(src, p) is .Some(after) { continue(after) }
+        if starts_at(src, p, "#[") {
+            continue(skip_balanced(src, p + 2, 91, 93))
+        }
+        let ch = src.byte(p)
+        if ch == 59 { return p + 1 }
+        if ch == 123 { break p + 1 }
+        continue(p + 1)
+    }
+    skip_balanced(src, body_start, 123, 125)
+}
+
+priv fn cfg_test_mod_name(src: str, after_attr: u64) -> Option<str> {
+    let n = src.len()
+    let p = loop (pos: u64 = after_attr) {
+        let q = skip_trivia(src, pos)
+        if q >= n { return .None }
+        if starts_at(src, q, "#[") {
+            continue(skip_balanced(src, q + 2, 91, 93))
+        }
+        break q
+    }
+    if !starts_at(src, p, "mod") { return .None }
+    if p + 3 >= n || !is_space_byte(src.byte(p + 3)) { return .None }
+    let name_start = skip_trivia(src, p + 3)
+    let name_end = loop (j: u64 = name_start) {
+        if j < n && is_ident_byte(src.byte(j)) { continue(j + 1) }
+        break j
+    }
+    if name_end == name_start { return .None }
+    let semi = skip_trivia(src, name_end)
+    if semi < n && src.byte(semi) == 59 {
+        return .Some(src[name_start..name_end].clone())
+    }
+    .None
+}
+
+pub fn external_test_mods(src: str) -> Vec<str> {
+    let n = src.len()
+    let mods: Vec<str> = []
+    loop (i: u64 = 0) {
+        if i >= n { break }
+        if skip_non_code(src, i) is .Some(after) { continue(after) }
+        if starts_at(src, i, "#[cfg(test)]") {
+            if cfg_test_mod_name(src, i + 12) is .Some(name) {
+                mods.push(move name)
+            }
+            continue(skip_cfg_test_item(src, i + 12))
+        }
+        continue(i + 1)
+    }
+    mods
+}
+
+priv fn is_default_skipped_dir(name: str) -> bool {
+    match name {
+        "target" | "cli" | "attn-testworld" | "attn-test-programs" | "tests" | "examples" | "benches" => true,
+        _ => false,
+    }
+}
+
+priv fn is_skipped_file(name: str) -> bool {
+    !name.ends_with(".rs") || name == "build.rs" || name == "tests.rs" || name.ends_with("_test.rs") || name.ends_with("_tests.rs")
+}
+
+priv fn collect_rs_files(dir: str, extra_skip: Vec<str>, mut files: Vec<str>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let entries = std.sys.Fs.list(dir)?
+    entries.sort_by { a, b => a.name.cmp(b.name) }
+    for entry in entries {
+        let full = std.path.join(dir, entry.name)
+        match entry.kind {
+            .Dir => {
+                if !is_default_skipped_dir(entry.name) && !extra_skip.contains(entry.name) {
+                    collect_rs_files(full, extra_skip, mut files)?
+                }
+            }
+            .File => {
+                if !is_skipped_file(entry.name) {
+                    files.push(move full)
+                }
+            }
+            .Symlink | .Other => {}
+        }
+    }
+}
+
+priv fn stem_of(file_path: str) -> str {
+    let parts = file_path.split("/")
+    let base = if parts.is_empty() { file_path.clone() } else { parts[parts.len() - 1].clone() }
+    if base.ends_with(".rs") { base[0..base.len() - 3].clone() } else { base }
+}
+
+priv fn mark_external_test_files(file_path: str, src: str, mut skipped: Set<str>) {
+    let mods = external_test_mods(src)
+    if mods.is_empty() { return }
+    let parent = std.path.parent(file_path) catch { NotFound => "." }
+    let stem = stem_of(file_path)
+    for name in mods {
+        let _ = skipped.insert(std.path.join(parent, "$name.rs"))
+        let _ = skipped.insert(std.path.join(std.path.join(parent, stem), "$name.rs"))
+        let _ = skipped.insert(std.path.join(std.path.join(parent, name), "mod.rs"))
+    }
+}
+
+pub fn collect_prod_rs_files(root: str, extra_skip: Vec<str>) -> Vec<(str, str)> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let files: Vec<str> = []
+    collect_rs_files(root, extra_skip, mut files)?
+    let texts: Vec<(str, str)> = []
+    let skipped = Set.new<str>()
+    for path in files {
+        let text = std.sys.Fs.read_text(path)?
+        mark_external_test_files(path, text, mut skipped)
+        texts.push((path.clone(), move text))
+    }
+    let out: Vec<(str, str)> = []
+    for i in 0..texts.len() {
+        let pair = texts.replace(i, ("", "")) catch { NotFound => continue }
+        let (path, text) = pair
+        if skipped.contains(path) { continue }
+        out.push((move path, move text))
+    }
+    out
+}

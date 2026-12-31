@@ -1,0 +1,369 @@
+namespace rustguards
+
+struct ItemWaiverFinding {
+    path: str
+    line: u64
+    scope: str
+}
+
+struct HighRiskWaiver {
+    path: str
+    line: u64
+    family: str
+}
+
+fn is_known_family(family: str) -> bool {
+    match family {
+        "publish_fact" | "publish_to" | "ws_clients" | "checkout_bypass" | "spawn_thread" | "sync_fs" | "db_open" => true,
+        _ => false,
+    }
+}
+
+fn family_remedy(family: str) -> str {
+    match family {
+        "publish_fact" => "pass facts to the store write and announce_committed, or use publish_ephemeral(EphemeralFact) for non-store facts",
+        "publish_to" => "publish a fact and send to apps from the projection that reads it",
+        "ws_clients" => "use WsHub profile-safe helpers (send_each_shown_profile, trusted_clients_of, newest_trusted_client_of, broadcast_home_wide)",
+        "checkout_bypass" => "obtain a Ready checkout via Resolver::admit or checkout::with_ready instead of bypassing admission",
+        "spawn_thread" => "start tasks through attn_rt::Lifetime::go instead of spawning unmanaged tasks or threads",
+        "sync_fs" => "perform filesystem work through attn_rt::files::run instead of blocking the runtime thread",
+        "db_open" => "open SQLite connections through attn_rt::db instead of calling rusqlite::Connection::open* directly",
+        _ => "use the safe wrapper instead of waiving clippy::disallowed_methods",
+    }
+}
+
+priv fn read_ident(src: str, start: u64) -> (str, u64) {
+    let n = src.len()
+    let end = loop (j: u64 = start) {
+        if j < n && rustlex.is_ident_byte(src.byte(j)) { continue(j + 1) }
+        break j
+    }
+    (src[start..end].clone(), end)
+}
+
+priv fn attr_is_disallowed_methods(src: str, body_start: u64, body_end: u64) -> bool {
+    let p = rustlex.skip_trivia(src, body_start)
+    let (head, after_head) = read_ident(src, p)
+    if head != "expect" && head != "allow" { return false }
+    let open = rustlex.skip_trivia(src, after_head)
+    if open >= body_end || src.byte(open) != 40 { return false }
+    loop (i: u64 = open + 1) {
+        if i >= body_end { return false }
+        if rustlex.skip_non_code(src, i) is .Some(after) {
+            continue(if after > body_end { body_end } else { after })
+        }
+        if rustlex.starts_at(src, i, "disallowed_methods") {
+            let before_ok = i == 0 || !rustlex.is_ident_byte(src.byte(i - 1))
+            let after_pos = i + 18
+            let after_ok = after_pos >= body_end || !rustlex.is_ident_byte(src.byte(after_pos))
+            if before_ok && after_ok { return true }
+        }
+        continue(i + 1)
+    }
+}
+
+priv fn skip_outer_attrs(src: str, start: u64) -> u64 {
+    let n = src.len()
+    loop (p: u64 = start) {
+        let q = rustlex.skip_trivia(src, p)
+        if q >= n { return n }
+        if rustlex.starts_at(src, q, "#[") {
+            continue(rustlex.skip_balanced(src, q + 2, 91, 93))
+        }
+        return q
+    }
+}
+
+priv fn item_scope_after_attr(src: str, after_attr: u64) -> Option<str> {
+    let n = src.len()
+    let pos = skip_outer_attrs(src, after_attr)
+    loop (p: u64 = pos) {
+        let q = rustlex.skip_trivia(src, p)
+        if q >= n { return .None }
+        let (word, after) = read_ident(src, q)
+        if word.is_empty() { return .None }
+        match word {
+            "fn" | "impl" | "mod" | "trait" => return .Some(word),
+            "pub" => {
+                let next = rustlex.skip_trivia(src, after)
+                if next < n && src.byte(next) == 40 {
+                    continue(rustlex.skip_balanced(src, next + 1, 40, 41))
+                }
+                continue(next)
+            }
+            "default" | "unsafe" | "const" | "async" => continue(after),
+            "extern" => {
+                let next = rustlex.skip_trivia(src, after)
+                if next < n && src.byte(next) == 34 {
+                    continue(rustlex.skip_string(src, next))
+                }
+                continue(next)
+            }
+            _ => return .None,
+        }
+    }
+}
+
+priv fn capture_target_stmt(src: str, after_attr: u64) -> str fails { std.Malformed } {
+    let n = src.len()
+    let start = skip_outer_attrs(src, after_attr)
+    let raw = std.bytes.Bytes.new()
+    let _ = loop (i: u64 = start, dp: i64 = 0, db: i64 = 0, dk: i64 = 0, prev_space: bool = true) {
+        if i >= n { break n }
+        let b = src.byte(i)
+        if b == 47 && i + 1 < n {
+            let next = src.byte(i + 1)
+            if next == 47 { continue(rustlex.skip_line_comment(src, i), dp, db, dk, true) }
+            if next == 42 { continue(rustlex.skip_block_comment(src, i), dp, db, dk, true) }
+        }
+        if b == 34 {
+            let after = rustlex.skip_string(src, i)
+            raw.push_str("\"\"")
+            continue(after, dp, db, dk, false)
+        }
+        if b == 114 || b == 98 {
+            if rustlex.try_skip_raw_string(src, i) is .Some(after) {
+                raw.push_str("\"\"")
+                continue(after, dp, db, dk, false)
+            }
+        }
+        if b == 39 {
+            if rustlex.try_skip_char_literal(src, i) is .Some(after) {
+                raw.push_str("''")
+                continue(after, dp, db, dk, false)
+            }
+        }
+        if rustlex.is_space_byte(b) {
+            if !prev_space { raw.push_byte(32) }
+            continue(i + 1, dp, db, dk, true)
+        }
+        if dp == 0 && db == 0 && dk == 0 && (b == 41 || b == 125 || b == 93) {
+            break i
+        }
+        raw.push_byte(b)
+        if dp == 0 && db == 0 && dk == 0 && (b == 59 || b == 44) {
+            break i + 1
+        }
+        let ndp = if b == 40 { dp + 1 } else if b == 41 { dp - 1 } else { dp }
+        let ndb = if b == 123 { db + 1 } else if b == 125 { db - 1 } else { db }
+        let ndk = if b == 91 { dk + 1 } else if b == 93 { dk - 1 } else { dk }
+        continue(i + 1, ndp, ndb, ndk, false)
+    }
+    let text = raw.to_str()?
+    text.trim().replace(" .", ".").replace(". ", ".").replace(" ::", "::").replace(":: ", "::")
+}
+
+priv fn contains_word(haystack: str, needle: str) -> bool {
+    let n = haystack.len()
+    let m = needle.len()
+    if m == 0 || m > n { return false }
+    let first_is_ident = rustlex.is_ident_byte(needle.byte(0))
+    let last_is_ident = rustlex.is_ident_byte(needle.byte(m - 1))
+    loop (i: u64 = 0) {
+        if i + m > n { return false }
+        if rustlex.starts_at(haystack, i, needle) {
+            let before_ok = !first_is_ident || i == 0 || !rustlex.is_ident_byte(haystack.byte(i - 1))
+            let after_ok = !last_is_ident || i + m >= n || !rustlex.is_ident_byte(haystack.byte(i + m))
+            if before_ok && after_ok { return true }
+        }
+        continue(i + 1)
+    }
+}
+
+priv fn matches_call(stmt: str, call: str) -> bool {
+    if contains_word(stmt, call) { return true }
+    if call.ends_with("(") {
+        let turbo = "${call[0..call.len() - 1]}::<"
+        if contains_word(stmt, turbo) { return true }
+    }
+    false
+}
+
+priv fn matches_any_call(stmt: str, calls: Vec<str>) -> bool {
+    for call in calls {
+        if matches_call(stmt, call) { return true }
+    }
+    false
+}
+
+priv fn is_sync_fs(stmt: str) -> bool {
+    if matches_any_call(stmt, [
+        "files::here(",
+        "here(|",
+        "how.open(",
+        "std::fs::canonicalize(",
+        "std::fs::copy(",
+        "std::fs::create_dir(",
+        "std::fs::create_dir_all(",
+        "std::fs::exists(",
+        "std::fs::hard_link(",
+        "std::fs::metadata(",
+        "std::fs::read(",
+        "std::fs::read_dir(",
+        "std::fs::read_link(",
+        "std::fs::read_to_string(",
+        "std::fs::remove_dir(",
+        "std::fs::remove_dir_all(",
+        "std::fs::remove_file(",
+        "std::fs::rename(",
+        "std::fs::set_permissions(",
+        "std::fs::soft_link(",
+        "std::fs::symlink_metadata(",
+        "std::fs::write(",
+        "std::fs::File::open(",
+        "std::fs::File::create(",
+        "std::fs::File::create_new(",
+        "std::fs::File::options(",
+        "std::fs::OpenOptions::open(",
+        "std::fs::DirBuilder::create(",
+        "std::os::unix::fs::symlink(",
+        "std::os::unix::fs::chown(",
+        "std::os::unix::fs::lchown(",
+        "std::os::unix::fs::chroot(",
+        "tokio::fs::canonicalize(",
+        "tokio::fs::copy(",
+        "tokio::fs::create_dir(",
+        "tokio::fs::create_dir_all(",
+        "tokio::fs::hard_link(",
+        "tokio::fs::metadata(",
+        "tokio::fs::read(",
+        "tokio::fs::read_dir(",
+        "tokio::fs::read_link(",
+        "tokio::fs::read_to_string(",
+        "tokio::fs::remove_dir(",
+        "tokio::fs::remove_dir_all(",
+        "tokio::fs::remove_file(",
+        "tokio::fs::rename(",
+        "tokio::fs::set_permissions(",
+        "tokio::fs::symlink(",
+        "tokio::fs::symlink_metadata(",
+        "tokio::fs::try_exists(",
+        "tokio::fs::write(",
+        "tokio::fs::File::open(",
+        "tokio::fs::File::create(",
+        "tokio::fs::File::create_new(",
+        "tokio::fs::OpenOptions::open(",
+        "tokio::fs::DirBuilder::create(",
+        "File::open(",
+        "File::create(",
+        "File::create_new(",
+    ]) {
+        return true
+    }
+    if stmt.contains("OpenOptions::new(") && stmt.contains(".open(") { return true }
+    if stmt.contains("DirBuilder::new(") && stmt.contains(".create(") { return true }
+    false
+}
+
+priv fn is_spawn_thread(stmt: str) -> bool {
+    if stmt.contains("Command::spawn") || stmt.contains("backend.spawn(") {
+        return false
+    }
+    matches_any_call(stmt, [
+        "tokio::spawn(",
+        "tokio::task::spawn(",
+        "tokio::task::spawn_blocking(",
+        "tokio::task::spawn_local(",
+        "spawn_local(",
+        "spawn_blocking(",
+        "thread::spawn(",
+        "thread::scope(",
+        "thread::sleep(",
+        "block_in_place(",
+        ".spawn(",
+        ".spawn_blocking(",
+        ".spawn_scoped(",
+        ".block_on(",
+    ])
+}
+
+priv fn classify_high_risk_families(stmt: str) -> Vec<str> {
+    let fams: Vec<str> = []
+    if matches_any_call(stmt, [".publish_fact(", ".publish_facts(", ".publish_fact_with(", ".bus.publish("]) {
+        fams.push("publish_fact")
+    }
+    if matches_any_call(stmt, [".publish_to_profile(", ".publish_to_app(", ".publish_session_message(", ".broadcast_session("]) {
+        fams.push("publish_to")
+    }
+    if matches_any_call(stmt, [".clients(", ".newest_client_matching("]) {
+        fams.push("ws_clients")
+    }
+    if matches_any_call(stmt, ["Admission::recorded(", "Ready::chat(", ".backend.spawn("]) {
+        fams.push("checkout_bypass")
+    }
+    if is_spawn_thread(stmt) {
+        fams.push("spawn_thread")
+    }
+    if is_sync_fs(stmt) {
+        fams.push("sync_fs")
+    }
+    if matches_any_call(stmt, [
+        "Connection::open(",
+        "Connection::open_with_flags(",
+        "Connection::open_with_flags_and_vfs(",
+        "Connection::open_in_memory(",
+        "Connection::open_in_memory_with_flags(",
+        "Connection::open_in_memory_with_flags_and_vfs(",
+        "Connection::from_handle(",
+        "Connection::from_handle_owned(",
+    ]) {
+        fams.push("db_open")
+    }
+    fams
+}
+
+fn scan_waivers(path: str, src: str) -> (Vec<ItemWaiverFinding>, Vec<HighRiskWaiver>) fails { std.Malformed } {
+    let n = src.len()
+    let item_findings: Vec<ItemWaiverFinding> = []
+    let high_risk: Vec<HighRiskWaiver> = []
+    loop (i: u64 = 0, line: u64 = 1) {
+        if i >= n { break }
+        if rustlex.skip_non_code(src, i) is .Some(after) {
+            continue(after, line + rustlex.count_lines(src, i, after))
+        }
+        if rustlex.starts_at(src, i, "#[cfg(test)]") {
+            let after = rustlex.skip_cfg_test_item(src, i + 12)
+            continue(after, line + rustlex.count_lines(src, i, after))
+        }
+        if src.byte(i) == 35 {
+            if rustlex.starts_at(src, i, "#![") {
+                let after = rustlex.skip_balanced(src, i + 3, 91, 93)
+                let body_end = if after > 0 { after - 1 } else { after }
+                if attr_is_disallowed_methods(src, i + 3, body_end) {
+                    item_findings.push(ItemWaiverFinding {
+                        path: path.clone(),
+                        line,
+                        scope: "module",
+                    })
+                }
+                continue(after, line + rustlex.count_lines(src, i, after))
+            }
+            if rustlex.starts_at(src, i, "#[") {
+                let after = rustlex.skip_balanced(src, i + 2, 91, 93)
+                let body_end = if after > 0 { after - 1 } else { after }
+                if attr_is_disallowed_methods(src, i + 2, body_end) {
+                    if item_scope_after_attr(src, after) is .Some(scope) {
+                        item_findings.push(ItemWaiverFinding {
+                            path: path.clone(),
+                            line,
+                            scope,
+                        })
+                    } else {
+                        let stmt = capture_target_stmt(src, after)?
+                        for family in classify_high_risk_families(stmt) {
+                            high_risk.push(HighRiskWaiver {
+                                path: path.clone(),
+                                line,
+                                family: family.clone(),
+                            })
+                        }
+                    }
+                }
+                continue(after, line + rustlex.count_lines(src, i, after))
+            }
+        }
+        let next_line = if src.byte(i) == 10 { line + 1 } else { line }
+        continue(i + 1, next_line)
+    }
+    (item_findings, high_risk)
+}

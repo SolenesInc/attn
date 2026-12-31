@@ -1,0 +1,91 @@
+# Shrinking inventory of high-risk clippy::disallowed_methods waivers in rust/.
+# Keyed by (file, method_family). Enforced by blood/rustguards in `make check-rust`.
+# Do not add rows without review; remove stale rows whenever a waiver is eliminated.
+# file	method_family	reason
+rust/attn-claude-sdk/src/claudesdk/query/mod.rs	spawn_thread	SDK driver spawns onto the caller-provided runtime
+rust/attn-claude-sdk/src/claudesdk/query/process.rs	sync_fs	Drop cleans up the temp parking folder synchronously
+rust/attn-foundation/src/config.rs	sync_fs	startup config is read once synchronously
+rust/attn-foundation/src/faultpoint.rs	spawn_thread	test fault injection hook uses a dedicated thread
+rust/attn-foundation/src/keychain.rs	spawn_thread	keychain operations run on a dedicated OS thread
+rust/attn-foundation/src/keychain/secret_service.rs	sync_fs	secret service client runs on a dedicated blocking thread
+rust/attn-foundation/src/logging.rs	spawn_thread	Logger::open spawns a dedicated OS thread for daemon.log writes
+rust/attn-harness/src/chatlog/kernel.rs	db_open	it stays on the thread that asks for it
+rust/attn-harness/src/chatlog/kernel.rs	spawn_thread	a session cannot leave its thread, and aborts what drives it as it closes
+rust/attn-harness/src/chatlog/tasks.rs	spawn_thread	it ends with the step that waits for it
+rust/attn-machine/src/daemonctl/ensure.rs	spawn_thread	waits for a cross-process file lock on a dedicated thread
+rust/attn-machine/src/daemonctl/handoff.rs	spawn_thread	test handoff watcher uses a dedicated thread before runtime shutdown
+rust/attn-machine/src/diag/darwin.rs	sync_fs	Drop removes the temporary footprint folder synchronously
+rust/attn-machine/src/machinevitals.rs	spawn_thread	statvfs runs on a bounded thread so a hung mount cannot stall the runtime
+rust/attn-rt/src/clock.rs	spawn_thread	it is the clock
+rust/attn-rt/src/db.rs	db_open	db wrapper owns its dedicated database threads and connections
+rust/attn-rt/src/db.rs	spawn_thread	db wrapper owns its dedicated database threads and connections
+rust/attn-rt/src/db.rs	sync_fs	db wrapper owns its dedicated database threads and connections
+rust/attn-rt/src/files.rs	spawn_thread	files wrapper owns its dedicated filesystem threads and std::fs calls
+rust/attn-rt/src/files.rs	sync_fs	files wrapper owns its dedicated filesystem threads and std::fs calls
+rust/attn-rt/src/gojson.rs	spawn_thread	spawns a dedicated thread with a larger stack for deep JSON
+rust/attn-rt/src/golang/filepath.rs	sync_fs	working_dir matches Go os.Getwd via std::fs::metadata
+rust/attn-rt/src/lifetime.rs	spawn_thread	Lifetime owns the underlying task tracker and spawn calls
+rust/attn-rt/src/panics.rs	sync_fs	panic hook writes synchronously outside the async runtime
+rust/attn-rt/src/process.rs	spawn_thread	process wrapper owns process spawning and launcher checks
+rust/attn-rt/src/process.rs	sync_fs	process wrapper owns process spawning and launcher checks
+rust/attn-schema/src/migrations.rs	db_open	schema migration runs on the database worker thread
+rust/attn-schema/src/migrations/migration_1796690550440126_file_activity_profile_id.rs	sync_fs	schema migration runs on the database worker thread
+rust/attn-schema/src/migrations/migration_1797985168201440_drop_stored_views.rs	sync_fs	schema migration runs on the database worker thread
+rust/attn-script/src/serve.rs	spawn_thread	script child process runs outside the daemon runtime
+rust/attn-store/src/bot_memory.rs	db_open	it stays on the thread that asks for it
+rust/attn-store/src/files.rs	sync_fs	mirror operations run on the dedicated database thread
+rust/attn-store/src/secrets.rs	spawn_thread	keychain secret transfer runs outside the daemon lifetime
+rust/attn-store/src/secrets.rs	sync_fs	keychain secret transfer runs on the database worker thread
+rust/attn-store/src/store.rs	sync_fs	store initialization runs on the dedicated database thread
+rust/attnd/agents/src/chat_watch.rs	ws_clients	it reads which chats are visible and sends nothing
+rust/attnd/agents/src/inbox_delivery.rs	publish_to	it is a projection: the fact came first
+rust/attnd/api/src/daemon/bus.rs	publish_fact	it is the disallowed method
+rust/attnd/api/src/sessions/app_server_host.rs	publish_fact	the source of the snapshot changed, not the store, and the adapter supplies its own fact name
+rust/attnd/asks/src/drafts.rs	publish_to	project_draft runs directly rather than via a desktop-only projection so phone-only drafts sync when no desktop app is open
+rust/attnd/asks/src/projections.rs	publish_to	it is a projection: the fact came first
+rust/attnd/base/src/commands.rs	sync_fs	CLI command runs synchronously outside the daemon runtime
+rust/attnd/base/src/commands/instance/app.rs	spawn_thread	a command is a process of its own, without the daemon's clock
+rust/attnd/base/src/home/home_move/start.rs	spawn_thread	home move settles synchronously at daemon startup before the store opens
+rust/attnd/commands/src/bridge.rs	spawn_thread	CLI command runs in its own process outside the daemon runtime
+rust/attnd/commands/src/doc.rs	spawn_thread	CLI command sleeps in its own process outside the daemon runtime
+rust/attnd/commands/src/update.rs	spawn_thread	CLI command sleeps in its own process outside the daemon runtime
+rust/attnd/conversations/src/conversation_keep.rs	publish_fact	one fact for each conversation, after all the writes that changed it
+rust/attnd/conversations/src/conversation_keep.rs	publish_to	it is a projection: the fact came first
+rust/attnd/conversations/src/conversation_ledger.rs	publish_fact	letters were unlinked, but the write that forgets the conversation failed
+rust/attnd/conversations/src/session_reopen.rs	checkout_bypass	the machine that starts it looks at the folder with with_ready
+rust/attnd/crew/src/automations.rs	publish_fact	the run was claimed by the caller, and a repeated request tells of it again
+rust/attnd/crew/src/automations_broadcast.rs	publish_to	it is a projection: the fact came first
+rust/attnd/crew/src/automations_definitions.rs	publish_fact	the payload is read from each session after the write
+rust/attnd/crew/src/bots.rs	publish_fact	the bot was not started, so nothing of it was stored
+rust/attnd/crew/src/crew_handoff.rs	checkout_bypass	the machine that starts it looks at the folder with with_ready
+rust/attnd/daemon/src/awaited.rs	ws_clients	it reads who is present and sends nothing
+rust/attnd/daemon/src/bus.rs	publish_fact	it is the disallowed method
+rust/attnd/daemon/src/job_queue.rs	publish_fact	the job queue writes in its own database
+rust/attnd/daemon/src/profile_action.rs	publish_fact	the app is told of an arrangement after the answer to whoever changed it
+rust/attnd/daemon/src/projections.rs	ws_clients	each client gets the snapshot of the profile it shows
+rust/attnd/daemon/src/pty_settings.rs	checkout_bypass	this is the start that takes a Ready
+rust/attnd/daemon/src/recovery.rs	publish_fact	one fact for each session, after all the writes that reconciled it
+rust/attnd/desktops_files/src/browser.rs	ws_clients	with no app on the profile, any app of the home can host its browser
+rust/attnd/desktops_files/src/desktops.rs	publish_fact	the app is told once the tile is stored
+rust/attnd/home/src/analytics_samples.rs	ws_clients	it counts the apps for the home's own measurements
+rust/attnd/home/src/home_move/archive.rs	spawn_thread	blocking Read/Write adapter bridges async stream on a worker thread
+rust/attnd/home/src/ws_tasks.rs	publish_to	it is a projection: the fact came first
+rust/attnd/machines/src/app_relay.rs	ws_clients	it hangs up on every app and sends none of them a message
+rust/attnd/machines/src/outposts/dialing.rs	publish_fact	the app is told once the garden shows the new outpost id
+rust/attnd/modules/src/artifacts.rs	sync_fs	store callback runs on the database writer thread
+rust/attnd/monitor/src/attention/checkpoints.rs	publish_fact	the payload is read from each session after the write
+rust/attnd/plugins/src/ws_plugins.rs	publish_fact	the app is told once the plugin runs as it was changed
+rust/attnd/repositories/src/session_pull_request_refresh.rs	publish_fact	one fact for each session, after all the writes that changed it
+rust/attnd/repositories/src/session_pull_requests.rs	publish_fact	the sessions are read back after the write
+rust/attnd/repositories/src/worktree.rs	publish_fact	it is told after the answer, also when the deletion failed
+rust/attnd/sessions/src/inject_test_session.rs	publish_fact	the app is told once the session is live and placed
+rust/attnd/sessions/src/projections.rs	publish_to	it is a projection: the fact came first
+rust/attnd/sessions/src/runtime_facts.rs	publish_fact	the payload is read from the session after the write
+rust/attnd/sessions/src/server_start.rs	publish_fact	the app is told once the session is live
+rust/attnd/sessions/src/session_close.rs	publish_fact	the app is told once the terminals have ended
+rust/attnd/sessions/src/session_cost.rs	publish_fact	it is told at most once in a window, whatever was written in it
+rust/attnd/sessions/src/session_profile.rs	publish_fact	the app is told of the session once it is placed
+rust/attnd/sessions/src/spawn_pipeline.rs	publish_fact	the app is told once the session is placed
+rust/attnd/sessions/src/succession.rs	publish_fact	the app is told once the session that takes over is live
+rust/attnd/src/commands/run_daemon.rs	sync_fs	daemon startup runs before the async runtime starts
+rust/attnd/terminals/src/terminal_start.rs	checkout_bypass	a chat's harness owns its folder, and one with a live agent never uses it
