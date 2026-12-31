@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "1fe986b4bd1ed1e4c559527d53d27bdc347f549c",
+  "head": "298b36f63831bc1642f9d2582eb5c388cd75bd12",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 202.934,
+    "ranOn": "298b36f63831bc1642f9d2582eb5c388cd75bd12"
+  },
+  "fixesBugs": [
+    "a20481f"
+  ],
+  "noMediaReason": "Daemon startup recovery ordering fix only; .land/note.md includes a sequence diagram.",
+  "recordings": []
+}
