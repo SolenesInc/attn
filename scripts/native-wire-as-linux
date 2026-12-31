@@ -21,6 +21,7 @@ cd "$(git rev-parse --show-toplevel)"
 needs_a_linux_keyboard="
 wire::ask_terminals::a_command_runs_in_a_terminal_the_ask_holds_where_its_block_names_and_holding_the_keys
 wire::bots::bot_page_saves_multiline_instructions_with_keys_only_and_keeps_text_on_refusal
+wire::chat_tile::a_long_draft_scrolls_to_the_typing_and_back_to_the_first_line
 wire::keys::plain_ctrl_and_a_letter_belong_to_the_shell_on_linux
 wire::module_subjects::a_long_field_takes_lines_from_return_and_runs_on_submit_on_cmd_or_ctrl_return_with_keys_only
 wire::notebook::a_screen_reader_reads_the_note_as_an_editable_text_area_that_follows_the_caret
