@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: Prompt after Codex /resume never reaches Codex",
+  "at": "2026-12-31T09:29:14.293Z",
+  "fixesBug": "54c6a47a032d2b764b07bbb730677b7cf78d70fc"
+}
