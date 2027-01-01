@@ -563,11 +563,29 @@ impl Vt {
     pub fn link_row(&mut self, row: u32) -> LinkRow {
         let cols = self.size().0;
         let cells = self.row_cells(row);
-        let links = unsafe { attn_term_row_links(self.raw.as_ptr(), row) };
-        let uris = (0..cols)
-            .map(|col| links.then(|| self.cell_uri(row, col)).flatten())
-            .collect();
+        let mut uris = vec![None; usize::from(cols)];
+        for (run, uri) in self.row_links(row) {
+            uris[usize::from(run.start)..usize::from(run.end)].fill(Some(uri));
+        }
         LinkRow { cells, uris }
+    }
+
+    /// The OSC 8 hyperlinks of screen row `row`: each run of columns that links to one URI.
+    pub fn row_links(&mut self, row: u32) -> Vec<(std::ops::Range<u16>, String)> {
+        let mut runs: Vec<(std::ops::Range<u16>, String)> = Vec::new();
+        if !unsafe { attn_term_row_links(self.raw.as_ptr(), row) } {
+            return runs;
+        }
+        let mut buf = vec![0u8; 256];
+        for col in 0..self.size().0 {
+            let uri = self.cell_uri(row, col, &mut buf);
+            match runs.last_mut() {
+                Some((run, last)) if run.end == col && last.as_bytes() == uri => run.end += 1,
+                _ if uri.is_empty() => {}
+                _ => runs.push((col..col + 1, String::from_utf8_lossy(uri).into_owned())),
+            }
+        }
+        runs
     }
 
     /// Each cell of screen row `row`: its text, an empty cell as a space and a wide character's
@@ -642,17 +660,13 @@ impl Vt {
         unsafe { attn_term_row_continues(self.raw.as_ptr(), row) }
     }
 
-    fn cell_uri(&mut self, row: u32, col: u16) -> Option<String> {
-        let mut buf = vec![0u8; 256];
+    fn cell_uri<'a>(&mut self, row: u32, col: u16, buf: &'a mut Vec<u8>) -> &'a [u8] {
         loop {
             let needed = unsafe {
                 attn_term_cell_uri(self.raw.as_ptr(), row, col, buf.as_mut_ptr(), buf.len())
             };
-            if needed == 0 {
-                return None;
-            }
             if needed <= buf.len() {
-                return Some(String::from_utf8_lossy(&buf[..needed]).into_owned());
+                return &buf[..needed];
             }
             buf.resize(needed, 0);
         }

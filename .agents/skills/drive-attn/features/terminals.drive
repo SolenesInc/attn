@@ -18,6 +18,7 @@ MARKDOWN=ctrl+alt+c
 MOD=ctrl
 HOLD=mod+shift
 LETTER=mod+shift+s
+LETTERS=mod+shift+l
 if [ "$(uname -s)" = Darwin ]; then
   COPY=mod+c
   PASTE=mod+v
@@ -25,6 +26,7 @@ if [ "$(uname -s)" = Darwin ]; then
   MOD=mod
   HOLD=mod
   LETTER=mod+s
+  LETTERS=mod+l
 fi
 relaunch
 program() {
@@ -50,6 +52,13 @@ END
 program owner <<'END'
 #!/bin/sh
 echo "shell-$PPID in $(ps -o comm= -p $(ps -o ppid= -p $PPID)), $1"
+END
+program links <<'END'
+#!/usr/bin/env bash
+link() { printf '\033]8;;http://attn.localhost/#%s\033\\%s\033]8;;\033\\' "$1" "$2"; }
+printf '\033[2J\033[Hsession %s\r\nseed %s\r\n' "$1" "$2"
+printf '%s finished %s\r\nHerons wade\r\n' "$(link "session/$1" Heron)" "$(link "seed/$2" "the checkout fix")"
+exec "$(dirname "$0")/reads-mouse"
 END
 program reads-mouse <<'END'
 #!/usr/bin/env bash
@@ -157,6 +166,7 @@ follows() {
   on_words press "$1"
   hold ""
 }
+clipboard() { if [ "$(uname -s)" = Darwin ]; then pbpaste; else xclip -o -selection clipboard; fi; }
 short_of() { ./attn agent list 2> /dev/null | awk -v name="$1" '$2 == name {print $1}'; }
 tiles() { wsctl list 2> /dev/null | jq -r --arg of "$(basename "$RUN")" --arg seed "${SEED:-no seed}" '.desktops[] | .id as $on | .tree_json | select(. != "" and . != null) | fromjson | .. | objects | select(.tile_id and ((.tile_params // "") | contains($of) or . == $seed)) | "\($on) \(.tile_id) \(.tile_kind) \(.tile_params)"'; }
 _tile_with() { tiles | grep -F " $1 " | grep -qF "$2"; }
@@ -442,6 +452,36 @@ drive "Known ids in a terminal are marked, show a card, and open what they name,
   key Enter
   shows "sidebar.session.$B"
 
+drive "Clicking an id in a terminal copies its short form and a link's words open what it names, also under a program that reads the mouse"
+  A=$(agent term-copied "$H")
+  attn seed plant "Linked in terminal $RANDOM"
+  SEED=$(id_in 's-[a-z0-9]{6}')
+  trap 'attn seed wither "$SEED" --force -m "The check is done"; tidy' EXIT
+  LIVE=$(short_of term-copied)
+  opens_shell term-copies
+  press "$T"
+  enters "$W/links $A $SEED"
+  row READY
+  on_words press "$A"
+  becomes "$LIVE" clipboard
+  on_words press "$SEED"
+  becomes "$SEED" clipboard
+  hover sidebar.home
+  hides "$T.agent-card"
+  hides "$T.seed-card"
+  on_words press "the checkout fix"
+  _until _tile_with seed "$SEED" || _fail "no seed tile opened" "$(tiles)"
+  on "$S"
+  on_words press "Heron finished"
+  onscreen "$A"
+  on "$S"
+  becomes "$SEED" clipboard
+  row READY
+  on_words press "Herons wade"
+  words "ESC[<0;"
+  text q
+  row DONE
+
 drive "The id of a live agent that has a delegation role shows the icon of its role in a terminal"
   revision() { ./attn delegate roles show --json 2> /dev/null | jq -r .revision; }
   [ "$(revision)" != 0 ] || attn delegate roles disable
@@ -464,7 +504,7 @@ drive "The id of a live agent that has a delegation role shows the icon of its r
   row done
   view '[.overlays[] | select(.kind | startswith("Sprite")) | [.row, .cols]] == [[1, [4, 7]]]'
 
-drive "Holding the label key puts a letter on each id, and the letter opens its card"
+drive "Holding the label key puts a letter on each id, and the letter opens its card or copies it"
   setting id_labels lantern
   A=$(agent term-lit "$H")
   LIVE=$(short_of term-lit)
@@ -488,6 +528,15 @@ drive "Holding the label key puts a letter on each id, and the letter opens its 
   hides "$T.labels"
   hold ""
   hides "$T.hints"
+  hold "$HOLD"
+  key terminal.labelIds
+  shows "$T.turn"
+  key "$LETTERS"
+  hides "$T.turn"
+  key "$LETTER"
+  hold ""
+  becomes "$LIVE" clipboard
+  hides "$T.agent-card"
 
 drive "An agent opens a shell, runs a command, reads its output, sends keys, waits for the prompt, and closes the shell"
   A=$(agent term-agent "$H")

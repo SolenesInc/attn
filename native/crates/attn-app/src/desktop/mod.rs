@@ -31,6 +31,7 @@ mod shared_conversation;
 mod shelf;
 mod stale_build;
 mod terminal_menu;
+pub(crate) mod terminal_reference;
 mod tile_look;
 pub(crate) mod usage;
 mod verdict;

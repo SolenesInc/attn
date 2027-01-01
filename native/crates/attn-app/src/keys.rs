@@ -620,6 +620,21 @@ pub(crate) fn covers(now: Mods, held: Mods) -> bool {
         && kept(held.logo, now.logo)
 }
 
+/// Whether `ev` is the key that labels the ids on screen.
+pub(crate) fn labels_ids(state: &State, ev: &KeyEvent, tx: &Tx) -> bool {
+    let ctx = context(state, tx, false);
+    matches!(
+        state.keymap.resolve(ev, tx, &ctx),
+        Press::Action(Action::TerminalLabelIds)
+    )
+}
+
+/// The name of that key, without the modifiers held with it.
+pub(crate) fn label_ids_key(state: &State) -> Option<String> {
+    let binding = state.keymap.binding(&Action::TerminalLabelIds)?;
+    state.keymap.key_label(binding)
+}
+
 pub(crate) fn chord_of(mods: Mods, key: ChordKey) -> Chord {
     [
         (mods.cmd, ChordMod::Primary),

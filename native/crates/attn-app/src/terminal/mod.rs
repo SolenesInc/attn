@@ -35,10 +35,10 @@ mod wheel;
 pub(crate) use annotating::{
     Anchor, Annotation, Marking, Miss, Notice, Outcome, Popup, Transcript, Written,
 };
-pub(crate) use blocks::Part;
+pub(crate) use blocks::{MenuAt, Part};
 pub(crate) use filter::{Filtered, Filtering, filter_field_key};
 pub(crate) use find::{Finding, Toward, find_field_key};
-pub(crate) use ids::ask_about_unresolved;
+pub(crate) use ids::{Reference, ask_about_unresolved};
 pub(crate) use input_trace::{Decision, Heard, InputTrace, Target, TraceId, Write};
 pub(crate) use latency::type_into;
 pub(crate) use links::{accelerator, show_opened};
@@ -306,6 +306,7 @@ struct Term {
 #[derive(Debug)]
 struct Pointer {
     reported: Option<u8>,
+    pressed: Option<ids::Pressed>,
     cell: Option<(u16, u16)>,
     at: Option<(f32, f32)>,
     wheel: WheelCells,
@@ -318,6 +319,7 @@ impl Default for Pointer {
     fn default() -> Pointer {
         Pointer {
             reported: None,
+            pressed: None,
             cell: None,
             at: None,
             wheel: WheelCells::default(),
@@ -505,6 +507,11 @@ pub(crate) fn window_focused(state: &mut crate::State, focused: bool, _: &mut Tx
 
 pub(crate) fn slot_key(runtime_id: &str) -> String {
     format!("terminal.{runtime_id}")
+}
+
+/// A rectangle inside terminal slot `slot`, in the window.
+pub(crate) fn in_window([x, y, w, h]: [f32; 4], [left, top, ..]: [f32; 4]) -> [f32; 4] {
+    [left + x, top + y, w, h]
 }
 
 pub fn mark(runtime_id: &str) -> u32 {

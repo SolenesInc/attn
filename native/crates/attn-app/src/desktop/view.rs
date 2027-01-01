@@ -17,7 +17,7 @@ use super::layout::{Direction, Leaf, LeafKind, Node};
 use crate::State;
 use crate::browser::Step;
 use crate::files::place::From;
-use crate::references::{self, Subject};
+use crate::references::{self, Input, Subject};
 use crate::shell::Holder;
 use crate::sidebar::queue;
 use crate::terminal::{Release, Terminals, accelerator};
@@ -1278,6 +1278,12 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
                 caret,
                 pointing_link,
                 (cx.terminal_colors, cx.scale),
+            );
+            let slot = super::terminal_reference::spoken(
+                slot,
+                cx.state,
+                (runtime, &pane.session_id),
+                &holder,
             );
             let slot = slot.children(is_away.then(|| super::away_veil(runtime, t)));
             let drops = &cx.state.window.desk.file_drops;
@@ -2673,15 +2679,16 @@ pub(crate) fn embedded_terminal(
         desktop: String::new(),
         pane: String::new(),
     };
-    terminal_slot(
+    let slot = terminal_slot(
         terminals.slot(runtime, scale),
         (runtime, session),
         ("Terminal", held && !state.window.control_focused),
-        nowhere,
+        nowhere.clone(),
         caret,
         pointing_link,
         (colors, scale),
-    )
+    );
+    super::terminal_reference::spoken(slot, state, (runtime, session), &nowhere)
 }
 
 fn terminal_slot(
@@ -2749,10 +2756,11 @@ fn terminal_slot(
                         PointerButton::Secondary => mouse::SECONDARY,
                         _ => mouse::PRIMARY,
                     };
-                    let opens = button == mouse::PRIMARY
-                        && accelerator(tx.mods())
-                        && state.terminals.presses_mark(&pressing, (d.x, d.y));
-                    let reported = !opens
+                    let kept =
+                        state
+                            .terminals
+                            .keeps_press(&pressing, button, (d.x, d.y), tx.mods());
+                    let reported = !kept
                         && state
                             .terminals
                             .pointer_pressed(&pressing, button, (d.x, d.y), mods);
@@ -2777,6 +2785,22 @@ fn terminal_slot(
                     let mods = if d.cancelled() { 0 } else { mods };
                     state.terminals.pointer_released(&pressing, at, mods);
                     let at = (d.x, d.y);
+                    let [x, y] = d.window_point();
+                    let on = super::terminal_reference::On {
+                        runtime: pressing.clone(),
+                        reader: reader.clone(),
+                        slot: [x - d.x, y - d.y],
+                    };
+                    let pressed = (state.terminals.take_pressed(&pressing))
+                        .filter(|_| !d.cancelled())
+                        .map(|(reference, mods)| (on.hit(reference), mods));
+                    let from = From::terminal(state, &tile, &reader);
+                    if !d.cancelled() && tx.button() == PointerButton::Secondary {
+                        let hit = pressed.map(|(hit, _)| (hit, from));
+                        super::terminal_menu::open(state, &pressing, at, [x, y], hit, tx);
+                        tx.live_only();
+                        return;
+                    }
                     match state.terminals.select_release(&pressing) {
                         Release::Copied(text) => tx.copy(text),
                         Release::Opened(mark) if !d.cancelled() => {
@@ -2793,37 +2817,23 @@ fn terminal_slot(
                                 tx.copy(text);
                             }
                         }
+                        Release::Click if let Some((hit, mods)) = pressed => {
+                            hit.acts(state, Input::Press(mods), from, tx);
+                            return;
+                        }
                         Release::Click if !d.cancelled() && accelerator(tx.mods()) => {
-                            let from = From::terminal(state, &tile, &reader);
-                            if let Some(mark) = state.terminals.mark_at(&pressing, at) {
-                                let place = super::header_pop::Place::Terminal {
-                                    runtime: pressing.clone(),
-                                    reader: reader.clone(),
-                                };
-                                super::header_pop::open_mark(state, place, mark, from, tx);
-                                return;
-                            }
                             let beside = tx.mods().shift && !tile.desktop.is_empty();
                             let in_app = (from.in_ask() || beside) && crate::browser::hosts_pages();
                             let opened =
                                 state
                                     .terminals
                                     .open_link_at(&pressing, (d.x, d.y), in_app, tx);
-                            crate::terminal::show_opened(state, opened, &tile, &reader, tx);
+                            crate::terminal::show_opened(state, opened, [x, y], &tile, &reader, tx);
                         }
                         Release::Click if !d.cancelled() => {
                             state.terminals.click(&pressing, (d.x, d.y));
                         }
                         _ => {}
-                    }
-                    if !d.cancelled() && tx.button() == PointerButton::Secondary {
-                        super::terminal_menu::open(
-                            state,
-                            &pressing,
-                            (d.x, d.y),
-                            d.window_point(),
-                            tx,
-                        );
                     }
                     tx.live_only();
                 }

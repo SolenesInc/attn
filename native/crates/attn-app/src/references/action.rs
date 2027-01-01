@@ -44,6 +44,8 @@ pub(crate) struct Hit {
 pub(crate) enum Drawn {
     Link(String),
     Element(String),
+    /// Cells of a terminal, which move inside its one element.
+    Terminal(String),
 }
 
 /// Where a host sends a person who opens a reference, when it has a way of its own.
@@ -87,22 +89,36 @@ pub(crate) fn perform(
     }
 }
 
-fn menu(hit: Hit, at: PointerPress, from: From, opens: Option<Opens>, tx: &mut Tx) {
+/// The menu of what can be done with `hit`, which a host can add its own items to.
+pub(crate) fn choices(hit: &Hit) -> PopupMenu {
     let mut popup = PopupMenu::new();
     if let Some(short) = hit.target.short() {
         popup = popup
             .item(PopupItem::new("id", short).enabled(false))
-            .item(PopupItem::new("copy", "Copy ID"));
+            .item(PopupItem::new(COPY, "Copy ID"));
     }
     if hit.part != Part::CopyOnly {
-        popup = popup.item(PopupItem::new("open", hit.target.opening()));
+        popup = popup.item(PopupItem::new(OPEN, hit.target.opening()));
     }
+    popup
+}
+
+pub(crate) fn chosen(picked: &str) -> Option<Action> {
+    match picked {
+        COPY => Some(Action::Copy),
+        OPEN => Some(Action::Open),
+        _ => None,
+    }
+}
+
+const COPY: &str = "reference.copy";
+const OPEN: &str = "reference.open";
+
+fn menu(hit: Hit, at: PointerPress, from: From, opens: Option<Opens>, tx: &mut Tx) {
+    let popup = choices(&hit);
     tx.popup_menu(popup, (at.x, at.y), move |state: &mut State, picked, tx| {
-        let action = match picked {
-            Some("copy") => Action::Copy,
-            Some("open") => Action::Open,
-            _ => return,
-        };
-        perform(state, hit, action, from, opens, tx);
+        if let Some(action) = picked.and_then(chosen) {
+            perform(state, hit, action, from, opens, tx);
+        }
     });
 }

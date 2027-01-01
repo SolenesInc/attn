@@ -831,6 +831,14 @@ impl Keymap {
         }
     }
 
+    /// The key of a chord alone. A sequence has no one key that is held.
+    pub fn key_label(&self, binding: Binding) -> Option<String> {
+        match binding {
+            Binding::Chord(chord) => Some(Chord::new(chord.key()).label_on(self.platform)),
+            Binding::Sequence { .. } => None,
+        }
+    }
+
     pub fn label(&self, binding: Binding) -> String {
         match binding {
             Binding::Chord(chord) => chord.label_on(self.platform),

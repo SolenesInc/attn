@@ -169,10 +169,15 @@ one forever from there.
   For a closed agent, the click moves the keyboard into its card, where you can
   resume the agent or find it in the ledger. In an ask, a seed's link shows the
   seed beside the question and shows no card.
+- Click an id in a terminal to copy its short form. Click the role's icon, or the
+  words of a link to an agent or a seed, to open it. Right-click either one for
+  **Copy ID** and **Open agent** or **Open seed**.
 - Hold Cmd+L (Ctrl+Shift+L on Linux) to put a letter on each of those ids, in
   terminals and in markdown. Keep holding and press the letter to open its card
   with the keyboard in it: Enter opens the agent or the seed, or resumes a closed
-  agent, and Escape returns to where you were. Let go to hide the letters.
+  agent, and Escape returns to where you were. Press L again while you hold Cmd
+  (Ctrl+Shift on Linux), and the letters copy the ids instead. Press it once more
+  to switch back. Let go to hide the letters.
   Settings → Appearance → Id Labels picks how they look: each id lit up with a
   list of what the ids name, or each name in place of its id. In Asks, an ask's
   files, links and commands get letters too.

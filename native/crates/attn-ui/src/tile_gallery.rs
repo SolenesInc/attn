@@ -640,7 +640,10 @@ fn id_labels_story(s: &Tiles, cx: &mut Cx<Tiles>) -> El {
             };
             drawing(format!("story.tile.label.{i}"), label, place, &t)
         });
-    let list = (!s.on).then(|| id_list("story.tile.labels", &labels, pane, &t));
+    let list = (!s.on).then(|| {
+        let copies = (!s.empty).then_some("L");
+        id_list("story.tile.labels", &labels, copies, pane, &t)
+    });
     let layers = [id_scrim(t.bg_tile, s.on)]
         .into_iter()
         .chain(over)

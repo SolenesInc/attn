@@ -165,6 +165,19 @@ impl Known {
         }
     }
 
+    /// Whether the thing a link names by its whole id is here.
+    pub(crate) fn linked(&self, target: &Subject) -> Answer<Subject> {
+        match (id_at(target.id().as_bytes()), target) {
+            (Some(word @ Word::Seed(_)), Subject::Seed(id))
+            | (Some(word @ Word::Uuid(_)), Subject::Session(id))
+                if word.text() == id =>
+            {
+                self.answer(&word)
+            }
+            _ => Answer::Missing,
+        }
+    }
+
     pub(crate) fn word(&self, text: &str) -> Answer<Subject> {
         let mut answer = None;
         words(text.as_bytes(), |span, word| {

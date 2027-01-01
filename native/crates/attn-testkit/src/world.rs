@@ -1674,6 +1674,34 @@ impl World {
         })
     }
 
+    /// The named actions a screen reader offers on the element keyed `key`.
+    pub fn screen_reader_actions(&self, key: &str) -> Vec<String> {
+        let actions = self.custom_actions(key).into_iter();
+        actions.map(|(_, said)| said).collect()
+    }
+
+    /// Does one of those actions.
+    pub fn screen_reader_does(&mut self, key: &str, action: &str) {
+        let (id, _) = (self.custom_actions(key).into_iter())
+            .find(|(_, said)| said == action)
+            .unwrap_or_else(|| panic!("no action {action} on {key}"));
+        let data = Some(rune::a11y::ActionData::CustomAction(id));
+        self.gesture(|app| {
+            let custom = rune::a11y::Action::CustomAction;
+            assert!(app.runtime.accessibility_action(key, custom, data));
+        });
+    }
+
+    fn custom_actions(&self, key: &str) -> Vec<(i32, String)> {
+        let tree = self.runtime.accessibility_tree();
+        let on = |node: &&(_, rune::a11y::Node)| node.1.author_id() == Some(key);
+        let node = tree.nodes.iter().find(on);
+        node.into_iter()
+            .flat_map(|(_, node)| node.custom_actions())
+            .map(|action| (action.id, action.description.to_string()))
+            .collect()
+    }
+
     /// The texts a line runs through, each with the byte ranges the lines cover.
     pub fn struck(&self) -> Vec<(String, Vec<[usize; 2]>)> {
         let rt = &self.runtime;

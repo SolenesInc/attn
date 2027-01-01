@@ -211,6 +211,7 @@ mod wire {
     mod terminal_kitty;
     mod terminal_labels;
     mod terminal_links;
+    mod terminal_references;
     mod terminal_view;
     mod tile_header;
     mod tile_shots;

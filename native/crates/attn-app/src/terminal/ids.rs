@@ -5,15 +5,16 @@ use attn_protocol::{
     GardenSeedsLookupMessage, GardenSeedsLookupResultMessage, ResolveSessionsMessage,
     ResolveSessionsResultMessage, Seed,
 };
-use attn_term::links::Line;
+use attn_term::links::{Line, Span};
+use attn_term::mouse;
 use attn_term::{Metrics, Overlay, OverlayKind, Sprite};
 use attn_ui::colors::TerminalColors;
-use rune::Tx;
+use rune::{Mods, Tx};
 
 use super::{Term, Terminals};
 use crate::State;
 use crate::references::words::{Ends, SESSION, scanned, words};
-use crate::references::{Known, Lookup, Mark, Subject};
+use crate::references::{Known, Lookup, Mark, Part, Subject, subject};
 use crate::requests::Scope;
 
 /// The app's accent, which an id attn knows is washed and underlined in.
@@ -25,8 +26,25 @@ const LINE_PREVIEWING: u8 = 255;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Found {
     target: Subject,
+    part: Part,
     icon: Option<Sprite>,
     rows: Vec<(u32, u16, u16)>,
+}
+
+/// An id, the mark before it, or a link's words, on one row of a terminal.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Reference {
+    /// Where the row's cells are, in the terminal's slot.
+    pub(crate) mark: Mark,
+    pub(crate) part: Part,
+}
+
+/// A press that attn keeps from the program, as it was on a reference.
+#[derive(Debug)]
+pub(super) struct Pressed {
+    at: (f32, f32),
+    mods: Mods,
+    reference: Reference,
 }
 
 impl Found {
@@ -35,6 +53,23 @@ impl Found {
             .iter()
             .copied()
             .find(|&(r, start, end)| r == row && (start..end).contains(&col))
+    }
+
+    fn part_at(&self, cell: (u32, u16), cursor: Option<(u32, u16)>) -> Part {
+        let on = |(_, row, (start, end)): (Sprite, u32, (u16, u16))| {
+            cell.0 == row && (start..end).contains(&cell.1)
+        };
+        match self.shown_icon(cursor).is_some_and(on) {
+            true => Part::Name,
+            false => self.part,
+        }
+    }
+
+    /// The icon, which gives way to the cursor while that is on its cells.
+    fn shown_icon(&self, cursor: Option<(u32, u16)>) -> Option<(Sprite, u32, (u16, u16))> {
+        self.icon_cells().filter(|&(_, row, (start, end))| {
+            !cursor.is_some_and(|(r, col)| r == row && (start..end).contains(&col))
+        })
     }
 
     fn icon_cells(&self) -> Option<(Sprite, u32, (u16, u16))> {
@@ -146,35 +181,99 @@ impl Terminals {
     pub(crate) fn mark_under_pointer(&mut self, runtime: &str) -> Option<Mark> {
         self.current(runtime)?;
         let cell = self.panes.get(runtime)?.view.hover.as_ref()?.cell;
-        self.mark_in_cell(runtime, cell)
+        Some(self.reference_in_cell(runtime, cell)?.mark)
     }
 
     pub(super) fn points_at_mark(&mut self, runtime: &str) -> bool {
         self.mark_under_pointer(runtime).is_some()
     }
 
-    pub(crate) fn presses_mark(&mut self, runtime: &str, at: (f32, f32)) -> bool {
-        self.presses_link(runtime, at) || self.mark_at(runtime, at).is_some()
+    /// Whether a press of `button` is attn's own, which the program never hears: one on a
+    /// reference, or one holding the accelerator on a link. Alt leaves the press to a selection.
+    pub(crate) fn keeps_press(
+        &mut self,
+        runtime: &str,
+        button: u8,
+        at: (f32, f32),
+        mods: Mods,
+    ) -> bool {
+        let opens = button == mouse::PRIMARY && super::accelerator(mods);
+        let acts = opens || (!mods.alt && matches!(button, mouse::PRIMARY | mouse::SECONDARY));
+        let reference = acts.then(|| self.reference_at(runtime, at)).flatten();
+        let keeps = reference.is_some() || (opens && self.presses_link(runtime, at));
+        if let Some(term) = self.panes.get_mut(runtime) {
+            term.pointer.pressed = reference.map(|reference| Pressed {
+                at,
+                mods,
+                reference,
+            });
+        }
+        keeps
     }
 
-    pub(crate) fn mark_at(&mut self, runtime: &str, at: (f32, f32)) -> Option<Mark> {
+    /// Takes the reference the pointer went down on and the modifiers held then, unless the
+    /// terminal has since moved it away.
+    pub(crate) fn take_pressed(&mut self, runtime: &str) -> Option<(Reference, Mods)> {
+        let pressed = self.panes.get_mut(runtime)?.pointer.pressed.take()?;
+        let now = self.reference_at(runtime, pressed.at);
+        (now.as_ref() == Some(&pressed.reference)).then_some((pressed.reference, pressed.mods))
+    }
+
+    fn reference_at(&mut self, runtime: &str, at: (f32, f32)) -> Option<Reference> {
         if self.shows_link_at(runtime, at) {
             return None;
         }
         self.current(runtime)?;
         let metrics = self.metrics();
         let cell = super::links::screen_cell(self.panes.get_mut(runtime)?, &metrics, at)?;
-        self.mark_in_cell(runtime, cell)
+        self.reference_in_cell(runtime, cell)
     }
 
-    fn mark_in_cell(&mut self, runtime: &str, cell: (u32, u16)) -> Option<Mark> {
+    fn reference_in_cell(&mut self, runtime: &str, cell: (u32, u16)) -> Option<Reference> {
         let metrics = self.metrics();
         let term = self.panes.get_mut(runtime)?;
         let placed = Placed::of(term, &metrics)?;
+        let cursor = cursor(term);
         let (found, row) = marks(term, self.ids.lookup.known())
             .iter()
             .find_map(|found| Some((found, found.row_at(cell)?)))?;
-        placed.mark(found, row)
+        Some(Reference {
+            mark: placed.mark(found, row)?,
+            part: found.part_at(cell, cursor),
+        })
+    }
+
+    /// Every row that `target` is on, in the terminal's slot.
+    pub(crate) fn lines_of(&mut self, runtime: &str, target: &Subject) -> Vec<[f32; 4]> {
+        self.current(runtime);
+        let metrics = self.metrics();
+        let Some(term) = self.panes.get_mut(runtime) else {
+            return Vec::new();
+        };
+        let Some(placed) = Placed::of(term, &metrics) else {
+            return Vec::new();
+        };
+        marks(term, self.ids.lookup.known())
+            .iter()
+            .filter(|found| found.target == *target)
+            .flat_map(|found| found.rows.iter().filter_map(|row| placed.mark(found, *row)))
+            .map(|mark| mark.at.map(f32::from_bits))
+            .collect()
+    }
+
+    /// What the screen last drawn refers to, each thing once, for a screen reader to act on.
+    pub(crate) fn read_references(&self, runtime: &str) -> Vec<Subject> {
+        let listened = self.reads().and_then(|_| self.panes.get(runtime));
+        let mut read: Vec<Subject> = Vec::new();
+        for found in listened
+            .into_iter()
+            .flat_map(|t| t.view.ids.iter().flatten())
+        {
+            if !read.contains(&found.target) {
+                read.push(found.target.clone());
+            }
+        }
+        read
     }
 
     pub(crate) fn marks_on_screen(&mut self, runtime: &str) -> Vec<Mark> {
@@ -206,15 +305,12 @@ impl Terminals {
         let top = term.vt.view_top();
         let mut overlays = Vec::new();
         marks(term, ids.lookup.known());
+        let cursor = cursor(term);
         let previewing = ids.previewing.as_ref().filter(|(r, _)| r == id);
         for found in term.view.ids.iter().flatten() {
             let bright = previewing.is_some_and(|(_, target)| *target == found.target);
-            let icon = found.icon_cells().filter(|&(_, row, (start, after))| {
-                let under = |c: &attn_term::Cursor| {
-                    top + u32::from(c.row) == row && (start..after).contains(&c.col)
-                };
-                !term.grid.cursor.as_ref().is_some_and(under)
-            });
+            let icon = found.shown_icon(cursor);
+            let named = found.part == Part::Name;
             for &(row, start, end) in &found.rows {
                 if !(top..top + rows).contains(&row) {
                     continue;
@@ -232,17 +328,19 @@ impl Terminals {
                         kind: OverlayKind::Sprite(sprite),
                     });
                 }
+                if bright || !named {
+                    overlays.push(Overlay {
+                        row,
+                        cols: (start, end),
+                        color: theme.seed,
+                        alpha: if bright { WASH_PREVIEWING } else { WASH },
+                        kind: OverlayKind::Wash,
+                    });
+                }
                 overlays.push(Overlay {
                     row,
                     cols: (start, end),
-                    color: theme.seed,
-                    alpha: if bright { WASH_PREVIEWING } else { WASH },
-                    kind: OverlayKind::Wash,
-                });
-                overlays.push(Overlay {
-                    row,
-                    cols: (start, end),
-                    color: theme.seed,
+                    color: if named { theme.fg } else { theme.seed },
                     alpha: if bright { LINE_PREVIEWING } else { LINE },
                     kind: OverlayKind::Underline,
                 });
@@ -343,6 +441,12 @@ pub(crate) fn ask_about_unresolved(state: &mut State, tx: &mut Tx) {
     }
 }
 
+fn cursor(term: &mut Term) -> Option<(u32, u16)> {
+    let top = term.vt.view_top();
+    let cursor = term.grid.cursor.as_ref()?;
+    Some((top + u32::from(cursor.row), cursor.col))
+}
+
 fn marks<'a>(term: &'a mut Term, known: &Known) -> &'a [Found] {
     if term.view.ids.is_none() {
         term.view.ids = Some(find(term, known));
@@ -354,6 +458,7 @@ fn find(term: &mut Term, known: &Known) -> Vec<Found> {
     let grid = &term.grid;
     let vt = &mut term.vt;
     let (cols, rows) = (grid.cols, u32::from(grid.rows));
+    let rows_shown = rows;
     if cols == 0 || rows == 0 {
         return Vec::new();
     }
@@ -401,14 +506,42 @@ fn find(term: &mut Term, known: &Known) -> Vec<Found> {
             cols,
             ..Line::default()
         };
+        let on_screen = |rows: &[(u32, u16, u16)]| {
+            rows.iter()
+                .any(|(r, ..)| (top..top + rows_shown).contains(r))
+        };
+        let links = linked(vt, &line);
+        for (span, target) in &links {
+            let rows = line.rows(*span);
+            if let Some(target) = known.linked(target).found()
+                && on_screen(&rows)
+            {
+                let said = std::str::from_utf8(&cells[span.start..span.end]).unwrap_or_default();
+                let is_id = [Some(target.id()), target.short().as_deref()].contains(&Some(said))
+                    || known.word(said).found().as_ref() == Some(&target);
+                found.push(Found {
+                    part: if is_id { Part::Id } else { Part::Name },
+                    icon: None,
+                    target,
+                    rows,
+                });
+            }
+        }
         words(&cells, |span, word| {
+            if (links.iter()).any(|(link, _)| span.start < link.end && link.start < span.end) {
+                return true;
+            }
             let target = known.answer(&word).found();
             let named = target.is_some();
-            if let Some(target) = target {
+            let rows = line.rows(span);
+            if let Some(target) = target
+                && on_screen(&rows)
+            {
                 found.push(Found {
+                    part: Part::Id,
                     icon: known.icon(&word, &target),
                     target,
-                    rows: line.rows(span),
+                    rows,
                 });
             }
             named
@@ -416,6 +549,26 @@ fn find(term: &mut Term, known: &Known) -> Vec<Found> {
         start = end + 1;
     }
     found
+}
+
+/// The links of `line` that name a seed or a session, whether or not it is known.
+fn linked(vt: &mut attn_term::Vt, line: &Line) -> Vec<(Span, Subject)> {
+    let mut links: Vec<(Span, String)> = Vec::new();
+    for row in 0..line.row_count {
+        let before = (row * u32::from(line.cols)) as usize;
+        for (run, uri) in vt.row_links(line.first_row + row) {
+            let start = before + usize::from(run.start);
+            let end = before + usize::from(run.end);
+            match links.last_mut() {
+                Some((span, last)) if span.end == start && *last == uri => span.end = end,
+                _ => links.push((Span { start, end }, uri)),
+            }
+        }
+    }
+    let named = links.into_iter();
+    named
+        .filter_map(|(span, uri)| Some((span, subject(&uri)?)))
+        .collect()
 }
 
 fn screen_row(vt: &mut attn_term::Vt, row: u32) -> Vec<Ends> {

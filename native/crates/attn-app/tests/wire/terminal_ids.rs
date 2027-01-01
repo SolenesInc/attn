@@ -9,7 +9,7 @@ use attn_protocol::{
     SessionUnregisteredMessage,
 };
 use attn_testkit::{Driver, Node, Request, Target, World, message, tree};
-use rune::{Cursor, Key, KeyEvent, Mods, PhysicalInput};
+use rune::{Key, KeyEvent, Mods, PhysicalInput};
 use serde_json::{Value, json};
 
 use super::ledger::{closed, entry, hold, ledger_daemon, query_text, refuse_with, rows};
@@ -145,7 +145,7 @@ pub(super) fn write(world: &mut World, seq: u32, text: &str) {
 type Cells = (u64, [u64; 2]);
 
 /// The overlays on screen, each as its kind and the row and columns it covers.
-fn overlays_in(world: &mut World, runtime: &str) -> Vec<(String, Cells)> {
+pub(super) fn overlays_in(world: &mut World, runtime: &str) -> Vec<(String, Cells)> {
     let view = world.terminal_view(runtime).expect("it is drawn");
     let overlays = view["overlays"].as_array().unwrap().iter();
     overlays
@@ -182,7 +182,7 @@ fn marks(world: &mut World) -> Vec<(u64, [u64; 2])> {
 }
 
 /// The marked words on screen, each row's part of a wrapped one on its own.
-fn marked(world: &mut World) -> Vec<String> {
+pub(super) fn marked(world: &mut World) -> Vec<String> {
     let lines = world.terminal_text("r1");
     marks(world)
         .into_iter()
@@ -209,7 +209,7 @@ pub(super) fn held_accelerator() -> Mods {
     }
 }
 
-fn accelerator(world: &mut World, held: bool) {
+pub(super) fn accelerator(world: &mut World, held: bool) {
     let mods = if held {
         held_accelerator()
     } else {
@@ -218,7 +218,7 @@ fn accelerator(world: &mut World, held: bool) {
     world.gesture(|app| app.runtime.physical_input(PhysicalInput::Modifiers(mods)));
 }
 
-fn opens(world: &mut World, col: u16, row: u16) {
+pub(super) fn opens(world: &mut World, col: u16, row: u16) {
     let at = cell(world, col, row);
     world.gesture(|app| app.runtime.pointer_move(at.0, at.1));
     accelerator(world, true);
@@ -517,39 +517,6 @@ fn resting_on_a_live_sessions_id_shows_its_agent_card_and_return_opens_the_agent
         [],
         "the card kept its keys from the terminal"
     );
-    rests(&mut world);
-}
-
-#[test]
-fn a_click_with_the_accelerator_opens_a_live_agent_and_a_plain_one_does_not() {
-    let mut world = start(vec![builder()], vec![], vec![]);
-    write(
-        &mut world,
-        1,
-        &format!("\u{1b}[?1000h{BUILDER_SHORT} plain"),
-    );
-    let at = cell(&world, 3, 0);
-    world.gesture(|app| app.runtime.pointer_move(at.0, at.1));
-    assert_eq!(world.runtime().cursor(), Cursor::Text);
-    accelerator(&mut world, true);
-    assert_eq!(world.runtime().cursor(), Cursor::Pointer);
-    accelerator(&mut world, false);
-    assert_eq!(world.runtime().cursor(), Cursor::Text);
-
-    opens(&mut world, 3, 0);
-    assert_eq!(sessions_shown(&world), [BUILDER]);
-    assert_eq!(
-        inputs(&world),
-        [],
-        "the program hears no press that opened an agent"
-    );
-
-    world.gesture(|app| {
-        app.runtime.pointer_down(at.0, at.1);
-        app.runtime.pointer_up(at.0, at.1);
-    });
-    assert_eq!(sessions_shown(&world).len(), 1);
-    assert!(!inputs(&world).is_empty());
     rests(&mut world);
 }
 

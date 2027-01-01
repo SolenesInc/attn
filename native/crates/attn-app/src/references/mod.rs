@@ -5,6 +5,7 @@ mod href;
 mod lookup;
 pub(crate) mod words;
 
+pub(crate) use action::{Action, Drawn, Hit, Input, Opens, Part, choices, chosen, perform};
 pub(crate) use copied::{Copied, drawn as copied_drawn, layers as copied_layers};
 pub(crate) use field::{Ids, id_words, named};
 pub(crate) use href::{href, id_after, subject};

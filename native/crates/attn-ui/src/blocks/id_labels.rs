@@ -183,11 +183,20 @@ const LIST_ROW: f32 = 22.0;
 const LIST_W: f32 = 340.0;
 const LIST_INSET: f32 = 12.0;
 
-pub fn id_list(key: impl Into<String>, labels: &[IdLabel], pane: (f32, f32), t: &Tokens) -> El {
+/// The labels in a corner. `copies` names the key that turns them to copying ids.
+pub fn id_list(
+    key: impl Into<String>,
+    labels: &[IdLabel],
+    copies: Option<&str>,
+    pane: (f32, f32),
+    t: &Tokens,
+) -> El {
     let chrome = 2.0 * (Space::S8.pt() + EDGE);
     let room = |size: f32| (size - 2.0 * LIST_INSET - chrome).max(0.0);
     let width = LIST_W.min(room(pane.0));
-    let rows = ((room(pane.1) / LIST_ROW) as usize).max(1);
+    let turn = copies.map(|key| turn_line(key, t));
+    let below = if turn.is_some() { LIST_ROW } else { 0.0 };
+    let rows = (((room(pane.1) - below) / LIST_ROW) as usize).max(1);
     let columns = ((room(pane.0) + Space::S16.pt()) / (width + Space::S16.pt())) as usize;
     let fits = rows * columns.max(1);
     let shown = if labels.len() > fits {
@@ -199,7 +208,7 @@ pub fn id_list(key: impl Into<String>, labels: &[IdLabel], pane: (f32, f32), t: 
     if shown < labels.len() {
         lines.push(quiet(format!("and {} more", labels.len() - shown), t));
     }
-    if labels.is_empty() {
+    if labels.is_empty() && turn.is_none() {
         lines.push(quiet("No ids on screen".to_owned(), t));
     }
     let width = if labels.is_empty() { None } else { Some(width) };
@@ -212,11 +221,13 @@ pub fn id_list(key: impl Into<String>, labels: &[IdLabel], pane: (f32, f32), t: 
             None => column,
         });
     }
-    let list = door::gap(row(), Space::S16)
+    let columns = door::gap(row(), Space::S16).children(columns);
+    let list = col()
         .key(key.into())
         .role("group")
         .label("Labels")
-        .children(columns);
+        .child(columns)
+        .children(turn);
     let list = Frame::menu(t).draw(door::inset(list, Space::S8, Space::S8));
     let corner = col()
         .absolute(0.0, 0.0)
@@ -245,6 +256,21 @@ fn line(label: &IdLabel, t: &Tokens) -> El {
                 .min_w(0.0),
         )
         .child(words(label.state.to_owned(), Type::Small, ink).single_line());
+    door::gap(line, Space::S6)
+}
+
+fn turn_line(key: &str, t: &Tokens) -> El {
+    let cap = row()
+        .center()
+        .w(cap_width(key.chars().count()))
+        .h(CAP_TALL)
+        .border(EDGE, t.border_focus)
+        .child(door::font(text(key.to_owned()), Type::Control).color(t.text_secondary));
+    let line = row()
+        .h(LIST_ROW)
+        .items_center()
+        .child(door::corner(cap, Radius::Tag))
+        .child(words("Copy ID", Type::Body, t.text_secondary).single_line());
     door::gap(line, Space::S6)
 }
 

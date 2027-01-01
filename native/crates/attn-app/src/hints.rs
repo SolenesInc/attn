@@ -13,11 +13,11 @@ use rune::{
 
 use crate::State;
 use crate::desktop::header_pop::{Front, Place};
-use crate::desktop::role_icon;
+use crate::desktop::{role_icon, terminal_reference};
 use crate::files::place::From;
 use crate::keys::covers;
 use crate::markdown::ids::{self, Mention};
-use crate::references::{Mark, Subject};
+use crate::references::{self, Action, Drawn as DrawnBy, Hit, Mark, Part, Subject};
 use crate::sidebar::model::AgentState;
 
 pub(crate) const DRAWING: &str = "id_labels";
@@ -48,8 +48,10 @@ pub(crate) struct Held {
     front: Front,
     readings: Vec<Reading>,
     targets: Vec<Target>,
+    letters: Vec<u8>,
     keys: usize,
     typed: String,
+    copying: bool,
     shown: Shown,
 }
 
@@ -59,6 +61,8 @@ pub(crate) struct Shown {
     labels: Vec<Label>,
     typed: String,
     named: bool,
+    /// The key that turns the labels from opening to copying.
+    copies: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -80,6 +84,7 @@ enum Target {
 struct Spot {
     target: Target,
     at: [u32; 4],
+    link: Option<String>,
 }
 
 impl Spot {
@@ -87,13 +92,22 @@ impl Spot {
         Spot {
             target,
             at: at.map(f32::to_bits),
+            link: None,
         }
+    }
+
+    fn of_link(target: Target, link: &ShownLink) -> Option<Spot> {
+        Some(Spot {
+            link: Some(link.id.clone()),
+            ..Spot::new(target, *link.lines.first()?)
+        })
     }
 
     fn of(mark: Mark) -> Spot {
         Spot {
             target: Target::Id(mark.target),
             at: mark.at,
+            link: None,
         }
     }
 }
@@ -160,6 +174,23 @@ impl Icon {
 }
 
 impl Label {
+    fn short(&self) -> Option<String> {
+        match &self.target {
+            Target::Id(subject) => subject.short(),
+            Target::Bot(_) | Target::Link { .. } | Target::Command { .. } => None,
+        }
+    }
+
+    /// This label as it copies the id, which a bot, a link or a command does not have.
+    fn copying(self) -> Option<Label> {
+        let short = self.short()?;
+        Some(Label {
+            name: format!("Copy {short}"),
+            state: self.name,
+            ..self
+        })
+    }
+
     fn drawn(&self, typed: usize, t: &Tokens) -> IdLabel<'_> {
         IdLabel {
             keys: &self.keys,
@@ -191,6 +222,10 @@ pub(crate) fn start(state: &mut State, tx: &mut Tx) -> bool {
     if mods == Mods::default() {
         return false;
     }
+    if state.window.ephemeral.hints.on() {
+        turn(state);
+        return true;
+    }
     crate::desktop::header_pop::close(state);
     let found = Rc::new(RefCell::new(Vec::new()));
     let keys = elements(state);
@@ -210,8 +245,10 @@ pub(crate) fn start(state: &mut State, tx: &mut Tx) -> bool {
             front: Front::of(state),
             readings: readings(state, &drawn),
             targets: Vec::new(),
+            letters: letters(state),
             keys: 0,
             typed: String::new(),
+            copying: false,
             shown: Shown::default(),
         };
         let panes = panes(state, &held.readings);
@@ -223,6 +260,17 @@ pub(crate) fn start(state: &mut State, tx: &mut Tx) -> bool {
         state.window.ephemeral.hints = Hints::On(Box::new(held));
     });
     true
+}
+
+/// Turns the labels between opening what they are on and copying its id.
+fn turn(state: &mut State) {
+    let Hints::On(held) = &mut state.window.ephemeral.hints else {
+        return;
+    };
+    held.copying = !held.copying;
+    held.typed.clear();
+    let readings = held.readings.clone();
+    label_again(state, readings);
 }
 
 pub(crate) fn follow(state: &mut State) -> bool {
@@ -318,7 +366,7 @@ fn readings(state: &State, drawn: &Drawn) -> Vec<Reading> {
             Mention::Bot(id) if bot(state, &id).is_some() => Target::Bot(id),
             _ => return None,
         };
-        Some((Spot::new(target, *link.lines.first()?), *clip))
+        Some((Spot::of_link(target, link)?, *clip))
     });
     let found: Vec<(Spot, [f32; 4])> = known.chain(in_question(state, drawn)).collect();
     let mut boxes: Vec<[f32; 4]> = Vec::new();
@@ -419,7 +467,10 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         state.window.ephemeral.hints = Hints::Ended;
         return true;
     }
-    let Some(letter) = letter(ev, tx) else {
+    let Some(letter) = letter(&held.letters, ev, tx) else {
+        if crate::keys::labels_ids(state, ev, tx) {
+            turn(state);
+        }
         return true;
     };
     let typed = format!("{}{letter}", held.typed);
@@ -431,7 +482,10 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     match picked.filter(|label| label.keys == typed) {
         Some(label) => {
             let target = label.target.clone();
-            open(state, &target, tx);
+            match (held.copying, &target) {
+                (true, Target::Id(subject)) => copy(state, &target, subject.clone(), tx),
+                _ => open(state, &target, tx),
+            }
         }
         None if picked.is_some() => {
             held.shown.typed.clone_from(&typed);
@@ -464,28 +518,61 @@ fn open(state: &mut State, target: &Target, tx: &mut Tx) {
     }
 }
 
+/// Copies the id of `subject`, which is answered where its label is.
+fn copy(state: &mut State, target: &Target, subject: Subject, tx: &mut Tx) {
+    let Hints::On(held) = std::mem::replace(&mut state.window.ephemeral.hints, Hints::Ended) else {
+        return;
+    };
+    let Some((place, spot)) = held.spot_of(target) else {
+        return;
+    };
+    let from = From::here(state);
+    match (place, spot.link) {
+        (Place::Terminal { runtime, reader }, _) => {
+            let mark = Mark {
+                target: subject,
+                at: spot.at,
+            };
+            terminal_reference::act(runtime, reader, mark, Action::Copy, from, tx);
+        }
+        (Place::Words(_), Some(link)) => {
+            let hit = Hit {
+                target: subject,
+                part: Part::Name,
+                words: spot.at.map(f32::from_bits),
+                drawn: DrawnBy::Link(link),
+            };
+            references::perform(state, hit, Action::Copy, from, None, tx);
+        }
+        (Place::Words(_), None) => {}
+    }
+}
+
 fn pin(state: &mut State, held: Box<Held>, target: &Target, subject: Subject, tx: &mut Tx) {
-    let at = held.shown.panes.into_iter().find_map(|pane| {
-        let spot = pane.spots.into_iter().find(|s| s.target == *target)?;
-        Some((pane.place, spot.at))
-    });
-    if let Some((place, at)) = at {
+    if let Some((place, spot)) = held.spot_of(target) {
         let mark = Mark {
             target: subject,
-            at,
+            at: spot.at,
         };
         crate::desktop::header_pop::pin_mark(state, place, mark, tx);
     }
 }
 
 impl Held {
+    fn spot_of(self, target: &Target) -> Option<(Place, Spot)> {
+        self.shown.panes.into_iter().find_map(|pane| {
+            let spot = pane.spots.into_iter().find(|s| s.target == *target)?;
+            Some((pane.place, spot))
+        })
+    }
+
     fn take_in(&mut self, panes: &[Pane]) {
         for spot in panes.iter().flat_map(|pane| &pane.spots) {
             if !self.targets.contains(&spot.target) {
                 self.targets.push(spot.target.clone());
             }
         }
-        let keys = keys_for(self.targets.len());
+        let keys = keys_for(&self.letters, self.targets.len());
         if keys > self.keys {
             self.keys = keys;
             self.typed.clear();
@@ -493,31 +580,34 @@ impl Held {
     }
 }
 
-fn letter(ev: &KeyEvent, tx: &Tx) -> Option<char> {
-    LETTERS_NO_MENU_OR_HOLD_TAKES
-        .iter()
-        .map(|l| char::from(*l))
-        .find(|l| {
-            crate::keys::chord_of(ev.mods, ChordKey::Char(*l)).matches_tx_on(
-                ev,
-                tx,
-                attn_ui::platform(),
-            )
-        })
+/// The letters a label can have: none is the key that turns the labels.
+fn letters(state: &State) -> Vec<u8> {
+    let turns = crate::keys::label_ids_key(state).unwrap_or_default();
+    let free = |letter: &&u8| !turns.eq_ignore_ascii_case(&char::from(**letter).to_string());
+    (LETTERS_NO_MENU_OR_HOLD_TAKES.iter().filter(free).copied()).collect()
 }
 
-fn keys_for(targets: usize) -> usize {
+fn letter(letters: &[u8], ev: &KeyEvent, tx: &Tx) -> Option<char> {
+    letters.iter().map(|l| char::from(*l)).find(|l| {
+        crate::keys::chord_of(ev.mods, ChordKey::Char(*l)).matches_tx_on(
+            ev,
+            tx,
+            attn_ui::platform(),
+        )
+    })
+}
+
+fn keys_for(letters: &[u8], targets: usize) -> usize {
     let mut keys = 1;
-    while LETTERS_NO_MENU_OR_HOLD_TAKES.len().pow(keys as u32) < targets {
+    while letters.len().pow(keys as u32) < targets {
         keys += 1;
     }
     keys
 }
 
-fn keys_of(target: usize, keys: usize) -> String {
-    let base = LETTERS_NO_MENU_OR_HOLD_TAKES.len();
-    let letter =
-        |place: usize| LETTERS_NO_MENU_OR_HOLD_TAKES[target / base.pow(place as u32) % base];
+fn keys_of(letters: &[u8], target: usize, keys: usize) -> String {
+    let base = letters.len();
+    let letter = |place: usize| letters[target / base.pow(place as u32) % base];
     (0..keys).rev().map(|p| char::from(letter(p))).collect()
 }
 
@@ -567,19 +657,27 @@ fn draw(state: &State, held: &Held, panes: Vec<Pane>) -> Shown {
             .iter()
             .any(|pane| pane.spots.iter().any(|spot| spot.target == *target))
     };
-    let labels = held
+    let labels: Vec<Label> = held
         .targets
         .iter()
         .enumerate()
         .filter(|(_, target)| on_screen(target))
-        .filter_map(|(i, target)| label(state, target, keys_of(i, held.keys)))
+        .filter_map(|(i, target)| label(state, target, keys_of(&held.letters, i, held.keys)))
+        .filter_map(|label| match held.copying {
+            true => label.copying(),
+            false => Some(label),
+        })
         .collect();
+    let has_ids = labels.iter().any(|label| label.short().is_some());
     let named = drawing(&state.facts.settings) == NAME_IN_PLACE;
     Shown {
         panes,
         labels,
         typed: held.typed.clone(),
         named,
+        copies: (has_ids && !held.copying)
+            .then(|| crate::keys::label_ids_key(state))
+            .flatten(),
     }
 }
 
@@ -665,6 +763,11 @@ fn bot_label(state: &State, id: &str) -> Option<Said> {
         Ink::Agent(standing),
         Icon::Role(role_icon::Mark::of(None)),
     ))
+}
+
+/// What a seed or a session known here is called.
+pub(crate) fn name_of(state: &State, target: &Subject) -> Option<String> {
+    id_label(state, target).map(|(_, name, ..)| name)
 }
 
 fn id_label(state: &State, target: &Subject) -> Option<Said> {
@@ -774,13 +877,16 @@ impl Shown {
                 (label.keys.starts_with(&self.typed))
                     .then(|| drawing(format!("{key}.label.{i}"), &label.drawn(typed, t), spot, t))
             });
-        let listed = at == 0 && (!self.named || self.labels.is_empty());
+        let names_here = self.named && !self.labels.is_empty();
+        let copies = self.copies.as_deref();
+        let listed = at == 0 && (!names_here || copies.is_some());
         let list = listed.then(|| {
             let labels: Vec<IdLabel> = (self.labels.iter())
-                .filter(|label| label.keys.starts_with(&self.typed))
+                .filter(|label| !names_here && label.keys.starts_with(&self.typed))
                 .map(|label| label.drawn(typed, t))
                 .collect();
-            id_list(format!("{key}.labels"), &labels, size, t)
+            let part = if names_here { "turn" } else { "labels" };
+            id_list(format!("{key}.{part}"), &labels, copies, size, t)
         });
         el().key(format!("{key}.hints"))
             .transition(Transition::none())

@@ -84,7 +84,7 @@ pub(super) fn labels_in(nodes: Vec<Node>) -> Vec<String> {
         .collect()
 }
 
-fn on_ids(world: &World, runtime: &str) -> Vec<String> {
+pub(super) fn on_ids(world: &World, runtime: &str) -> Vec<String> {
     let part = format!("terminal.{runtime}.label.");
     let labels = world
         .screen()
@@ -95,7 +95,7 @@ fn on_ids(world: &World, runtime: &str) -> Vec<String> {
     labels_in(labels.collect())
 }
 
-fn listed(world: &World, runtime: &str) -> Vec<String> {
+pub(super) fn listed(world: &World, runtime: &str) -> Vec<String> {
     let list = Target::key(format!("terminal.{runtime}.labels"));
     if world.screen().find(list.clone()).is_none() {
         return Vec::new();
@@ -103,7 +103,7 @@ fn listed(world: &World, runtime: &str) -> Vec<String> {
     labels_in(world.screen().descendants(list))
 }
 
-fn labelled(world: &World) -> bool {
+pub(super) fn labelled(world: &World) -> bool {
     let screen = world.screen();
     screen.find(Target::key("terminal.r1.hints")).is_some()
 }
@@ -112,7 +112,7 @@ const ON_BUILDER: &str = "S Fix the retry uploader, working";
 const ON_MAPPER: &str = "D Map where uploads retry, closed";
 const ON_SEED: &str = "F Map the uploader, harvested";
 
-fn reading() -> World {
+pub(super) fn reading() -> World {
     let mut world = start(vec![builder()], vec![mapped()], vec![mapper()]);
     write(
         &mut world,

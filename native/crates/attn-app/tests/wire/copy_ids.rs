@@ -45,7 +45,7 @@ pub(super) fn click_holding(world: &mut World, short: &str, mods: Mods) {
     });
 }
 
-fn press_secondary(app: &mut Driver, (x, y): (f32, f32)) {
+pub(super) fn press_secondary(app: &mut Driver, (x, y): (f32, f32)) {
     app.runtime.pointer_move(x, y);
     app.runtime.button_down(x, y, PointerButton::Secondary);
     app.runtime.button_up(x, y, PointerButton::Secondary);

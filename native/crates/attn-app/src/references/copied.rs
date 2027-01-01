@@ -54,15 +54,24 @@ pub(crate) fn drawn(rt: &mut Runtime<State>) -> bool {
     let Some(Shown { hit, over, .. }) = &rt.state.window.copied.shown else {
         return false;
     };
+    let (hit, over) = (hit.clone(), *over);
     let lines: Vec<[f32; 4]> = match &hit.drawn {
         Drawn::Link(id) => (rt.links(id).into_iter())
             .filter(|link| link.id == *id)
             .flat_map(|link| link.lines)
             .collect(),
         Drawn::Element(key) => rt.presented(key).map(|(at, _)| at).into_iter().collect(),
+        Drawn::Terminal(runtime) => match rt.presented(&crate::terminal::slot_key(runtime)) {
+            Some((slot, _)) => (rt.state.terminals)
+                .lines_of(runtime, &hit.target)
+                .into_iter()
+                .map(|line| crate::terminal::in_window(line, slot))
+                .collect(),
+            None => Vec::new(),
+        },
     };
     let now = match over {
-        Some(over) => lines.into_iter().find(|line| line == over),
+        Some(over) => lines.into_iter().find(|line| *line == over),
         None => lines.into_iter().find(|line| is_in(hit.words, *line)),
     };
     if let Some(shown) = &mut rt.state.window.copied.shown {

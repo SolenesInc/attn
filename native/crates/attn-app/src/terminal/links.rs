@@ -11,6 +11,7 @@ use crate::files::{
     self,
     place::{self, From, Thing},
 };
+use crate::references::{Subject, subject};
 use crate::shell::Holder;
 
 /// The underline's opacity over the text's color.
@@ -42,6 +43,7 @@ pub(crate) enum InApp {
         host: Option<String>,
     },
     Page(String),
+    Reference(Subject),
     Artifact {
         id: String,
         state: Option<String>,
@@ -54,56 +56,70 @@ struct Found {
     rows: Vec<(u32, u16, u16)>,
 }
 
+impl Found {
+    /// Whether it is known to lead somewhere other than to a seed or a session.
+    fn leads_elsewhere(&self) -> bool {
+        let named = match &self.target {
+            Target::Url(url) => subject(url),
+            Target::Path { .. } => None,
+        };
+        self.seen && named.is_none()
+    }
+}
+
 impl Terminals {
     pub(super) fn hover(&mut self, id: &str, at: Option<(f32, f32)>, accelerator: bool) -> bool {
         let metrics = self.metrics();
         let home = home();
-        let over_link = match self.panes.get_mut(id) {
-            Some(term) if term.view.selecting.is_none() => {
-                let at = at.and_then(|at| Some((at, screen_cell(term, &metrics, at)?)));
-                let unchanged = term
-                    .view
-                    .hover
-                    .as_ref()
-                    .map(|h| (!h.stale).then_some(h.cell))
-                    == Some(at.map(|(_, cell)| cell));
-                if !unchanged {
-                    let hover = at.map(|(at, cell)| Hover {
-                        at,
-                        cell,
-                        link: find(term, cell, home.as_deref()),
-                        stale: false,
-                    });
-                    let had = term.view.hover.as_ref().is_some_and(|h| h.link.is_some());
-                    let has = hover.as_ref().is_some_and(|h| h.link.is_some());
-                    term.view.hover = hover;
-                    self.undrawn |= had || has;
-                }
-                term.view.hover.as_ref().is_some_and(|h| h.link.is_some())
+        if let Some(term) = self.panes.get_mut(id)
+            && term.view.selecting.is_none()
+        {
+            let at = at.and_then(|at| Some((at, screen_cell(term, &metrics, at)?)));
+            let unchanged = term
+                .view
+                .hover
+                .as_ref()
+                .map(|h| (!h.stale).then_some(h.cell))
+                == Some(at.map(|(_, cell)| cell));
+            if !unchanged {
+                let hover = at.map(|(at, cell)| Hover {
+                    at,
+                    cell,
+                    link: find(term, cell, home.as_deref()),
+                    stale: false,
+                });
+                let had = term.view.hover.as_ref().is_some_and(|h| h.link.is_some());
+                let has = hover.as_ref().is_some_and(|h| h.link.is_some());
+                term.view.hover = hover;
+                self.undrawn |= had || has;
             }
-            _ => false,
+        }
+        let pointing = self.acts_under_pointer(id, accelerator);
+        self.pointing_link_in(pointing.then(|| id.to_owned()))
+    }
+
+    /// Whether a press where the pointer rests does something: on a reference, or on a link
+    /// while the accelerator is held.
+    fn acts_under_pointer(&mut self, id: &str, accelerator: bool) -> bool {
+        let Some(term) = self.panes.get(id).filter(|t| t.view.selecting.is_none()) else {
+            return false;
         };
-        let points = accelerator && (over_link || self.points_at_mark(id));
-        let pointing = points.then(|| id.to_owned());
-        self.pointing_link_in(pointing)
+        let Some(hover) = &term.view.hover else {
+            return false;
+        };
+        match &hover.link {
+            Some(_) if accelerator => true,
+            Some(link) if link.leads_elsewhere() => false,
+            _ => self.points_at_mark(id),
+        }
     }
 
     pub(crate) fn accelerator(&mut self, held: bool) -> bool {
-        let hovered: Vec<(String, bool)> = self
-            .panes
-            .iter()
-            .filter(|_| held)
-            .filter_map(|(id, t)| {
-                Some((
-                    id.as_str().to_owned(),
-                    t.view.hover.as_ref()?.link.is_some(),
-                ))
-            })
+        let hovered: Vec<String> = (self.panes.iter())
+            .filter(|(_, term)| term.view.hover.is_some())
+            .map(|(id, _)| id.as_str().to_owned())
             .collect();
-        let pointing = hovered
-            .into_iter()
-            .find(|(id, link)| *link || self.points_at_mark(id))
-            .map(|(id, _)| id);
+        let pointing = (hovered.into_iter()).find(|id| self.acts_under_pointer(id, held));
         self.pointing_link_in(pointing)
     }
 
@@ -137,8 +153,8 @@ impl Terminals {
         self.clicked_at(id, at).is_some()
     }
 
-    /// Whether a link known to lead somewhere is at `at`. A path on another machine is not: the
-    /// app cannot look for it, so a seed or session named inside it goes first.
+    /// Whether a link known to lead elsewhere than to a seed or session is at `at`. A path on
+    /// another machine is not: the app cannot look for it, so one named inside it goes first.
     pub(super) fn shows_link_at(&mut self, id: &str, at: (f32, f32)) -> bool {
         let metrics = self.metrics();
         let home = home();
@@ -147,7 +163,7 @@ impl Terminals {
         };
         screen_cell(term, &metrics, at)
             .and_then(|cell| find(term, cell, home.as_deref()))
-            .is_some_and(|found| found.seen)
+            .is_some_and(|found| found.leads_elsewhere())
     }
 
     fn clicked_at(&mut self, id: &str, at: (f32, f32)) -> Option<Target> {
@@ -216,6 +232,11 @@ fn opens(
         Target::Path { line, .. } => *line,
         Target::Url(_) => None,
     };
+    if let Target::Url(url) = target
+        && let Some(named) = subject(url)
+    {
+        return Ok(Some(InApp::Reference(named)));
+    }
     match target.open() {
         Open::Path(path) | Open::Markdown(path) => match folder(&path, &place) {
             Some(folder) => show_folder(&folder, tx).map(|()| None),
@@ -263,17 +284,22 @@ fn show_folder(folder: &Path, tx: &mut Tx) -> Result<(), String> {
     shown.map_err(|why| format!("Could not open {}: {why}", folder.display()))
 }
 
-/// Shows what `opens` gave for a press in `tile`, beside it, for the session `reader` or else
-/// the one of `tile`: an empty `reader` or tile names none.
+/// Shows what `opens` gave for a press at `at` of the window in `tile`, beside it, for the
+/// session `reader` or else the one of `tile`: an empty `reader` or tile names none.
 pub(crate) fn show_opened(
     state: &mut State,
     opened: Result<Option<InApp>, String>,
+    at: [f32; 2],
     tile: &Holder,
     reader: &str,
     tx: &mut Tx,
 ) {
     let from = From::terminal(state, tile, reader);
     match opened {
+        Ok(Some(InApp::Reference(target))) => {
+            let words = [at[0], at[1], 0.0, 0.0];
+            crate::markdown::ids::open_at(state, target, words, from, tx)
+        }
         Ok(Some(InApp::Artifact { id, state: at })) => {
             place::show(state, Thing::Artifact { id, at }, from, tx)
         }
