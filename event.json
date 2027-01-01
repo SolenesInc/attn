@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: Chief setup ignored Escape and Enter on first start",
+  "at": "2027-01-01T06:04:43.451Z",
+  "fixesBug": "35a84202a24a7147ccff0b7bc7b5ef1111671a92"
+}
