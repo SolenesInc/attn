@@ -179,7 +179,10 @@ impl ProfileServers {
         let started = self.start_session(ctx, server, id, work, false).await;
         let session = match started {
             Ok(session) if session.is_empty() => {
-                bind(None, Some("The user closed this agent before it began."));
+                bind(
+                    None,
+                    Some("This agent's session was closed before it started."),
+                );
                 return Ok(());
             }
             Ok(session) => session,
