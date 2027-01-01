@@ -833,6 +833,7 @@ cd "$work/tests-repo"
 git init -q
 cp "$root/scripts/landing-tests" "$root/scripts/landing-tests.sh" "$root/scripts/native-wire-as-linux" "$root/scripts/refuse-full-list" scripts/
 cp "$root/scripts/lib/"{build-ui,gate-steps,kiln,libghostty-vt,lock-fd,machine-cargo,sha256,testworld-programs}.sh scripts/lib/
+echo 'provide_attnx() { echo "attnx for the testworld" >>"$LAND_CHECK_LOG"; }' >scripts/lib/pinned-attnx.sh
 cat >scripts/lib/rust-build-store.sh <<'EOF'
 [ "$*" != 'entry rust-attnd' ] || { echo "$LAND_ATTND_ENTRY"; exit 0; }
 [ "$*" != 'entry attn' ] || { echo "$LAND_ATTN_ENTRY"; exit 0; }
