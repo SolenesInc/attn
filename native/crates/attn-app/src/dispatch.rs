@@ -160,6 +160,10 @@ fn dispatch_global(state: &mut State, action: Action, tx: &mut Tx) -> Outcome {
         Action::OpenLauncherTips => crate::launcher::show_tips(state, tx),
         Action::BrowserOpenTile => crate::browser::open_for_address(state, tx),
         Action::BrowserDevTools => return Outcome::Unavailable,
+        Action::OpenBrowserWindow => {
+            let page = crate::browser::tile_that_offers_window(state);
+            return Outcome::from_bool(crate::browser::open_window(state, page.as_ref()));
+        }
         Action::RestartBrowser => return Outcome::from_bool(crate::browser::restart(state, tx)),
         Action::NotebookOpenTile => crate::notebook::open_tile(state, tx),
         Action::ShowModuleScreen {

@@ -93,6 +93,10 @@ it, such as its sign-in. To give a profile a list of its own, choose **Own for t
 profile** there. The list starts as a copy of the shared one. If you switch back to
 **Same as every profile**, attn keeps the profile's own list for next time.
 
+To use an extension's button, press the puzzle icon in the tile's title bar. The
+page opens in its own window, with the same sign-ins and the buttons of your
+extensions. That window does not download files or use your camera or microphone.
+
 Enter in the address field opens an address, such as `bliss.co`, `localhost:3000` or
 `192.168.1.1`, and searches Google for anything else, as Chrome does. To search for
 something that looks like an address, start with `?`. To open a one-word host, end it

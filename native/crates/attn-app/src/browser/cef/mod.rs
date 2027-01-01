@@ -23,6 +23,7 @@ mod pages;
 mod permissions;
 mod run;
 mod session;
+mod window;
 
 pub(super) use run::after;
 pub use run::stopped_by_a_panic;
@@ -31,7 +32,7 @@ use std::path::{Path, PathBuf};
 
 use cef::rc::Rc as _;
 use cef::{
-    App, BrowserProcessHandler, CefString, CommandLine, ImplApp, ImplBrowserProcessHandler,
+    App, BrowserProcessHandler, CefString, Client, CommandLine, ImplApp, ImplBrowserProcessHandler,
     ImplCommandLine, LogSeverity, Settings, WrapApp, WrapBrowserProcessHandler, wrap_app,
     wrap_browser_process_handler,
 };
@@ -54,7 +55,11 @@ const DISABLED_FEATURES: &str = "IntensiveWakeUpThrottling,AsyncDns,MediaRouter,
 /// The stack profiler samples attn's main thread for Chromium's metrics, which attn does not
 /// collect. In a window macOS hides, Chromium drew 0 frames in 3 s and an agent's verb failed;
 /// with occluded windows kept in the foreground, 186–190 frames, and the verb took 0.05–0.26 s.
-const SWITCHES: [&str; 2] = [
+/// A window of Chromium's own offers to make attn the default browser, and after a crash to open the
+/// last pages again, which attn's tiles do.
+const SWITCHES: [&str; 4] = [
+    "no-default-browser-check",
+    "hide-crash-restore-bubble",
     "disable-stack-profiler",
     "disable-backgrounding-occluded-windows",
 ];
@@ -201,6 +206,10 @@ wrap_browser_process_handler! {
     impl BrowserProcessHandler {
         fn on_context_initialized(&self) {
             run::ready();
+        }
+
+        fn default_client(&self) -> Option<Client> {
+            Some(window::client())
         }
     }
 }

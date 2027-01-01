@@ -557,16 +557,20 @@ fn with_chromium_off_a_browser_tile_offers_no_devtools_from_its_header_or_its_pa
 
 const RESTARTS: (&str, &str) = ("browser_restart_enabled", "true");
 
-fn offers_a_restart(world: &mut World) -> bool {
+fn palette_offers(world: &mut World, typed: &str, command: &str) -> bool {
     world
         .daemon
         .on("get_command_usage", |r| super::palette::history(r, vec![]));
     press(world, Action::UiCommandPalette);
-    world.gesture(|app| app.type_text("Restart browser"));
-    let offered = offers(world, "palette.row.command:browser-restart");
+    world.gesture(|app| app.type_text(typed));
+    let offered = offers(world, &format!("palette.row.command:{command}"));
     super::palette::press(world, rune::Key::Escape);
     super::palette::press(world, rune::Key::Escape);
     offered
+}
+
+fn offers_a_restart(world: &mut World) -> bool {
+    palette_offers(world, "Restart browser", "browser-restart")
 }
 
 fn restart_browser(world: &mut World) {
@@ -862,6 +866,72 @@ fn settings_says_which_extensions_run_from_chromiums_next_start_and_why_chromium
         said(&mut world, "settings.chromium.extensions.settled").as_deref(),
         Some("Chromium did not take Work's extensions: Chromium refused extensions.settings")
     );
+}
+
+const WINDOW: &str = "tile.tile-browser.extensions";
+
+/// Whether the tile's header and the palette each offer the page in a window.
+fn offers_a_window(world: &mut World) -> [bool; 2] {
+    let header = offers(world, WINDOW);
+    [
+        header,
+        palette_offers(world, "Open page with extension buttons", "browser-window"),
+    ]
+}
+
+#[test]
+fn a_page_opens_in_a_window_with_extension_buttons_once_an_extension_of_its_profile_runs() {
+    let profiles = tempfile::tempdir().expect("a temporary folder");
+    put_extension(profiles.path(), SHARED, DARK_READER, "Dark Reader");
+    let (mut world, engines) = start_in(&[ON], frameworks_folder(true), profiles, both_tiles());
+    press(&mut world, Action::DockAsks);
+    let settled = |waiting: Vec<ExtensionId>| Heard::ExtensionsSettled {
+        profile: "work".into(),
+        result: Ok(waiting),
+    };
+    page_says(&mut world, settled(vec![]));
+    assert_eq!(offers_a_window(&mut world), [true; 2]);
+    assert!(!offers(&world, &format!("tile.{ARTIFACT}.extensions")));
+
+    world.gesture(|app| app.click(Target::key(WINDOW)));
+    world.gesture(|app| {
+        app.update(|state, tx| {
+            attn_app::dispatch(state, Action::OpenBrowserWindow, tx);
+        })
+    });
+    world.settle();
+    let windows = (engines.chromium.of(&tile_page(BROWSER)).iter())
+        .filter(|asked| **asked == Asked::Window)
+        .count();
+    assert_eq!(windows, 2, "one from the header, one from the palette");
+
+    let narrowed = (400..1600).rev().step_by(20).find(|width| {
+        world.resize((*width as f32, 900.0));
+        !offers(&world, WINDOW)
+    });
+    assert!(narrowed.is_some(), "a narrow tile leaves the button out");
+    assert!(offers(&world, DEVTOOLS), "before its other buttons");
+    world.resize((1600.0, 900.0));
+
+    let waiting = ExtensionId::parse(DARK_READER).expect("an extension id");
+    page_says(&mut world, settled(vec![waiting]));
+    assert_eq!(
+        offers_a_window(&mut world),
+        [false; 2],
+        "the extension runs from the next start"
+    );
+}
+
+#[test]
+fn no_page_is_offered_in_a_window_without_an_extension_or_chromium() {
+    let (mut world, _engines) = start_on_desktop(&[ON]);
+    assert_eq!(offers_a_window(&mut world), [false; 2], "no extension");
+
+    let profiles = tempfile::tempdir().expect("a temporary folder");
+    put_extension(profiles.path(), SHARED, DARK_READER, "Dark Reader");
+    let (mut world, _engines) = start_in(&[], frameworks_folder(true), profiles, both_tiles());
+    press(&mut world, Action::DockAsks);
+    assert_eq!(offers_a_window(&mut world), [false; 2], "on WebKit");
 }
 
 #[test]

@@ -808,6 +808,9 @@ fn open_page(state: &mut State, key: &TileKey, url: &str, now: f64) {
             },
         );
     }
+    if host::on_chromium(&PageId::Tile(key.clone())) {
+        adding::follow_profile(state, &state.facts.profiles.selected);
+    }
     state.shared.wake_peers(None);
 }
 
@@ -2922,6 +2925,35 @@ pub(crate) fn toggle_devtools(page: &PageId) -> bool {
         return false;
     }
     host::with_host(|h| h.toggle_devtools(page));
+    true
+}
+
+/// Whether the tile's page can open in a window with the buttons of its profile's extensions: one
+/// of them runs, and the shown tab is at a web address.
+pub(crate) fn offers_window(state: &State, page: &TileKey) -> bool {
+    let id = PageId::Tile(page.clone());
+    host::on_chromium(&id)
+        && adding::any_runs(&state.shared, page)
+        && host::open_tabs(&id).is_some_and(|open| web_page(&open.shown_tab().url))
+}
+
+/// The browser tile of the desktop on screen, when its page can open in a window.
+pub(crate) fn tile_that_offers_window(state: &State) -> Option<TileKey> {
+    let page = docked_browser_tile(state).or_else(|| {
+        Some(TileKey {
+            desktop: state.facts.current_desktop()?.id.clone(),
+            tile: TILE_ID.into(),
+        })
+    });
+    page.filter(|page| offers_window(state, page))
+}
+
+/// Opens the tile's page in a window of Chromium's own; false when it cannot.
+pub(crate) fn open_window(state: &State, page: Option<&TileKey>) -> bool {
+    let Some(page) = page.filter(|page| offers_window(state, page)) else {
+        return false;
+    };
+    host::with_host(|h| h.open_window(&PageId::Tile(page.clone())));
     true
 }
 

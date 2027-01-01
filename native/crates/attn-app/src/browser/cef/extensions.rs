@@ -102,13 +102,24 @@ fn read(context: &RequestContext, name: &str) -> Result<Value, String> {
     serde_json::from_str(&text).map_err(|why| format!("Chromium's {name} is not JSON: {why}"))
 }
 
-fn write(context: &RequestContext, name: &str, value: &Value) -> Result<(), String> {
+/// Gives Chromium's own folder the place of the profile whose window was last in front. Chromium
+/// keeps that profile's context, also in later runs, so a restart of its browser could not end it.
+pub(super) fn forget_last_window() {
+    let Some(browser) = cef::preference_manager_get_global() else {
+        return;
+    };
+    if let Err(why) = write(&browser, "profile.last_used", &Value::from("Default")) {
+        eprintln!("attn-app: Chromium keeps the profile of its last window: {why}");
+    }
+}
+
+fn write(to: &impl ImplPreferenceManager, name: &str, value: &Value) -> Result<(), String> {
     let text = CefString::from(value.to_string().as_str());
     let value = cef::parse_json(Some(&text), Default::default())
         .ok_or_else(|| format!("Chromium cannot read the value for {name}"))?;
     let name = CefString::from(name);
-    let manager = ImplPreferenceManager::get_raw(context);
-    // SAFETY: the context holds the preference manager while this function runs.
+    let manager = ImplPreferenceManager::get_raw(to);
+    // SAFETY: `to` holds the preference manager while this function runs.
     let set_preference = unsafe { (*manager).set_preference }
         .ok_or_else(|| "Chromium cannot set preferences".to_owned())?;
     // SAFETY: set_preference takes the name, a reference to the value, and an error string it

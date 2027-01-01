@@ -69,6 +69,11 @@ pub trait BrowserHost {
     fn toggle_devtools(&mut self, page: &PageId) {
         let _ = page;
     }
+    /// Opens the shown tab's page in a window of Chromium's own too, with the buttons of the
+    /// profile's extensions.
+    fn open_window(&mut self, page: &PageId) {
+        let _ = page;
+    }
     /// Restarts the browser of `profile` alone. Its pages come back with their tabs, sign-ins and
     /// session storage, without what was typed in them, and its downloads stop.
     fn restart(&mut self, profile: &str) {
@@ -726,6 +731,9 @@ impl BrowserHost for Hosts {
     }
     fn toggle_devtools(&mut self, page: &PageId) {
         self.host(page).toggle_devtools(page);
+    }
+    fn open_window(&mut self, page: &PageId) {
+        self.host(page).open_window(page);
     }
     fn restart(&mut self, profile: &str) {
         if let Some(tiles) = &mut self.tiles {
