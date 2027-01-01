@@ -14,8 +14,8 @@ use attn_testworld::{CLAUDE, World};
 use serde_json::json;
 use uuid::Uuid;
 
-fn install_move_check_shims(outpost: &World) {
-    let bin = outpost.data().join("bin");
+pub(super) fn install_move_check_shims(machine: &World) {
+    let bin = machine.data().join("bin");
     for (name, body) in [
         ("gh", "#!/bin/sh\nexit 0\n"),
         ("loginctl", "#!/bin/sh\necho yes\n"),

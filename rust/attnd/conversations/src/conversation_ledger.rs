@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::ErrorKind;
 use std::sync::Arc;
 
@@ -9,7 +9,7 @@ use attn_harness::harness::{ConversationRef, Kind};
 use attn_protocol::{
     KeptConversationCrewLetter, KeptConversationForgetMessage, KeptConversationForgetResult,
     KeptConversationKeepMessage, KeptConversationListMessage, KeptConversationListResult,
-    KeptConversationRow, Response, SessionID, WebSocketEvent,
+    KeptConversationRow, ProfileID, Response, SessionID, WebSocketEvent,
 };
 use attn_rt::bus::Event;
 use attn_rt::golang::text::PathError;
@@ -96,6 +96,26 @@ struct Forgotten {
     forgotten: bool,
 }
 
+/// Why attn finds no conversation that it may keep.
+pub enum Unresolved {
+    NothingToKeep(String),
+    Because(String),
+}
+
+impl Unresolved {
+    fn text(self) -> String {
+        match self {
+            Unresolved::NothingToKeep(why) | Unresolved::Because(why) => why,
+        }
+    }
+}
+
+impl std::convert::From<String> for Unresolved {
+    fn from(err: String) -> Unresolved {
+        Unresolved::Because(err)
+    }
+}
+
 /// The result goes with the error, since letters that were unlinked stay unlinked.
 type Forget = (Option<KeptConversationForgetResult>, Result<(), String>);
 
@@ -171,7 +191,7 @@ impl Daemon {
     async fn resolve_kept_conversation(
         &self,
         named: &str,
-    ) -> Result<(ConversationKey, SessionID), String> {
+    ) -> Result<(ConversationKey, SessionID), Unresolved> {
         let (scope, id) = Named::split(named);
         if let Some(found) = self.kept_conversation_named(scope, id).await? {
             return Ok(found);
@@ -188,19 +208,21 @@ impl Daemon {
                     return Err(format!(
                         "{} matches more than one session; give more of the full id",
                         quote(id.trim())
-                    ));
+                    )
+                    .into());
                 }
                 _ => {}
             }
         }
-        Err(format!("no session or conversation {}", quote(id)))
+        let none = format!("no session or conversation {}", quote(id));
+        Err(Unresolved::NothingToKeep(none))
     }
 
     async fn kept_conversation_named(
         &self,
         scope: Named,
         id: &str,
-    ) -> Result<Option<(ConversationKey, SessionID)>, String> {
+    ) -> Result<Option<(ConversationKey, SessionID)>, Unresolved> {
         let mut matches: HashMap<ConversationKey, SessionID> = HashMap::new();
         let sessions = self.store.conversation_sessions(id).await;
         for of in sessions.map_err(|err| err.to_string())? {
@@ -209,7 +231,8 @@ impl Daemon {
                 continue;
             }
             if of.resume_id.is_empty() {
-                return Err(format!("session {} has no conversation yet", of.id));
+                let none = format!("session {} has no conversation yet", of.id);
+                return Err(Unresolved::NothingToKeep(none));
             }
             let key = ConversationKey::new(&of.agent, &of.resume_id);
             matches.entry(key).or_insert(of.id);
@@ -240,16 +263,17 @@ impl Daemon {
                 "ambiguous identifier {}: {}; use session:<id> or conversation:<id> to choose",
                 quote(id),
                 names.join(", ")
-            ));
+            )
+            .into());
         }
         let Some((key, session)) = matches.into_iter().next() else {
             return Ok(None);
         };
         if self.keeper_of(&key.agent).is_none() {
-            return Err(format!(
+            return Err(Unresolved::NothingToKeep(format!(
                 "{} keeps its own conversations; attn has nothing to keep",
                 key.agent
-            ));
+            )));
         }
         Ok(Some((key, session)))
     }
@@ -350,7 +374,8 @@ impl Daemon {
 
     async fn keep_conversation(&self, named: &str, keep: bool) -> Result<(), String> {
         let _keeping = self.conversations.keeping.lock().await;
-        let (key, session) = self.resolve_kept_conversation(named).await?;
+        let found = self.resolve_kept_conversation(named).await;
+        let (key, session) = found.map_err(Unresolved::text)?;
         let ConversationKey { agent, resume_id } = &key;
         let facts = vec![Event::new(CONVERSATION_KEPT_CHANGED, resume_id)];
         let changed = if keep {
@@ -394,12 +419,101 @@ impl Daemon {
         Ok(())
     }
 
-    async fn forget_conversation(self: &Arc<Self>, named: &str, unlink_letters: bool) -> Forget {
+    /// The sessions of the profile whose words go with what the user named: every one that was in the conversation.
+    async fn sessions_forgotten_with(
+        &self,
+        named: &str,
+        profile: &str,
+    ) -> Result<Vec<(SessionID, ProfileID)>, String> {
+        let (scope, id) = Named::split(named);
+        let known = async |id: &str| {
+            let known = self.store.conversation_sessions(id).await;
+            known.map_err(|err| err.to_string())
+        };
+        let mut meant = known(id).await?;
+        meant.retain(|of| match scope {
+            Named::Session => of.id.as_str() == id,
+            Named::Conversation => of.resume_id == id,
+            _ => true,
+        });
+        if meant.is_empty()
+            && scope != Named::Conversation
+            && let Ok(found) = self.resolve_session(id, profile).await
+        {
+            meant = known(&found.id).await?;
+        }
+        let mut sessions = BTreeMap::new();
+        for of in meant {
+            if !of.resume_id.is_empty() {
+                let mut beside = known(&of.resume_id).await?;
+                beside.retain(|other| other.agent == of.agent && other.resume_id == of.resume_id);
+                sessions.extend(beside.into_iter().map(|of| (of.id, of.profile_id)));
+            }
+            sessions.insert(of.id, of.profile_id);
+        }
+        sessions.retain(|_, of| profile.is_empty() || of == profile);
+        let sessions = sessions.into_iter();
+        Ok(sessions.map(|(id, of)| (id, ProfileID::new(of))).collect())
+    }
+
+    /// Deletes the messages that are saved for the search. None when attn saves none and has none.
+    async fn forget_said(&self, named: &str, profile: &str) -> Result<Option<usize>, String> {
+        let said = self.store.said();
+        if !self.tells_of_messages() && !said.exists().await {
+            return Ok(None);
+        }
+        let sessions = self.sessions_forgotten_with(named, profile).await?;
+        if sessions.is_empty() {
+            return Ok(None);
+        }
+        let deleted = said.forget(sessions, self.clock.wall()).await;
+        let deleted = deleted.map_err(|err| format!("delete the saved messages: {err}"))?;
+        Ok((deleted > 0 || self.tells_of_messages()).then_some(deleted))
+    }
+
+    /// Deletes the saved messages first, so that they go also when something keeps attn's copy of the conversation.
+    async fn forget_conversation(
+        self: &Arc<Self>,
+        named: &str,
+        unlink_letters: bool,
+        profile: &str,
+    ) -> Forget {
         let _keeping = self.conversations.keeping.lock().await;
-        let (key, session) = match self.resolve_kept_conversation(named).await {
-            Ok(found) => found,
+        let found = match self.resolve_kept_conversation(named).await {
+            Err(Unresolved::Because(err)) => return (None, Err(err)),
+            found => found,
+        };
+        let deleted = match self.forget_said(named, profile).await {
+            Ok(deleted) => deleted,
             Err(err) => return (None, Err(err)),
         };
+        let (result, outcome) = match found {
+            Ok((key, session)) => self.forget_copy(key, &session, unlink_letters).await,
+            Err(none) => (None, Err(Refused::NoCopy(none.text()))),
+        };
+        let mut result = result.or_else(|| deleted.map(|_| Default::default()));
+        if let Some(result) = &mut result {
+            result.deleted_messages = deleted.and_then(|deleted| i64::try_from(deleted).ok());
+            result.had_no_copy = matches!(outcome, Err(Refused::NoCopy(_))).then_some(true);
+        }
+        let outcome = match (outcome, deleted) {
+            (Ok(()), _) => Ok(()),
+            (Err(Refused::NoCopy(_)), Some(_)) => Ok(()),
+            (Err(err), Some(deleted)) if deleted > 0 => Err(format!(
+                "{}; its messages are deleted from the search",
+                err.text()
+            )),
+            (Err(err), _) => Err(err.text()),
+        };
+        (result, outcome)
+    }
+
+    async fn forget_copy(
+        self: &Arc<Self>,
+        key: ConversationKey,
+        session: &SessionID,
+        unlink_letters: bool,
+    ) -> (Option<KeptConversationForgetResult>, Result<(), Refused>) {
         let profile = self.session_profile_owner(session.as_str()).await;
         let mut done = Forgotten {
             key,
@@ -427,14 +541,16 @@ impl Daemon {
                 let retry = format!(
                     "garden reference changes are in progress; retry forgetting conversation {resume_id}"
                 );
-                return (None, Err(retry));
+                return (None, Err(Refused::Because(retry)));
             }
-            Err(Refused::Because(err)) if done.unlinking => Err(done.with_what_was_unlinked(&err)),
-            Err(Refused::Because(err)) => Err(err),
-            Ok(()) => Ok(()),
+            Err(Refused::Because(err)) if done.unlinking => {
+                Err(Refused::Because(done.with_what_was_unlinked(&err)))
+            }
+            outcome => outcome,
         };
         let result = KeptConversationForgetResult {
             unlinked_crew_letters: done.unlinked,
+            ..KeptConversationForgetResult::default()
         };
         (Some(result), outcome)
     }
@@ -487,7 +603,7 @@ impl Daemon {
         let kept = self.store.kept_conversation(&agent, &resume_id).await;
         if kept.is_none_or(|kept| kept.deleted_at.is_some()) {
             let none = format!("attn has no live copy of conversation {resume_id} to forget");
-            return Err(none.into());
+            return Err(Refused::NoCopy(none));
         }
         letters.sort_by(|a, b| (&a.member, &a.filename).cmp(&(&b.member, &b.filename)));
         done.unlinking = !letters.is_empty();
@@ -561,12 +677,12 @@ impl Daemon {
 
     async fn serve_kept_conversation_forget(
         self: Arc<Self>,
-        _: SocketCaller,
+        from: SocketCaller,
         m: KeptConversationForgetMessage,
     ) -> Response {
         let unlink_letters = m.unlink_crew_letters.unwrap_or_default();
         match self
-            .forget_conversation(&m.session_id, unlink_letters)
+            .forget_conversation(&m.session_id, unlink_letters, &from.profile)
             .await
         {
             (result, Ok(())) => Response {
@@ -640,7 +756,7 @@ impl Daemon {
     ) {
         let unlink_letters = m.unlink_crew_letters.unwrap_or_default();
         let (result, outcome) = self
-            .forget_conversation(&m.session_id, unlink_letters)
+            .forget_conversation(&m.session_id, unlink_letters, &from.profile)
             .await;
         let event = WebSocketEvent {
             event: "kept_conversation_forget_result".into(),
@@ -664,7 +780,18 @@ fn refused(err: String) -> Response {
 pub enum Refused {
     /// Something holds the worktrees, and with them what the garden points at.
     Preempted,
+    /// attn has no copy of the conversation.
+    NoCopy(String),
     Because(String),
+}
+
+impl Refused {
+    fn text(self) -> String {
+        match self {
+            Refused::Preempted => CLEANUP_PREEMPTED.into(),
+            Refused::NoCopy(why) | Refused::Because(why) => why,
+        }
+    }
 }
 
 impl std::convert::From<String> for Refused {

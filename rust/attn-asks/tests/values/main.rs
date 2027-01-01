@@ -10,5 +10,6 @@ mod answers;
 mod automation;
 mod homemove;
 mod review;
+mod said_words;
 
 use answers::{Answers, Go, VALUES, read, told};

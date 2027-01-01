@@ -39,6 +39,7 @@ const SIDEBAR_WIDTHS_PX: (i64, i64) = (200, 600);
 const DOCUMENT_BLOCK_WIDTHS_PT: (i64, i64) = (320, 4000);
 
 const WORKTREE_CLEANUP_IDLE_DAYS: (i64, i64) = (1, 365);
+const CONVERSATION_SEARCH_DAYS: (i64, i64) = (1, 365);
 
 /// A check that needs nothing but the value.
 pub fn check_text(
@@ -142,6 +143,9 @@ pub fn register(f: &mut Features) {
             value,
             WORKTREE_CLEANUP_IDLE_DAYS,
         )
+    });
+    check_text(f, &setting::CONVERSATION_SEARCH_DAYS, |value| {
+        check_bounded_int("conversation search days", value, CONVERSATION_SEARCH_DAYS)
     });
     for executable in [
         &setting::CHAT_EXECUTABLE,

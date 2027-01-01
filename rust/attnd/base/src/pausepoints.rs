@@ -186,6 +186,8 @@ pub const AGENT_CLOSE_DRAINED: &str = "agent-close-drained";
 
 pub const SESSION_CLOSE_RELEASING: &str = "session-close-releasing";
 
+pub const CONVERSATION_SEARCH_SAVING: &str = "conversation-search-saving";
+
 pub const SESSION_MESSAGE_SENT_HOME: &str = "session-message-sent-home";
 
 pub const SESSION_CLOSE_RELEASED: &str = "session-close-released";

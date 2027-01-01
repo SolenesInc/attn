@@ -7,7 +7,7 @@ use crate::wire_types::{wire_enum, wire_scalar};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "e0b7eb5ed2e3";
+pub const PROTOCOL_VERSION: &str = "06b0079496e5";
 pub const MODULE_API_OLDEST: i64 = 1;
 pub const MODULE_API_NEWEST: i64 = 4;
 
@@ -16165,10 +16165,14 @@ impl Command for KeptConversationForgetMessage {
 }
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct KeptConversationForgetResult {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deleted_messages: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub had_no_copy: Option<bool>,
     pub unlinked_crew_letters: Vec<KeptConversationCrewLetter>,
 }
 
-read_object!(KeptConversationForgetResult requires [0] reads [0 "unlinked_crew_letters" unlinked_crew_letters many]);
+read_object!(KeptConversationForgetResult requires [2] reads [0 "deleted_messages" deleted_messages plain, 1 "had_no_copy" had_no_copy plain, 2 "unlinked_crew_letters" unlinked_crew_letters many]);
 #[derive(Debug, Clone, Serialize)]
 pub struct KeptConversationForgetResultEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -24522,6 +24526,24 @@ impl RuntimeRespawnedMessage {
         Self::default()
     }
 }
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct SaidConversation {
+    pub best: SaidMessage,
+    pub matches: i64,
+    pub session: SessionLedgerEntry,
+}
+
+read_object!(SaidConversation requires [0, 1, 2] reads [0 "best" best required, 1 "matches" matches required, 2 "session" session required]);
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct SaidMessage {
+    pub at: String,
+    pub cursor: String,
+    pub marks: Vec<TextMark>,
+    pub text: String,
+    pub who: String,
+}
+
+read_object!(SaidMessage requires [0, 1, 2, 3, 4] reads [0 "at" at required, 1 "cursor" cursor required, 2 "marks" marks many, 3 "text" text required, 4 "who" who required]);
 pub use crate::SavedPath;
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct SavedWorktree {
@@ -27925,6 +27947,15 @@ impl SessionReopenResultMessage {
         Self::default()
     }
 }
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct SessionSearchResult {
+    pub conversations: Vec<SaidConversation>,
+    pub has_every_word: bool,
+    pub total_conversations: i64,
+    pub total_messages: i64,
+}
+
+read_object!(SessionSearchResult requires [0, 1, 2, 3] reads [0 "conversations" conversations many, 1 "has_every_word" has_every_word required, 2 "total_conversations" total_conversations required, 3 "total_messages" total_messages required]);
 #[derive(Debug, Clone, Serialize)]
 pub struct SessionShowMessage {
     pub cmd: String,
@@ -30578,6 +30609,13 @@ impl TerminalWriteMessage {
 impl Command for TerminalWriteMessage {
     const CMD: &'static str = "terminal_write";
 }
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct TextMark {
+    pub end: i64,
+    pub start: i64,
+}
+
+read_object!(TextMark requires [0, 1] reads [0 "end" end required, 1 "start" start required]);
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct TierDefaults {
     #[serde(skip_serializing_if = "Option::is_none")]

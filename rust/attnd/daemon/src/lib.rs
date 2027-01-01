@@ -314,7 +314,8 @@ pub fn register(f: &mut Features) {
     job_queue::register(f);
     f.step(Step::FenceHome, |d, _| async move {
         d.fence_home();
-        Ok(())
+        let closed = d.store.said().close().await;
+        closed.map_err(|err| err.to_string())
     });
     f.step(Step::SetTerminalHooks, |d, _| async move {
         let hooks = pty_exit::TerminalHooks(Arc::downgrade(&d));

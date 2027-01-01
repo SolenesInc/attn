@@ -72,6 +72,7 @@ moves_on() {
 kept() { ./attn conversation list --all --json 2> /dev/null | jq -c --arg id "$1" '.rows[] | select(any(.session_ids[]?; . == $id))'; }
 _copied() { kept "$1" | jq -e '.kept and (.kept.deleted_at | not)' > /dev/null; }
 copied() { WITHIN=40 _until _copied "$1" || _fail "attn never copies the conversation of $1" "$(kept "$1")"; }
+_finds_closed() { attn session search "$1" --closed --repository "$HERE" && [[ "$OUT" == *ledger-said* ]]; }
 row_of() { kept "$1" | jq -r '"ledger.row.\(.agent):\(.resume_id)"'; }
 
 _works_below() {
@@ -468,6 +469,33 @@ drive "Resume works from attn's copy when the harness has deleted the conversati
   opens "$A"
   sees "$A" "hello back"
 
+drive "What a closed session said is found by its words and read from its cursor, until it is forgotten"
+  setting conversation_search_enabled true
+  work searched
+  repository "$HERE"
+  talked ledger-said
+  CLOSED=$A
+  close "$CLOSED"
+  _until _finds_closed hello || _fail "the search never finds what the closed session said" "$OUT"
+  attn session search "\"hello back\"" --repository "$HERE" --json
+  CURSOR=$(sed -n '/^{/,$p' <<< "$OUT" | jq -r '.conversations[0].best.cursor')
+  attn session transcript "$CLOSED" --before "$CURSOR"
+  prints "hello back"
+  attn session search hello --live --repository "$HERE"
+  lacks "ledger-said"
+  talked ledger-asking
+  as "$A" session search back --closed --repository "$HERE"
+  prints "ledger-said"
+  attn conversation forget "session:$CLOSED"
+  exits 0
+  prints "search no longer finds anything said so far"
+  attn session search hello --closed --repository "$HERE"
+  lacks "ledger-said"
+  setting conversation_search_enabled false
+  attn session search hello
+  exits 1
+  prints "conversation search is off"
+
 drive "The open seed of a closed delegate keeps a copy of its conversation, which attn refuses to forget"
   work seeded
   A=$(agent ledger-above "$HERE")
@@ -482,7 +510,7 @@ drive "The open seed of a closed delegate keeps a copy of its conversation, whic
   exits 0
   attn conversation forget "session:$BELOW"
   exits 0
-  prints "Claude's own files are untouched"
+  prints "Claude Code's own files are untouched"
 
 drive "A copy that a crew letter points at can be forgotten only with consent, and the letter stays"
   work crew

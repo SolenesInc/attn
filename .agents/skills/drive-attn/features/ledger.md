@@ -20,7 +20,8 @@ The ledger lists every session, live and closed, like a chat history. It lets yo
 - **When a conversation is gone:** if the harness has deleted its own copy of the conversation, resuming uses attn's copy instead. When neither copy exists, the session stays closed.
 - **What attn copies:** attn copies Claude Code conversations that ran on the home. It copies a conversation that you keep, that a crew letter points at, or that a delegate's open seed continues from. Once the last of those reasons ends, the copy stays for 14 days. A copy that you keep stays until you change your mind.
 - **When attn copies:** for a live session, attn copies the conversation only after the conversation has been quiet for a day. For a closed session, attn copies the conversation on the next pass, and keeping a conversation starts a pass at once.
-- **Forget:** forgetting deletes only attn's copy and never the harness's own files. An open seed always blocks forgetting. Crew letters block forgetting in the shell until you consent, and the app asks for that consent by naming the letters. The letters themselves stay.
+- **Forget:** forgetting deletes attn's copy and the messages that conversation search saved, and never the harness's own files. An open seed always keeps the copy. Crew letters keep the copy in the shell until you consent, and the app asks for that consent by naming the letters. The letters themselves stay. The saved messages go in every case, and `attn conversation forget` also takes a session that has saved messages and no copy.
+- **Conversation search:** `attn session search` finds what was said only while `conversation_search_enabled` is on, and refuses while it is off. The instructions of an agent name the command only while the setting is on. attn saves only what is said from then on, and what open sessions said before. A chat, a terminal and a session on an outpost are all saved at the home.
 - **Who closed a session:** for a closed session, the app shows "you", "itself", or the name of the session that closed it. `attn session` prints `user`, `itself`, the id of the session that closed it, or `attn` when a terminal moved on.
 - **Shells:** because a shell has no conversation, it leaves the ledger when it closes. `attn session show` can still read a closed shell by its id.
 - **Names:** a crew member's session shows the crew member's name. A session name holds at most 48 characters, and once a person or an agent has named a session, attn never names it again.
@@ -33,6 +34,7 @@ The ledger lists every session, live and closed, like a chat history. It lets yo
 
 ## Traps
 
+- A message is found a moment after it was said, because a listener saves it. Repeat the search until it shows.
 - The ledger opens with the scope, days, profile, and repository filters it was left with, so a session can look missing. Press the scope you need first, or set `sessions.filters`.
 - Working but wrong: the ledger's row and `attn session reopen` say Reopen for resuming a session.
 - When the app asks whether to forget a conversation copy, pressing Enter cancels and pressing `2` forgets the copy.

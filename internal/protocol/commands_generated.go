@@ -213,6 +213,7 @@ var CommandRuns = map[string]Locator{
 	"seed pulse":              LocatorHome,
 	"session instructions":    LocatorHome,
 	"session transcript":      LocatorHome,
+	"session search":          LocatorHome,
 	"session list":            LocatorHome,
 	"session show":            LocatorHome,
 	"session wait":            LocatorHome,

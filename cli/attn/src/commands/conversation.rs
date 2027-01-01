@@ -19,13 +19,16 @@ const USAGE: &str = r"usage: attn conversation list [--all] [--json]
   list      every conversation attn keeps or will keep; --all includes deleted copies
   keep      keep a Claude conversation forever
   unkeep    remove the pin; the next keep pass decides again
-  forget    delete attn's copy now, leaving Claude's own files untouched
+  forget    delete saved search messages and attn's copy, leaving Claude Code's own files untouched
 
 Use session:<id> or conversation:<id> when an identifier is ambiguous.
-Open seeds block forget; harvest or wither them first. If crew letters keep
-the copy, forget refuses and names them. --unlink-crew-letters consents to
-removing their session records, leaving the letters unchanged, then deleting
-attn's copy. The output names the letters that lost their transcript.
+forget deletes the conversation's saved search messages across your profile
+first, even when an open seed or a crew letter keeps attn's copy. A live
+session is found again only by what is said after forget. To delete a copy
+kept by open seeds, harvest or wither those seeds first. If crew letters
+keep the copy, forget refuses and names them. --unlink-crew-letters removes
+their session records, leaves the letters unchanged, and deletes attn's
+copy. The output names the letters that lost their transcript.
 ";
 
 const fn bool_flag(name: &'static str, usage: &'static str) -> Flag<'static> {
@@ -125,8 +128,20 @@ fn forget(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
     let result: KeptConversationForgetResult = reply
         .value("kept_conversation_forget_result")
         .map_err(|error| failed(run, &error))?;
-    let mut out =
-        format!("deleted attn's copy of conversation {id}; Claude's own files are untouched\n");
+    let mut out = String::new();
+    if result.had_no_copy != Some(true) {
+        let _ = writeln!(
+            out,
+            "deleted attn's copy of conversation {id}; Claude Code's own files are untouched"
+        );
+    }
+    if let Some(deleted) = result.deleted_messages {
+        let plural = if deleted == 1 { "" } else { "s" };
+        let _ = writeln!(
+            out,
+            "deleted {deleted} saved message{plural} of {id}; search no longer finds anything said so far"
+        );
+    }
     if !result.unlinked_crew_letters.is_empty() {
         out.push_str("letters that lost their transcript (letters are unchanged):\n");
         for letter in &result.unlinked_crew_letters {

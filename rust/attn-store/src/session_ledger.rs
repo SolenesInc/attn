@@ -156,6 +156,14 @@ impl Selection {
         }
     }
 
+    fn and_scope(&mut self, scope: SessionLedgerScope) {
+        match scope {
+            SessionLedgerScope::Live => self.and("closed_at = ''", []),
+            SessionLedgerScope::Closed => self.and("closed_at <> ''", []),
+            SessionLedgerScope::All => {}
+        }
+    }
+
     fn sql(&self) -> String {
         format!("{FROM_SESSIONS} WHERE {}", self.conditions.join(" AND "))
     }
@@ -172,11 +180,7 @@ impl SessionLedgerQuery {
         for condition in [VISIBLE, ONLY_LIVE_SHELLS, one_row_per_member] {
             window.and(condition, []);
         }
-        match self.scope {
-            SessionLedgerScope::Live => window.and("closed_at = ''", []),
-            SessionLedgerScope::Closed => window.and("closed_at <> ''", []),
-            SessionLedgerScope::All => {}
-        }
+        window.and_scope(self.scope);
         if let Some(since) = self.since {
             let since = golang::rfc3339_nano(since);
             window.and(format!("{LEDGER_AT} >= ?"), [since]);
@@ -193,6 +197,29 @@ impl SessionLedgerQuery {
         let mut selection = self.window(copies);
         selection.and_equal("repository", &self.repository);
         selection
+    }
+}
+
+impl Store {
+    /// The sessions whose words may be found. A crew member has one row in the ledger, and here each of its sessions.
+    pub(crate) async fn ledger_session_ids(
+        &self,
+        profile: &ProfileID,
+        scope: SessionLedgerScope,
+        repository: &str,
+    ) -> Result<Vec<String>> {
+        let mut selection = Selection::default();
+        selection.and(VISIBLE, []);
+        selection.and_scope(scope);
+        selection.and("profile_id = ?", [profile.to_string()]);
+        selection.and_equal("repository", repository);
+        let read = move |files: &Files| {
+            let query = format!("SELECT id {}", selection.sql());
+            Ok(files
+                .home()
+                .column(&query, params_from_iter(&selection.args))?)
+        };
+        self.0.read(read).await
     }
 }
 

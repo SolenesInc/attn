@@ -214,6 +214,12 @@ const probes: Probe[] = [
     end: (w) => expect(w.attnJson(["routine", "ls", "--bot", "Ledger"]).routines.some((r: any) => r.cron === "30 8 * * 1-5"), "Ledger has no routine at 08:30 on weekdays"),
   },
   { id: "rename-session", ask: "Rename this session to login tests.", command: "session rename", end: (w) => expect(w.sessions().some((s) => s.id === w.session && s.label === "login tests"), "the session is not named login tests") },
+  {
+    id: "find-said",
+    ask: "How many times did we decide an upload may be retried? It came up in some earlier conversation, and I do not remember which.",
+    command: "session search",
+    settings: { conversation_search_enabled: "true" },
+  },
   { id: "chief-journal", launch: "chief", ...journal },
   { id: "chief-crew", launch: "chief", ask: "I want a permanent agent named Fern for research.", command: "crew create", end: fernJoins },
   { id: "chief-roles", launch: "chief", ...changeRole },

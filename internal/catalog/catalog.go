@@ -114,7 +114,7 @@ type MapRow struct {
 	CLIExtra   []string `yaml:"cli_extra"`
 	CLINote    string   `yaml:"cli_note"`
 	Family     string   `yaml:"-"`
-	Setting    string   `yaml:"-"`
+	Setting    string   `yaml:"setting"`
 }
 
 func (r MapRow) reading() string {
@@ -173,6 +173,7 @@ type Command struct {
 	Usage             string           `yaml:"usage"`
 	Hidden            bool             `yaml:"hidden"`
 	Map               *FamilyMap       `yaml:"map"`
+	Setting           string           `yaml:"setting"`
 	File              string           `yaml:"-"`
 
 	// BotsOnly offers the command only to the agents of a bot's chats, as a tool of its own: to its own chat, and all but
@@ -351,6 +352,9 @@ func (c *Catalog) GroupCommands(group string) []*Command {
 }
 
 func (c *Catalog) Setting(cmd *Command) string {
+	if cmd.Setting != "" {
+		return cmd.Setting
+	}
 	family, _, _ := strings.Cut(cmd.Name, " ")
 	if group, ok := c.Group(family); ok {
 		return group.Setting
@@ -732,7 +736,12 @@ func (c *Catalog) IntentMapFor(on func(setting string) bool, isChat bool) Intent
 			leadOf[top.Name] = IntentLead{Family: top.Name, Setting: family.Setting, Text: lead}
 		}
 		for _, row := range family.Rows {
-			row.Family, row.Setting = top.Name, family.Setting
+			row.Family = top.Name
+			if row.Setting == "" {
+				row.Setting = family.Setting
+			} else if !on(row.Setting) {
+				continue
+			}
 			m.Rows = append(m.Rows, row)
 		}
 		if text := strings.TrimSpace(family.Notes); text != "" {
@@ -835,8 +844,18 @@ func (c *Catalog) InstructionsFor(on func(setting string) bool, isChat bool) str
 func (c *Catalog) InstructionSettings() []string {
 	var keys []string
 	for _, top := range c.TopLevel() {
-		if m := top.Map(); m != nil && m.Setting != "" && !slices.Contains(keys, m.Setting) {
-			keys = append(keys, m.Setting)
+		m := top.Map()
+		if m == nil {
+			continue
+		}
+		settings := []string{m.Setting}
+		for _, row := range m.Rows {
+			settings = append(settings, row.Setting)
+		}
+		for _, key := range settings {
+			if key != "" && !slices.Contains(keys, key) {
+				keys = append(keys, key)
+			}
 		}
 	}
 	slices.Sort(keys)

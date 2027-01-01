@@ -10,8 +10,9 @@ use attn::go::tabwriter;
 use attn_protocol::session_id::short;
 use attn_protocol::{
     SessionInstructionsResult, SessionLedgerEntry, SessionListResult, SessionReopen,
-    SessionReopenAction, SessionReopenResult, SessionShowResult, SessionSnoozeResult,
-    SessionTranscriptResult, SessionTreeProfile, SessionUsage, SessionWaitResult,
+    SessionReopenAction, SessionReopenResult, SessionSearchResult, SessionShowResult,
+    SessionSnoozeResult, SessionTranscriptResult, SessionTreeProfile, SessionUsage,
+    SessionWaitResult,
 };
 use serde_json::Value as Json;
 use std::borrow::Cow;
@@ -95,6 +96,7 @@ impl Family for Session {
     ) -> Result<(), Stop> {
         let result = command::result(reply);
         let out = match cmd.name {
+            "search" => found(&command::decode(run, self, cmd, &result)?),
             "list" => list(parsed, &command::decode(run, self, cmd, &result)?),
             "show" => show(&command::decode(run, self, cmd, &result)?),
             "wait" => waited(&command::decode(run, self, cmd, &result)?),
@@ -418,6 +420,62 @@ fn empty_list(parsed: &Parsed) -> &'static str {
     }
 }
 
+fn name_of(entry: &SessionLedgerEntry) -> &str {
+    let member = entry.member_name.as_deref();
+    member
+        .filter(|name| !name.is_empty())
+        .unwrap_or(&entry.label)
+}
+
+fn counted(count: i64, one: &str) -> String {
+    let plural = if count == 1 { "" } else { "s" };
+    format!("{count} {one}{plural}")
+}
+
+fn found(result: &SessionSearchResult) -> String {
+    if result.conversations.is_empty() {
+        return "no messages found\n".to_string();
+    }
+    let mut out = format!(
+        "{} in {}",
+        counted(result.total_messages, "message"),
+        counted(result.total_conversations, "conversation")
+    );
+    if !result.has_every_word {
+        out.push_str("; none has every word, so these have the most");
+    }
+    out.push('\n');
+    for of in &result.conversations {
+        let (session, best) = (&of.session, &of.best);
+        let who = match best.who.as_str() {
+            "user" => "user",
+            _ => "agent",
+        };
+        let text: Vec<&str> = best.text.split_whitespace().collect();
+        let _ = write!(
+            out,
+            "\n{}  {} ({}, {}), {}\n  {} {who}: {}\n  cursor: {}\n",
+            short(session.id.as_str()),
+            name_of(session),
+            session.agent,
+            ledger_state(session),
+            counted(of.matches, "message"),
+            short_stamp(&best.at),
+            text.join(" "),
+            best.cursor
+        );
+    }
+    let shown = i64::try_from(result.conversations.len()).unwrap_or(i64::MAX);
+    if shown < result.total_conversations {
+        let _ = write!(
+            out,
+            "\nshowing {shown} of {}; see more with --limit\n",
+            counted(result.total_conversations, "conversation")
+        );
+    }
+    out
+}
+
 fn list(parsed: &Parsed, result: &SessionListResult) -> String {
     if parsed.on("tree") {
         return tree(parsed, result.tree.as_deref().unwrap_or_default());
@@ -459,11 +517,7 @@ fn list(parsed: &Parsed, result: &SessionListResult) -> String {
             };
             let _ = write!(table, "{column}\t");
         }
-        let mut label = entry
-            .member_name
-            .clone()
-            .filter(|name| !name.is_empty())
-            .unwrap_or_else(|| entry.label.clone());
+        let mut label = name_of(entry).to_string();
         if entry.priority == Some(true) {
             label = format!("⚑ {label}");
         }

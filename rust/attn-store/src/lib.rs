@@ -83,6 +83,7 @@ mod recent_locations;
 mod repository_choices;
 mod returned_messages;
 mod routines;
+mod said;
 mod saved_checkouts;
 mod secrets;
 mod seed_waits;
@@ -208,6 +209,7 @@ pub use pull_requests::{PRChanges, PRDetails};
 pub use quick_captures::quick_capture_inbox_id;
 pub use repository_choices::RepositoryChoice;
 pub use routines::{RoutineChat, SkippedRuns};
+pub use said::{NewlySaid, Said, SaidQuery};
 pub use saved_checkouts::*;
 pub use secrets::{
     Secrets, forget_secrets_in_keychain, keep_moved_secrets, read_secret_in_keychain,

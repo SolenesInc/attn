@@ -22,6 +22,9 @@ pub fn tool_catalog() -> &'static Catalog {
     &CATALOG
 }
 
+/// What an agent looks for in what was said stays out of the log, as what was said does.
+const LOGGED_BY_NAME: &str = "session search";
+
 /// One call of a tool: who makes it, and what follows once the agent has its answer.
 pub struct AgentCall {
     pub caller: Caller,
@@ -51,7 +54,7 @@ impl AgentTool {
     }
 
     pub fn logged(&self, args: &Raw) -> String {
-        match self.changes() {
+        match self.changes() || self.def.command == LOGGED_BY_NAME {
             true => self.def.name.clone(),
             false => logged_read(&self.def.name, args.text()),
         }

@@ -7,4 +7,5 @@ pub mod homemove;
 pub mod number;
 pub mod reading;
 pub mod review;
+pub mod said_words;
 pub mod session_window;

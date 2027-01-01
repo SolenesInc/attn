@@ -2,6 +2,7 @@
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::iter;
 use std::sync::LazyLock;
 
 use attn_rt::golang::{filepath, quote};
@@ -254,6 +255,8 @@ pub struct Command {
     pub usage: String,
     pub hidden: bool,
     pub map: Option<FamilyMap>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub setting: String,
     pub file: String,
     /// Offers the command only to the agents of a bot's chats, as a tool of its own: to its own chat, and all but say and bot_msg to
     /// its routines' chats. No script, map or CLI has such a command.
@@ -494,7 +497,10 @@ impl Catalog {
             .collect()
     }
 
-    pub fn setting(&self, command: &Command) -> &str {
+    pub fn setting<'a>(&'a self, command: &'a Command) -> &'a str {
+        if !command.setting.is_empty() {
+            return &command.setting;
+        }
         let family = command.name.split(' ').next().unwrap_or_default();
         self.group(family).map_or("", |group| &group.setting)
     }
@@ -975,9 +981,14 @@ impl Catalog {
                     },
                 );
             }
-            intent.rows.extend(family.rows.iter().map(|row| MapRow {
+            let offered = |row: &&MapRow| row.setting.is_empty() || on(&row.setting);
+            let rows = family.rows.iter().filter(offered);
+            intent.rows.extend(rows.map(|row| MapRow {
                 family: top.name.to_string(),
-                setting: family.setting.clone(),
+                setting: match row.setting.is_empty() {
+                    true => family.setting.clone(),
+                    false => row.setting.clone(),
+                },
                 ..row.clone()
             }));
             let notes = family.notes.trim();
@@ -1046,7 +1057,8 @@ impl Catalog {
     pub fn instruction_settings(&self) -> Vec<String> {
         let maps = self.top_level().into_iter().filter_map(|top| top.map());
         let keys: BTreeSet<&str> = maps
-            .map(|map| map.setting.as_str())
+            .flat_map(|map| iter::once(&map.setting).chain(map.rows.iter().map(|row| &row.setting)))
+            .map(String::as_str)
             .filter(|key| !key.is_empty())
             .collect();
         keys.into_iter().map(str::to_string).collect()

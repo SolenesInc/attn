@@ -71,10 +71,11 @@ fn rolled_back(data_root: &str, id: &str) -> String {
 }
 
 /// What a move carries of the data folder.
-pub const MOVING_ROOTS: [&str; 14] = [
+pub const MOVING_ROOTS: [&str; 15] = [
     "crew",
     "attachments",
     "conversations",
+    "said",
     "quick-captures",
     "plugins",
     "automation/occurrences",

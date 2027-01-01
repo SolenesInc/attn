@@ -36,7 +36,8 @@ impl Client {
         answer
     }
 
-    fn answer(&self, message: &impl Serialize) -> Response {
+    /// The daemon's whole answer, which can be an error.
+    pub fn answer(&self, message: &impl Serialize) -> Response {
         self.ended(message).expect("an answer").unwrap()
     }
 

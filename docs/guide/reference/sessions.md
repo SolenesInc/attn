@@ -314,8 +314,47 @@ the seed comes first. [Waits](delegation.md#waits) says which and when.
 
 Attn keeps a copy of some conversations that Claude Code would delete. The FAQ
 "Which conversations does Attn keep a copy of?" says which. To keep a copy
-forever, click Keep conversation on the session in the ledger. To delete a copy,
-open the Conversations tab and click Forget….
+forever, click **Keep conversation** on the session in the ledger. To delete a
+copy and any saved messages for search, open the Conversations tab and click
+**Forget…**, or run `attn conversation forget <id>`.
+
+## Finding what was said
+
+**Conversation search** is experimental and off by default. While it is on, Attn
+saves messages from you and your agents across chats and terminals, including on
+outposts, so you and your agents can search past conversations from the CLI. The
+app has no search for this yet.
+
+Turn it on from a terminal (or in **Settings → Experimental**):
+
+```sh
+attn settings set conversation_search_enabled true
+```
+
+Search with `attn session search <words>`:
+
+- A message matches when it contains every word, in any order. Endings do not
+  matter: `recipes` finds `recipe`. Common words such as `the` are left out. In a
+  search that starts with a question word such as `why`, verbs such as `choose`
+  and `decide` are left out too. If no message has every word, the command shows
+  those with the most and says so.
+- To find words that follow each other, put them in double quotes inside single
+  quotes, so that your shell passes the double quotes on:
+  `attn session search '"on the phone"'`.
+- Messages from you and the last message of an agent run rank above an agent's
+  progress lines.
+- Filter with `--live`, `--closed`, `--repository <path>`, `--profile <name|id>`,
+  and `--limit <n>` (10 conversations by default), or pass `--json`. Search
+  covers one profile at a time: an agent's own profile inside a session, or the
+  profile you used last outside one unless `--profile` names another.
+- Each result lists one conversation: its session, how many messages match, and
+  the best message with its cursor. Run
+  `attn session transcript <id> --before <cursor>` to read that message and what
+  came before it, or `--after <cursor>` for what followed, while the transcript
+  still exists. Attn deletes the transcript of most chats when they close.
+
+The FAQ "What does conversation search save, and how do I delete it?" covers
+what Attn stores, where it stays, how long it is kept, and how to delete it.
 
 ## Reload
 
@@ -609,9 +648,20 @@ Only Claude Code's, since Claude Code prunes its conversations after 30 days and
 - A crew member's letter points at the conversation's session. A letter filed before Attn kept crew transcripts stores no session.
 - You keep the conversation with Keep conversation on its row in the Sessions tab, Keep forever in the Conversations tab, or `attn conversation keep <session-id>`.
 
-Attn waits until a live conversation has been idle for a day before it copies the conversation. It stores the copies compressed in `~/.attn/conversations/`. When you resume a conversation that Claude Code no longer has, Attn restores the copy first. When no seed, crew letter or keep needs a copy any longer, Attn deletes the copy 14 days later. The Conversations tab shows the date. Forget deletes a copy right away and leaves Claude Code's files alone. Attn refuses to forget a copy while an open seed needs it, and names the crew letters that point at it. `attn conversation forget <id> --unlink-crew-letters` forgets the copy anyway and leaves the letters in place.
+Attn waits until a live conversation has been idle for a day before it copies the conversation. It stores the copies compressed in `~/.attn/conversations/`. When you resume a conversation that Claude Code no longer has, Attn restores the copy first. When no seed, crew letter or keep needs a copy any longer, Attn deletes the copy 14 days later. The Conversations tab shows the date. Forget deletes any saved search messages of that conversation across your profile first, then deletes Attn's copy right away, leaving Claude Code's files alone. While an open seed needs the copy, or when crew letters point at it, Attn still deletes the saved search messages and refuses to delete the copy, naming those seeds or letters. `attn conversation forget <id> --unlink-crew-letters` removes the letters' session records and deletes the copy while leaving the letters in place.
 
-If a crew member's home or letters cannot be read, Attn keeps copying and listing other conversations, pauses expiry, and refuses Forget until Attn can read the home and letters again. A warning names the unavailable paths. Expiry resumes once they are readable again.
+If a crew member's home or letters cannot be read, Attn keeps copying and listing other conversations, pauses expiry, and refuses to delete a copy until Attn can read the home and letters again. A warning names the unavailable paths. Expiry resumes once they are readable again.
+</details>
+
+<details>
+<summary>What does conversation search save, and how do I delete it?</summary>
+
+- **What Attn saves.** While `conversation_search_enabled` is on, Attn saves every message from you and your agents in chats and terminals, including on outposts. It saves no tool calls, no tool output, and no conversation summaries that a harness writes, and it redacts the secrets that it recognizes, such as API keys. A password in a plain sentence is saved. Attn never records the words of a search.
+- **Where it stays.** Messages are stored in `said/said.db` inside your home's data folder (`~/.attn/said/said.db`). That folder moves when you move your home. Attn's database backups do not include `said/said.db`.
+- **How long it stays.** Messages stay while a session is live and for `conversation_search_days` days after the session closes (30 by default, from 1 to 365). An hourly job deletes expired messages. Messages of a deleted profile are also deleted within the hour.
+- **How to delete it.** Run `attn conversation forget <session-or-conversation-id>`. For a conversation that Attn keeps a copy of, you can also click **Forget…** in the ledger's Conversations tab. Attn deletes the conversation's saved messages across every session of your profile first, then deletes Attn's kept copy if one exists. Even when an open seed or a crew letter keeps Attn's copy and the command refuses to delete that copy, the saved messages are already gone. A live session is found again only by what is said after you forget it. Claude Code's own files stay untouched. New messages pass through Attn's event log, so a database backup made soon after a message can hold it until Attn deletes that backup.
+- **Turning the setting off.** Setting `conversation_search_enabled` to `false` stops saving new messages and stops searching (`attn session search` refuses with `search_off`). Messages already saved stay until their days run out, or until you forget them.
+- **Why an older chat is not found.** When you turn `conversation_search_enabled` on, Attn saves what was said so far in every session that is open then. Sessions closed before that are not saved. Saved messages are also gone once `conversation_search_days` days pass after a session closes, or after you run `attn conversation forget`.
 </details>
 
 <details>

@@ -17,7 +17,7 @@ use attn_testworld::{App, CLAUDE, CODEX, Gate, HeldChatTurn, PairedOutpost, Run,
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{Value, json};
 
-const SETTING: &str = "conversation_search_enabled";
+pub(super) const SETTING: &str = "conversation_search_enabled";
 
 const ADDED: &str = "session.message.added";
 
@@ -27,26 +27,26 @@ const DELIVERY: &str = "bus-deliver:session-messages-to-home";
 /// Longer than the wait between two looks at a transcript, and too short for a bridge to miss a heartbeat.
 const A_LOOK: Duration = Duration::from_secs(1);
 
-#[derive(Clone, Copy, PartialEq)]
-enum Place {
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Place {
     Home,
     Outpost,
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum Shown {
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Shown {
     Chat,
     Terminal,
 }
 
 /// One agent on the home or on an outpost, and the home's event log.
-struct Stage {
-    home: World,
-    outpost: Option<(World, PairedOutpost)>,
-    app: App,
-    harness: &'static str,
-    session: String,
-    run: Option<Run>,
+pub(super) struct Stage {
+    pub(super) home: World,
+    pub(super) outpost: Option<(World, PairedOutpost)>,
+    pub(super) app: App,
+    pub(super) harness: &'static str,
+    pub(super) session: String,
+    pub(super) run: Option<Run>,
     /// The conversation that a terminal's agent took its last prompt in.
     conversation: RefCell<String>,
     /// The chat as it last rested.
@@ -54,13 +54,18 @@ struct Stage {
 }
 
 impl Stage {
-    fn new(place: Place, shown: Shown, harness: &'static str) -> Stage {
+    pub(super) fn new(place: Place, shown: Shown, harness: &'static str) -> Stage {
         let stage = Stage::with_setting(place, shown, harness, "true");
         stage.settle();
         stage
     }
 
-    fn with_setting(place: Place, shown: Shown, harness: &'static str, collects: &str) -> Stage {
+    pub(super) fn with_setting(
+        place: Place,
+        shown: Shown,
+        harness: &'static str,
+        collects: &str,
+    ) -> Stage {
         let mut home = World::new(&[harness]);
         let app = home.app();
         app.set("chat_agents_enabled", "true");
@@ -97,23 +102,23 @@ impl Stage {
         }
     }
 
-    fn runner(&self) -> &World {
+    pub(super) fn runner(&self) -> &World {
         self.outpost.as_ref().map_or(&self.home, |(world, _)| world)
     }
 
-    fn runner_mut(&mut self) -> &mut World {
+    pub(super) fn runner_mut(&mut self) -> &mut World {
         match &mut self.outpost {
             Some((world, _)) => world,
             None => &mut self.home,
         }
     }
 
-    fn settle(&self) {
+    pub(super) fn settle(&self) {
         self.runner().settle();
         self.home.settle();
     }
 
-    fn ask(&self, words: &str) {
+    pub(super) fn ask(&self, words: &str) {
         match &self.run {
             None => self.app.say_to_chat(&self.session, words),
             Some(run) => {
@@ -124,13 +129,13 @@ impl Stage {
         }
     }
 
-    fn turn(&self, words: &str) {
+    pub(super) fn turn(&self, words: &str) {
         self.ask(words);
         self.finish(words);
     }
 
     /// The stand-in of a chat answers on its own, and a terminal's when it is told.
-    fn finish(&self, words: &str) {
+    pub(super) fn finish(&self, words: &str) {
         match &self.run {
             None => {
                 self.await_answer(words);
@@ -155,7 +160,7 @@ impl Stage {
     }
 
     /// Adds a line to the transcript of a Claude Code terminal that no hook and no look at the transcript tells of.
-    fn claude_writes(&self, role: &str, content: Value, sums_up: bool) {
+    pub(super) fn claude_writes(&self, role: &str, content: Value, sums_up: bool) {
         let conversation = self.conversation.borrow();
         let runner = self.runner();
         let transcript = runner.claude_transcript(&runner.path("shop"), &conversation);
@@ -172,14 +177,14 @@ impl Stage {
     }
 
     /// Waits until the chat rests again after its last rest.
-    fn await_rest(&self, as_it_should: impl Fn(&Session) -> bool) {
+    pub(super) fn await_rest(&self, as_it_should: impl Fn(&Session) -> bool) {
         let last = self.rested.borrow().clone().unwrap();
         let rests = |s: &Session| s.state == SessionState::Idle && as_it_should(s);
         let rested = self.app.await_state_after(&last, rests);
         self.rested.replace(Some(rested));
     }
 
-    fn await_answer(&self, words: &str) {
+    pub(super) fn await_answer(&self, words: &str) {
         let answers = self.answers(words);
         let row = format!("assistant: {}", answers.last().unwrap());
         self.app.await_chat_row(&self.session, &row);
@@ -194,7 +199,7 @@ impl Stage {
     }
 
     /// The messages that the agent says after the words. The stand-in Codex says two around a gate.
-    fn answers(&self, words: &str) -> Vec<String> {
+    pub(super) fn answers(&self, words: &str) -> Vec<String> {
         match words.starts_with("gate ") {
             true => vec!["before the gate".into(), "after the gate".into()],
             false => vec![self.answer(words)],
@@ -202,7 +207,7 @@ impl Stage {
     }
 
     /// Asks an agent that answers only once it is let go, and returns the words.
-    fn ask_held(&self) -> (String, Held) {
+    pub(super) fn ask_held(&self) -> (String, Held) {
         match (&self.run, self.harness) {
             (None, CLAUDE) => {
                 self.runner().hold_chat_turns();
@@ -224,7 +229,7 @@ impl Stage {
         }
     }
 
-    fn let_go(&self, held: Held) {
+    pub(super) fn let_go(&self, held: Held) {
         match held {
             Held::Turn(turn) => turn.answer(&self.answer("two")),
             Held::Gate(gate) => gate.open(),
@@ -247,7 +252,7 @@ impl Stage {
         expected
     }
 
-    fn close(&self) {
+    pub(super) fn close(&self) {
         self.home.client().unregister(&self.session);
         self.app
             .await_event("session_closed", |m: &SessionClosedMessage| {
@@ -257,7 +262,7 @@ impl Stage {
     }
 
     /// Closes the session, and waits for the last read of a chat's log, which comes once its agent's process has ended.
-    fn close_until_the_last_read(&self) {
+    pub(super) fn close_until_the_last_read(&self) {
         let of_chat = self.run.is_none();
         let last_read = of_chat.then(|| self.runner().pause_at("chat-agent-end-handled"));
         self.close();
@@ -267,7 +272,7 @@ impl Stage {
     }
 
     /// Starts the daemon that runs the agent again, with its app when it is the home.
-    fn start(&mut self) {
+    pub(super) fn start(&mut self) {
         match &mut self.outpost {
             Some((world, paired)) => paired.reconnect(&self.app, world),
             None => {
@@ -278,7 +283,7 @@ impl Stage {
     }
 
     /// The messages that the home was told of, in their order, once nothing is on its way any more.
-    fn told(&self) -> Vec<(String, String)> {
+    pub(super) fn told(&self) -> Vec<(String, String)> {
         self.runner().elapse(A_LOOK);
         self.settle();
         let armings = self.runner().clock_armings();
@@ -290,13 +295,13 @@ impl Stage {
 }
 
 /// What keeps an agent from its answer.
-enum Held {
+pub(super) enum Held {
     Turn(HeldChatTurn),
     Gate(Gate),
     Terminal,
 }
 
-fn marked(answer: &str) -> String {
+pub(super) fn marked(answer: &str) -> String {
     format!("{answer} <!-- attn:state=idle -->")
 }
 
@@ -575,7 +580,7 @@ fn a_chat_that_closes_untold_keeps_its_log_until_it_has_been_read() {
 }
 
 /// All that `attn bus` is told.
-fn bus_status(app: &App) -> String {
+pub(super) fn bus_status(app: &App) -> String {
     let asked = BusStatusGetMessage {
         request_id: "bus-status".into(),
         ..BusStatusGetMessage::new()
@@ -585,7 +590,7 @@ fn bus_status(app: &App) -> String {
         .to_string()
 }
 
-fn analytics(app: &App) -> String {
+pub(super) fn analytics(app: &App) -> String {
     let asked = ListAnalyticsRecordsMessage {
         request_id: Some("records".into()),
         limit: 1000,
@@ -596,11 +601,11 @@ fn analytics(app: &App) -> String {
         .to_string()
 }
 
-const PASSWORD: &str = "hunter2hunter2";
+pub(super) const PASSWORD: &str = "hunter2hunter2";
 
-const PRINTED: &str = "printed-by-a-tool";
+pub(super) const PRINTED: &str = "printed-by-a-tool";
 
-const SUMMED_UP: &str = "summed-up-by-the-harness";
+pub(super) const SUMMED_UP: &str = "summed-up-by-the-harness";
 
 #[test]
 fn secrets_tool_output_and_summaries_stay_out_of_the_events_and_words_out_of_logs_and_analytics() {

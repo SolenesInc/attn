@@ -36,7 +36,7 @@ fn shell_quote(value: &str) -> String {
 
 impl World {
     /// Has `ssh` on the home's PATH reach `outpost` under the destination `name`.
-    fn lay_road(&self, name: &str, outpost: &World) -> Road {
+    pub fn lay_road(&self, name: &str, outpost: &World) -> Road {
         let local_bin = outpost.home().join(".local/bin");
         fs::create_dir_all(&local_bin).unwrap();
         for (target, bin) in [
@@ -128,7 +128,20 @@ impl World {
     }
 }
 
+impl Road {
+    /// Has every new connection fail. One that is open goes on.
+    pub fn close(&self) {
+        fs::write(&self.offline, "offline").unwrap();
+        let _ = fs::remove_file(&self.master);
+    }
+}
+
 impl PairedOutpost {
+    /// Has the home find no way to the outpost when it connects the next time.
+    pub fn close_road(&self) {
+        self.road.close();
+    }
+
     /// Drops the bridge link to the outpost while leaving the outpost daemon running.
     pub fn drop_link(&self, app: &App) {
         app.take_events::<OutpostsUpdatedMessage>("outposts_updated");

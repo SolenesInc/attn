@@ -3,7 +3,8 @@ use std::time::SystemTime;
 
 use attn_asks::session_window::written_offset;
 use attn_foundation::command::{
-    CODE_AMBIGUOUS_SESSION, CODE_SESSION_NOT_FOUND, CODE_UNKNOWN_SESSION, HandlerError, refuse,
+    CODE_AMBIGUOUS_SESSION, CODE_SESSION_NOT_FOUND, CODE_UNKNOWN_SESSION, CommandError,
+    HandlerError, refuse,
 };
 use attn_protocol::go_values::REFUSAL_INVALID_INPUT;
 use attn_protocol::{
@@ -123,6 +124,17 @@ impl LedgerRefusal {
             LedgerRefusal::InvalidInput(why) => refuse(REFUSAL_INVALID_INPUT, why).into(),
             LedgerRefusal::UnknownCursor(why) => refuse(CODE_UNKNOWN_SESSION, why).into(),
             LedgerRefusal::Other(why) => why.into(),
+        }
+    }
+
+    pub(super) fn into_command_error(self) -> CommandError {
+        match self {
+            LedgerRefusal::InvalidInput(why) => refuse(REFUSAL_INVALID_INPUT, why).into(),
+            LedgerRefusal::UnknownCursor(why) => refuse(CODE_UNKNOWN_SESSION, why).into(),
+            LedgerRefusal::Other(why) => CommandError::Internal {
+                op: "",
+                source: why.into(),
+            },
         }
     }
 
@@ -264,6 +276,14 @@ impl Daemon {
         }
     }
 
+    pub(super) async fn decorate_ledger_entries(&self, entries: &mut [SessionLedgerEntry]) {
+        self.decorate_ledger_entries_with_usage(entries).await;
+        for entry in entries {
+            self.decorate_ledger_entry_hidden(entry).await;
+            self.decorate_ledger_entry_with_title(entry);
+        }
+    }
+
     pub(super) async fn session_ledger_page(
         self: &Arc<Self>,
         msg: SessionListMessage,
@@ -291,12 +311,7 @@ impl Daemon {
                 LedgerRefusal::Other(UNAVAILABLE.into())
             }
         })?;
-        self.decorate_ledger_entries_with_usage(&mut page.entries)
-            .await;
-        for entry in &mut page.entries {
-            self.decorate_ledger_entry_hidden(entry).await;
-            self.decorate_ledger_entry_with_title(entry);
-        }
+        self.decorate_ledger_entries(&mut page.entries).await;
         let reopen = match msg.reopen {
             Some(true) => Some(self.reopen_verdicts_for_page(&page.entries).await),
             _ => None,

@@ -108,16 +108,25 @@ impl Daemon {
         self.await_crash();
     }
 
+    /// Waits until the daemon has stopped on its own.
+    pub fn await_stopped(self) {
+        let status = self.exited.recv_timeout(HANG_GUARD);
+        assert_stopped(status.expect("the daemon did not stop on its own"));
+    }
+
     pub fn stop(self) {
         if let Ok(status) = self.exited.try_recv() {
             panic!("the daemon ended before its stop: {status}");
         }
         unsafe { libc::kill(self.pid.cast_signed(), libc::SIGTERM) };
         let status = self.exited.recv_timeout(HANG_GUARD);
-        let status = status.expect("the daemon outlived SIGTERM");
-        let ended = status.success() || status.signal() == Some(libc::SIGTERM);
-        assert!(ended, "the daemon ended with {status}");
+        assert_stopped(status.expect("the daemon outlived SIGTERM"));
     }
+}
+
+fn assert_stopped(status: ExitStatus) {
+    let stopped = status.success() || status.signal() == Some(libc::SIGTERM);
+    assert!(stopped, "the daemon ended with {status}");
 }
 
 fn pipe() -> (File, File) {

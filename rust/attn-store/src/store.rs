@@ -25,6 +25,7 @@ use crate::machine_store::{
 use crate::mirror_db::{MIRROR_DB_FILE_NAME, MirrorState, load_mirror_state};
 use crate::mirror_store::MirrorStore;
 use crate::profiles::ProfilesMemory;
+use crate::said::SaidFile;
 use crate::session_monitor_cost::CostEntry;
 use crate::session_rows::SessionRows;
 use crate::sql::KEPT_STATEMENTS;
@@ -82,6 +83,7 @@ pub struct Shared {
     pub(crate) started_sessions: Mutex<StartedSessions>,
     pub(crate) terminal_bindings: Mutex<Option<BindingsHook>>,
     pub(crate) profiles: ProfilesMemory,
+    pub(crate) said: SaidFile,
 }
 
 pub(crate) fn home_setting(key: &str) -> std::result::Result<bool, String> {
@@ -288,6 +290,7 @@ impl Store {
             started_sessions: Mutex::default(),
             terminal_bindings: Mutex::default(),
             profiles: ProfilesMemory::default(),
+            said: SaidFile::default(),
         })))
     }
 
@@ -324,8 +327,9 @@ impl Store {
                 Err(err) if !err.is(Kind::Closed) => Err(err),
                 _ => Ok(()),
             };
+            let said = self.said().close().await;
             self.0.db.close().await;
-            flushed.and(self.checkpoint().await)
+            flushed.and(said).and(self.checkpoint().await)
         };
         self.0.closed.get_or_init(closing).await.clone()
     }

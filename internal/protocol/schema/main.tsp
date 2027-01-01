@@ -9509,6 +9509,10 @@ model KeptConversationForgetMessage {
 }
 model KeptConversationForgetResult {
   unlinked_crew_letters: KeptConversationCrewLetter[];
+  // How many messages saved for conversation search went. Absent when attn saves none.
+  deleted_messages?: int32;
+  // True when attn had no copy of the conversation, so that only the saved messages went.
+  had_no_copy?: boolean;
 }
 model KeptConversationListResultEvent {
   event: "kept_conversation_list_result";
@@ -11964,6 +11968,38 @@ model SessionListResult {
   // session list --tree: every live session, and each closed agent with an open wait,
   // nested under its dispatcher, one group per profile. Entries is empty then.
   tree?: SessionTreeProfile[];
+}
+
+// A part of a text, counted in characters. The end is not in it.
+model TextMark {
+  start: int32;
+  end: int32;
+}
+
+// What the user or the agent said in a conversation. who is "user", "agent", or "final" for the last message of a run.
+model SaidMessage {
+  cursor: string;
+  at: string;
+  who: string;
+  text: string;
+  // The words of the search.
+  marks: TextMark[];
+}
+
+model SaidConversation {
+  session: SessionLedgerEntry;
+  // How many of its messages match.
+  matches: int32;
+  // The best of them, with the part of its text that holds the most words of the search.
+  best: SaidMessage;
+}
+
+model SessionSearchResult {
+  conversations: SaidConversation[];
+  total_conversations: int32;
+  total_messages: int32;
+  // False when no message has every word, so these have the most.
+  has_every_word: boolean;
 }
 
 model SessionTreeProfile {

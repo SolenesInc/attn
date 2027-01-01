@@ -72,6 +72,7 @@ mod seed_document;
 mod session_ledger_profile;
 mod session_messages;
 mod session_models;
+mod session_search;
 mod setting_values;
 mod settings;
 mod silent_agent;

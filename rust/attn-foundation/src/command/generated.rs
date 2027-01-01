@@ -128,6 +128,7 @@ pub const CODE_REVISION_CONFLICT: &str = "revision_conflict";
 pub const CODE_RICH_BLOCK_DELETE_REFUSED: &str = "rich_block_delete_refused";
 pub const CODE_RUN_REFUSED: &str = "run_refused";
 pub const CODE_RUN_UNKNOWN: &str = "run_unknown";
+pub const CODE_SEARCH_OFF: &str = "search_off";
 pub const CODE_SECTION_NOT_FOUND: &str = "section_not_found";
 pub const CODE_SEED_NOT_FOUND: &str = "seed_not_found";
 pub const CODE_SESSION_NOT_FOUND: &str = "session_not_found";
@@ -294,6 +295,7 @@ pub enum RefusalCode {
     RichBlockDeleteRefused,
     RunRefused,
     RunUnknown,
+    SearchOff,
     SectionNotFound,
     SeedNotFound,
     SessionNotFound,
@@ -465,6 +467,7 @@ impl RefusalCode {
             Self::RichBlockDeleteRefused => "rich_block_delete_refused",
             Self::RunRefused => "run_refused",
             Self::RunUnknown => "run_unknown",
+            Self::SearchOff => "search_off",
             Self::SectionNotFound => "section_not_found",
             Self::SeedNotFound => "seed_not_found",
             Self::SessionNotFound => "session_not_found",
@@ -738,6 +741,7 @@ pub(super) static SPECS: &[Spec] = &[
     Spec { name: "session rename", needs_session: true, anyone: true, session_flag: false, runs_without_daemon: false, runs_here: false, external: true, caller: "", session_target: false, fixes: &[("ambiguous_session", "Pass the id of the session you mean, or more of the full id; agent_list and session_list carry full ids."), ("no_session", "Pass {target}, or run it inside an attn session.")] },
     Spec { name: "session reopen", needs_session: true, anyone: true, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("ambiguous_session", "Give more of the full id; agent_list and session_list carry full ids."), ("unknown_action", "Pass one of the actions session_show lists for the session.")] },
     Spec { name: "session routing", needs_session: true, anyone: true, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("ambiguous_session", "Pass the id of the session you mean, or more of the full id; agent_list and session_list carry full ids."), ("no_routing", "Pass a routing, or {clear} to remove the session's routing.")] },
+    Spec { name: "session search", needs_session: false, anyone: true, session_flag: false, runs_without_daemon: false, runs_here: false, external: true, caller: "", session_target: false, fixes: &[("search_off", "Ask the user to turn on conversation_search_enabled, or read a known session with {attn session transcript}.")] },
     Spec { name: "session show", needs_session: false, anyone: true, session_flag: false, runs_without_daemon: false, runs_here: false, external: true, caller: "", session_target: false, fixes: &[("session_not_found", "Pass a live session's name, or the short id, full id or unique prefix of a session in the ledger."), ("ambiguous_session", "Pass the id of the session you mean, or more of the full id; agent_list and session_list carry full ids.")] },
     Spec { name: "session snooze", needs_session: true, anyone: true, session_flag: false, runs_without_daemon: false, runs_here: false, external: true, caller: "", session_target: false, fixes: &[("bad_until", "Pass {until} as an RFC3339 instant, a positive duration like 1h, or tomorrow, saturday or monday, optionally with HH:MM.")] },
     Spec { name: "session transcript", needs_session: false, anyone: true, session_flag: false, runs_without_daemon: false, runs_here: false, external: true, caller: "", session_target: false, fixes: &[("no_session", "Pass {id}, or run it inside an attn session."), ("session_not_found", "Pass a live session's name, or the short id, full id or unique prefix of a session in the ledger."), ("ambiguous_session", "Pass the id of the session you mean, or more of the full id; agent_list and session_list carry full ids."), ("transcript_unavailable", "Read again once the session has written its conversation."), ("invalid_cursor", "Pass a cursor an earlier read ended on, or leave out {before} and {after}."), ("cursor_mismatch", "Pass a cursor from a read of this session, or leave out {before} and {after}."), ("cursor_past_end", "Pass the cursor the last read ended on.")] },
@@ -2945,6 +2949,22 @@ pub struct SessionRoutingArgs {
     pub routing: String,
     #[serde(deserialize_with = "zero_if_null")]
     pub clear: bool,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SessionSearchArgs {
+    #[serde(deserialize_with = "zero_if_null")]
+    pub query: String,
+    #[serde(deserialize_with = "zero_if_null")]
+    pub live: bool,
+    #[serde(deserialize_with = "zero_if_null")]
+    pub closed: bool,
+    #[serde(deserialize_with = "zero_if_null")]
+    pub repository: String,
+    #[serde(deserialize_with = "zero_if_null")]
+    pub profile: String,
+    pub limit: Option<i64>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]

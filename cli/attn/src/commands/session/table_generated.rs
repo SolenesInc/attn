@@ -32,6 +32,20 @@ pub const COMMANDS: &[Command] = &[
         ],
     },
     Command {
+        name: "search",
+        result: true,
+        runs_without_daemon: false,
+        usage: &[],
+        args: &[
+            Arg { name: "query", cli: Cli::Rest("words"), value: Value::Text, source: Source::Given, required: true, list: false },
+            Arg { name: "live", cli: Cli::Flag("live"), value: Value::Bool, source: Source::Given, required: false, list: false },
+            Arg { name: "closed", cli: Cli::Flag("closed"), value: Value::Bool, source: Source::Given, required: false, list: false },
+            Arg { name: "repository", cli: Cli::Flag("repository"), value: Value::Text, source: Source::Given, required: false, list: false },
+            Arg { name: "profile", cli: Cli::Flag("profile"), value: Value::Text, source: Source::Given, required: false, list: false },
+            Arg { name: "limit", cli: Cli::Flag("limit"), value: Value::Int, source: Source::Given, required: false, list: false },
+        ],
+    },
+    Command {
         name: "list",
         result: true,
         runs_without_daemon: false,

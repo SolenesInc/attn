@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -103,6 +104,29 @@ func TestAFamilyOrAnArgBehindASettingIsOfferedOnlyWhileItIsOn(t *testing.T) {
 	}
 	if with, without := c.Signature(list.With(on)), c.Signature(list.With(off)); !strings.Contains(with, "seed?") || strings.Contains(without, "seed") {
 		t.Errorf("list reads %s with its setting on and %s with it off", with, without)
+	}
+}
+
+func TestACommandAndItsRowBehindASettingAreOfferedOnlyWhileItIsOn(t *testing.T) {
+	c, err := Load(catalogFS(map[string]string{
+		"note.yaml": "groups:\n  - name: note\n    usage: place\n    summary: notes\n    map:\n      rows:\n        - {need: Read a note, tools: [note_read]}\n        - {need: Find a note, tools: [note_find], setting: find_on}\ncommands:\n  - {name: note read, summary: read a note, runs: home, grant: own, effect: read, doc: Reads a note.}\n  - {name: note find, summary: find a note, runs: home, grant: own, effect: read, setting: find_on, doc: Finds a note.}\n",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	find, _ := c.Command("note find")
+	read, _ := c.Command("note read")
+	if c.Setting(find) != "find_on" || c.Setting(read) != "" {
+		t.Errorf("note find waits for %q and note read for %q, want find_on and none", c.Setting(find), c.Setting(read))
+	}
+	if !slices.Contains(c.InstructionSettings(), "find_on") {
+		t.Errorf("the instructions change with %v, want find_on among them", c.InstructionSettings())
+	}
+	for _, on := range []bool{true, false} {
+		got := c.Instructions(func(string) bool { return on })
+		if !strings.Contains(got, "note_read") || strings.Contains(got, "note_find") != on {
+			t.Errorf("the instructions with the setting %v:\n%s", on, got)
+		}
 	}
 }
 

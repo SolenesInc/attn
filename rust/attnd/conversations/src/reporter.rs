@@ -40,11 +40,11 @@ const CRASH_MESSAGES_SAVED: &str = "session-messages-saved";
 
 /// The payload of `SESSION_MESSAGE_ADDED`.
 #[derive(Debug, Default, Serialize, Deserialize)]
-struct MessageAdded {
-    cursor: String,
-    at: String,
-    who: String,
-    text: String,
+pub(super) struct MessageAdded {
+    pub cursor: String,
+    pub at: String,
+    pub who: String,
+    pub text: String,
 }
 
 pub fn register(f: &mut Features) {

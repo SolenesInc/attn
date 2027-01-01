@@ -3,6 +3,8 @@ package setting
 // Decided by the user on 2026-12-27; it was 14.
 const worktreeCleanupIdleDaysDefault = "7"
 
+const conversationSearchDaysDefault = "30"
+
 var (
 	AsksEnabled = feature("asks_enabled", "Enable agent asks: true or false. On by default; applies to new agents.", Info{
 		Name:    "Asks",
@@ -143,9 +145,10 @@ var (
 		Since:   "2026-12-31",
 		Search:  "queue v2 asks tell turns waiting next settle node track tile",
 	})
-	ConversationSearchEnabled = feature("conversation_search_enabled", "Collect what you and your agents say, for conversation search: true or false. Search itself is not built yet, so this only copies each new message, with its text, into the home's event log. Experimental and in progress; off by default.", Info{
+	ConversationSearchEnabled = feature("conversation_search_enabled", "Save what you and your agents say in chats and terminals, on the home and outposts, for attn session search: true or false. attn omits tool calls, tool output, and harness summaries, and redacts the secrets that it recognizes. Messages stay in said/said.db in the home's data folder while a session is live and for conversation_search_days days after it closes. Turning this off stops saving and searching. Saved messages stay until their days run out. Experimental; off by default.", Info{
 		Name:    "Conversation search",
-		Summary: "Collects messages for a search that is not built yet.",
+		Summary: "Save what you and your agents say in chats and terminals, for attn session search.",
+		Note:    "Turning it off stops saving and searching. Saved messages stay until their days run out.",
 		Group:   Data,
 		Applies: Now,
 		Stage:   Experimental,
@@ -255,6 +258,7 @@ var (
 	HeadlessTasksEnabled         = add(&Setting{Key: "headless_tasks.enabled", Class: Home, Kind: Bool, Default: On, Description: "Run background tasks on your harness's models: true or false. An environment override takes precedence."})
 	WorktreeSweepEnabled         = add(&Setting{Key: "worktree_sweep_enabled", Class: Machine, Kind: Bool, Default: On, Description: "Remove unused worktrees automatically: true or false."})
 	WorktreeCleanupIdleDays      = add(&Setting{Key: "worktree_cleanup_idle_days", Class: Home, Kind: Checked, Default: worktreeCleanupIdleDaysDefault, Description: "Days a worktree stays idle before the hourly sweep may remove it, from 1 to 365. " + worktreeCleanupIdleDaysDefault + " by default."})
+	ConversationSearchDays       = add(&Setting{Key: "conversation_search_days", Class: Home, Kind: Checked, Default: conversationSearchDaysDefault, Description: "Days to keep a closed session's saved messages before the hourly job deletes them, from 1 to 365. Messages of live sessions stay while the session is live. " + conversationSearchDaysDefault + " by default."})
 	WorktreeSweepDirtyEnabled    = add(&Setting{Key: "worktree_sweep_dirty_enabled", Class: Machine, Kind: Bool, Description: "Let the sweep save a worktree's unfinished changes to local Git before it removes the worktree: true or false."})
 	AutoSettleArmSeconds         = add(&Setting{Key: "auto_settle_arm_seconds", Class: Home, Kind: Checked, Description: "Delay before arming automatic settlement, in seconds. Empty uses the default delay."})
 	AutoSettleCountdownSeconds   = add(&Setting{Key: "auto_settle_countdown_seconds", Class: Home, Kind: Checked, Description: "Automatic settlement countdown, in seconds. Empty uses the default countdown."})

@@ -11668,6 +11668,12 @@ type KeptConversationForgetMessage struct {
 }
 
 type KeptConversationForgetResult struct {
+	// DeletedMessages corresponds to the JSON schema field "deleted_messages".
+	DeletedMessages *int `json:"deleted_messages,omitempty,omitzero"`
+
+	// HadNoCopy corresponds to the JSON schema field "had_no_copy".
+	HadNoCopy *bool `json:"had_no_copy,omitempty,omitzero"`
+
 	// UnlinkedCrewLetters corresponds to the JSON schema field
 	// "unlinked_crew_letters".
 	UnlinkedCrewLetters []KeptConversationCrewLetter `json:"unlinked_crew_letters"`
@@ -18189,6 +18195,34 @@ type RuntimeRespawnedMessage struct {
 	ID TerminalID `json:"id"`
 }
 
+type SaidConversation struct {
+	// Best corresponds to the JSON schema field "best".
+	Best SaidMessage `json:"best"`
+
+	// Matches corresponds to the JSON schema field "matches".
+	Matches int `json:"matches"`
+
+	// Session corresponds to the JSON schema field "session".
+	Session SessionLedgerEntry `json:"session"`
+}
+
+type SaidMessage struct {
+	// At corresponds to the JSON schema field "at".
+	At string `json:"at"`
+
+	// Cursor corresponds to the JSON schema field "cursor".
+	Cursor string `json:"cursor"`
+
+	// Marks corresponds to the JSON schema field "marks".
+	Marks []TextMark `json:"marks"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+
+	// Who corresponds to the JSON schema field "who".
+	Who string `json:"who"`
+}
+
 type SavedPath string
 
 type SavedWorktree struct {
@@ -21459,6 +21493,20 @@ type SessionReopenResultMessage struct {
 	Success bool `json:"success"`
 }
 
+type SessionSearchResult struct {
+	// Conversations corresponds to the JSON schema field "conversations".
+	Conversations []SaidConversation `json:"conversations"`
+
+	// HasEveryWord corresponds to the JSON schema field "has_every_word".
+	HasEveryWord bool `json:"has_every_word"`
+
+	// TotalConversations corresponds to the JSON schema field "total_conversations".
+	TotalConversations int `json:"total_conversations"`
+
+	// TotalMessages corresponds to the JSON schema field "total_messages".
+	TotalMessages int `json:"total_messages"`
+}
+
 type SessionShowMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -23374,6 +23422,14 @@ type TerminalWriteMessage struct {
 
 	// TerminalID corresponds to the JSON schema field "terminal_id".
 	TerminalID TerminalID `json:"terminal_id"`
+}
+
+type TextMark struct {
+	// End corresponds to the JSON schema field "end".
+	End int `json:"end"`
+
+	// Start corresponds to the JSON schema field "start".
+	Start int `json:"start"`
 }
 
 type TierDefaults struct {

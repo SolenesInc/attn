@@ -387,6 +387,15 @@ impl World {
         self.faults.end_run();
     }
 
+    /// Waits until the daemon has stopped on its own, as a machine's does when its role changes. The terminals live on,
+    /// and [`World::start`] starts the next daemon.
+    pub fn await_stopped(&mut self) {
+        let daemon = self.daemon.take().expect("a running daemon");
+        daemon.await_stopped();
+        self.close_apps();
+        self.faults.end_run();
+    }
+
     /// Holds the first process that reaches the pause point in each run of the daemon. The point must be reached before
     /// the test ends. To hold a step of the daemon's start, arm its point and then restart.
     pub fn pause_at(&self, point: &str) -> Pause {

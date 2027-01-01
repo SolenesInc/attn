@@ -87,7 +87,7 @@ record!(FamilyMap, "catalog.FamilyMap", {
 });
 record!(MapRow, "catalog.MapRow", {
     "need" => need, "tools" => tools, "references" => references, "guides" => guides,
-    "cli_extra" => cli_extra, "cli_note" => cli_note
+    "cli_extra" => cli_extra, "cli_note" => cli_note, "setting" => setting
 });
 record!(Flag, "catalog.Flag", {
     "name" => name, "placeholder" => placeholder, "doc" => doc, "target" => target
@@ -102,7 +102,7 @@ record!(Command, "catalog.Command", {
     "runs_without_daemon" => runs_without_daemon, "result" => result, "returns" => returns,
     "receipt" => receipt, "picture" => picture, "errors" => errors, "examples" => examples,
     "offered" => offered, "reason" => reason, "usage" => usage, "hidden" => hidden, "map" => map,
-    "bots_only" => bots_only
+    "setting" => setting, "bots_only" => bots_only
 });
 record!(Error, "catalog.Error", { "code" => code, "fix" => fix, "usage" => usage });
 record!(Arg, "catalog.Arg", {

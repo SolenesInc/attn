@@ -8,6 +8,7 @@ groups:
     map:
       rows:
         - {need: "Read past sessions, and your own conversation from before a compaction; rename, snooze or unsnooze one", tools: [session_list, session_transcript, session_rename, session_snooze, session_unsnooze], references: [converse-and-observe]}
+        - {need: "Find what was said in live and closed conversations before you ask the user what was decided", tools: [session_search], setting: conversation_search_enabled}
     doc: |
       Read the session ledger, a session's transcript or what it was told; rename, mark, snooze, route or reopen a session.
 
@@ -57,6 +58,31 @@ commands:
       - {code: invalid_cursor, fix: "Pass a cursor an earlier read ended on, or leave out {before} and {after}."}
       - {code: cursor_mismatch, fix: "Pass a cursor from a read of this session, or leave out {before} and {after}."}
       - {code: cursor_past_end, fix: "Pass the cursor the last read ended on."}
+
+  - name: session search
+    summary: find what was said in live and closed conversations
+    runs: home
+    grant: own
+    effect: read
+    anyone: true
+    external: true
+    setting: conversation_search_enabled
+    doc: |
+      Searches saved messages of the user and agents across live and closed sessions, both chats and terminals. Tool calls, tool output, and harness summaries are not saved. Searches stay within one profile: your own inside a session, or the last-used profile outside one unless `profile` names another.
+
+      A message matches when it has every word in `query`, in any order. Endings do not matter: "recipes" finds "recipe". Words in double quotes must follow each other. Common words such as "the" are dropped, and in a query that starts with a question word such as "why" also verbs such as "choose" and "decide". When no message has every word, the result shows those with the most and says so. User messages and the last message of a run rank above an agent's progress lines.
+
+      Returns one entry per conversation: the session, how many messages match, and the best message with its cursor. Read around a match with `{attn session transcript <id> --before <cursor>}` for that message and earlier ones, or `{attn session transcript <id> --after <cursor>}` for what followed, while the transcript exists. attn deletes the transcript of most chats when they close.
+    args:
+      - {name: query, type: text, required: true, cli: rest, cli_name: words, placeholder: "<words>", doc: "words to find; words in double quotes must follow each other"}
+      - {name: live, type: bool, cli: "--live", doc: "only live sessions"}
+      - {name: closed, type: bool, cli: "--closed", doc: "only closed sessions"}
+      - {name: repository, type: text, cli: "--repository", placeholder: "<path>", doc: "only sessions that ran in this repository path"}
+      - {name: profile, type: text, cli: "--profile", placeholder: "<name|id>", doc: "only sessions of this profile, by name or id"}
+      - {name: limit, type: count, cli: "--limit", doc: "conversations to return (default 10)"}
+    result: SessionSearchResult
+    errors:
+      - {code: search_off, fix: "Ask the user to turn on conversation_search_enabled, or read a known session with {attn session transcript}."}
 
   - name: session list
     summary: the session ledger, newest first, or every live session as a tree

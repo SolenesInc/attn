@@ -1786,10 +1786,10 @@
     "seed.yaml": [
      139,
      139,
-     ", family: seed, setting: x"
+     ", family: seed, line: x"
     ]
    },
-   "error": "seed.yaml: yaml: unmarshal errors:\n  line 7: field family not found in type catalog.MapRow\n  line 7: field setting not found in type catalog.MapRow"
+   "error": "seed.yaml: yaml: unmarshal errors:\n  line 7: field family not found in type catalog.MapRow\n  line 7: field line not found in type catalog.MapRow"
   },
   {
    "name": "an unknown field of an arg",
