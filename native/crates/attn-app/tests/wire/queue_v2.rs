@@ -532,6 +532,9 @@ fn settling_an_agent_with_a_question_open_shows_the_question_and_settles_nothing
         said(&world, "notice.text"),
         "Answer open questions before settling"
     );
+    let [notice, _, width, _] = world.rect("notice.card");
+    let [send, ..] = world.rect("asks.send");
+    assert!(notice + width <= send, "the notice covers Send");
 }
 
 #[test]

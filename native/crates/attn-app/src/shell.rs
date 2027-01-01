@@ -1047,9 +1047,13 @@ pub(crate) fn chrome_overlays(state: &State, t: &Tokens) -> Vec<El> {
         ));
     }
     if let Some(notice) = &window.ephemeral.notice {
+        let foot = match crate::asks::tile::on_screen(state) {
+            Some(_) => Foot::Centre,
+            None => Foot::End,
+        };
         layers.push(match &notice.offer {
-            None => told(notice, t),
-            Some(offer) => offering(notice, offer, t),
+            None => told(notice, foot, t),
+            Some(offer) => offering(notice, offer, foot, t),
         });
     }
     layers
@@ -1208,7 +1212,7 @@ fn shortcuts(state: &State, t: &Tokens, layers: &mut Vec<El>) {
         .build(t, layers);
 }
 
-fn told(notice: &Notice, t: &Tokens) -> El {
+fn told(notice: &Notice, foot: Foot, t: &Tokens) -> El {
     let said = words(notice.text.clone(), Type::Body, t.text_primary)
         .key("notice.text")
         .role("status")
@@ -1226,12 +1230,12 @@ fn told(notice: &Notice, t: &Tokens) -> El {
             said,
             t,
         ),
-        Foot::End,
+        foot,
     )
     .modal_exempt(true)
 }
 
-fn offering(notice: &Notice, offer: &Offer, t: &Tokens) -> El {
+fn offering(notice: &Notice, offer: &Offer, foot: Foot, t: &Tokens) -> El {
     let said = if offer.done { "✓ Done" } else { offer.label };
     let face = notice.text.clone();
     let (ink, said_ink) = (
@@ -1257,7 +1261,7 @@ fn offering(notice: &Notice, offer: &Offer, t: &Tokens) -> El {
         toast_card(toast_glyph("✓", t.text_secondary, t), button, t).on_hover_change(
             |state: &mut State, inside, tx: &mut Tx| hold_notice(state, inside, tx),
         ),
-        Foot::End,
+        foot,
     )
     .modal_exempt(true)
 }
