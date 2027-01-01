@@ -256,6 +256,16 @@ impl Stage {
         self.settle();
     }
 
+    /// Closes the session, and waits for the last read of a chat's log, which comes once its agent's process has ended.
+    fn close_until_the_last_read(&self) {
+        let of_chat = self.run.is_none();
+        let last_read = of_chat.then(|| self.runner().pause_at("chat-agent-end-handled"));
+        self.close();
+        if let Some(last_read) = last_read {
+            last_read.held().release();
+        }
+    }
+
     /// Starts the daemon that runs the agent again, with its app when it is the home.
     fn start(&mut self) {
         match &mut self.outpost {
@@ -333,7 +343,7 @@ fn a_close_right_after_a_reply(place: Place, shown: Shown, harness: &'static str
         None => stage.await_answer("one"),
         Some(run) => run.reply(&marked(&stage.answer("one"))),
     }
-    stage.close();
+    stage.close_until_the_last_read();
     stage.expect_turns(&["one"]);
 }
 
