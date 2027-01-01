@@ -105,6 +105,8 @@ pub const BOARD_API: i64 = 56;
 pub const FAILURE_API: i64 = 58;
 
 pub const AGENT_LOGO_API: i64 = 59;
+/// The first api whose phone shows the queue with its asks.
+const QUEUE_API: i64 = 65;
 
 const SESSION_RENAMED: &str = "session.renamed";
 
@@ -827,6 +829,11 @@ impl Daemon {
                 bells.entry(bell.session_id.clone()).or_default().push(bell);
             }
         }
+        let queue_holds_asks = api >= QUEUE_API && self.queue_holds_asks();
+        let mut queue = match queue_holds_asks {
+            true => self.home_gateway_queue(profile).await,
+            false => HashMap::new(),
+        };
         let mut sessions = Vec::new();
         let mut for_bots = Vec::new();
         for mut session in store.sessions("").await {
@@ -920,6 +927,7 @@ impl Daemon {
             if api >= PUSH_CLEAR_API && turn_owed(&session) {
                 out.turn_owed = Some(true);
             }
+            out.needs_you = queue.remove(id);
             let kind = Kind::from_wire(&session.kind).unwrap_or(Kind::Terminal);
             let adapter = self.harnesses().adapter_of(&session.agent, kind);
             out.scroll_to_bottom = some_text(&adapter.facts().scroll_to_bottom);
@@ -939,6 +947,7 @@ impl Daemon {
             crew_between_sessions: roster.between_sessions,
             board: (api >= BOARD_API && self.on(&BOARD_ENABLED) && self.on(&MODULES_ENABLED))
                 .then_some(true),
+            queue_holds_asks: queue_holds_asks.then_some(true),
             ..HomeGatewaySessions::new()
         }
     }

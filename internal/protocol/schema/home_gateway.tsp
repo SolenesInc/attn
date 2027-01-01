@@ -87,10 +87,12 @@ using TypeSpec.JsonSchema;
 // Since api 63, seed_lookup_result and sessions_closed_result say which slugs and
 // session references name one item alone, and an ask carries its seed's id.
 // Since api 64, the phone draws modules that need module API 4.
+// Since api 65, sessions says when the queue holds asks and why each session is
+// in it, and the phone settles a session's turn with session_settle.
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 64;
+const HOME_GATEWAY_API_VERSION = 65;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -258,6 +260,35 @@ model HomeGatewaySession {
   // Since api 59: content hash of the session's agent logo, for harness_logo;
   // absent when the agent has no logo.
   agent_logo?: string;
+  // Since api 65: why the queue holds the session, where queue_holds_asks is on;
+  // absent while the session is not in it.
+  needs_you?: HomeGatewayNeedsYou;
+}
+
+// Since api 65: why the queue holds a session.
+model HomeGatewayNeedsYou {
+  // When its oldest open ask came or its turn opened, whichever is earlier.
+  since: utcDateTime;
+  // Its open asks, the oldest first.
+  asks?: string[];
+  // true while session_settle can settle it.
+  settles?: boolean;
+  // true on a session that the user put at the front of the queue.
+  priority?: boolean;
+}
+
+// Since api 65: settles a session's turn, as the desktop's Settle does. The home
+// answers with session_settle_result; error is absent on success.
+model HomeGatewaySessionSettle {
+  cmd: "session_settle";
+  request_id: string;
+  session_id: string;
+}
+
+model HomeGatewaySessionSettleResult {
+  event: "session_settle_result";
+  request_id: string;
+  error?: string;
 }
 
 // Since api 59: fetches the monochrome PNG of a harness logo the home offers, by hash.
@@ -817,6 +848,9 @@ model HomeGatewaySessions {
   for_bots?: HomeGatewaySession[];
   // Since api 56: the built-in Board is on at this home.
   board?: boolean;
+  // Since api 65: the queue holds each session once with its open asks, as
+  // needs_you says, and the asks that no session holds.
+  queue_holds_asks?: boolean;
 }
 
 // No longer sent: the phone shows no module screens. This message and

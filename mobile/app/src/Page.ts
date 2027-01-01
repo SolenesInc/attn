@@ -71,8 +71,9 @@ export const pageScroll = (h: H, adjustsForKeyboard = true) =>
 export type Heading =
   | { readonly title: string; readonly note?: { readonly text: string; readonly color: string } }
   | { readonly back: string }
+  | { readonly top: Native.ViewElement<AppMessage, never, Native.ViewEvents, 'view'> }
 
-const Header = (h: H, palette: Palette, heading: Heading) =>
+const Header = (h: H, palette: Palette, heading: Exclude<Heading, { readonly top: unknown }>) =>
   h.view
     .style({
       flexDirection: 'row',
@@ -119,7 +120,7 @@ export const Page = <R>(
     view: (avoiding) =>
       avoiding
         .root(h.view.style({ flex: 1, backgroundColor: palette.page }))
-        .children(Header(h, palette, heading), body, foot),
+        .children('top' in heading ? heading.top : Header(h, palette, heading), body, foot),
   })
 }
 

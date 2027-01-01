@@ -138,6 +138,7 @@ export const session = (
   scrollToBottom: null,
   pushBell: null,
   turnOwed: false,
+  needsYou: null,
   bot: null,
   description: null,
   lastLine: null,
@@ -344,6 +345,16 @@ const gatewaySession = (session: QueueSession): HomeGatewaySession => ({
         },
       }),
   ...(session.turnOwed ? { turn_owed: true } : {}),
+  ...(session.needsYou === null
+    ? {}
+    : {
+        needs_you: {
+          since: date(session.needsYou.since),
+          ...(session.needsYou.asks.length === 0 ? {} : { asks: [...session.needsYou.asks] }),
+          ...(session.needsYou.settles ? { settles: true } : {}),
+          ...(session.needsYou.priority ? { priority: true } : {}),
+        },
+      }),
 })
 
 const gatewayMember = (member: CrewMemberBetweenSessions): HomeGatewayCrewMemberBetweenSessions => ({
@@ -1228,6 +1239,7 @@ const makeWorld = (options: Options) =>
         crewBetweenSessions: ReadonlyArray<CrewMemberBetweenSessions> = [],
         forBots: ReadonlyArray<QueueSession> = [],
         board = false,
+        queueHoldsAsks = false,
       ) =>
         linkEvent(pairing.id, {
           _tag: 'Sessions',
@@ -1235,7 +1247,11 @@ const makeWorld = (options: Options) =>
           crewBetweenSessions: crewBetweenSessions.map(gatewayMember),
           forBots: forBots.map(gatewaySession),
           board,
+          queueHoldsAsks,
         }),
+      /** The sessions of a home with Queue v2 on. */
+      queue: (sessions: ReadonlyArray<QueueSession>): Effect.Effect<void, any, any> =>
+        home(pairing).sessions(sessions, [], [], false, true),
       asks: (asks: ReadonlyArray<PhoneAsk>) =>
         linkEvent(pairing.id, { _tag: 'Asks', asks: asks.map(gatewayAsk) }),
       garden: (seeds: ReadonlyArray<GardenSeed>) =>

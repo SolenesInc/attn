@@ -26,6 +26,7 @@ import {
   type HomeGatewayArtifactError,
   type HomeGatewayAskAnswerResult,
   type HomeGatewayAskDismissResult,
+  type HomeGatewaySessionSettleResult,
   type HomeGatewayAskCommandOpenResult,
   type HomeGatewayAskEvent,
   type HomeGatewayAskImageChunk,
@@ -99,6 +100,7 @@ export type HomeGatewayEvent =
   | HomeGatewayAsks
   | HomeGatewayAskAnswerResult
   | HomeGatewayAskDismissResult
+  | HomeGatewaySessionSettleResult
   | HomeGatewayAskImageChunk
   | HomeGatewayAskImageError
   | HomeGatewayChatPictureChunk
@@ -373,6 +375,8 @@ export function decodeHomeGatewayEvent(frame: string): HomeGatewayEvent | null {
       return Convert.toHomeGatewayAskAnswerResult(frame)
     case 'ask_dismiss_result':
       return Convert.toHomeGatewayAskDismissResult(frame)
+    case 'session_settle_result':
+      return Convert.toHomeGatewaySessionSettleResult(frame)
     case 'ask_command_open_result':
       return Convert.toHomeGatewayAskCommandOpenResult(frame)
     case 'ask_image_chunk':

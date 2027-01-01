@@ -93,6 +93,15 @@ export type DelegationRole = typeof DelegationRole.Type
 export const SessionKind = Schema.Literals(['chat', 'terminal'])
 export type SessionKind = typeof SessionKind.Type
 
+/** Why the queue of a home holds a session. */
+export const NeedsYou = Schema.Struct({
+  since: Schema.Finite,
+  asks: Schema.Array(Schema.String),
+  settles: Schema.Boolean,
+  priority: Schema.Boolean,
+})
+export type NeedsYou = typeof NeedsYou.Type
+
 export const QueueSession = Schema.Struct({
   id: Schema.String,
   kind: Schema.NullOr(SessionKind),
@@ -115,6 +124,7 @@ export const QueueSession = Schema.Struct({
   scrollToBottom: Schema.NullOr(Schema.String),
   pushBell: Schema.NullOr(SessionPushBell),
   turnOwed: Schema.Boolean,
+  needsYou: Schema.NullOr(NeedsYou),
   bot: Schema.NullOr(Schema.String),
   description: Schema.NullOr(Schema.String),
   lastLine: Schema.NullOr(Schema.String),
@@ -151,6 +161,8 @@ export const Home = Schema.Struct({
   forBots: Schema.Array(QueueSession),
   /** Whether the home shows the Board. */
   board: Schema.Boolean,
+  /** Whether the home's queue holds each agent once with its asks. */
+  queueHoldsAsks: Schema.Boolean,
   listed: Schema.Boolean,
   asks: Schema.Array(PhoneAsk),
   garden: Schema.NullOr(Schema.Array(GardenSeed)),
@@ -206,6 +218,14 @@ export const fromHomeGatewaySession = (session: HomeGatewaySession): QueueSessio
       }
     : null,
   turnOwed: session.turn_owed ?? false,
+  needsYou: session.needs_you
+    ? {
+        since: session.needs_you.since.getTime(),
+        asks: session.needs_you.asks ?? [],
+        settles: session.needs_you.settles ?? false,
+        priority: session.needs_you.priority ?? false,
+      }
+    : null,
   bot: session.bot ?? null,
   description: session.description ?? null,
   lastLine: session.last_line ?? null,
@@ -346,21 +366,28 @@ const chiefThenMember = (a: CrewRow, b: CrewRow) =>
   byText(crewOrderKey(a), crewOrderKey(b)) ||
   byText(a.key, b.key)
 
-const homeServes = (home: Home) =>
+export const sessionKey = (pairingId: string, sessionId: string) => `${pairingId}/${sessionId}`
+
+export const homeServes = (home: Home) =>
   home.status === 'online' || (home.status === 'connecting' && home.sessions.length > 0)
 
-export const buildQueue = (homes: ReadonlyArray<Home>): QueueSections => {
+/** The sections of the list, without the agents that `queued` holds by `sessionKey`. */
+export const buildQueue = (
+  homes: ReadonlyArray<Home>,
+  queued: ReadonlySet<string> = new Set(),
+): QueueSections => {
   const bots: Array<BotRow> = []
   const crew: Array<CrewRow> = []
   const live: Array<SessionRow> = []
   const offline: Array<SessionRow | HomeRow> = []
   for (const home of homes) {
     const serving = homeServes(home)
-    const rows = home.sessions.map((session): SessionRow => ({
+    const listed = home.sessions.filter(({ id }) => !queued.has(sessionKey(home.pairing.id, id)))
+    const rows = listed.map((session): SessionRow => ({
       kind: 'session',
       key:
         session.crewMember === null
-          ? `${home.pairing.id}/${session.id}`
+          ? sessionKey(home.pairing.id, session.id)
           : crewRowKey(home.pairing.id, session.crewMember),
       session,
       pairing: home.pairing,
@@ -399,18 +426,15 @@ export const buildQueue = (homes: ReadonlyArray<Home>): QueueSections => {
     live.push(...others.filter((row) => row.live))
     offline.push(...others.filter((row) => !row.live).toSorted(byTitle))
   }
+  const queues = new Set(homes.filter((home) => home.queueHoldsAsks).map((home) => home.pairing.id))
+  const waits = (row: SessionRow) =>
+    !queues.has(row.pairing.id) && (isWaiting(row.session.state) || isFailed(row.session))
   return {
     bots,
     crew: crew.toSorted(chiefThenMember),
-    waiting: live
-      .filter((row) => isWaiting(row.session.state) || isFailed(row.session))
-      .toSorted(longestWaitingFirst),
+    waiting: live.filter(waits).toSorted(longestWaitingFirst),
     working: live.filter((row) => row.session.state === 'working').toSorted(byTitle),
-    rest: live
-      .filter(
-        (row) => !isWaiting(row.session.state) && !isFailed(row.session) && row.session.state !== 'working',
-      )
-      .toSorted(byTitle),
+    rest: live.filter((row) => !waits(row) && row.session.state !== 'working').toSorted(byTitle),
     offline,
   }
 }

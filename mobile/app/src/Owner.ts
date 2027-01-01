@@ -515,6 +515,31 @@ export class DismissAsk extends Command.Service<DismissAsk>()('attn/DismissAsk',
   )
 }
 
+export class SettleTurn extends Command.Service<SettleTurn>()('attn/SettleTurn', {
+  args: { pairingId: Schema.String, sessionId: Schema.String },
+  success: OwnerMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return (open) => {
+        const failed = (message: string) => OwnerMessage.FailedSettle({ ...open, message })
+        return phone.request(open.pairingId, { cmd: 'session_settle', session_id: open.sessionId }).pipe(
+          Effect.match({
+            onSuccess: (reply) =>
+              reply.event !== 'session_settle_result'
+                ? failed(replyFailure(reply.event))
+                : reply.error
+                  ? failed(reply.error)
+                  : OwnerMessage.SucceededSettle(open),
+            onFailure: ({ message }) => failed(message),
+          }),
+        )
+      }
+    }),
+  )
+}
+
 export class FetchHarnessLogo extends Command.Service<FetchHarnessLogo>()('attn/FetchHarnessLogo', {
   args: { pairingId: Schema.String, hash: Schema.String },
   success: OwnerMessage,
@@ -976,6 +1001,7 @@ type AppCommand =
   | ReturnType<typeof LoadImage.make>
   | ReturnType<typeof SendAnswer.make>
   | ReturnType<typeof DismissAsk.make>
+  | ReturnType<typeof SettleTurn.make>
   | ReturnType<typeof EndWait.make>
   | ReturnType<typeof FetchHarnessLogo.make>
   | ReturnType<typeof LookUp.make>
@@ -1000,6 +1026,7 @@ const newHome = (pairing: Pairing): Home => ({
   crewBetweenSessions: [],
   forBots: [],
   board: false,
+  queueHoldsAsks: false,
   listed: false,
   asks: [],
   garden: null,
@@ -1341,6 +1368,7 @@ const forgotten = (model: OwnerModel, pairingId: string) => {
     sessionFiles: withoutPrefix(model.sessionFiles, composerKey({ pairingId, sessionId: '' })),
     drafts: withoutPrefix(model.drafts, askKey(pairingId, '')),
     answering: withoutPrefix(model.answering, askKey(pairingId, '')),
+    settling: withoutPrefix(model.settling, composerKey({ pairingId, sessionId: '' })),
   }
 }
 
@@ -1996,6 +2024,7 @@ const linkMessage = (pairingId: string, event: LinkEvent): OwnerMessage | null =
         crewBetweenSessions: event.crewBetweenSessions.map(fromHomeGatewayCrewMemberBetweenSessions),
         forBots: event.forBots.map(fromHomeGatewaySession),
         board: event.board,
+        queueHoldsAsks: event.queueHoldsAsks,
       })
     case 'Asks':
       return OwnerMessage.ReceivedAsks({ pairingId, asks: event.asks.map(fromHomeGatewayAsk) })
@@ -2125,6 +2154,7 @@ export const initialModel: OwnerModel = {
   pendingDiscards: {},
   drafts: {},
   answering: {},
+  settling: {},
   images: {},
   logos: {},
   logosAsked: {},
@@ -2402,7 +2432,10 @@ export const Owner = Native.component({
       $.evolve({
         homes: (homes) => updateHome(homes, pairingId, (home) => ({ ...home, pushPrefs })),
       }),
-    ReceivedSessions: ($, { pairingId, sessions, crewBetweenSessions = [], forBots = [], board = false }) => {
+    ReceivedSessions: (
+      $,
+      { pairingId, sessions, crewBetweenSessions = [], forBots = [], board = false, queueHoldsAsks = false },
+    ) => {
       const homes = updateHome($.model.homes, pairingId, (home) => ({
         ...home,
         status: 'online',
@@ -2412,6 +2445,7 @@ export const Owner = Native.component({
         crewBetweenSessions,
         forBots,
         board,
+        queueHoldsAsks,
         listed: true,
       }))
       const synced = markPushSync($.model.pushSync, pairingId, 'sessions')
@@ -2661,6 +2695,23 @@ export const Owner = Native.component({
     },
     FailedDismissAsk: ($, { pairingId, askId, message }) =>
       withFailure($.model, askKey(pairingId, askId), `Not dismissed: ${message}`),
+    PressedSettle: ($, open) => {
+      const key = composerKey(open)
+      return $.model.settling[key]?.status === 'sending'
+        ? $.model
+        : $.evolve({ settling: (settling) => ({ ...settling, [key]: { status: 'sending' } }) }).run(
+            SettleTurn.make({ pairingId: open.pairingId, sessionId: open.sessionId }),
+          )
+    },
+    SucceededSettle: ($, open) =>
+      $.evolve({ settling: (settling) => withKey(settling, composerKey(open), null) }),
+    FailedSettle: ($, { message, ...open }) =>
+      $.evolve({
+        settling: (settling) => ({
+          ...settling,
+          [composerKey(open)]: { status: 'failed', message: `Not settled: ${message}` },
+        }),
+      }),
     OpenedAttachSheet: ($, { target }) => {
       const home = $.model.homes.find((candidate) => candidate.pairing.id === target.pairingId)
       if (!home || home.api < homeAttachmentsApi) return $.model

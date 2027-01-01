@@ -9,7 +9,7 @@ use attn_rt::gojson;
 use serde::Serialize;
 use serde_json::Value;
 
-pub const API_VERSION: i64 = 64;
+pub const API_VERSION: i64 = 65;
 pub const OLDEST_API_VERSION: i64 = 10;
 
 pub type HomeGatewayActionOutcome = String;
@@ -1535,6 +1535,17 @@ gojson::from_json! {
     }
 
     #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayNeedsYou {
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        pub asks: Vec<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub priority: Option<bool>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub settles: Option<bool>,
+        pub since: Time,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
     pub struct HomeGatewayNotebookEntry {
         #[serde(skip_serializing_if = "Option::is_none")]
         pub changed_at: Option<Time>,
@@ -2058,6 +2069,8 @@ gojson::from_json! {
         pub last_line_at: Option<Time>,
         #[serde(skip_serializing_if = "Option::is_none")]
         pub launch: Option<HomeGatewayLaunch>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub needs_you: Option<HomeGatewayNeedsYou>,
         pub offline: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
         pub pick_failure: Option<HomeGatewayChatFailureKind>,
@@ -2107,6 +2120,21 @@ gojson::from_json! {
     }
 
     #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewaySessionSettle {
+        pub cmd: String,
+        pub request_id: String,
+        pub session_id: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewaySessionSettleResult {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub error: Option<String>,
+        pub event: String,
+        pub request_id: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
     pub struct HomeGatewaySessions {
         #[serde(skip_serializing_if = "Option::is_none")]
         pub board: Option<bool>,
@@ -2115,6 +2143,8 @@ gojson::from_json! {
         pub event: String,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         pub for_bots: Vec<HomeGatewaySession>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub queue_holds_asks: Option<bool>,
         pub sessions: Vec<HomeGatewaySession>,
     }
 
@@ -2528,6 +2558,7 @@ gojson::to_json!(HomeGatewayModuleRun);
 gojson::to_json!(HomeGatewayModuleScreen);
 gojson::to_json!(HomeGatewayModuleSources);
 gojson::to_json!(HomeGatewayModuleWrite);
+gojson::to_json!(HomeGatewayNeedsYou);
 gojson::to_json!(HomeGatewayNotebookEntry);
 gojson::to_json!(HomeGatewayNotebookFolder);
 gojson::to_json!(HomeGatewayNotebookNotes);
@@ -2585,6 +2616,8 @@ gojson::to_json!(HomeGatewaySession);
 gojson::to_json!(HomeGatewaySessionFile);
 gojson::to_json!(HomeGatewaySessionFiles);
 gojson::to_json!(HomeGatewaySessionFilesResult);
+gojson::to_json!(HomeGatewaySessionSettle);
+gojson::to_json!(HomeGatewaySessionSettleResult);
 gojson::to_json!(HomeGatewaySessions);
 gojson::to_json!(HomeGatewaySessionsClosed);
 gojson::to_json!(HomeGatewaySessionsClosedResult);
@@ -3909,6 +3942,28 @@ impl HomeGatewaySessionFilesResult {
         HomeGatewaySessionFilesResult {
             event: HomeGatewaySessionFilesResult::EVENT.into(),
             ..HomeGatewaySessionFilesResult::default()
+        }
+    }
+}
+
+impl HomeGatewaySessionSettle {
+    pub const CMD: &'static str = "session_settle";
+
+    pub fn new() -> HomeGatewaySessionSettle {
+        HomeGatewaySessionSettle {
+            cmd: HomeGatewaySessionSettle::CMD.into(),
+            ..HomeGatewaySessionSettle::default()
+        }
+    }
+}
+
+impl HomeGatewaySessionSettleResult {
+    pub const EVENT: &'static str = "session_settle_result";
+
+    pub fn new() -> HomeGatewaySessionSettleResult {
+        HomeGatewaySessionSettleResult {
+            event: HomeGatewaySessionSettleResult::EVENT.into(),
+            ..HomeGatewaySessionSettleResult::default()
         }
     }
 }

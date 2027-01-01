@@ -4,15 +4,13 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use attn_foundation::command::HandlerError;
-use attn_foundation::setting::{
-    MODULES_ENABLED, QUEUE_CREW_ENABLED, QUEUE_MODE_ENABLED, WHATS_NEW_DISMISSED,
-};
+use attn_foundation::setting::{MODULES_ENABLED, WHATS_NEW_DISMISSED};
 use attn_links::homegateway::*;
 use attn_modules::modules::RESERVED_NAME;
 use attn_protocol::go_values::CLIENT_KIND_NATIVE_APP;
 use attn_protocol::*;
+use attn_rt::golang::rfc3339_nano;
 use attn_rt::golang::text::to_lower;
-use attn_rt::golang::{parse_rfc3339, rfc3339_nano};
 use serde::Serialize;
 use serde_json::Value;
 use uuid::Uuid;
@@ -200,29 +198,6 @@ impl CardCall {
         }
     }
 
-    fn is_snoozed(&self, session: &Session) -> bool {
-        let until = session.turn_snoozed_until.as_deref().unwrap_or_default();
-        parse_rfc3339(until).is_some_and(|until| until > self.d.clock.now())
-    }
-
-    /// Whether the session can be settled, and whether it can be snoozed.
-    fn queue_actions(&self, session: &Session) -> (bool, bool) {
-        if self.is_snoozed(session) {
-            return (false, false);
-        }
-        let automations = session.automations_queue == Some(true);
-        let member = session.crew_member.as_deref().unwrap_or_default();
-        let queued = self.d.on(&QUEUE_MODE_ENABLED)
-            && session.command_terminal != Some(true)
-            && !automations
-            && !(session.bot.is_some() && self.d.bots_on())
-            && (member.is_empty() || self.d.on(&QUEUE_CREW_ENABLED));
-        let finished = session.attention.as_ref();
-        let finished = finished.is_some_and(|attention| attention.verdict == "finished");
-        let owes = session.turn_owed == Some(true) || finished;
-        (owes && (queued || automations), queued)
-    }
-
     async fn member(&self) -> Said<String> {
         let id = self.needs("member", "the crew member's id")?;
         let crew = self.d.crew_for_profile(&self.profile).await;
@@ -319,7 +294,7 @@ impl CardCall {
                 })
             }
             "session.settle" => {
-                if !self.queue_actions(&session).0 {
+                if !self.d.queue_actions(&session).settle {
                     return Err(format!("{name} owes no turn to settle").into());
                 }
                 said(&SettleTurnMessage {
@@ -329,7 +304,7 @@ impl CardCall {
                 })
             }
             "session.snooze" => {
-                if !self.queue_actions(&session).1 {
+                if !self.d.queue_actions(&session).snooze {
                     return Err(format!("snoozing {name} needs the attention queue flow, and an agent that is not snoozed").into());
                 }
                 let until = self.until()?;
@@ -341,7 +316,7 @@ impl CardCall {
                 })
             }
             "session.unsnooze" => {
-                if !self.is_snoozed(&session) {
+                if !self.d.is_snoozed(&session) {
                     return Err(format!("{name} is not snoozed").into());
                 }
                 said(&WakeTurnMessage {

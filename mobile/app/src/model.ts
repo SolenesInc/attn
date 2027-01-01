@@ -272,6 +272,9 @@ export type HomeChatDraft = typeof HomeChatDraft.Type
 export const OpenSession = Schema.Struct({ pairingId: Schema.String, sessionId: Schema.String })
 export type OpenSession = typeof OpenSession.Type
 
+/** Where the user stood in the queue when an answer or a settle went out. */
+export const LeavingPlace = Schema.Struct({ place: Schema.String, places: Schema.Array(Schema.String) })
+
 export const TappedSession = Schema.Struct({
   ...OpenSession.fields,
   call: Schema.optional(Schema.String),
@@ -586,6 +589,8 @@ export const OwnerModel = Schema.Struct({
   pendingDiscards: Schema.Record(Schema.String, Schema.Record(Schema.String, PendingDiscard)),
   drafts: Schema.Record(Schema.String, Draft),
   answering: Schema.Record(Schema.String, AnswerState),
+  /** The agents that the user settles, by `composerKey`. */
+  settling: Schema.Record(Schema.String, AnswerState),
   images: Schema.Record(Schema.String, ImageState),
   logos: Schema.Record(Schema.String, Schema.String),
   logosAsked: Schema.Record(Schema.String, Schema.Array(Schema.String)),
@@ -697,6 +702,7 @@ const ownerCases = {
     crewBetweenSessions: Schema.optionalKey(Schema.Array(CrewMemberBetweenSessions)),
     forBots: Schema.optionalKey(Schema.Array(QueueSession)),
     board: Schema.optionalKey(Schema.Boolean),
+    queueHoldsAsks: Schema.optionalKey(Schema.Boolean),
   },
   ReceivedAsks: { pairingId: Schema.String, asks: Schema.Array(PhoneAsk) },
   ReceivedGarden: { pairingId: Schema.String, seeds: Schema.Array(GardenSeed) },
@@ -788,6 +794,9 @@ const ownerCases = {
   PressedDismiss: Asked,
   SucceededDismissAsk: { pairingId: Schema.String, askId: Schema.String },
   FailedDismissAsk: { pairingId: Schema.String, askId: Schema.String, message: Schema.String },
+  PressedSettle: Sessioned,
+  SucceededSettle: Sessioned,
+  FailedSettle: { ...Sessioned, message: Schema.String },
   SucceededLoadImage: { key: Schema.String, url: Schema.String, still: Schema.String },
   FailedLoadImage: { key: Schema.String, message: Schema.String, retry: Schema.Boolean },
   SawAgentLogos: { pairingId: Schema.String, hashes: Schema.Array(Schema.String) },
@@ -992,6 +1001,7 @@ const screenCases = {
   ChangedOwner: {},
   PressedAsk: Asked,
   PressedSession: { ...Sessioned, ask: Schema.optionalKey(Schema.String) },
+  PressedTrackStop: { ...Sessioned, askId: Schema.NullOr(Schema.String) },
   PressedNotifications: { pairingId: Schema.String },
   PressedSeed: Seeded,
   PressedFile: FileNamed.fields,

@@ -7,6 +7,7 @@ import { activePushBell, sessionOf, type Home } from 'attn-phone-core/queue'
 import { fileUnderTap } from 'attn-phone-core/sessionFiles'
 import { terminalKeys, type TerminalKey } from 'attn-phone-core/terminal/keys'
 import { Effect, Schema } from 'effect'
+import { SettleButton, UnderHeader } from './AgentTrack'
 import { BellLocal, BellPanel, bellAfter, bellButtonText, bellSaid, closedBell } from './Bell'
 import { ChatScreen } from './chat/ChatScreen'
 import { AppMessage, TappedSession, isOwnerMessage, type OpenSession, type OwnerModel } from './model'
@@ -113,7 +114,7 @@ const SessionBody = (h: H, owner: OwnerModel, open: OpenSession, local: SessionL
   const connecting = home?.status === 'connecting' && session?.offline === false
   const header = (
     title: ReturnType<typeof Main> | null,
-    ...trailing: ReadonlyArray<ReturnType<typeof QuietButton> | null>
+    ...trailing: ReadonlyArray<ReturnType<typeof QuietButton | typeof SettleButton>>
   ) =>
     h.view
       .style({
@@ -189,7 +190,9 @@ const SessionBody = (h: H, owner: OwnerModel, open: OpenSession, local: SessionL
           ),
           QuietButton(h, palette, 'Files', AppMessage.PressedSessionFiles(open)),
           bellButton,
+          SettleButton(h, home, session),
         ),
+        UnderHeader(h, owner, home, session),
         supportsBell && local.bellOpen ? BellPanel(h, palette, open, home, bell, local, owner) : null,
         terminal,
         live || connecting
@@ -208,46 +211,52 @@ const SessionBody = (h: H, owner: OwnerModel, open: OpenSession, local: SessionL
               .style({ fontSize: 13, color: palette.error, paddingHorizontal: 12, paddingTop: 6 })
               .children(composer.note)
           : null,
-        h.view.style({ flexDirection: 'row', alignItems: 'flex-end', gap: 8, padding: 8 }).children(
-          h.input
-            .value(composer.text)
-            .placeholder('Reply to the agent…')
-            .prop('multiline', true)
-            .prop('accessibilityLabel', 'Reply to the agent')
-            .prop('placeholderTextColor', palette.muted)
-            .style({
-              flex: 1,
-              maxHeight: 120,
-              borderWidth: 1,
-              borderColor: palette.line,
-              borderRadius: 12,
-              paddingHorizontal: 12,
-              paddingVertical: 8,
-              fontSize: 15,
-              color: palette.text,
-              backgroundColor: palette.surface,
+        h.view
+          .key('reply')
+          .style({ flexDirection: 'row', alignItems: 'flex-end', gap: 8, padding: 8 })
+          .children(
+            h.input
+              .value(composer.text)
+              .placeholder('Reply to the agent…')
+              .prop('multiline', true)
+              .prop('accessibilityLabel', 'Reply to the agent')
+              .prop('placeholderTextColor', palette.muted)
+              .style({
+                flex: 1,
+                maxHeight: 120,
+                borderWidth: 1,
+                borderColor: palette.line,
+                borderRadius: 12,
+                paddingHorizontal: 12,
+                paddingVertical: 8,
+                fontSize: 15,
+                color: palette.text,
+                backgroundColor: palette.surface,
+              })
+              .on('input', ({ value }) => AppMessage.ChangedComposer({ ...open, value })),
+            Pressable(h, {
+              onPress: AppMessage.SubmittedComposer(open),
+              props: {
+                disabled: composer.sending || !(live && showsTerminal),
+                pressedStyle: { opacity: 0.7 },
+              },
             })
-            .on('input', ({ value }) => AppMessage.ChangedComposer({ ...open, value })),
-          Pressable(h, {
-            onPress: AppMessage.SubmittedComposer(open),
-            props: { disabled: composer.sending || !(live && showsTerminal), pressedStyle: { opacity: 0.7 } },
-          })
-            .prop('accessibilityRole', 'button')
-            .prop('accessibilityLabel', composer.sending ? 'Sending…' : 'Send')
-            .prop('accessibilityState', { disabled: composer.sending || !(live && showsTerminal) })
-            .style({
-              backgroundColor: palette.accent,
-              opacity: composer.sending || !(live && showsTerminal) ? 0.5 : 1,
-              borderRadius: 12,
-              paddingVertical: 10,
-              paddingHorizontal: 16,
-            })
-            .children(
-              h.text
-                .style({ color: 'white', fontSize: 15, fontWeight: '600' })
-                .children(composer.sending ? 'Sending…' : 'Send'),
-            ),
-        ),
+              .prop('accessibilityRole', 'button')
+              .prop('accessibilityLabel', composer.sending ? 'Sending…' : 'Send')
+              .prop('accessibilityState', { disabled: composer.sending || !(live && showsTerminal) })
+              .style({
+                backgroundColor: palette.accent,
+                opacity: composer.sending || !(live && showsTerminal) ? 0.5 : 1,
+                borderRadius: 12,
+                paddingVertical: 10,
+                paddingHorizontal: 16,
+              })
+              .children(
+                h.text
+                  .style({ color: 'white', fontSize: 15, fontWeight: '600' })
+                  .children(composer.sending ? 'Sending…' : 'Send'),
+              ),
+          ),
       ),
   })
 }

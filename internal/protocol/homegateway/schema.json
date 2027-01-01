@@ -3541,6 +3541,30 @@
     ],
     "type": "object"
   },
+  "HomeGatewayNeedsYou": {
+    "properties": {
+      "asks": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "priority": {
+        "type": "boolean"
+      },
+      "settles": {
+        "type": "boolean"
+      },
+      "since": {
+        "format": "date-time",
+        "type": "string"
+      }
+    },
+    "required": [
+      "since"
+    ],
+    "type": "object"
+  },
   "HomeGatewayNotebookEntry": {
     "properties": {
       "changed_at": {
@@ -5018,6 +5042,9 @@
       "launch": {
         "$ref": "HomeGatewayLaunch.json"
       },
+      "needs_you": {
+        "$ref": "HomeGatewayNeedsYou.json"
+      },
       "offline": {
         "type": "boolean"
       },
@@ -5160,6 +5187,45 @@
     ],
     "type": "string"
   },
+  "HomeGatewaySessionSettle": {
+    "properties": {
+      "cmd": {
+        "const": "session_settle",
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "session_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "session_id"
+    ],
+    "type": "object"
+  },
+  "HomeGatewaySessionSettleResult": {
+    "properties": {
+      "error": {
+        "type": "string"
+      },
+      "event": {
+        "const": "session_settle_result",
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "event",
+      "request_id"
+    ],
+    "type": "object"
+  },
   "HomeGatewaySessionState": {
     "enum": [
       "working",
@@ -5193,6 +5259,9 @@
           "$ref": "HomeGatewaySession.json"
         },
         "type": "array"
+      },
+      "queue_holds_asks": {
+        "type": "boolean"
       },
       "sessions": {
         "items": {

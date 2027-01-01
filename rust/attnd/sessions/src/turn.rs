@@ -203,7 +203,7 @@ impl Daemon {
         .await;
     }
 
-    async fn settle_turn_of(self: &Arc<Self>, session: &str) -> Result<(), HandlerError> {
+    pub async fn settle_turn_of(self: &Arc<Self>, session: &str) -> Result<(), HandlerError> {
         let (closes, closed) = self.settle_closes_finished(session).await;
         if closes {
             return closed;

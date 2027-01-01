@@ -2130,6 +2130,20 @@ type HomeGatewayModuleWrite struct {
 	Value interface{} `json:"value,omitempty,omitzero"`
 }
 
+type HomeGatewayNeedsYou struct {
+	// Asks corresponds to the JSON schema field "asks".
+	Asks []string `json:"asks,omitempty,omitzero"`
+
+	// Priority corresponds to the JSON schema field "priority".
+	Priority *bool `json:"priority,omitempty,omitzero"`
+
+	// Settles corresponds to the JSON schema field "settles".
+	Settles *bool `json:"settles,omitempty,omitzero"`
+
+	// Since corresponds to the JSON schema field "since".
+	Since time.Time `json:"since"`
+}
+
 type HomeGatewayNotebookEntry struct {
 	// ChangedAt corresponds to the JSON schema field "changed_at".
 	ChangedAt *time.Time `json:"changed_at,omitempty,omitzero"`
@@ -3023,6 +3037,9 @@ type HomeGatewaySession struct {
 	// Launch corresponds to the JSON schema field "launch".
 	Launch *HomeGatewayLaunch `json:"launch,omitempty,omitzero"`
 
+	// NeedsYou corresponds to the JSON schema field "needs_you".
+	NeedsYou *HomeGatewayNeedsYou `json:"needs_you,omitempty,omitzero"`
+
 	// Offline corresponds to the JSON schema field "offline".
 	Offline bool `json:"offline"`
 
@@ -3115,6 +3132,28 @@ const HomeGatewaySessionKindChat HomeGatewaySessionKind = "chat"
 const HomeGatewaySessionKindTerminal HomeGatewaySessionKind = "terminal"
 const HomeGatewaySessionKindUnknown HomeGatewaySessionKind = "unknown"
 
+type HomeGatewaySessionSettle struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID string `json:"session_id"`
+}
+
+type HomeGatewaySessionSettleResult struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
 type HomeGatewaySessionState string
 
 const HomeGatewaySessionStateIdle HomeGatewaySessionState = "idle"
@@ -3139,6 +3178,9 @@ type HomeGatewaySessions struct {
 
 	// ForBots corresponds to the JSON schema field "for_bots".
 	ForBots []HomeGatewaySession `json:"for_bots,omitempty,omitzero"`
+
+	// QueueHoldsAsks corresponds to the JSON schema field "queue_holds_asks".
+	QueueHoldsAsks *bool `json:"queue_holds_asks,omitempty,omitzero"`
 
 	// Sessions corresponds to the JSON schema field "sessions".
 	Sessions []HomeGatewaySession `json:"sessions"`

@@ -1,4 +1,15 @@
 import * as Native from '@effect/ui-native/Native'
+import {
+  markOf,
+  placesWaiting,
+  queuePlaces,
+  queuedSessions,
+  stopAt,
+  type AgentPlace,
+  type AskPlace,
+  type QueuePlace,
+} from 'attn-phone-core/agentQueue'
+import { plainInline } from 'attn-phone-core/asks/markdown'
 import { waitSections } from 'attn-phone-core/garden/wait'
 import {
   buildQueue,
@@ -11,12 +22,13 @@ import {
   type SessionRow,
 } from 'attn-phone-core/queue'
 import { Schema } from 'effect'
+import { AgentMark, Dot, Shape, colorOf } from './AgentTrack'
 import { AskEntry } from './AskScreen'
 import { BotEntry } from './Bots'
 import { EndedWaitEntry, OpenWaitEntry } from './GardenScreen'
 import { AppMessage, isOwnerMessage, type CrewStart, type Forget, type OwnerModel } from './model'
 import type { Reference } from './Reference'
-import { Owner, askRows } from './Owner'
+import { Owner, askRowOf, askRows } from './Owner'
 import { UnsentComments } from './CommentBar'
 import { ListPlace, listNavigationOf, opensBeside } from './routes'
 import { Page, PairHint, PushNotes, pageScroll, paletteOf } from './Page'
@@ -37,6 +49,7 @@ import {
   waitedFor,
   where,
   type H,
+  type ChatPalette,
   type Palette,
 } from './ui'
 
@@ -202,6 +215,148 @@ const SessionEntry = (
   )
 }
 
+const AgentMarks = (h: H, palette: ChatPalette, { row, asks }: AgentPlace) => {
+  const isApproval = row.session.state === 'needs_approval'
+  return h.view
+    .prop('testID', 'queue-marks')
+    .style({ flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 9 })
+    .children(
+      ...asks.map((ask) => {
+        const mark = markOf(ask)
+        return Dot(h, colorOf(palette, mark), mark)
+          .key(ask.id)
+          .prop('accessible', true)
+          .prop('accessibilityLabel', plainInline(ask.subject))
+      }),
+      isApproval
+        ? Dot(h, palette.approvalFill).key('agent')
+        : row.session.turnOwed && asks.length > 0
+          ? h.view
+              .key('agent')
+              .style({ width: 7, height: 7, borderRadius: 3.5, borderWidth: 1.2, borderColor: palette.muted })
+          : null,
+    )
+}
+
+const PlaceRow = (
+  h: H,
+  palette: ChatPalette,
+  key: string,
+  press: AppMessage,
+  isOpen: boolean,
+  sign: ReturnType<typeof AgentMark>,
+  title: ReturnType<typeof Title> | ReturnType<typeof MarkedTitle>,
+  under: ReadonlyArray<ReturnType<typeof Icon> | string>,
+  age: string,
+  marks: ReturnType<typeof AgentMarks> | null,
+  unnamed: Reference | null = null,
+) =>
+  Row(h, palette, key, press, 'queue-place', isOpen, unnamed).children(
+    sign,
+    Main(h).children(
+      title,
+      h.view
+        .style({ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 })
+        .children(
+          ...under.map((part) =>
+            typeof part === 'string'
+              ? h.text
+                  .prop('numberOfLines', 1)
+                  .style({ flexShrink: 1, fontSize: 13, color: palette.muted })
+                  .children(part)
+              : part,
+          ),
+        ),
+    ),
+    h.view
+      .style({ alignItems: 'flex-end', gap: 7 })
+      .children(
+        h.text.style({ fontSize: 12, color: palette.muted, fontVariant: ['tabular-nums'] }).children(age),
+        marks,
+      ),
+    Icon(h, 'chevron', 16, palette.muted),
+  )
+
+const AgentEntry = (h: H, palette: ChatPalette, owner: OwnerModel, place: AgentPlace, list: ListPlace) => {
+  const { row, needs } = place
+  const { session, pairing, live } = row
+  const stop = stopAt(place)
+  const openAgent = AppMessage.PressedSession({ pairingId: pairing.id, sessionId: session.id })
+  const press =
+    stop.askId === null
+      ? openAgent
+      : askRowOf(owner, pairing.id, stop.askId)?.botChat
+        ? AppMessage.PressedSession({ pairingId: pairing.id, sessionId: session.id, ask: stop.askId })
+        : AppMessage.PressedAsk({ pairingId: pairing.id, askId: stop.askId })
+  const isOpen =
+    opensBeside(openAgent, list) ||
+    place.asks.some((ask) =>
+      opensBeside(AppMessage.PressedAsk({ pairingId: pairing.id, askId: ask.id }), list),
+    )
+  const ground = isOpen ? palette.line : palette.surface
+  const state =
+    session.launch !== null
+      ? launchText(session.launch)
+      : session.state === 'waiting' || session.state === 'idle'
+        ? null
+        : stateLabel[session.state]
+  return PlaceRow(
+    h,
+    palette,
+    place.key,
+    press,
+    isOpen,
+    AgentMark(h, palette, owner, session, live, 24, ground),
+    MarkedTitle(
+      h,
+      palette,
+      roleMarkOf(session),
+      live,
+      Title(
+        h,
+        palette,
+        live ? palette.text : palette.offline,
+        session.crewMemberName ?? (session.title || session.id),
+        session.chief,
+      ),
+    ),
+    [
+      Icon(h, session.kind === 'chat' ? 'chat' : 'execute', 13, palette.muted),
+      [live ? state : null, chatWhere(pairing, session, owner.homes.length)].filter(Boolean).join(' · '),
+    ],
+    waitedFor(needs.since, owner.now),
+    AgentMarks(h, palette, place),
+    unnamedSession(row),
+  )
+}
+
+const LoneAskEntry = (h: H, palette: ChatPalette, owner: OwnerModel, place: AskPlace, list: ListPlace) => {
+  const { ask, pairing } = place
+  const press = AppMessage.PressedAsk({ pairingId: pairing.id, askId: ask.id })
+  const mark = markOf(ask)
+  return PlaceRow(
+    h,
+    palette,
+    place.key,
+    press,
+    opensBeside(press, list),
+    h.view
+      .style({ width: 24, height: 24, alignItems: 'center', justifyContent: 'center' })
+      .children(Shape(h, mark, 10).style({ backgroundColor: colorOf(palette, mark) })),
+    Title(h, palette, palette.text, plainInline(ask.subject), false),
+    [['no agent', ask.seedTitle ?? ask.routine].filter(Boolean).join(' · ')],
+    waitedFor(ask.createdAt, owner.now),
+    null,
+  )
+}
+
+const PlaceEntry = (h: H, owner: OwnerModel, place: QueuePlace, list: ListPlace) => {
+  const palette = owner.dark ? chatDark : chatLight
+  return place.kind === 'agent'
+    ? AgentEntry(h, palette, owner, place, list)
+    : LoneAskEntry(h, palette, owner, place, list)
+}
+
 const BetweenSessionsEntry = (
   h: H,
   palette: Palette,
@@ -273,15 +428,20 @@ const waitsOf = (owner: OwnerModel) =>
     owner.now,
   )
 
+/** The homes whose asks are a list of their own, because their queue does not hold them. */
+const listingAsks = (owner: OwnerModel) => owner.homes.filter((home) => !home.queueHoldsAsks)
+
 const QueueBody = (h: H, owner: OwnerModel, palette: Palette, place: ListPlace) => {
   if (!owner.loaded) return h.view
   if (owner.homes.length === 0) return PairHint(h, owner, palette)
-  const queue = buildQueue(owner.homes)
-  const asks = askRows(owner.homes)
+  const places = queuePlaces(owner.homes)
+  const queue = buildQueue(owner.homes, queuedSessions(places))
+  const asks = askRows(listingAsks(owner))
   const waits = waitsOf(owner)
   const sessions = (rows: ReadonlyArray<SessionRow>) =>
     rows.map((row) => SessionEntry(h, owner, palette, row, place))
   const entries =
+    places.length +
     queue.bots.length +
     queue.crew.length +
     asks.length +
@@ -294,6 +454,12 @@ const QueueBody = (h: H, owner: OwnerModel, palette: Palette, place: ListPlace) 
   const nothing = entries === 0 && owner.homes.every((home) => home.listed)
   return h.view.children(
     nothing ? Empty(h, palette, 'No agents yet.') : null,
+    Section(
+      h,
+      palette,
+      'Queue',
+      places.map((held) => PlaceEntry(h, owner, held, place)),
+    ),
     Section(
       h,
       palette,
@@ -351,8 +517,10 @@ const QueueBody = (h: H, owner: OwnerModel, palette: Palette, place: ListPlace) 
   )
 }
 
-const waitingCount = (owner: OwnerModel) =>
-  waitingAgents(buildQueue(owner.homes)) + askRows(owner.homes).length
+const waitingCount = (owner: OwnerModel) => {
+  const homes = listingAsks(owner)
+  return placesWaiting(queuePlaces(owner.homes)) + waitingAgents(buildQueue(homes)) + askRows(homes).length
+}
 
 export const Queue = Native.component({
   name: 'Queue',

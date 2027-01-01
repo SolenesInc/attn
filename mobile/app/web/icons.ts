@@ -97,6 +97,7 @@ const macChatIcons = {
   failed: 'FAILED',
   stopped: 'STOP',
   background: 'BACKGROUND',
+  chat: 'MESSAGE',
 }
 
 export const chatIconSources = (): Record<string, string> => {

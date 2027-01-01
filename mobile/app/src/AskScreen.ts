@@ -1,6 +1,7 @@
 import { Image, Pressable } from '@effect/ui-native/kit'
 import * as Native from '@effect/ui-native/Native'
 import * as Command from '@effect/ui/Command'
+import { afterAsk, holderOf, leavingAsk, openBesides, trackOf } from 'attn-phone-core/agentQueue'
 import {
   activeAskAttachments,
   activeQuestions,
@@ -42,8 +43,17 @@ import {
   type MarkdownContext,
   type NumberCommand,
 } from './Markdown'
+import { AskTop, MoreWaiting, goTo } from './AgentTrack'
 import { mentionsShown, wordsShown } from './mentions'
-import { AppMessage, Copied, Zoom, isOwnerMessage, type GalleryPicture, type OwnerModel } from './model'
+import {
+  AppMessage,
+  Copied,
+  LeavingPlace,
+  Zoom,
+  isOwnerMessage,
+  type GalleryPicture,
+  type OwnerModel,
+} from './model'
 import { PlainId } from './Reference'
 import { Owner, answeringOf, askMarkdowns, askRowOf, draftOf, imageKey, unsentIn } from './Owner'
 import {
@@ -87,6 +97,7 @@ import {
   Row,
   Side,
   Title,
+  readable,
   waitedFor,
   where,
   type H,
@@ -794,7 +805,7 @@ export const AskScreen = (
   open: OpenAsk,
   now: number,
   age: (since: number, now: number) => string,
-  shows: 'whole ask' | 'questions' | 'card' = 'whole ask',
+  shows: 'whole ask' | 'over its send' | 'questions' | 'card' = 'whole ask',
 ) => {
   const row = open.row
   if (!row) {
@@ -915,7 +926,7 @@ export const AskScreen = (
               color: palette.text,
             })
             .children(...InlineMarkdown(h, context, ask.subject, { fontSize: subjectSize })),
-      shows === 'whole ask'
+      shows === 'whole ask' || shows === 'over its send'
         ? Muted(h, palette, '').children(asker, ` · ${where(row.pairing)} · ${age(ask.createdAt, now)}`)
         : null,
       ask.stranded && !ask.reply
@@ -976,7 +987,9 @@ export const AskScreen = (
                   )
                 : null,
               open.attachError ? Alert(h, palette, open.attachError).key('attach-error') : null,
-              open.error ? Alert(h, palette, open.error).key('send-error') : null,
+              open.error && shows !== 'over its send'
+                ? Alert(h, palette, open.error).key('send-error')
+                : null,
               row.live ? null : Muted(h, palette, `${row.pairing.homeName} is not connected.`),
               !open.sending && recommendedAnswers(ask, open.draft).length > 1
                 ? QuietButton(
@@ -986,7 +999,7 @@ export const AskScreen = (
                     AppMessage.PressedAcceptRecommended(asked),
                   ).prop('testID', 'ask-accept-recommended')
                 : null,
-              shows === 'questions' || brief ? null : AskSend(h, palette, open),
+              shows === 'questions' || shows === 'over its send' || brief ? null : AskSend(h, palette, open),
             ),
     )
 }
@@ -1031,6 +1044,35 @@ export const AskSend = (h: H, palette: Palette, open: OpenAsk) => {
         .prop('testID', 'ask-send'),
     ),
   )
+}
+
+/** The foot of an ask's page where the home's queue holds the asks. */
+const SendFoot = (h: H, palette: Palette, open: OpenAsk, others: number) => {
+  const send = AskSend(h, palette, open)
+  return send === null
+    ? null
+    : h.view
+        .key('ask-foot')
+        .style({
+          borderTopWidth: 1,
+          borderTopColor: palette.line,
+          backgroundColor: palette.page,
+          paddingHorizontal: 16,
+          paddingVertical: 10,
+        })
+        .children(
+          h.view
+            .style({ ...readable, gap: 8 })
+            .children(
+              open.error ? Alert(h, palette, open.error) : null,
+              h.view
+                .style({ flexDirection: 'row', alignItems: 'center', gap: 12 })
+                .children(
+                  h.view.style({ flex: 1, minWidth: 0 }).children(MoreWaiting(h, palette, others)),
+                  send.style({ flexShrink: 0, minWidth: 130, maxWidth: '65%' }),
+                ),
+            ),
+        )
 }
 
 const imageShown = (owner: OwnerModel, asked: Asked, src: string): ImageShown => {
@@ -1142,6 +1184,7 @@ export const Ask = Native.component({
     zoom: Schema.NullOr(Zoom),
     zoomWidth: Schema.NullOr(Schema.Finite),
     sending: Schema.Boolean,
+    leaving: Schema.NullOr(LeavingPlace),
   }),
   message: AppMessage,
   reads: {
@@ -1167,6 +1210,7 @@ export const Ask = Native.component({
       zoom: null,
       zoomWidth: null,
       sending: false,
+      leaving: null,
     }).run(mounted),
   update: ($, message) => {
     const zoom = zoomAfter(message)
@@ -1177,6 +1221,14 @@ export const Ask = Native.component({
     const row = askRowOf(owner, asked.pairingId, asked.askId)
     const botChat = asked.place === 'page' && row?.ask.reply === null ? row.botChat : null
     if ($.model.openedChat) return $.model
+    const sendingNow = () => {
+      const sending = answeringOf(owner, key)?.status === 'sending'
+      const home = owner.homes.find(({ pairing }) => pairing.id === asked.pairingId)
+      return {
+        sending,
+        leaving: sending && home?.queueHoldsAsks ? leavingAsk(owner.homes, home, asked.askId) : null,
+      }
+    }
     if (botChat !== null && (message._tag === 'Mounted' || message._tag === 'ChangedOwner'))
       return $.evolve({ openedChat: () => true }).run(
         replacedBy(askInChat(asked.pairingId, botChat, asked.askId)),
@@ -1187,16 +1239,19 @@ export const Ask = Native.component({
         return artifact ? $.run(openArtifact({ ...asked, ...artifact })) : $.send(Owner, message)
       }
       case 'Mounted':
-        return $.evolve({
-          sending: answeringOf(owner, key)?.status === 'sending',
-        })
+        return $.evolve(sendingNow())
       case 'ChangedOwner': {
         const status = answeringOf(owner, key)?.status
         const answered = $.model.sending && status === undefined
         if ($.model.sending === (status === 'sending') && !answered) return $.model
-        return $.evolve({
-          sending: status === 'sending',
-        }).run(...(answered && asked.place === 'page' ? [showRoot(AppRoute.Queue())] : []))
+        const { leaving } = $.model
+        return $.evolve(sendingNow()).run(
+          ...(!answered || asked.place !== 'page'
+            ? []
+            : leaving === null
+              ? [showRoot(AppRoute.Queue())]
+              : [goTo(owner, afterAsk(owner.homes, asked.askId, leaving))]),
+        )
       }
       case 'PressedImage': {
         const gallery = galleryOf(owner, asked, message.src)
@@ -1240,25 +1295,29 @@ export const Ask = Native.component({
     const row = askRowOf(owner, pairingId, askId)
     const key = askKey(pairingId, askId)
     const answering = answeringOf(owner, key)
+    const home = owner.homes.find(({ pairing }) => pairing.id === pairingId)
+    const inQueue = place === 'page' && home?.queueHoldsAsks === true
+    const holder = inQueue && row ? holderOf(home, askId) : undefined
+    const open: OpenAsk = {
+      row,
+      draft: draftOf(owner, key),
+      sending: answering?.status === 'sending',
+      error: answering?.status === 'failed' ? answering.message : '',
+      attachError: owner.askAttachNotes[key] ?? '',
+      followsOpen: model.followsOpen,
+      ownWords: model.ownWords,
+      unsent: row ? unsentIn(owner, pairingId, row.ask) : [],
+    }
     const shown = AskScreen(
       h,
       palette,
       row
         ? askContext(owner, model.copied, palette, row)
         : plainContext(palette, diagramShown(owner), mentionsShown(owner, pairingId), null),
-      {
-        row,
-        draft: draftOf(owner, key),
-        sending: answering?.status === 'sending',
-        error: answering?.status === 'failed' ? answering.message : '',
-        attachError: owner.askAttachNotes[key] ?? '',
-        followsOpen: model.followsOpen,
-        ownWords: model.ownWords,
-        unsent: row ? unsentIn(owner, pairingId, row.ask) : [],
-      },
+      open,
       owner.now,
       waitedFor,
-      place === 'card' ? 'card' : 'whole ask',
+      place === 'card' ? 'card' : inQueue ? 'over its send' : 'whole ask',
     )
     const zoomed = ZoomView(h, owner, model.zoom, model.zoomWidth)
     if (place === 'card')
@@ -1279,10 +1338,20 @@ export const Ask = Native.component({
       Page(
         h,
         owner,
-        { back: '‹ Queue' },
+        home && holder && holder.bot === null
+          ? { top: AskTop(h, owner, home, holder, askId) }
+          : { back: '‹ Queue' },
         keepsPlace(pageScroll(h), `ask/${pairingId}/${askId}`)
           .prop('scrollEnabled', !carries(owner))
           .children(PushNotes(h, owner, palette), shown),
+        inQueue
+          ? SendFoot(
+              h,
+              palette,
+              open,
+              openBesides(holder === undefined ? null : trackOf(home, holder), askId),
+            )
+          : null,
       ),
       zoomed,
     )

@@ -476,6 +476,7 @@ pub trait SessionsInterface {
     ) -> Result<(), Error>;
     async fn stop_hook_reported(self: &Arc<Self>, stop: StopMessage);
     async fn hand_back_turn(self: &Arc<Self>, session: &str);
+    async fn settle_turn_of(self: &Arc<Self>, session: &str) -> Result<(), HandlerError>;
     async fn set_session_priority(&self, session: &str, priority: bool)
     -> Result<(), HandlerError>;
     async fn query(self: Arc<Self>, from: SocketCaller, m: QueryMessage) -> Value;

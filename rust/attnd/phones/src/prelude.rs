@@ -23,6 +23,7 @@ pub(crate) use crate::home_gateway_cards::DaemonMethods as _;
 pub(crate) use crate::home_gateway_chat::PhoneConnMethods as _;
 pub(crate) use crate::home_gateway_drafts::DaemonMethods as _;
 pub(crate) use crate::home_gateway_garden::DaemonMethods as _;
+pub(crate) use crate::home_gateway_queue::DaemonMethods as _;
 pub(crate) use crate::home_gateway_surfaces::DaemonMethods as _;
 pub(crate) use crate::home_gateway_terminal::DaemonMethods as _;
 pub(crate) use crate::home_gateway_watches::PhoneWatchesMethods as _;

@@ -1,0 +1,231 @@
+import { Locator } from '@effect/ui/testing'
+import { assert, describe, it } from '@effect/vitest'
+import type { PhoneAsk, Question } from 'attn-phone-core/asks/ask'
+import { homeAskDismissApi } from 'attn-phone-core/link'
+import type { QueueSession } from 'attn-phone-core/queue'
+import { Effect } from 'effect'
+import { linux, minutesAgo, now, personal, phone, role, session, testId, type World } from './world'
+
+const question: Question = {
+  key: 'q1',
+  kind: 'one',
+  prompt: 'Go ahead?',
+  context: null,
+  choices: [
+    { label: 'Yes', description: null },
+    { label: 'No', description: null },
+  ],
+  recommended: 'Yes',
+  default: null,
+  when: [],
+  number: null,
+}
+
+const ask = (
+  id: string,
+  sessionId: string,
+  subject: string,
+  minutes: number,
+  asks: Question | null = question,
+): PhoneAsk => ({
+  id,
+  sessionId,
+  subject,
+  parts: [{ markdown: `About ${subject}`, question: asks, amendedAt: null }],
+  createdAt: minutesAgo(minutes),
+  seedSlug: 'faster-builds',
+  seedTitle: 'Faster builds',
+  crewMember: null,
+  bot: null,
+  chief: false,
+  stranded: false,
+  re: null,
+  reply: null,
+  tooLarge: null,
+  files: [],
+  commands: [],
+  runsAt: null,
+  commandBlocks: null,
+})
+
+const closed = (open: PhoneAsk): PhoneAsk => ({
+  ...open,
+  reply: { answers: [], note: '', files: [], dismissed: false, answeredAt: now },
+})
+
+const needing = (
+  listed: QueueSession,
+  minutes: number,
+  asks: ReadonlyArray<string>,
+  owes: boolean,
+): QueueSession => ({
+  ...listed,
+  turnOwed: owes,
+  needsYou: { since: minutesAgo(minutes), asks, settles: owes, priority: false },
+})
+
+const chat = (id: string, title: string, state: QueueSession['state']): QueueSession => ({
+  ...session(id, title, state),
+  kind: 'chat',
+})
+
+const format = ask('a-format', 'search', 'Which format?', 14)
+const limit = ask('a-limit', 'search', 'Which limit?', 13)
+const ship = ask('a-ship', 'kiln', 'Ship it?', 12)
+const landed = ask('a-landed', 'kiln', 'Part 1 landed', 11, null)
+const gone = ask('a-gone', 'ended', 'Keep the cache?', 3)
+
+const search = (...asks: ReadonlyArray<string>) =>
+  needing(session('search', 'Conversation search', 'waiting', minutesAgo(14)), 14, asks, true)
+const kiln = (...asks: ReadonlyArray<string>) =>
+  needing(chat('kiln', 'Kiln release', 'working'), 12, asks, false)
+const guard = needing(session('guard', 'Release guard', 'needs_approval', minutesAgo(5)), 5, [], true)
+const wave = needing(session('wave', 'Wave four', 'waiting', minutesAgo(2)), 2, [], true)
+const settled = (listed: QueueSession): QueueSession => ({ ...listed, turnOwed: false, needsYou: null })
+
+const home = (w: World) => w.home(personal)
+
+const places = (w: World) => w.texts(testId('queue-place'))
+
+const expectPlaces = (w: World, ...titles: ReadonlyArray<string>) =>
+  Effect.map(places(w), (shown) => {
+    assert.strictEqual(shown.length, titles.length, JSON.stringify(shown))
+    titles.forEach((title, index) => assert.include(shown[index], title))
+  })
+
+const stop = (label: string) => role('button', label)
+
+const isHere = (w: World, label: string) =>
+  Effect.map(w.prop(stop(label), 'accessibilityState'), (state) =>
+    assert.include(state, { selected: true }, label),
+  )
+
+const answers = (w: World) =>
+  Effect.gen(function* () {
+    yield* w.press(role('radio', /^Yes/))
+    yield* w.replyTo(home(w).request('ask_answer'), { event: 'ask_answer_result' })
+  })
+
+const settles = (w: World) =>
+  Effect.gen(function* () {
+    yield* w.press(role('button', 'Settle'))
+    yield* w.replyTo(home(w).request('session_settle'), { event: 'session_settle_result' })
+  })
+
+describe('the queue of a home with Queue v2 on', () => {
+  it.effect('shows each agent once with its asks, and the other agents under it', () =>
+    phone({ pairings: [personal, linux] }, (w) =>
+      Effect.gen(function* () {
+        yield* w.online(personal, linux)
+        yield* home(w).queue([
+          wave,
+          kiln('a-ship', 'a-landed'),
+          search('a-format', 'a-limit'),
+          settled(session('done', 'Settled agent', 'waiting', minutesAgo(40))),
+          settled(session('later', 'Snoozed agent', 'waiting', minutesAgo(50))),
+          session('busy', 'Busy agent', 'working'),
+        ])
+        const later = ask('a-later', 'later', 'Ask me later?', 50)
+        yield* home(w).asks([format, limit, ship, landed, gone, later])
+        yield* w.home(linux).sessions([session('box', 'Box agent', 'waiting', minutesAgo(1))])
+        yield* w.home(linux).asks([ask('a-box', 'box', 'Box ask?', 1)])
+
+        yield* expectPlaces(w, 'Conversation search', 'Kiln release', 'Keep the cache?', 'Wave four')
+        yield* w.expect(Locator.text('no agent · Faster builds')).toExist()
+        assert.deepStrictEqual(yield* w.texts(role('header')), [
+          'Queue',
+          'QUEUE · 4',
+          'ASKS · 1',
+          'YOUR TURN · 1',
+          'WORKING · 1',
+          'OTHER AGENTS · 2',
+        ])
+        yield* w.expect(Locator.text('6 waiting')).toExist()
+
+        yield* w.press(Locator.text('Snoozed agent'))
+        yield* w.press(stop('Ask me later?'))
+        yield* answers(w)
+        yield* isHere(w, 'Which format?')
+      }),
+    ),
+  )
+
+  it.effect('leads from an ask to the next one, to the agent, and through the queue', () =>
+    phone({ pairings: [personal] }, (w) =>
+      Effect.gen(function* () {
+        yield* w.online(personal)
+        yield* home(w).welcome(homeAskDismissApi)
+        yield* home(w).queue([search('a-format', 'a-limit'), kiln('a-ship', 'a-landed'), guard, wave])
+        yield* home(w).asks([format, limit, ship, landed])
+
+        yield* w.press(Locator.text('Conversation search'))
+        yield* isHere(w, 'Which format?')
+        assert.strictEqual((yield* w.all(testId('track-stop'))).length, 3)
+        yield* w.expect(testId('more-waiting')).toHaveText('1 more waiting on this agent')
+        yield* w.expect(role('button', 'Settle')).toBeAbsent()
+        yield* answers(w)
+        yield* isHere(w, 'Which limit?')
+        yield* home(w).queue([search('a-limit'), kiln('a-ship', 'a-landed'), guard, wave])
+        yield* home(w).asks([closed(format), limit, ship, landed])
+        yield* w.expect(testId('more-waiting')).toBeAbsent()
+        yield* w.expect(stop('Which format?')).toExist()
+
+        yield* answers(w)
+        yield* home(w).queue([search(), kiln('a-ship', 'a-landed'), guard, wave])
+        yield* home(w).asks([closed(format), closed(limit), ship, landed])
+        yield* isHere(w, 'Terminal')
+
+        yield* settles(w)
+        yield* home(w).queue([settled(search()), kiln('a-ship', 'a-landed'), guard, wave])
+        yield* isHere(w, 'Ship it?')
+
+        yield* answers(w)
+        yield* isHere(w, 'Part 1 landed')
+        yield* home(w).queue([settled(search()), kiln('a-landed'), guard, wave])
+        yield* home(w).asks([closed(ship), landed])
+        yield* w.press(testId('ask-dismiss'))
+        yield* home(w).queue([settled(search()), settled(kiln()), guard, wave])
+        yield* home(w).asks([closed(ship), closed(landed)])
+        yield* w.replyTo(home(w).request('ask_dismiss'), { event: 'ask_dismiss_result' })
+        yield* w.expect(Locator.text('Release guard')).toExist()
+
+        yield* w.press(role('button', 'Settle'))
+        yield* home(w).queue([settled(search()), settled(kiln()), settled(guard), wave])
+        yield* w.replyTo(home(w).request('session_settle'), { event: 'session_settle_result' })
+        yield* w.expect(Locator.text('Wave four')).toExist()
+        yield* settles(w)
+        yield* home(w).queue([settled(search()), settled(kiln()), settled(guard), settled(wave)])
+        yield* w.expect(role('header', 'Queue')).toExist()
+        yield* expectPlaces(w)
+      }),
+    ),
+  )
+
+  it.effect('settles an agent only without an open ask, and says why it could not', () =>
+    phone({ pairings: [personal] }, (w) =>
+      Effect.gen(function* () {
+        yield* w.online(personal)
+        yield* home(w).welcome(homeAskDismissApi)
+        yield* home(w).queue([search('a-format')])
+        yield* home(w).asks([format])
+        yield* w.press(Locator.text('Conversation search'))
+        yield* w.press(stop('Terminal'))
+        yield* w.press(role('button', 'Settle'))
+        yield* isHere(w, 'Which format?')
+        assert.deepStrictEqual(w.sent('session_settle'), [])
+
+        yield* answers(w)
+        yield* home(w).queue([search()])
+        yield* home(w).asks([closed(format)])
+        yield* w.press(role('button', 'Settle'))
+        assert.deepStrictEqual(
+          w.sent('session_settle').map(({ command }) => command),
+          [{ cmd: 'session_settle', session_id: 'search' }],
+        )
+        yield* w.refuse(home(w).request('session_settle'), 'Mac is not connected')
+        yield* w.expect(Locator.text('Not settled: Mac is not connected')).toExist()
+        yield* isHere(w, 'Terminal')
+      }),
+    ),
+  )
+})

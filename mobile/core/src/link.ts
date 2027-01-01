@@ -128,6 +128,8 @@ export type LinkEvent =
       readonly forBots: ReadonlyArray<HomeGatewaySession>
       /** Whether the home shows the Board. */
       readonly board: boolean
+      /** Whether the home's queue holds each agent once with its asks. */
+      readonly queueHoldsAsks: boolean
     }
   | { readonly _tag: 'Asks'; readonly asks: ReadonlyArray<HomeGatewayAsk> }
   | { readonly _tag: 'Garden'; readonly seeds: ReadonlyArray<HomeGatewaySeed> }
@@ -471,6 +473,7 @@ const openSocket = (
           crewBetweenSessions: event.crew_between_sessions ?? [],
           forBots: event.for_bots ?? [],
           board: event.board ?? false,
+          queueHoldsAsks: event.queue_holds_asks ?? false,
         })
       case 'refused':
         refusal = `${home.homeName} refused this phone: ${event.message}`
@@ -529,6 +532,7 @@ const openSocket = (
       case 'chat_draft_save_result':
       case 'ask_answer_result':
       case 'ask_dismiss_result':
+      case 'session_settle_result':
       case 'ask_command_open_result':
       case 'ask_image_chunk':
       case 'ask_image_error':

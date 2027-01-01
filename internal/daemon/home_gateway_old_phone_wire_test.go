@@ -148,6 +148,7 @@ var oldPhoneSteps = []oldPhoneStep{
 	{61, `{"cmd":"chat_models","session_id":"$session","renew":true,"request_id":"chat-models"}`, []string{"chat_models_result"}},
 	{61, `{"cmd":"chat_model","session_id":"$session","model":"claude-sonnet-fake","request_id":"chat-model"}`, []string{"chat_result"}},
 	{63, `{"cmd":"sessions_closed","ids":[],"refs":["$session"],"request_id":"session-refs"}`, []string{"sessions_closed_result"}},
+	{65, `{"cmd":"session_settle","session_id":"$session","request_id":"settle"}`, []string{"session_settle_result"}},
 	{13, `{"cmd":"plant_seed_from_the_future","request_id":"future"}`, []string{"unserved"}},
 }
 

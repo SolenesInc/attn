@@ -1,3 +1,4 @@
+import type { Stop } from 'attn-phone-core/agentQueue'
 import { boardNameAt } from 'attn-phone-core/boards'
 import * as Command from '@effect/ui/Command'
 import * as Route from '@effect/ui/Route'
@@ -123,6 +124,11 @@ export class ShowRoot extends Command.Service<ShowRoot>()('attn/ShowRoot', {
 export const showRoot = (root: TabRoot, top: AppRoute | null = null) =>
   ShowRoot.make({ root, top }).pipe(Command.asNoop)
 
+export const stopRoute = ({ pairingId, sessionId, askId }: Stop) =>
+  askId === null
+    ? AppRoute.Session({ params: { pairingId, sessionId }, search: {} })
+    : AppRoute.Ask({ params: { pairingId, askId } })
+
 const openedBy = (message: AppMessage): AppRoute | undefined => {
   switch (message._tag) {
     case 'PressedAsk':
@@ -195,6 +201,8 @@ export const navigationOf = (message: AppMessage) => {
       return showRoot(AppRoute.Pairings())
     case 'PressedBack':
       return back
+    case 'PressedTrackStop':
+      return replacedBy(stopRoute(message))
     default: {
       const route = openedBy(message)
       return route && open(route)

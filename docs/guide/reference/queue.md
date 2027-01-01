@@ -83,7 +83,7 @@ A snoozed agent's open asks snooze with it. They leave the asks button's count
 and Home, wait under **Snoozed** at the end of the list in Asks with the time the
 snooze ends, and send no phone notification. The agent's own row and tile still
 mark its asks. When the snooze ends they count again. The phone app still lists
-them with the other open asks.
+them with the other open asks, except with [Queue v2](#queue-v2).
 
 ## The automations queue
 
@@ -140,6 +140,11 @@ wait for you in two places. Queue v2 puts both in the queue. Turn it on in
 - An answer never settles an agent. **Settle** in the tile's header does, once
   the agent's open questions have answers. An answered ask stays on the track,
   checked, while the agent still waits for you.
+
+On the phone, **Queue** lists each agent the same way and has no Asks section.
+The track stands at the top of an ask, a chat and a terminal. The ✓ at the top
+right of a chat or a terminal settles the agent. The asks of a snoozed agent are
+on its own track, and not in the list.
 
 The asks button in the title bar still opens the list of all asks. It has no
 number, because the queue counts them.

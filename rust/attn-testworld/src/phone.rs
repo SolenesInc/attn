@@ -30,7 +30,7 @@ use crate::cloud::{
 use crate::watched::Watched;
 use crate::{App, ChatScreen, World};
 
-const API_VERSION: i64 = 64;
+const API_VERSION: i64 = 65;
 const HANDSHAKE_PAIR: u8 = 4;
 const PSK_PATTERN: &str = "Noise_IKpsk2_25519_ChaChaPoly_SHA256";
 const MLKEM_CT_BYTES: usize = 1088;

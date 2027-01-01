@@ -2,7 +2,7 @@ use attn_protocol::{
     AskAnswer, AskAnswerMessage, AskAnswerResultMessage, AskDismissMessage,
     AskDismissResultMessage, Session, SessionState,
 };
-use attn_testworld::{App, CLAUDE, Client, Run, World, settle_turn};
+use attn_testworld::{App, CLAUDE, Client, Phone, Run, World, settle_turn};
 use serde_json::{Value, json};
 
 const QUEUE_V2: &str = "queue_v2_enabled";
@@ -83,6 +83,50 @@ fn an_answer_settles_a_stopped_agent_with_queue_v2_off() {
     assert!(owed.needs_you.is_none());
     answer(&app, &question);
     app.await_session(&session, |s| s.turn_settled_at > owed.turn_opened_at);
+}
+
+#[test]
+fn a_phone_shows_why_the_queue_holds_an_agent_and_settles_it() {
+    let mut w = World::with_cloud(&[CLAUDE]);
+    let (app, cli) = (w.app(), w.client());
+    let phone = w.phone(&app);
+    let (session, run) = working(&w, &app);
+    let question = ask(&cli, &session, "Ship it?", true);
+    app.set("queue_mode_enabled", "true");
+    app.set(QUEUE_V2, "true");
+    let needs = |told: &Value| {
+        let sessions = told["sessions"].as_array().unwrap();
+        let listed = sessions.iter().find(|s| s["id"] == session.as_str());
+        listed.map_or(Value::Null, |listed| listed["needs_you"].clone())
+    };
+    let asked = phone.await_event("sessions", |told| !needs(told).is_null());
+    assert_eq!(asked["queue_holds_asks"], true);
+    assert_eq!(needs(&asked)["asks"], json!([question]));
+    assert!(needs(&asked)["settles"].is_null(), "{asked}");
+
+    run.reply("I sent you a question. <!-- attn:state=waiting_input -->");
+    phone.await_event("sessions", |told| needs(told)["settles"] == true);
+    let refused = settle(&phone, "s-elsewhere");
+    assert!(
+        refused["error"]
+            .as_str()
+            .is_some_and(|why| why.contains("s-elsewhere"))
+    );
+    answer(&app, &question);
+    phone.await_event("sessions", |told| {
+        needs(told)["asks"].is_null() && needs(told)["settles"] == true
+    });
+    assert!(settle(&phone, &session)["error"].is_null());
+    phone.await_event("sessions", |told| needs(told).is_null());
+
+    app.set(QUEUE_V2, "false");
+    phone.await_event("sessions", |told| told["queue_holds_asks"].is_null());
+}
+
+fn settle(phone: &Phone, session: &str) -> Value {
+    let request = format!("settle-{session}");
+    let settle = json!({"cmd": "session_settle", "request_id": request, "session_id": session});
+    phone.request(&settle, "session_settle_result", &request)
 }
 
 fn working(w: &World, app: &App) -> (String, Run) {

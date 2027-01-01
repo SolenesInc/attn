@@ -65,6 +65,7 @@ import { ReadUploadGallery, chatDraftAttachmentFailure, type GallerySource } fro
 import { artifactLink } from '../artifactPage'
 import { CopyText } from '../AskScreen'
 import { BellLocal, BellPanel, bellAfter, bellSaid, closedBell } from '../Bell'
+import { SettleButton, UnderHeader } from '../AgentTrack'
 import { BotTop, HeaderButton, RingedQuestionSign } from '../Bots'
 import { mentionedIn, mentionsShown, wordsShown } from '../mentions'
 import { SessionTitle } from '../Reference'
@@ -771,6 +772,7 @@ const Header = (
             AppMessage.PressedToggleBellMenu(),
           ).prop('testID', 'session-bell-button')
         : null,
+      SettleButton(h, home, session),
     )
 }
 
@@ -2194,10 +2196,12 @@ export const ChatScreen = Native.component({
             session.bot === null
               ? Header(h, palette, owner, home, session, state, live, treeOpen)
               : BotHeader(h, palette, owner, home, session, live),
+            UnderHeader(h, owner, home, session),
             local.bellOpen
               ? BellPanel(h, palette, open, home, activePushBell(session.pushBell, owner.now), local, owner)
               : null,
             h.view
+              .key('chat-room')
               .prop('testID', 'chat-room')
               .style({ flex: 1 })
               .on('layout', ({ layout }) => AppMessage.MeasuredChatRoom({ height: layout.height }))
