@@ -30,7 +30,7 @@ kiln_enable_for_landing() {
   local wrapper dir
   wrapper="$(kiln_cargo_wrapper)" || return 1
   dir="$(dirname "$wrapper")"
-  export KILN_PRIORITY=landing
+  export KILN_PRIORITY=landing MBX_TARGET_VIEWS=false
   case ":$PATH:" in
     ":$dir:"*) ;;
     *) export PATH="$dir:$PATH" ;;

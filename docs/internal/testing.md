@@ -158,8 +158,10 @@ same rules, also for a file outside `native/` that the app reads.
 
 When `kiln` is configured, `scripts/lib/rust-build-store.sh` routes Rust builds
 through `kiln`, and the landing gate sets `KILN_PRIORITY=landing` for its Rust
-builds and checks. Pass `KILN=local`, or run without `kiln` configured, to
-compile locally with plain `cargo` in the worktree.
+builds and checks. It also sets `MBX_TARGET_VIEWS=false`: what `kiln` does not
+take, such as doc tests, runs in the local `cargo`, and under mbx that would move
+`target/` while tests run from it. Pass `KILN=local`, or run without `kiln`
+configured, to compile locally with plain `cargo` in the worktree.
 
 CI's `Rust crates` job runs every crate's tests on Linux after each landing (`Crates and CLI` on macOS
 each night and in a release that tests on CI's Macs). Those of `rust/attn-testworld` run in

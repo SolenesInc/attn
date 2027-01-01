@@ -1040,6 +1040,11 @@ printf '#!/usr/bin/env bash\nexit 0\n' >"$work/kiln-bin/kiln"
 cat >"$work/kiln-bin/cargo" <<'EOF'
 #!/usr/bin/env bash
 printf 'kiln-cargo in %s (priority=%s): %s\n' "$PWD" "${KILN_PRIORITY:-}" "$*" >>"$LAND_CHECK_LOG"
+# What kiln does not take runs in this machine's cargo. Under mbx that cargo moves a plain target folder away and leaves a link.
+if [ "${MBX_TARGET_VIEWS:-}" != false ] && [ -d target ] && [ ! -L target ]; then
+  moved="$(mktemp -d "$KILN_HOME/moved-target.XXXXXX")"
+  mv target "$moved/" && ln -s "$moved/target" target
+fi
 exit 0
 EOF
 chmod +x "$work/kiln-bin/kiln" "$work/kiln-bin/cargo"
@@ -1056,6 +1061,7 @@ grep -qxF "store provide attn-module-check of debug in $real_tests_repo" "$LAND_
 grep -qF "kiln-cargo in $real_tests_repo/rust (priority=landing): test -p attn-chats --tests --no-run" "$LAND_CHECK_LOG" || { echo 'landing-tests with kiln did not route rust tests through kiln with KILN_PRIORITY=landing and matching --tests order' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 grep -qF "kiln-cargo in $real_tests_repo/native (priority=landing): test -p attn-ui --tests --no-run" "$LAND_CHECK_LOG" || { echo 'landing-tests with kiln did not route native tests through kiln with KILN_PRIORITY=landing' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 grep -qF "kiln-cargo in $real_tests_repo/rust (priority=landing): build --locked -p attn-terminals --example backend_driver -p attn-links --example bridge_driver" "$LAND_CHECK_LOG" || { echo 'landing-tests with kiln did not route Rust drivers through kiln' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+[ ! -L rust/target ] || { echo 'landing-tests with kiln let mbx move rust/target, where the tests run from' >&2; exit 1; }
 
 # Under KILN=local, landing-tests falls back cleanly to plain local cargo directly in the worktree without invoking kiln's cargo wrapper.
 : >"$LAND_CHECK_LOG"
