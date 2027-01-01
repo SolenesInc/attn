@@ -7,6 +7,7 @@ use attn_client::Facts;
 use attn_protocol::SessionDelegationRole;
 use attn_ui::system::{ListRow, TreeLines};
 
+use super::model::AgentState;
 use super::queue::{self, Place};
 use crate::desktop::agent_card::{Link, name_of};
 use crate::desktop::role_icon::Mark;
@@ -74,7 +75,11 @@ pub(crate) fn state_said(link: Link<'_>, facts: &Facts, now_ms: i64) -> &'static
         Link::Live(session) if queue::is_snoozed(session.turn_snoozed_until.as_deref(), now_ms) => {
             "snoozed"
         }
-        Link::Live(session) => super::bots::shown_state(facts, session).spoken(),
+        Link::Live(session) => match super::bots::shown_state(facts, session) {
+            AgentState::WaitingInput => "waiting",
+            AgentState::PendingApproval => "needs approval",
+            state => state.spoken(),
+        },
     }
 }
 

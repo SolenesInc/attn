@@ -435,7 +435,7 @@ fn chain(world: &World) -> Option<Vec<String>> {
         .map(|_| {
             world
                 .screen()
-                .children(Target::role("tree").name("Agents in agent chain"))
+                .children(Target::role("tree").name("Agents in the chain"))
                 .into_iter()
                 .filter_map(|n| n.name)
                 .collect()
@@ -445,7 +445,7 @@ fn chain(world: &World) -> Option<Vec<String>> {
 fn chain_levels(world: &World) -> Vec<(String, u64)> {
     world
         .screen()
-        .children(Target::role("tree").name("Agents in agent chain"))
+        .children(Target::role("tree").name("Agents in the chain"))
         .into_iter()
         .map(|n| {
             let name = n.name.unwrap_or_default();

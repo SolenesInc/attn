@@ -999,8 +999,8 @@ fn waiting_head(
 /// The button that folds or opens the queue's tree, and what it does.
 pub(crate) fn fold_words(folded: bool) -> (&'static str, &'static str) {
     match folded {
-        true => ("Expand", "Show the agents above those that wait"),
-        false => ("Fold", "Show only the agents that wait"),
+        true => ("Expand", "Show waiting agents as a tree"),
+        false => ("Fold", "Show only waiting agents"),
     }
 }
 

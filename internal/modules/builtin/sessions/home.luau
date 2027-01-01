@@ -285,7 +285,7 @@ return {
 			local open = trees.open(read)
 			return ui.row({
 				key = "turns.fold", h = 24, px = 6, align = "center", radius = 4, hover = "hover", role = "button",
-				label = if open then "Show only the agents that wait" else "Show the agents above those that wait",
+				label = if open then "Show only waiting agents" else "Show waiting agents as a tree",
 				onPress = function()
 					report(attn.run("queue.fold"))
 				end,

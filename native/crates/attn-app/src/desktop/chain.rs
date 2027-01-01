@@ -421,7 +421,7 @@ pub(crate) fn popover(state: &State, pop: &Pop, t: &Tokens) -> Option<El> {
             col()
                 .key(agents_key(pop))
                 .role("tree")
-                .label("Agents in agent chain")
+                .label("Agents in the chain")
                 .w_full()
                 .children(agents.iter().enumerate().map(|(i, agent)| {
                     agent_row(pop, i, agent, &state.facts, now_ms, i == picked, t)

@@ -140,17 +140,18 @@ wait for you in two places. Queue v2 puts both in the queue. Turn it on in
 - An answer never settles an agent. **Settle** in the tile's header does, once
   the agent's open questions have answers. An answered ask stays on the track,
   checked, while the agent still waits for you.
-- An agent that another one started stands under it, as far up as its agent chain
-  goes. The ones above show even when they don't wait for you, without a number.
-  **Fold** above the list leaves only the agents that wait, in the order they
-  open, and **Expand** brings the tree back. The profile keeps your choice, on its
-  phones too. Agents of one chain that wait come one after another.
-- The full agent list has no shortcut of its own: Cmd+K (Ctrl+Shift+K on Linux)
-  finds every agent, by its name, its role, or the name of an agent above it, and
-  shows the agent chain of the highlighted one. With the sidebar hidden, it opens
-  under the waiting count in the title bar. To keep a shortcut for the full list,
-  run "Customize keyboard shortcuts" from the palette and set one for "All
-  agents".
+- Each waiting agent appears in a tree under the agent that started it, all the
+  way up its agent chain. The agents above appear even when they aren't waiting
+  for you, without adding to the waiting count. Waiting agents from the same
+  chain come one after another in queue order. Click **Fold** above the list to
+  show only waiting agents in that order, and **Expand** to bring the tree back.
+  Your choice applies across the profile's windows and paired phones.
+- The sidebar's full agent list has no default shortcut. Cmd+K (Ctrl+Shift+K on
+  Linux) finds every agent by name, role, or the name of an agent above it, and
+  shows the highlighted agent's chain. With the sidebar hidden, Cmd+K opens
+  under the waiting count in the title bar. To keep a shortcut for the sidebar's
+  full list, run "Customize keyboard shortcuts" from the palette and set one for
+  "All agents".
 
 On the phone, **Queue** lists each agent the same way and has no Asks section.
 The track stands at the top of an ask, a chat and a terminal. The ✓ at the top

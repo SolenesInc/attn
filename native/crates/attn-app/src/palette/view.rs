@@ -255,7 +255,7 @@ fn header(state: &State, mode: &Mode, field: El, count: Option<String>, t: &Toke
 
 fn search_words(state: &State) -> &'static str {
     match crate::said::is_on(state) {
-        true => "Search agents, tiles and what was said",
+        true => "Search agents, tiles, and what was said",
         false => "Search agents and tiles",
     }
 }

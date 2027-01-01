@@ -384,7 +384,7 @@ local function waiting_head()
 	local fold: any = nil
 	if rules.keeps_queue(from_attn.read) and trees.grows(branches, from_attn.read) then
 		local folded = not trees.open(from_attn.read)
-		fold = { key = "fold", words = if folded then "Expand" else "Fold", label = if folded then "Show the agents above those that wait" else "Show only the agents that wait" }
+		fold = { key = "fold", words = if folded then "Expand" else "Fold", label = if folded then "Show waiting agents as a tree" else "Show only waiting agents" }
 	end
 	return ui.head({
 		key = "queue.waiting-head", name = words, label = if #label > 0 then table.concat(label, " · ") else "Nothing owed",

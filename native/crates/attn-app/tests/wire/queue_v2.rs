@@ -734,7 +734,7 @@ fn expand_shows_what_waits_under_the_agents_that_started_it_and_fold_only_what_w
             assert!(words.contains(said), "{list:?}: {said:?} in {words}");
         }
 
-        list.press(&mut world, "Show only the agents that wait");
+        list.press(&mut world, "Show only waiting agents");
         let asked = world.daemon.sent_of("set_setting").pop().unwrap();
         assert_eq!(
             (&asked["key"], &asked["value"]),
