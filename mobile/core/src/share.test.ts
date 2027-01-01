@@ -155,6 +155,30 @@ describe('the agents to pick from', () => {
       expect.stringContaining('Work on Studio'),
     ])
   })
+
+  it('tells two agents with one name apart by the agents above each, closed ones too', async () => {
+    const sessions = [
+      session('lead', { title: 'Plan the release' }),
+      session('one', { title: 'Check the prices', dispatcher_session_id: 'lead' }),
+      session('two', {
+        title: 'Check the prices',
+        dispatcher_session_id: 'gone',
+        closed_dispatchers: [
+          { id: 'gone', title: 'Import the list', agent: 'claude', dispatcher_session_id: 'lead' },
+        ],
+      }),
+    ]
+    roster = { sessions }
+    await open()
+    expect(view.agents.map(({ detail }) => detail).join()).not.toContain('from')
+    roster = { sessions, queue_order: { revision: 1, places: [] } } as typeof roster
+    await open()
+    expect(view.agents.map(({ name, detail }) => [name, detail.split(' · ').at(-1)])).toEqual([
+      ['Plan the release', expect.not.stringContaining('from')],
+      ['Check the prices', 'from Plan the release'],
+      ['Check the prices', 'from Import the list, Plan the release'],
+    ])
+  })
 })
 
 describe('sending', () => {

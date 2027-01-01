@@ -21,6 +21,7 @@ import type {
   HomeGatewayPushPrefs,
   HomeGatewaySeed,
   HomeGatewayCrewMemberBetweenSessions,
+  HomeGatewayQueueOrder,
   HomeGatewaySession,
   HomeGatewaySurfaceChanged,
   TerminalScreen,
@@ -130,6 +131,8 @@ export type LinkEvent =
       readonly board: boolean
       /** Whether the home's queue holds each agent once with its asks. */
       readonly queueHoldsAsks: boolean
+      readonly queueOrder: HomeGatewayQueueOrder | null
+      readonly queueFolds: boolean
     }
   | { readonly _tag: 'Asks'; readonly asks: ReadonlyArray<HomeGatewayAsk> }
   | { readonly _tag: 'Garden'; readonly seeds: ReadonlyArray<HomeGatewaySeed> }
@@ -474,6 +477,8 @@ const openSocket = (
           forBots: event.for_bots ?? [],
           board: event.board ?? false,
           queueHoldsAsks: event.queue_holds_asks ?? false,
+          queueOrder: event.queue_order ?? null,
+          queueFolds: event.queue_fold ?? false,
         })
       case 'refused':
         refusal = `${home.homeName} refused this phone: ${event.message}`

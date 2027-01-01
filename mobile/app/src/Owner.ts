@@ -86,7 +86,10 @@ import {
   defaultPushPrefs,
   fromHomeGatewayCrewMemberBetweenSessions,
   fromHomeGatewayPushPrefs,
+  fromHomeGatewayQueueOrder,
   fromHomeGatewaySession,
+  homeQueueFoldApi,
+  laterOrder,
   hasChief,
   sessionOf,
   toHomeGatewayPushRules,
@@ -511,6 +514,68 @@ export class DismissAsk extends Command.Service<DismissAsk>()('attn/DismissAsk',
             onFailure: ({ message }) => OwnerMessage.FailedDismissAsk({ pairingId, askId, message }),
           }),
         )
+    }),
+  )
+}
+
+export class EndAgent extends Command.Service<EndAgent>()('attn/EndAgent', {
+  args: {
+    pairingId: Schema.String,
+    sessionId: Schema.String,
+    how: Schema.Literals(['close', 'reopen']),
+  },
+  success: OwnerMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return ({ how, ...open }) => {
+        const failed = (message: string) =>
+          OwnerMessage.FailedEndAgent({
+            ...open,
+            message: `${how === 'close' ? 'Not closed' : 'Not resumed'}: ${message}`,
+          })
+        return phone.request(open.pairingId, { cmd: `session_${how}`, session_id: open.sessionId }).pipe(
+          Effect.match({
+            onSuccess: (reply) =>
+              reply.event !== `session_${how}_result`
+                ? failed(replyFailure(reply.event))
+                : 'error' in reply && reply.error
+                  ? failed(reply.error)
+                  : OwnerMessage.SucceededEndAgent(open),
+            onFailure: ({ message }) => failed(message),
+          }),
+        )
+      }
+    }),
+  )
+}
+
+export class FoldQueue extends Command.Service<FoldQueue>()('attn/FoldQueue', {
+  args: { pairingId: Schema.String, fold: Schema.Boolean },
+  success: OwnerMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return ({ pairingId, fold }) => {
+        const failed = (message: string) =>
+          OwnerMessage.FailedFold({
+            pairingId,
+            message: `${fold ? 'Not folded' : 'Not expanded'}: ${message}`,
+          })
+        return phone.request(pairingId, { cmd: 'queue_fold_set', fold }).pipe(
+          Effect.match({
+            onSuccess: (reply) =>
+              reply.event !== 'queue_fold_set_result'
+                ? failed(replyFailure(reply.event))
+                : reply.error
+                  ? failed(reply.error)
+                  : OwnerMessage.SucceededFold({ pairingId }),
+            onFailure: ({ message }) => failed(message),
+          }),
+        )
+      }
     }),
   )
 }
@@ -1004,6 +1069,8 @@ type AppCommand =
   | ReturnType<typeof SettleTurn.make>
   | ReturnType<typeof EndWait.make>
   | ReturnType<typeof FetchHarnessLogo.make>
+  | ReturnType<typeof EndAgent.make>
+  | ReturnType<typeof FoldQueue.make>
   | ReturnType<typeof LookUp.make>
   | ReturnType<typeof LookUpWords.make>
   | ReturnType<typeof CopyReference.make>
@@ -1027,6 +1094,8 @@ const newHome = (pairing: Pairing): Home => ({
   forBots: [],
   board: false,
   queueHoldsAsks: false,
+  queueOrder: null,
+  queueFolds: false,
   listed: false,
   asks: [],
   garden: null,
@@ -1337,6 +1406,7 @@ const forgotten = (model: OwnerModel, pairingId: string) => {
   return {
     homes,
     attachSheet: model.attachSheet?.pairingId === pairingId ? null : model.attachSheet,
+    agentSheet: null,
     askUploads: Object.fromEntries(Object.entries(model.askUploads).filter(([id]) => !droppedAskIds.has(id))),
     askAttachNotes: withoutPrefix(model.askAttachNotes, askKey(pairingId, '')),
     pendingDiscards: withKey(model.pendingDiscards, pairingId, null),
@@ -2002,6 +2072,10 @@ const homeChatDraft = ({ session_id, generation, text, pictures }: HomeGatewayCh
   words: { text, pictures },
 })
 
+/** The homes whose queue the user can fold. */
+export const foldingHomes = (owner: OwnerModel): ReadonlyArray<Home> =>
+  owner.homes.filter((home) => home.queueOrder !== null && home.api >= homeQueueFoldApi)
+
 const linkMessage = (pairingId: string, event: LinkEvent): OwnerMessage | null => {
   switch (event._tag) {
     case 'Welcomed':
@@ -2025,6 +2099,8 @@ const linkMessage = (pairingId: string, event: LinkEvent): OwnerMessage | null =
         forBots: event.forBots.map(fromHomeGatewaySession),
         board: event.board,
         queueHoldsAsks: event.queueHoldsAsks,
+        queueOrder: event.queueOrder === null ? null : fromHomeGatewayQueueOrder(event.queueOrder),
+        queueFolds: event.queueFolds,
       })
     case 'Asks':
       return OwnerMessage.ReceivedAsks({ pairingId, asks: event.asks.map(fromHomeGatewayAsk) })
@@ -2149,6 +2225,9 @@ export const initialModel: OwnerModel = {
   typedCode: '',
   now: 0,
   attachSheet: null,
+  agentSheet: null,
+  ending: {},
+  folding: {},
   askUploads: {},
   askAttachNotes: {},
   pendingDiscards: {},
@@ -2434,7 +2513,16 @@ export const Owner = Native.component({
       }),
     ReceivedSessions: (
       $,
-      { pairingId, sessions, crewBetweenSessions = [], forBots = [], board = false, queueHoldsAsks = false },
+      {
+        pairingId,
+        sessions,
+        crewBetweenSessions = [],
+        forBots = [],
+        board = false,
+        queueHoldsAsks = false,
+        queueOrder = null,
+        queueFolds = false,
+      },
     ) => {
       const homes = updateHome($.model.homes, pairingId, (home) => ({
         ...home,
@@ -2446,6 +2534,8 @@ export const Owner = Native.component({
         forBots,
         board,
         queueHoldsAsks,
+        queueOrder: laterOrder(home.queueOrder, queueOrder),
+        queueFolds,
         listed: true,
       }))
       const synced = markPushSync($.model.pushSync, pairingId, 'sessions')
@@ -2712,6 +2802,61 @@ export const Owner = Native.component({
           [composerKey(open)]: { status: 'failed', message: `Not settled: ${message}` },
         }),
       }),
+    PressedAgentChain: ($, open) => $.evolve({ agentSheet: { shows: 'chain', ...open } }).run(hideKeyboard),
+    PressedCloseAgent: ($, open) =>
+      $.evolve({
+        agentSheet: { shows: 'close', ...open },
+        ending: (ending) => withKey(ending, composerKey(open), null),
+      }),
+    PressedConfirmCloseAgent: ($, open) =>
+      $.model.ending[composerKey(open)]?.status === 'sending'
+        ? $.model
+        : $.evolve({
+            ending: (ending) => ({ ...ending, [composerKey(open)]: { status: 'sending' } }),
+          }).run(EndAgent.make({ pairingId: open.pairingId, sessionId: open.sessionId, how: 'close' })),
+    PressedResumeAgent: ($, open) =>
+      $.model.ending[composerKey(open)]?.status === 'sending'
+        ? $.model
+        : $.evolve({
+            ending: (ending) => ({ ...ending, [composerKey(open)]: { status: 'sending' } }),
+          }).run(EndAgent.make({ pairingId: open.pairingId, sessionId: open.sessionId, how: 'reopen' })),
+    SucceededEndAgent: ($, open) => {
+      const sheet = $.model.agentSheet
+      const isHere =
+        sheet !== null &&
+        sheet.shows !== 'fold' &&
+        sheet.pairingId === open.pairingId &&
+        sheet.sessionId === open.sessionId
+      return $.evolve({
+        ending: (ending) => withKey(ending, composerKey(open), null),
+        agentSheet: isHere ? null : sheet,
+      })
+    },
+    FailedEndAgent: ($, { message, ...open }) =>
+      $.evolve({
+        ending: (ending) => ({ ...ending, [composerKey(open)]: { status: 'failed', message } }),
+      }),
+    PressedChooseFold: ($) => $.evolve({ agentSheet: { shows: 'fold' } }),
+    PressedFold: ($, { pairingId, fold }) =>
+      $.model.folding[pairingId]?.status === 'sending'
+        ? $.model
+        : $.evolve({
+            agentSheet: null,
+            folding: (folding) => ({ ...folding, [pairingId]: { status: 'sending' } }),
+          }).run(FoldQueue.make({ pairingId, fold })),
+    SucceededFold: ($, { pairingId }) =>
+      $.evolve({ folding: (folding) => withKey(folding, pairingId, null) }),
+    FailedFold: ($, { pairingId, message }) =>
+      $.evolve({ folding: (folding) => ({ ...folding, [pairingId]: { status: 'failed', message } }) }),
+    ClosedAgentSheet: ($) => $.evolve({ agentSheet: null }),
+    MissedSession: ($, { pairingId, sessionId }) => {
+      const key = mentionKey(pairingId, sessionId)
+      return $.model.lookedUp[key] === undefined
+        ? $.evolve({ lookedUp: (lookedUp) => ({ ...lookedUp, [key]: { found: 'asking' } }) }).run(
+            LookUp.make({ pairingId, kind: 'sessions', ids: [sessionId] }),
+          )
+        : $.model
+    },
     OpenedAttachSheet: ($, { target }) => {
       const home = $.model.homes.find((candidate) => candidate.pairing.id === target.pairingId)
       if (!home || home.api < homeAttachmentsApi) return $.model
@@ -4087,6 +4232,7 @@ export const Owner = Native.component({
   parts: (_, model) => ({
     dark: model.dark,
     attachOpen: model.attachSheet !== null,
+    agentSheetOpen: model.agentSheet !== null,
     menuOpen: model.reference?.shown === 'menu',
   }),
 })

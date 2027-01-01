@@ -13,6 +13,7 @@ import {
   KnownPushLevel,
   PushPrefs,
   PushRules,
+  QueueOrder,
   QueueSession,
 } from 'attn-phone-core/queue'
 import type { ChatView } from 'attn-phone-core/chat/chat'
@@ -273,7 +274,14 @@ export const OpenSession = Schema.Struct({ pairingId: Schema.String, sessionId: 
 export type OpenSession = typeof OpenSession.Type
 
 /** Where the user stood in the queue when an answer or a settle went out. */
-export const LeavingPlace = Schema.Struct({ place: Schema.String, places: Schema.Array(Schema.String) })
+export const LeavingPlace = Schema.Struct({ place: Schema.String, after: Schema.Array(Schema.String) })
+
+/** The chain of an agent, the question before one closes, or the queues of several profiles to fold. */
+export const AgentSheetShown = Schema.Union([
+  Schema.Struct({ shows: Schema.Literals(['chain', 'close']), ...OpenSession.fields }),
+  Schema.Struct({ shows: Schema.Literal('fold') }),
+])
+export type AgentSheetShown = typeof AgentSheetShown.Type
 
 export const TappedSession = Schema.Struct({
   ...OpenSession.fields,
@@ -591,6 +599,11 @@ export const OwnerModel = Schema.Struct({
   answering: Schema.Record(Schema.String, AnswerState),
   /** The agents that the user settles, by `composerKey`. */
   settling: Schema.Record(Schema.String, AnswerState),
+  agentSheet: Schema.NullOr(AgentSheetShown),
+  /** The agents that the user closes or resumes, by `composerKey`. */
+  ending: Schema.Record(Schema.String, AnswerState),
+  /** The queues that the user folds or expands, by pairing. */
+  folding: Schema.Record(Schema.String, AnswerState),
   images: Schema.Record(Schema.String, ImageState),
   logos: Schema.Record(Schema.String, Schema.String),
   logosAsked: Schema.Record(Schema.String, Schema.Array(Schema.String)),
@@ -703,6 +716,8 @@ const ownerCases = {
     forBots: Schema.optionalKey(Schema.Array(QueueSession)),
     board: Schema.optionalKey(Schema.Boolean),
     queueHoldsAsks: Schema.optionalKey(Schema.Boolean),
+    queueOrder: Schema.optionalKey(Schema.NullOr(QueueOrder)),
+    queueFolds: Schema.optionalKey(Schema.Boolean),
   },
   ReceivedAsks: { pairingId: Schema.String, asks: Schema.Array(PhoneAsk) },
   ReceivedGarden: { pairingId: Schema.String, seeds: Schema.Array(GardenSeed) },
@@ -797,6 +812,18 @@ const ownerCases = {
   PressedSettle: Sessioned,
   SucceededSettle: Sessioned,
   FailedSettle: { ...Sessioned, message: Schema.String },
+  PressedAgentChain: Sessioned,
+  PressedCloseAgent: Sessioned,
+  PressedConfirmCloseAgent: Sessioned,
+  PressedResumeAgent: Sessioned,
+  SucceededEndAgent: Sessioned,
+  FailedEndAgent: { ...Sessioned, message: Schema.String },
+  PressedChooseFold: {},
+  PressedFold: { pairingId: Schema.String, fold: Schema.Boolean },
+  SucceededFold: { pairingId: Schema.String },
+  FailedFold: { pairingId: Schema.String, message: Schema.String },
+  ClosedAgentSheet: {},
+  MissedSession: Sessioned,
   SucceededLoadImage: { key: Schema.String, url: Schema.String, still: Schema.String },
   FailedLoadImage: { key: Schema.String, message: Schema.String, retry: Schema.Boolean },
   SawAgentLogos: { pairingId: Schema.String, hashes: Schema.Array(Schema.String) },

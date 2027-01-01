@@ -83,6 +83,29 @@ export const tooLarge = (name: string) =>
 
 const updateNeeded = (homeName: string) => `Update attn on ${homeName} to send it files from here.`
 
+/** Names the agent that started the session and the first one of its chain, which tell apart two agents with one name. */
+const cameFrom = ({ sessions, forBots, queueOrder }: Sessions, session: Sessions['sessions'][number]) => {
+  if (queueOrder === null) return undefined
+  const byId = new Map(
+    [...sessions, ...forBots].map((open) => [
+      open.id,
+      { title: open.crew_member_name ?? open.title, above: open.dispatcher_session_id },
+    ]),
+  )
+  for (const closed of [...sessions, ...forBots].flatMap((open) => open.closed_dispatchers ?? []))
+    byId.set(closed.id, { title: closed.title, above: closed.dispatcher_session_id })
+  const names: Array<string> = []
+  const met = new Set([session.id])
+  for (let id = session.dispatcher_session_id; id !== undefined && !met.has(id); id = byId.get(id)?.above) {
+    met.add(id)
+    const title = byId.get(id)?.title
+    if (title) names.push(title)
+  }
+  const [nearest] = names
+  const first = names.at(-1)
+  return nearest === undefined ? undefined : `from ${nearest === first ? nearest : `${nearest}, ${first}`}`
+}
+
 const listAgents = (pairing: SharePairing, namesProfile: boolean, event: Sessions): ReadonlyArray<Listed> => {
   const listed = (
     receiver: Receiver,
@@ -122,6 +145,7 @@ const listAgents = (pairing: SharePairing, namesProfile: boolean, event: Session
             session.agent_name ?? session.agent,
             session.host,
             session.offline ? 'offline, gets it later' : undefined,
+            cameFrom(event, session),
           ],
           { chief: session.chief, isAsleep: false },
           [session.id, session.terminal_id],

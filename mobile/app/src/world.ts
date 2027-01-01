@@ -31,6 +31,7 @@ import type {
   HomeGatewaySeedDetailEvent,
   HomeGatewaySeedStatus,
   HomeGatewaySeedWait,
+  HomeGatewayQueueOrder,
   HomeGatewaySession,
   HomeGatewaySessionKind,
   HomeGatewaySessionState,
@@ -146,6 +147,8 @@ export const session = (
   unread: 0,
   running: 0,
   workerOf: null,
+  startedBy: null,
+  closedAbove: [],
 })
 
 export const seed = (id: string, title: string, fields: Partial<GardenSeed> = {}): GardenSeed => ({
@@ -289,6 +292,17 @@ const gatewayDetail = (
   log_total: detail.logTotal,
 })
 
+const gatewayRole = (role: QueueSession['delegationRole']) =>
+  role === null
+    ? {}
+    : {
+        delegation_role: {
+          name: role.name,
+          ...(role.builtin === null ? {} : { builtin: role.builtin }),
+          ...(role.icon === null ? {} : { icon: role.icon }),
+        },
+      }
+
 const gatewaySession = (session: QueueSession): HomeGatewaySession => ({
   id: session.id,
   title: session.title,
@@ -317,14 +331,18 @@ const gatewaySession = (session: QueueSession): HomeGatewaySession => ({
   ...(session.unread === 0 ? {} : { unread: session.unread }),
   ...(session.running === 0 ? {} : { running: session.running }),
   ...(session.workerOf === null ? {} : { worker_of: session.workerOf }),
-  ...(session.delegationRole === null
+  ...gatewayRole(session.delegationRole),
+  ...(session.startedBy === null ? {} : { dispatcher_session_id: session.startedBy }),
+  ...(session.closedAbove.length === 0
     ? {}
     : {
-        delegation_role: {
-          name: session.delegationRole.name,
-          ...(session.delegationRole.builtin === null ? {} : { builtin: session.delegationRole.builtin }),
-          ...(session.delegationRole.icon === null ? {} : { icon: session.delegationRole.icon }),
-        },
+        closed_dispatchers: session.closedAbove.map(({ id, title, delegationRole, startedBy }) => ({
+          id,
+          title,
+          agent: 'mock-agent',
+          ...gatewayRole(delegationRole),
+          ...(startedBy === null ? {} : { dispatcher_session_id: startedBy }),
+        })),
       }),
   ...(session.launch === null
     ? {}
@@ -1240,6 +1258,8 @@ const makeWorld = (options: Options) =>
         forBots: ReadonlyArray<QueueSession> = [],
         board = false,
         queueHoldsAsks = false,
+        queueOrder: HomeGatewayQueueOrder | null = null,
+        queueFolds = false,
       ) =>
         linkEvent(pairing.id, {
           _tag: 'Sessions',
@@ -1248,10 +1268,20 @@ const makeWorld = (options: Options) =>
           forBots: forBots.map(gatewaySession),
           board,
           queueHoldsAsks,
+          queueOrder,
+          queueFolds,
         }),
       /** The sessions of a home with Queue v2 on. */
       queue: (sessions: ReadonlyArray<QueueSession>): Effect.Effect<void, any, any> =>
         home(pairing).sessions(sessions, [], [], false, true),
+      /** The sessions of a home that also orders its queue, as `order` says. */
+      ordered: (
+        sessions: ReadonlyArray<QueueSession>,
+        order: HomeGatewayQueueOrder,
+        folds = false,
+        crewBetweenSessions: ReadonlyArray<CrewMemberBetweenSessions> = [],
+      ): Effect.Effect<void, any, any> =>
+        home(pairing).sessions(sessions, crewBetweenSessions, [], false, true, order, folds),
       asks: (asks: ReadonlyArray<PhoneAsk>) =>
         linkEvent(pairing.id, { _tag: 'Asks', asks: asks.map(gatewayAsk) }),
       garden: (seeds: ReadonlyArray<GardenSeed>) =>

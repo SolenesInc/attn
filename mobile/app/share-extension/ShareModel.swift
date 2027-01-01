@@ -17,7 +17,9 @@ import SwiftUI
   private var link: ShareLink?
 
   var agents: [ShareAgent] {
-    view.agents.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) }
+    view.agents.filter { agent in
+      search.isEmpty || [agent.name, agent.detail].contains { $0.localizedCaseInsensitiveContains(search) }
+    }
   }
   var isSending: Bool { if case .sending = phase { true } else { false } }
   var isLocked: Bool { isSending || isRepeat }

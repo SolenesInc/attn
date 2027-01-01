@@ -65,6 +65,7 @@ import { ReadUploadGallery, chatDraftAttachmentFailure, type GallerySource } fro
 import { artifactLink } from '../artifactPage'
 import { CopyText } from '../AskScreen'
 import { BellLocal, BellPanel, bellAfter, bellSaid, closedBell } from '../Bell'
+import { ChainMark, showsChain } from '../AgentTree'
 import { SettleButton, UnderHeader } from '../AgentTrack'
 import { BotTop, HeaderButton, RingedQuestionSign } from '../Bots'
 import { mentionedIn, mentionsShown, wordsShown } from '../mentions'
@@ -732,6 +733,7 @@ const Header = (
           ),
         ),
         h.view.style({ flexDirection: 'row', alignItems: 'center', gap: 10 }).children(
+          showsChain(home, session) ? ChainMark(h, palette, home, session, live) : null,
           h.text
             .prop('numberOfLines', 1)
             .style({ flex: 1, fontSize: 12, lineHeight: 17, color: palette.muted })

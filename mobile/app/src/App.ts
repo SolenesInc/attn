@@ -4,6 +4,7 @@ import * as NativeRouter from '@effect/ui-native/NativeRouter'
 import * as Component from '@effect/ui/Component'
 import * as UiSchema from '@effect/ui/UiSchema'
 import { Layer, Schema } from 'effect'
+import { AgentSheet } from './AgentSheet'
 import { AttachSheet } from './AttachSheet'
 import { DiscardAttachment, PickAttachments, ReadUploadGallery, RemoveUpload } from './attachments'
 import { Approvals } from './ApprovalsScreen'
@@ -70,6 +71,8 @@ import {
   WriteSummary,
   SetPushBell,
   SetPushPrefs,
+  EndAgent,
+  FoldQueue,
   StartCrewMember,
   hideKeyboard,
 } from './Owner'
@@ -305,7 +308,7 @@ export const AppNoDeps = Native.component({
   ],
   view: (h, { stack, width, tabs }) =>
     Owner(h, {
-      view: ({ dark: isDark, attachOpen, menuOpen }) => {
+      view: ({ dark: isDark, attachOpen, agentSheetOpen, menuOpen }) => {
         const palette = isDark ? dark : light
         const top = topOf(stack)
         const columns = top === 'Board' ? null : columnsIn(width)
@@ -353,6 +356,7 @@ export const AppNoDeps = Native.component({
                       .on('layout', ({ layout }) => RootMessage.MeasuredTabs({ height: layout.height }))
                       .children(TabBar(h, { props: { tab: rootOf(stack) } })),
                 DiagramRenderers(h, { key: 'diagrams' }),
+                agentSheetOpen ? AgentSheet(h, { key: 'agent-sheet' }) : null,
                 attachOpen ? AttachSheet(h, { key: 'attach-sheet', props: { dark: isDark } }) : null,
               ),
             ReferenceOverlay(h, { key: 'reference', props: { menuOpen } }),
@@ -399,6 +403,8 @@ export const appLayers = Layer.mergeAll(
   SendAnswer.layer,
   DismissAsk.layer,
   SettleTurn.layer,
+  EndAgent.layer,
+  FoldQueue.layer,
   LoadImage.layer,
   RunSurfaceAction.layer,
   RunCard.layer,

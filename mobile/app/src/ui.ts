@@ -305,31 +305,51 @@ export const PrimaryButton = (
     })
     .children(h.text.style({ color: 'white', fontSize: 16, fontWeight: '600' }).children(label))
 
+type SectionExtras = {
+  readonly count?: number
+  readonly action?: ReturnType<typeof QuietButton> | null
+  readonly note?: ReturnType<typeof Alert> | null
+}
+
+const SectionTitle = (h: H, palette: Palette, title: string, count: number) =>
+  h.text
+    .prop('accessibilityRole', 'header')
+    .style({
+      marginTop: 18,
+      marginBottom: 6,
+      marginHorizontal: 4,
+      fontSize: 13,
+      fontWeight: '600',
+      letterSpacing: 0.5,
+      color: palette.muted,
+    })
+    .children(`${title.toUpperCase()} · ${count}`)
+
+const SectionTop = (h: H, title: ReturnType<typeof Line>, action: NonNullable<SectionExtras['action']>) =>
+  h.view
+    .style({ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' })
+    .children(title, action.style({ marginBottom: 5, marginRight: 4 }))
+
 export const Section = (
   h: H,
   palette: Palette,
   title: string,
   rows: ReadonlyArray<ReturnType<typeof Row>>,
+  { count = rows.length, action = null, note = null }: SectionExtras = {},
 ) =>
   rows.length === 0
     ? null
-    : h.view.key(title).children(
-        h.text
-          .prop('accessibilityRole', 'header')
-          .style({
-            marginTop: 18,
-            marginBottom: 6,
-            marginHorizontal: 4,
-            fontSize: 13,
-            fontWeight: '600',
-            letterSpacing: 0.5,
-            color: palette.muted,
-          })
-          .children(`${title.toUpperCase()} · ${rows.length}`),
-        h.view
-          .style({ backgroundColor: palette.surface, borderRadius: 12, overflow: 'hidden' })
-          .children(...rows),
-      )
+    : h.view
+        .key(title)
+        .children(
+          action === null
+            ? SectionTitle(h, palette, title, count)
+            : SectionTop(h, SectionTitle(h, palette, title, count), action),
+          note,
+          h.view
+            .style({ backgroundColor: palette.surface, borderRadius: 12, overflow: 'hidden' })
+            .children(...rows),
+        )
 
 export const Empty = (h: H, palette: Palette, ...lines: ReadonlyArray<string>) =>
   h.view.style({ paddingVertical: 48, paddingHorizontal: 8, gap: 8 }).children(

@@ -1,6 +1,14 @@
 import type { PhoneAsk } from './asks/ask'
 import type { Pairing } from './pairing'
-import { homeServes, sessionKey, type Home, type NeedsYou, type QueueSession, type SessionRow } from './queue'
+import {
+  homeServes,
+  sessionKey,
+  type Home,
+  type NeedsYou,
+  type QueueOrder,
+  type QueueSession,
+  type SessionRow,
+} from './queue'
 
 /** What a home's queue holds: an agent with its open asks, or an ask that no agent holds. */
 export type QueuePlace = AgentPlace | AskPlace
@@ -32,14 +40,14 @@ export type AskTrack = {
 /** An ask, or an agent's own view where `askId` is null. */
 export type Stop = { readonly pairingId: string; readonly sessionId: string; readonly askId: string | null }
 
-/** Where the user stood in the queue when an answer or a settle went out. */
-export type Leaving = { readonly place: string; readonly places: ReadonlyArray<string> }
+/** Where the user stood in the queue when an answer or a settle went out, and the places after it in turn. */
+export type Leaving = { readonly place: string; readonly after: ReadonlyArray<string> }
 
 const oldestFirst = (a: PhoneAsk, b: PhoneAsk) => a.createdAt - b.createdAt || a.id.localeCompare(b.id)
 
 const isOpen = (ask: PhoneAsk) => ask.reply === null
 
-const agentKey = (home: Home, sessionId: string) => `${home.pairing.id}/agent/${sessionId}`
+export const agentKey = (home: Home, sessionId: string) => `${home.pairing.id}/agent/${sessionId}`
 const askPlaceKey = (home: Home, askId: string) => `${home.pairing.id}/ask/${askId}`
 
 /** Why the home's queue holds the session. A bot is in it for the asks that it brought. */
@@ -74,6 +82,9 @@ const inOrder = (a: QueuePlace, b: QueuePlace) =>
   sinceOf(a) - sinceOf(b) ||
   a.key.localeCompare(b.key)
 
+const keyIn = (home: Home, { holds, id }: QueueOrder['places'][number]) =>
+  holds === 'session' ? agentKey(home, id) : askPlaceKey(home, id)
+
 const isFirst = (place: QueuePlace) => place.kind === 'agent' && place.needs.priority
 
 const placesOf = (home: Home): ReadonlyArray<QueuePlace> => {
@@ -105,16 +116,26 @@ const placesOf = (home: Home): ReadonlyArray<QueuePlace> => {
       pairing: home.pairing,
       ask,
     }))
-  return [...agents, ...asks]
+  const places = [...agents, ...asks].toSorted(inOrder)
+  if (home.queueOrder === null) return places
+  const at = new Map(home.queueOrder.places.map((place, index) => [keyIn(home, place), index]))
+  const placeIn = ({ key }: QueuePlace) => at.get(key) ?? at.size
+  return places.toSorted((a, b) => placeIn(a) - placeIn(b))
 }
 
-/** The places in the queues of the homes, the one to take first at the top and the unreachable last. */
-export const queuePlaces = (homes: ReadonlyArray<Home>): ReadonlyArray<QueuePlace> =>
-  homes.flatMap(placesOf).toSorted(inOrder)
-
-/** The agents that the places hold, for `buildQueue`. */
-export const queuedSessions = (places: ReadonlyArray<QueuePlace>): ReadonlySet<string> =>
-  new Set(places.flatMap((place) => (place.kind === 'agent' ? [place.row.key] : [])))
+/**
+ * The places in the queues of the homes, the one to take first at the top. Each home keeps its own
+ * order, and the first of its places that are left stands against those of the other homes.
+ */
+export const queuePlaces = (homes: ReadonlyArray<Home>): ReadonlyArray<QueuePlace> => {
+  const queues = homes.map((home) => [...placesOf(home)])
+  const merged: Array<QueuePlace> = []
+  for (;;) {
+    const [next] = queues.filter((queue) => queue.length > 0).toSorted(([a], [b]) => inOrder(a!, b!))
+    if (next === undefined) return merged
+    merged.push(next.shift()!)
+  }
+}
 
 export const placesWaiting = (places: ReadonlyArray<QueuePlace>): number => places.filter(isReachable).length
 
@@ -160,18 +181,27 @@ export const firstOpenAsk = (home: Home, session: QueueSession): PhoneAsk | unde
   return (open.find(({ mark }) => mark === 'question') ?? open[0])?.ask
 }
 
-export const leavingAsk = (homes: ReadonlyArray<Home>, home: Home, askId: string): Leaving => {
-  const holder = holderOf(home, askId)
-  return {
-    place: holder === undefined ? askPlaceKey(home, askId) : agentKey(home, holder.id),
-    places: queuePlaces(homes).map(({ key }) => key),
+const leaving = (homes: ReadonlyArray<Home>, home: Home, place: string): Leaving => {
+  const places = home.queueOrder?.places ?? []
+  const after = new Set<string>()
+  const from = places.find((candidate) => keyIn(home, candidate) === place)
+  for (let next = places[from?.next ?? -1]; next !== undefined; next = places[next.next ?? -1]) {
+    const key = keyIn(home, next)
+    if (key === place || after.has(key)) break
+    after.add(key)
   }
+  const all = queuePlaces(homes).map(({ key }) => key)
+  const at = all.indexOf(place) + 1
+  return { place, after: [...new Set([...after, ...all.slice(at), ...all.slice(0, at)])] }
 }
 
-export const leavingAgent = (homes: ReadonlyArray<Home>, home: Home, sessionId: string): Leaving => ({
-  place: agentKey(home, sessionId),
-  places: queuePlaces(homes).map(({ key }) => key),
-})
+export const leavingAsk = (homes: ReadonlyArray<Home>, home: Home, askId: string): Leaving => {
+  const holder = holderOf(home, askId)
+  return leaving(homes, home, holder === undefined ? askPlaceKey(home, askId) : agentKey(home, holder.id))
+}
+
+export const leavingAgent = (homes: ReadonlyArray<Home>, home: Home, sessionId: string): Leaving =>
+  leaving(homes, home, agentKey(home, sessionId))
 
 /** What opening the place shows: an agent's oldest open ask, or else the agent. */
 export const stopAt = (place: QueuePlace): Stop =>
@@ -184,14 +214,12 @@ export const stopAt = (place: QueuePlace): Stop =>
       }
 
 /** The place after the one that the user left, in the order that the queue had then. */
-export const placeAfter = (homes: ReadonlyArray<Home>, { place: left, places }: Leaving): Stop | null => {
+export const placeAfter = (homes: ReadonlyArray<Home>, { place: left, after }: Leaving): Stop | null => {
   const now = queuePlaces(homes).filter((place) => place.key !== left && isReachable(place))
   const first = now[0]
   if (first === undefined) return null
   if (isFirst(first)) return stopAt(first)
-  const at = places.indexOf(left) + 1
-  const order = [...places.slice(at), ...places.slice(0, at)]
-  const next = order.map((key) => now.find((place) => place.key === key)).find((place) => place !== undefined)
+  const next = after.map((key) => now.find((place) => place.key === key)).find((place) => place !== undefined)
   return stopAt(next ?? first)
 }
 

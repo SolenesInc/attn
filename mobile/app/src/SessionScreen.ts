@@ -11,16 +11,31 @@ import { SettleButton, UnderHeader } from './AgentTrack'
 import { BellLocal, BellPanel, bellAfter, bellButtonText, bellSaid, closedBell } from './Bell'
 import { ChatScreen } from './chat/ChatScreen'
 import { AppMessage, TappedSession, isOwnerMessage, type OpenSession, type OwnerModel } from './model'
-import { pressTarget } from './mentions'
+import { mentionKey, pressTarget } from './mentions'
 import { SessionTitle } from './Reference'
 import { composerKey } from './chatDrafts'
 import { Owner, emptyComposer, hideKeyboard, notConnected } from './Owner'
 import { paletteOf } from './Page'
-import { launchFailed, launchText, stateLabel } from './QueueScreen'
+import { launchFailed, launchText } from './QueueScreen'
+import { stateLabel } from './stateLabel'
+import { ChainMark, showsChain } from './AgentTree'
 import { mounted, navigationOf } from './routes'
 import { FilesRead, ListSessionFiles, filesReadAfter, sessionFilesOf } from './sessionFiles'
 import { TerminalIsland, TerminalWebView, pressKey, type IslandEvent } from './terminal/Island'
-import { BarButton, Line, Main, QuietButton, Title, where, type H, type Palette } from './ui'
+import {
+  Alert,
+  BarButton,
+  Line,
+  Main,
+  PrimaryButton,
+  QuietButton,
+  Title,
+  chatDark,
+  chatLight,
+  where,
+  type H,
+  type Palette,
+} from './ui'
 
 export class SendKey extends Command.Service<SendKey>()('attn/SendKey', {
   args: { key: Schema.Literals(terminalKeys) },
@@ -34,6 +49,7 @@ const SessionLocal = Schema.Struct({
   terminalStatus: Schema.String,
   keyboardHeight: Schema.Finite,
   filesRead: FilesRead,
+  missed: Schema.Boolean,
   ...BellLocal.fields,
 })
 type SessionLocal = typeof SessionLocal.Type
@@ -105,6 +121,30 @@ export const SessionPlaceholder = (h: H, palette: Palette, text: string) =>
     .style({ flex: 1, justifyContent: 'center', padding: 24 })
     .children(h.text.style({ fontSize: 15, color: palette.muted, textAlign: 'center' }).children(text))
 
+/** What the home knows of a session that it does not list, and the way to open a closed one again. */
+const Unlisted = (h: H, palette: Palette, owner: OwnerModel, home: Home | undefined, open: OpenSession) => {
+  const known = owner.lookedUp[mentionKey(open.pairingId, open.sessionId)]
+  if (!home?.listed || home.queueOrder === null || known?.found !== 'closed')
+    return SessionPlaceholder(h, palette, unlistedSessionText(owner, home))
+  const ending = owner.ending[composerKey(open)]
+  const sending = ending?.status === 'sending'
+  return h.view
+    .style({ flex: 1, justifyContent: 'center', padding: 24, gap: 16 })
+    .children(
+      h.text
+        .style({ fontSize: 15, color: palette.muted, textAlign: 'center' })
+        .children('This agent is closed.'),
+      PrimaryButton(
+        h,
+        palette,
+        sending ? 'Resuming…' : 'Resume',
+        AppMessage.PressedResumeAgent(open),
+        sending || home.status !== 'online',
+      ),
+      ending?.status === 'failed' ? Alert(h, palette, ending.message) : null,
+    )
+}
+
 const SessionBody = (h: H, owner: OwnerModel, open: OpenSession, local: SessionLocal, palette: Palette) => {
   const home = owner.homes.find((candidate) => candidate.pairing.id === open.pairingId)
   const session = sessionOf(home, open.sessionId)
@@ -128,9 +168,7 @@ const SessionBody = (h: H, owner: OwnerModel, open: OpenSession, local: SessionL
       })
       .children(back, title, ...trailing)
   if (!home || !session) {
-    return h.view
-      .style({ flex: 1 })
-      .children(header(null), SessionPlaceholder(h, palette, unlistedSessionText(owner, home)))
+    return h.view.style({ flex: 1 }).children(header(null), Unlisted(h, palette, owner, home, open))
   }
   const composer = owner.composers[composerKey(open)] ?? emptyComposer
   const supportsBell = home.api >= homePushBellApi
@@ -166,6 +204,17 @@ const SessionBody = (h: H, owner: OwnerModel, open: OpenSession, local: SessionL
               askCommand: null,
             }).pipe(Mount.map(islandMessage(home.pairing.homeName, open.pairingId))),
           )
+  const underTitle = (text: string) => {
+    const line = Line(h, palette.muted, text).prop('numberOfLines', 1)
+    return showsChain(home, session)
+      ? h.view
+          .style({ flexDirection: 'row', alignItems: 'center', gap: 6 })
+          .children(
+            ChainMark(h, owner.dark ? chatDark : chatLight, home, session, live),
+            line.style({ flexShrink: 1 }),
+          )
+      : line
+  }
   return KeyboardAvoidingView(h, {
     view: (avoiding) =>
       avoiding.root(h.view.style({ flex: 1 })).children(
@@ -182,11 +231,9 @@ const SessionBody = (h: H, owner: OwnerModel, open: OpenSession, local: SessionL
                 session.chief,
               ),
             ),
-            Line(
-              h,
-              palette.muted,
+            underTitle(
               `${live ? (launchFailed(session) ? 'failed' : stateLabel[session.state]) : connecting ? 'connecting…' : 'offline'} · ${where(home.pairing, session.host)}`,
-            ).prop('numberOfLines', 1),
+            ),
           ),
           QuietButton(h, palette, 'Files', AppMessage.PressedSessionFiles(open)),
           bellButton,
@@ -261,6 +308,13 @@ const SessionBody = (h: H, owner: OwnerModel, open: OpenSession, local: SessionL
   })
 }
 
+/** Whether the home can say what became of a session that its list lacks. */
+const isMissed = (home: Home | undefined, sessionId: string) =>
+  home?.status === 'online' &&
+  home.listed &&
+  home.queueOrder !== null &&
+  sessionOf(home, sessionId) === undefined
+
 export const Session = Native.component({
   name: 'Session',
   props: TappedSession,
@@ -268,15 +322,24 @@ export const Session = Native.component({
   message: AppMessage,
   reads: { owner: { owner: Owner, onChange: () => AppMessage.ChangedOwner() } },
 }).make({
-  init: ($) => $.set({ terminalStatus: '', keyboardHeight: 0, filesRead: 'no', ...closedBell }).run(mounted),
+  init: ($) =>
+    $.set({ terminalStatus: '', keyboardHeight: 0, filesRead: 'no', missed: false, ...closedBell }).run(
+      mounted,
+    ),
   update: ($, message) => {
     const { pairingId, sessionId } = $.props
     switch (message._tag) {
       case 'Mounted':
       case 'ChangedOwner': {
+        const home = $.reads.owner.homes.find(({ pairing }) => pairing.id === pairingId)
+        const missed = isMissed(home, sessionId)
+        if (missed)
+          return $.model.missed
+            ? $.model
+            : $.evolve({ missed }).send(Owner, AppMessage.MissedSession({ pairingId, sessionId }))
         const { read, asks } = filesReadAfter($.reads.owner, $.props, $.model.filesRead)
-        if (read === $.model.filesRead) return $.model
-        const next = $.evolve({ filesRead: read })
+        if (read === $.model.filesRead && !$.model.missed) return $.model
+        const next = $.evolve({ filesRead: read, missed })
         return asks ? next.run(ListSessionFiles.make({ pairingId, sessionId })) : next
       }
       case 'PressedKey':

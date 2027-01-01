@@ -1,4 +1,7 @@
 import type {
+  HomeGatewayClosedDispatcher,
+  HomeGatewayDelegationRole,
+  HomeGatewayQueueOrder,
   HomeGatewayCrewMemberBetweenSessions,
   HomeGatewayPushPrefs,
   HomeGatewaySession,
@@ -102,6 +105,15 @@ export const NeedsYou = Schema.Struct({
 })
 export type NeedsYou = typeof NeedsYou.Type
 
+/** A closed session that an open one below it came from. */
+export const ClosedAgent = Schema.Struct({
+  id: Schema.String,
+  title: Schema.String,
+  delegationRole: Schema.NullOr(DelegationRole),
+  startedBy: Schema.NullOr(Schema.String),
+})
+export type ClosedAgent = typeof ClosedAgent.Type
+
 export const QueueSession = Schema.Struct({
   id: Schema.String,
   kind: Schema.NullOr(SessionKind),
@@ -134,6 +146,10 @@ export const QueueSession = Schema.Struct({
   workerOf: Schema.NullOr(Schema.String),
   failure: Schema.NullOr(ChatFailureKindSchema),
   pickFailure: Schema.NullOr(ChatFailureKindSchema),
+  /** The session that started this one or delegated to it, open or closed. */
+  startedBy: Schema.NullOr(Schema.String),
+  /** The closed sessions between this one and the next open one above it, the nearest first. */
+  closedAbove: Schema.Array(ClosedAgent),
 })
 export type QueueSession = typeof QueueSession.Type
 
@@ -145,6 +161,20 @@ export const CrewMemberBetweenSessions = Schema.Struct({
   chief: Schema.Boolean,
 })
 export type CrewMemberBetweenSessions = typeof CrewMemberBetweenSessions.Type
+
+/** What waits for the user in a profile, in the order to take it, as its home worked it out. */
+export const QueueOrder = Schema.Struct({
+  revision: Schema.Finite,
+  places: Schema.Array(
+    Schema.Struct({
+      holds: Schema.Literals(['session', 'ask']),
+      id: Schema.String,
+      /** Where in `places` the one is that comes after this one. */
+      next: Schema.NullOr(Schema.Finite),
+    }),
+  ),
+})
+export type QueueOrder = typeof QueueOrder.Type
 
 export const LinkStatus = Schema.Literals(['connecting', 'online', 'home_offline', 'unreachable', 'closed'])
 export type LinkStatus = typeof LinkStatus.Type
@@ -163,6 +193,10 @@ export const Home = Schema.Struct({
   board: Schema.Boolean,
   /** Whether the home's queue holds each agent once with its asks. */
   queueHoldsAsks: Schema.Boolean,
+  /** Null for a home that leaves the order to the phone. */
+  queueOrder: Schema.NullOr(QueueOrder),
+  /** Whether the profile's queue leaves out the agents above those that wait. */
+  queueFolds: Schema.Boolean,
   listed: Schema.Boolean,
   asks: Schema.Array(PhoneAsk),
   garden: Schema.NullOr(Schema.Array(GardenSeed)),
@@ -184,6 +218,29 @@ export const workerIsBusy = (home: Home, bot: string): boolean =>
 export const hasChief = (home: Home): boolean =>
   home.sessions.some((session) => session.chief) || home.crewBetweenSessions.some((member) => member.chief)
 
+const fromHomeGatewayRole = (role: HomeGatewayDelegationRole | undefined): DelegationRole | null =>
+  role ? { name: role.name, builtin: role.builtin ?? null, icon: role.icon ?? null } : null
+
+const fromHomeGatewayClosed = (closed: HomeGatewayClosedDispatcher): ClosedAgent => ({
+  id: closed.id,
+  title: closed.title,
+  delegationRole: fromHomeGatewayRole(closed.delegation_role),
+  startedBy: closed.dispatcher_session_id ?? null,
+})
+
+export const fromHomeGatewayQueueOrder = ({ revision, places }: HomeGatewayQueueOrder): QueueOrder => ({
+  revision,
+  places: places.map(({ session_id, ask_id, next }) => ({
+    holds: session_id === undefined ? 'ask' : 'session',
+    id: session_id ?? ask_id ?? '',
+    next: next ?? null,
+  })),
+})
+
+/** The order to keep once `received` arrives, which may be older than the one that the phone has. */
+export const laterOrder = (kept: QueueOrder | null, received: QueueOrder | null): QueueOrder | null =>
+  kept !== null && received !== null && received.revision < kept.revision ? kept : received
+
 export const fromHomeGatewaySession = (session: HomeGatewaySession): QueueSession => ({
   id: session.id,
   kind: session.kind === undefined || session.kind === 'unknown' ? null : session.kind,
@@ -201,13 +258,7 @@ export const fromHomeGatewaySession = (session: HomeGatewaySession): QueueSessio
   crewMemberIcon: session.crew_member_icon ?? null,
   crewMemberIconPng: session.crew_member_icon_png ?? null,
   chief: session.chief ?? false,
-  delegationRole: session.delegation_role
-    ? {
-        name: session.delegation_role.name,
-        builtin: session.delegation_role.builtin ?? null,
-        icon: session.delegation_role.icon ?? null,
-      }
-    : null,
+  delegationRole: fromHomeGatewayRole(session.delegation_role),
   launch: session.launch ? { step: session.launch.step, error: session.launch.error ?? null } : null,
   scrollToBottom: session.scroll_to_bottom ?? null,
   pushBell: session.push_bell
@@ -235,6 +286,8 @@ export const fromHomeGatewaySession = (session: HomeGatewaySession): QueueSessio
   workerOf: session.worker_of ?? null,
   failure: session.failure ?? null,
   pickFailure: session.pick_failure ?? null,
+  startedBy: session.dispatcher_session_id ?? null,
+  closedAbove: (session.closed_dispatchers ?? []).map(fromHomeGatewayClosed),
 })
 
 const isPushRole = (role: string): role is PushRole => (pushRoles as ReadonlyArray<string>).includes(role)
@@ -268,6 +321,9 @@ export const fromHomeGatewayCrewMemberBetweenSessions = (
   iconPng: member.crew_member_icon_png ?? null,
   chief: member.chief ?? false,
 })
+
+/** The first api whose home lets a phone fold the queue of its profile. */
+export const homeQueueFoldApi = 67
 
 /** The first api whose home tells a phone what a bot is for, what it said and what runs for it. */
 export const homeBotsApi = 52
