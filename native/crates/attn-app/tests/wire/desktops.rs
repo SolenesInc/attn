@@ -1031,7 +1031,7 @@ fn close_in_focus_closes_the_tile_shown_alone_when_the_daemon_moved_on() {
     assert!(world.runtime_is_at_rest());
 }
 
-fn key_label(action: Action) -> String {
+pub(super) fn key_label(action: Action) -> String {
     let keymap = Keymap::from_setting(None, attn_testkit::platform());
     keymap.label(keymap.binding(&action).expect("the action has a key"))
 }

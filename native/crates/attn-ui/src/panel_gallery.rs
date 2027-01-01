@@ -71,6 +71,7 @@ pub const PANEL_SUBJECTS: &[(&str, &[&str])] = &[
     ("Panels/List", &["list.sheet"]),
     ("Panels/Inspector", &["inspector"]),
     ("Panels/Ask chip", &["askchip.stage"]),
+    ("Panels/Ask track", &["asktrack.stage"]),
 ];
 
 /// The variants each panel story has beyond the common ones, as the state sheets draw them.
@@ -90,6 +91,7 @@ pub const PANEL_VARIANTS: &[(&str, &[&str])] = &[
     ("Panels/List", &["Empty", "Failed", "Bare", "Keys"]),
     ("Panels/Inspector", &["Empty", "Before", "Reading"]),
     ("Panels/Ask chip", &["Several"]),
+    ("Panels/Ask track", &["Several"]),
 ];
 
 /// Room for the list's three rows, the Failed one with its error, so its sheet shows the rows and
@@ -710,13 +712,7 @@ fn ask_track_story(s: &Panels, cx: &mut Cx<Panels>) -> El {
         .key("asktrack.stage")
         .child(track("asktrack.ask", false))
         .child(track("asktrack.agent", true))
-        .child(SettleButton::view(
-            "asktrack.settle",
-            Some("⌘⇧E"),
-            tight,
-            &t,
-            noop,
-        ));
+        .child(SettleButton::view("asktrack.settle", Some("⌘⇧E"), &t, noop));
     el().w_full().h_full().fill(t.bg_app).child(
         col()
             .w(s.size.size().0)

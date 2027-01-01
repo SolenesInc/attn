@@ -4,8 +4,8 @@ use rune::{Color, El, IntoPressHandler, el, row};
 
 use crate::Tokens;
 use crate::system::{
-    Button, DotShape, DotSize, IconButton, IconSize, Look, Radius, Size, Space, Type, door, dot,
-    drawn_icon_button, icon, icon_button, words,
+    DotShape, DotSize, IconButton, IconSize, Radius, Size, Space, door, dot, drawn_icon_button,
+    icon_button,
 };
 
 /// The line between two things on the track, and the room it keeps when the track is tight.
@@ -136,8 +136,8 @@ impl AskTrack {
     }
 }
 
-/// The button in an agent's headline that settles its turn: its word and its keys, or a check
-/// where the headline is short of room.
+/// The button in an agent's headline that settles its turn: a check, whose word and
+/// keys are in its help.
 pub struct SettleButton;
 
 impl SettleButton {
@@ -146,7 +146,6 @@ impl SettleButton {
     pub fn view<M>(
         key: impl Into<String>,
         keys: Option<&str>,
-        mark_only: bool,
         t: &Tokens,
         press: impl IntoPressHandler<M>,
     ) -> El {
@@ -154,35 +153,17 @@ impl SettleButton {
             Some(keys) => format!("{} ({keys})", Self::SAID),
             None => Self::SAID.to_owned(),
         };
-        if mark_only {
-            return icon_button(key, Self::SAID, &crate::icon::CHECK, IconSize::Small)
-                .size(Size::Small)
-                .edged()
-                .help(help)
-                .on_press(press)
-                .build(t)
-                .into();
-        }
-        let button = Button::new(Self::SAID)
+        icon_button(key, Self::SAID, &crate::icon::CHECK, IconSize::Small)
             .size(Size::Small)
-            .look(Look::Plain)
-            .leading(icon(&crate::icon::CHECK, IconSize::Small, t.text_secondary))
-            .help(help);
-        let button = match keys {
-            Some(keys) => button.trailing(words(keys.to_owned(), Type::Mono, t.text_tertiary)),
-            None => button,
-        };
-        El::from(button.on_press(press).build(t)).key(key.into())
+            .edged()
+            .help(help)
+            .on_press(press)
+            .build(t)
+            .into()
     }
 
-    /// How wide the button stands with its word, and as its mark alone.
-    pub fn widths(keys: Option<&str>) -> (f32, f32) {
-        let gap = Space::S4.pt();
-        let keys = keys.map_or(0.0, |keys| gap + door::width(keys, Type::Mono));
-        let word = Button::new(Self::SAID).natural_width(Size::Small);
-        (
-            IconSize::Small.pt() + gap + word + keys,
-            Size::Small.height(),
-        )
+    /// How wide the button stands.
+    pub fn width() -> f32 {
+        Size::Small.height()
     }
 }

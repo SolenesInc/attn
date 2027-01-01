@@ -13,6 +13,7 @@ use super::asks::{
     sent_answers, update_asks,
 };
 use super::chat_tile::{COMPOSER, focused, two_chats_with};
+use super::desktops::key_label;
 use super::queue::{ago, changes, one_desktop, queue, sent_ids, snoozed, turn};
 use super::sidebar::{chord, session};
 
@@ -584,6 +585,26 @@ fn settling_an_agent_with_a_question_open_shows_the_question_and_settles_nothing
     let [notice, _, width, _] = world.rect("notice.card");
     let [send, ..] = world.rect("asks.send");
     assert!(notice + width <= send, "the notice covers Send");
+}
+
+#[test]
+fn the_settle_button_says_its_word_and_keys_only_in_its_tooltip() {
+    let mut world = waiting_builder(true);
+    world.gesture(|app| app.key(chord(Action::SessionJumpToWaiting)));
+    click(&mut world, "tile.p0.track.agent");
+    assert_eq!(
+        super::drawn_words(&world, "tile.p0.settle").as_deref(),
+        Some("")
+    );
+
+    let [x, y, w, h] = world.rect("tile.p0.settle");
+    let button = ((x + w / 2.0) as f32, (y + h / 2.0) as f32);
+    world.gesture(|app| app.move_to(button));
+    world.advance(std::time::Duration::from_secs(1));
+    assert_eq!(
+        world.runtime().help_tooltip().map(|(text, _)| text),
+        Some(format!("Settle ({})", key_label(Action::SessionSettle)).as_str())
+    );
 }
 
 #[test]

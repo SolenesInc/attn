@@ -432,7 +432,6 @@ impl Subline {
             SettleButton::view(
                 format!("tile.{leaf}.settle"),
                 keys.settle.as_deref(),
-                self.headline_level(Piece::Settle) != Level::Full,
                 t,
                 move |state: &mut State, tx: &mut Tx| crate::sidebar::settle(state, &id, tx),
             )
@@ -540,11 +539,10 @@ fn sublines(desktop: &Desktop, state: &State, keys: &HeaderKeys) -> Vec<(String,
                         .map(|chip| (Piece::Ask, crate::asks::chip_widths(chip))),
                     sub.track.as_ref().map(|on| (Piece::Ask, on.track.widths())),
                     sub.settle.then(|| {
-                        let (full, icon) = SettleButton::widths(keys.settle.as_deref());
                         let widths = Widths {
-                            full,
+                            full: SettleButton::width(),
                             short: None,
-                            icon: Some(icon),
+                            icon: None,
                         };
                         (Piece::Settle, widths)
                     }),
