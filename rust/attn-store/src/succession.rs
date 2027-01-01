@@ -173,9 +173,9 @@ fn open_successor(tx: &Connection, succession: &Succession, at: &str) -> Result<
 fn insert_successor(tx: &Connection, succession: &Succession, at: &str) -> Result<()> {
     let agent_tools = succession.agent_tools.map(|carried| carried.to_string());
     tx.exec(
-        "INSERT INTO sessions (id, user_label, agent, kind, directory, profile_id, launched_at, context_window_cap,
+        "INSERT INTO sessions (id, user_label, agent, kind, directory, profile_id, launched_at, context_window_cap, memory_limit,
 			resume_session_id, transcript_path, launch_intent, command_terminal, succeeds, priority, created_at, host)
-		SELECT ?, ?, agent, kind, directory, profile_id, launched_at, context_window_cap,
+		SELECT ?, ?, agent, kind, directory, profile_id, launched_at, context_window_cap, memory_limit,
 			?, ?, CASE WHEN ? IS NULL OR launch_intent = '' THEN launch_intent ELSE json_set(launch_intent, '$.agent_tools', json(?)) END,
 			command_terminal, id, priority, ?, host
 		FROM sessions WHERE id = ?",
@@ -198,7 +198,7 @@ fn take_over(tx: &Connection, succession: &Succession, at: &str) -> Result<()> {
     tx.exec(
         "UPDATE sessions SET closed_at = '', closed_by = '', close_reason = '', launched_at = ?,
 			resume_session_id = ?, transcript_path = ?, succeeds = ?,
-			(launch_intent, command_terminal) = (SELECT launch_intent, command_terminal FROM sessions WHERE id = ?)
+			(launch_intent, command_terminal, memory_limit) = (SELECT launch_intent, command_terminal, memory_limit FROM sessions WHERE id = ?)
 		WHERE id = ?",
         params![
             at,

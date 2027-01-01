@@ -892,6 +892,10 @@ impl AllProfilesStore<'_> {
         self.0.set_session_priority(id, priority).await
     }
 
+    pub async fn set_session_memory_limit(self, id: &str, limit: &str) -> bool {
+        self.0.set_session_memory_limit(id, limit).await
+    }
+
     pub async fn set_session_routing(
         self,
         session: &str,

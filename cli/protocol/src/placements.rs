@@ -16,6 +16,8 @@ pub enum Locator {
 pub const PLACEMENTS: &[(&str, &[(Locator, &str)])] = &[
     ("agent_catalog", &[(Locator::Machine, "host")]),
     ("agent_launch_close", &[(Locator::Session, "session_id")]),
+    ("agent_memory_hit", &[(Locator::Home, "")]),
+    ("agent_memory_limits", &[(Locator::Machine, "host")]),
     ("apply_monitor_view", &[(Locator::Home, "")]),
     ("approval_rules_keep", &[(Locator::Home, "")]),
     ("ask_amend", &[(Locator::Home, "")]),
@@ -247,6 +249,7 @@ pub const PLACEMENTS: &[(&str, &[(Locator, &str)])] = &[
     ("session_show", &[(Locator::Home, "")]),
     ("set_machine_groups", &[(Locator::Home, "")]),
     ("set_session_context_window_cap", &[(Locator::Home, "")]),
+    ("set_session_memory_limit", &[(Locator::Home, "")]),
     ("set_session_priority", &[(Locator::Home, "")]),
     ("set_session_resume_id", &[(Locator::Here, "")]),
     ("set_session_routing", &[(Locator::Home, "")]),

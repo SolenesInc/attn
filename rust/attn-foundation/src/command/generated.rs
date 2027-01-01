@@ -6,6 +6,7 @@ use serde_json::value::RawValue;
 
 use super::{Spec, as_written};
 
+pub const CODE_ABOVE_SHARED_MEMORY_LIMIT: &str = "above_shared_memory_limit";
 pub const CODE_AMBIGUOUS_SESSION: &str = "ambiguous_session";
 pub const CODE_APP_NOT_SHOWING_PROFILE: &str = "app_not_showing_profile";
 pub const CODE_APP_UNAVAILABLE: &str = "app_unavailable";
@@ -17,6 +18,7 @@ pub const CODE_BAD_CAPTURE: &str = "bad_capture";
 pub const CODE_BAD_FACT: &str = "bad_fact";
 pub const CODE_BAD_FOLDER: &str = "bad_folder";
 pub const CODE_BAD_MANIFEST: &str = "bad_manifest";
+pub const CODE_BAD_MEMORY_LIMIT: &str = "bad_memory_limit";
 pub const CODE_BAD_MODE: &str = "bad_mode";
 pub const CODE_BAD_NAME: &str = "bad_name";
 pub const CODE_BAD_PATH: &str = "bad_path";
@@ -61,6 +63,7 @@ pub const CODE_INVALID_PATCH: &str = "invalid_patch";
 pub const CODE_INVALID_RESPONSE: &str = "invalid_response";
 pub const CODE_LETTER_AND_RETRY: &str = "letter_and_retry";
 pub const CODE_LIST_AND_REFERENCE: &str = "list_and_reference";
+pub const CODE_MEMORY_NOT_LIMITED: &str = "memory_not_limited";
 pub const CODE_MESSAGE_NOT_FOUND: &str = "message_not_found";
 pub const CODE_MESSAGE_NOT_NOTIFIED: &str = "message_not_notified";
 pub const CODE_MODEL_UNAVAILABLE: &str = "model_unavailable";
@@ -170,6 +173,7 @@ pub const CODE_WRONG_SOURCE: &str = "wrong_source";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum RefusalCode {
+    AboveSharedMemoryLimit,
     AmbiguousSession,
     AppNotShowingProfile,
     AppUnavailable,
@@ -181,6 +185,7 @@ pub enum RefusalCode {
     BadFact,
     BadFolder,
     BadManifest,
+    BadMemoryLimit,
     BadMode,
     BadName,
     BadPath,
@@ -227,6 +232,7 @@ pub enum RefusalCode {
     LetterAndRetry,
     Limit,
     ListAndReference,
+    MemoryNotLimited,
     MessageNotFound,
     MessageNotNotified,
     ModelUnavailable,
@@ -342,6 +348,7 @@ pub enum RefusalCode {
 impl RefusalCode {
     pub const fn as_str(self) -> &'static str {
         match self {
+            Self::AboveSharedMemoryLimit => "above_shared_memory_limit",
             Self::AmbiguousSession => "ambiguous_session",
             Self::AppNotShowingProfile => "app_not_showing_profile",
             Self::AppUnavailable => "app_unavailable",
@@ -353,6 +360,7 @@ impl RefusalCode {
             Self::BadFact => "bad_fact",
             Self::BadFolder => "bad_folder",
             Self::BadManifest => "bad_manifest",
+            Self::BadMemoryLimit => "bad_memory_limit",
             Self::BadMode => "bad_mode",
             Self::BadName => "bad_name",
             Self::BadPath => "bad_path",
@@ -399,6 +407,7 @@ impl RefusalCode {
             Self::LetterAndRetry => "letter_and_retry",
             Self::Limit => "limit",
             Self::ListAndReference => "list_and_reference",
+            Self::MemoryNotLimited => "memory_not_limited",
             Self::MessageNotFound => "message_not_found",
             Self::MessageNotNotified => "message_not_notified",
             Self::ModelUnavailable => "model_unavailable",
@@ -738,6 +747,7 @@ pub(super) static SPECS: &[Spec] = &[
     Spec { name: "session bell", needs_session: true, anyone: true, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("ambiguous_session", "Pass the id of the session you mean, or more of the full id; agent_list and session_list carry full ids."), ("bad_until", "Pass {until} as an RFC3339 instant, a positive duration like 1h, or tomorrow, saturday or monday, optionally with HH:MM.")] },
     Spec { name: "session instructions", needs_session: true, anyone: true, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("session_not_found", "Pass a live session's name, or the short id, full id or unique prefix of a session in the ledger."), ("ambiguous_session", "Pass the id of the session you mean, or more of the full id; agent_list and session_list carry full ids."), ("transcript_unavailable", "Ask again once the session has written its conversation."), ("conversation_too_large", "Read the conversation with session_transcript instead."), ("model_unavailable", "Choose a model for session instructions in Settings, or read the conversation with session_transcript."), ("invalid_response", "Ask again, or read the conversation with session_transcript."), ("invalid_evidence", "Ask again, or read the conversation with session_transcript.")] },
     Spec { name: "session list", needs_session: false, anyone: true, session_flag: false, runs_without_daemon: false, runs_here: false, external: true, caller: "", session_target: false, fixes: &[("ambiguous_session", "Give more of the full id; agent_list and session_list carry full ids."), ("unknown_session", "Pass to {before} the id a previous page's notice named.")] },
+    Spec { name: "session memory", needs_session: true, anyone: true, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("ambiguous_session", "Pass the id of the session you mean, or more of the full id; agent_list and session_list carry full ids."), ("session_not_found", "List the open agents with agent_list."), ("bad_memory_limit", "Pass a size such as 60GB or a percentage such as 90%, or {clear} alone to return the agent to the normal limit."), ("above_shared_memory_limit", "Pass a limit no larger than the size that the refusal names."), ("memory_not_limited", "Nothing limits this session, so it needs no limit of its own.")] },
     Spec { name: "session priority", needs_session: true, anyone: true, session_flag: false, runs_without_daemon: false, runs_here: false, external: true, caller: "", session_target: false, fixes: &[("ambiguous_session", "Pass the id of the session you mean, or more of the full id; agent_list and session_list carry full ids."), ("no_session", "Pass {target}, or run it inside an attn session.")] },
     Spec { name: "session rename", needs_session: true, anyone: true, session_flag: false, runs_without_daemon: false, runs_here: false, external: true, caller: "", session_target: false, fixes: &[("ambiguous_session", "Pass the id of the session you mean, or more of the full id; agent_list and session_list carry full ids."), ("no_session", "Pass {target}, or run it inside an attn session.")] },
     Spec { name: "session reopen", needs_session: true, anyone: true, session_flag: false, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("ambiguous_session", "Give more of the full id; agent_list and session_list carry full ids."), ("unknown_action", "Pass one of the actions session_show lists for the session.")] },
@@ -2924,6 +2934,17 @@ pub struct SessionListArgs {
     pub reopen: bool,
     #[serde(deserialize_with = "zero_if_null")]
     pub tree: bool,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SessionMemoryArgs {
+    #[serde(deserialize_with = "zero_if_null")]
+    pub target: String,
+    #[serde(deserialize_with = "zero_if_null")]
+    pub limit: String,
+    #[serde(deserialize_with = "zero_if_null")]
+    pub clear: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]

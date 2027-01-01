@@ -1,0 +1,1 @@
+Files on memory disks such as `/dev/shm` count too, and they hold {{size}}. Delete any of yours that you no longer need.

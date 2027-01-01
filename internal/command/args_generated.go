@@ -10,6 +10,7 @@ import (
 var _ json.RawMessage
 
 const (
+	CodeAboveSharedMemoryLimit      = "above_shared_memory_limit"
 	CodeAmbiguousSession            = "ambiguous_session"
 	CodeAppNotShowingProfile        = "app_not_showing_profile"
 	CodeAppUnavailable              = "app_unavailable"
@@ -21,6 +22,7 @@ const (
 	CodeBadFact                     = "bad_fact"
 	CodeBadFolder                   = "bad_folder"
 	CodeBadManifest                 = "bad_manifest"
+	CodeBadMemoryLimit              = "bad_memory_limit"
 	CodeBadMode                     = "bad_mode"
 	CodeBadName                     = "bad_name"
 	CodeBadPath                     = "bad_path"
@@ -65,6 +67,7 @@ const (
 	CodeInvalidResponse             = "invalid_response"
 	CodeLetterAndRetry              = "letter_and_retry"
 	CodeListAndReference            = "list_and_reference"
+	CodeMemoryNotLimited            = "memory_not_limited"
 	CodeMessageNotFound             = "message_not_found"
 	CodeMessageNotNotified          = "message_not_notified"
 	CodeModelUnavailable            = "model_unavailable"
@@ -394,6 +397,7 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"session unsnooze":        {needsSession: true, anyone: true, sessionFlag: false, runsWithoutDaemon: false},
 		"session rename":          {needsSession: true, anyone: true, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"ambiguous_session": "Pass the id of the session you mean, or more of the full id; agent_list and session_list carry full ids.", "no_session": "Pass {target}, or run it inside an attn session."}},
 		"session routing":         {needsSession: true, anyone: true, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"ambiguous_session": "Pass the id of the session you mean, or more of the full id; agent_list and session_list carry full ids.", "no_routing": "Pass a routing, or {clear} to remove the session's routing."}},
+		"session memory":          {needsSession: true, anyone: true, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"ambiguous_session": "Pass the id of the session you mean, or more of the full id; agent_list and session_list carry full ids.", "session_not_found": "List the open agents with agent_list.", "bad_memory_limit": "Pass a size such as 60GB or a percentage such as 90%, or {clear} alone to return the agent to the normal limit.", "above_shared_memory_limit": "Pass a limit no larger than the size that the refusal names.", "memory_not_limited": "Nothing limits this session, so it needs no limit of its own."}},
 		"session bell":            {needsSession: true, anyone: true, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"ambiguous_session": "Pass the id of the session you mean, or more of the full id; agent_list and session_list carry full ids.", "bad_until": "Pass {until} as an RFC3339 instant, a positive duration like 1h, or tomorrow, saturday or monday, optionally with HH:MM."}},
 		"session reopen":          {needsSession: true, anyone: true, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"ambiguous_session": "Give more of the full id; agent_list and session_list carry full ids.", "unknown_action": "Pass one of the actions session_show lists for the session."}},
 		"settings list":           {needsSession: false, anyone: true, sessionFlag: false, runsWithoutDaemon: false},
@@ -1690,6 +1694,12 @@ type SessionRoutingArgs struct {
 	Target  string `json:"target,omitempty"`
 	Routing string `json:"routing,omitempty"`
 	Clear   bool   `json:"clear,omitempty"`
+}
+
+type SessionMemoryArgs struct {
+	Target string `json:"target,omitempty"`
+	Limit  string `json:"limit,omitempty"`
+	Clear  bool   `json:"clear,omitempty"`
 }
 
 type SessionBellArgs struct {

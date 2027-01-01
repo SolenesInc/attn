@@ -1,0 +1,1 @@
+If the work needs more even with fewer parallel jobs, ask the user (`ask`) for a limit up to {{most}}. Once they agree, run `session_memory({target: "{{session}}", limit: "<limit>"})` with `attn_do`.

@@ -203,6 +203,7 @@ impl Kept {
                 .get(owner)
                 .map(|named| named.name.clone())
                 .unwrap_or_default(),
+            ..MachineProcessOwner::default()
         })
     }
 }

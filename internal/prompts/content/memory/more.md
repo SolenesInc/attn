@@ -1,0 +1,1 @@
+If the work needs more even with fewer parallel jobs, ask the user (`attn ask`) for a limit up to {{most}}. Once they agree, run `attn session memory {{session}} "<limit>"`.

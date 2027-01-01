@@ -498,6 +498,8 @@ impl Daemon {
                 return Err(err);
             }
         };
+        // The server that it shared with other agents may have had its limit.
+        self.machines.agent_limits.changed.notify_one();
         self.sessions.fork_offers.end(id);
         let mut unregistered = None;
         if let Some(session) = closing {

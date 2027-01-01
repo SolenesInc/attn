@@ -45,6 +45,10 @@ machine, the busiest first.
   selectable, with **Copy command** and **Stop**. An agent unfolds what it is
   doing, its state, harness and role, the agent the work started from, and
   **Go to agent**.
+- While attn [limits the memory of agents](#limit-the-memory-of-agents), a bar
+  under each agent's memory shows its share of the machine's memory, with a tick
+  at its limit. The bar turns to the warning color from 90% of the limit on. The
+  tick has the accent color when the agent has a limit of its own.
 - The groups change places at most every 10 seconds, and never while the
   pointer is on them or a row is chosen, so nothing moves while you read or
   aim. A new sort or filter orders them again at once.
@@ -154,7 +158,9 @@ default) that use the most CPU, or memory with `--sort memory`.
 `--filter` keeps a process whose name, command line or owner's name holds the
 text, ignoring case, so `--filter fix-wire` lists everything that session
 started. CPU is busy cores averaged over the window shown on the last line.
-MEMORY is resident memory.
+MEMORY is resident memory. For an agent with a
+[memory limit](#limit-the-memory-of-agents), it also shows the limit, such as
+`3.1 GB of 48 GB`, and a `+` when the agent has a limit of its own.
 
 On macOS, a process of another user, such as root, shows its short name as
 its command and `—` as its CPU and memory, because macOS answers those only
@@ -210,6 +216,15 @@ attn settings set agent_memory_limit 12GB
 
 A change applies to running agents at once, and so does turning the feature off.
 
+After Linux ends a program, attn sends the agent a message with what ended and
+why, so that the agent can use less memory or ask you for more. Programs that end
+one soon after the other go into one message.
+
+### What the limits cover
+
+- An agent's limit covers the agent and everything it starts, such as builds,
+  tests and servers. It does not cover work that the agent hands to another
+  service, such as a build in Docker, which runs inside Docker's own service.
 - A shell terminal has no limit, whether you or an agent opened it.
 - The agents of a profile that run on one shared server, such as the Codex
   app-server, share one limit.
@@ -218,6 +233,26 @@ A change applies to running agents at once, and so does turning the feature off.
 - Memory that an agent held before it got its limit does not count.
 - While the feature is on, Linux also ends agents' programs before yours when the
   whole machine runs out of memory. This works on every Linux machine.
+
+### Allow one agent more memory
+
+When one agent's work cannot run within the limit, allow that agent more until it
+closes:
+
+```sh
+attn session memory <session> 60GB
+attn session memory <session> --clear
+```
+
+The limit is a size or a percentage of the machine's memory, up to the limit of
+all agents together. It applies at once, and stays when the agent reloads or attn
+restarts. For an agent on an unreachable outpost, it applies once the outpost
+reconnects. attn tells an agent that needs more to ask you first, but does not check
+that you agreed.
+
+To return the agent to the normal limit, use `--clear`. A lower limit can end a
+program that uses more than it. When agents share a server, the server has the
+highest of their limits and the normal limit.
 
 ## Costs and limits
 

@@ -1895,6 +1895,36 @@ fn machines_earlier(dark: bool) {
     snap(&mut world, "machines-earlier", dark);
 }
 
+/// The user allowed one agent more memory than the others, and another is near its limit.
+fn machines_limits(dark: bool) {
+    let mut world = machines_world(dark, machines_typical(), None, Recorded::Hour, |_| {});
+    world.daemon.on("machine_processes", |r: &Request| {
+        let host = r["host"].as_str().unwrap_or_default();
+        let mut answer = machine_processes(host, r["filter"].as_str());
+        let groups = answer["processes"]["groups"].as_array_mut();
+        for group in groups.expect("the machine lists groups") {
+            let owner = &mut group["owner"];
+            let (limit, used) = match owner["id"].as_str() {
+                Some("builds") => (57.6, 49.0),
+                Some("frames") => (48.0, 44.5),
+                Some(_) if host == "oma" => (48.0, 0.0),
+                _ => continue,
+            };
+            owner["memory_limit"] = json!((limit * 1e9) as i64);
+            owner["memory_limit_own"] = json!(limit > 48.0);
+            if used > 0.0 {
+                group["memory"] = json!((used * 1e9) as i64);
+            }
+        }
+        answer
+    });
+    click(&mut world, Target::key("machines.card.oma"));
+    click(&mut world, Target::key("machines.sort.memory"));
+    world.advance(std::time::Duration::from_secs(2));
+    click(&mut world, Target::key("machines.group.oma.session-frames"));
+    snap(&mut world, "machines-limits", dark);
+}
+
 fn machines_processes(dark: bool) {
     let mut world = machines_world(dark, machines_typical(), None, Recorded::Hour, |_| {});
     world.gesture(|app| app.click(Target::key("machines.filter")));
@@ -16914,6 +16944,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("machines_tile", || machines_machine(dark));
         scene("machines_tile", || machines_earlier(dark));
         scene("machines_tile", || machines_processes(dark));
+        scene("machines_limits", || machines_limits(dark));
         scene("machines_tile", || machines_routing(dark));
         scene("settings_machines_health", || {
             settings_machines_health(dark)

@@ -223,6 +223,7 @@ var CommandRuns = map[string]Locator{
 	"session unsnooze":        LocatorHome,
 	"session rename":          LocatorHome,
 	"session routing":         LocatorHome,
+	"session memory":          LocatorHome,
 	"session bell":            LocatorHome,
 	"session reopen":          LocatorHome,
 	"settings list":           LocatorHere,

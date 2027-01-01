@@ -1,6 +1,6 @@
 //! What a home sends to each outpost of the rows that the outpost keeps a copy of, and how the outpost takes them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -200,8 +200,16 @@ impl Daemon {
         let settings = rows.iter().filter(|row| row.table == CopyTable::Settings);
         let settings: Vec<String> = settings.map(|row| row.key.clone()).collect();
         let before = (!settings.is_empty()).then(|| self.setting_values());
+        let has_sessions = carries(&rows, CopyTable::Sessions);
+        let limits = match has_sessions {
+            true => self.store.session_memory_limits().await,
+            false => HashMap::new(),
+        };
         let applied = self.store.mirror().apply_copy(ctx, home, rows).await;
         applied.map_err(|err| err.to_string())?;
+        if has_sessions && self.store.session_memory_limits().await != limits {
+            self.machines.agent_limits.changed.notify_one();
+        }
         if let Some(before) = before {
             let restated: Vec<&str> = settings.iter().map(String::as_str).collect();
             self.refresh_changed_settings(&before, &restated).await;

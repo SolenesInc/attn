@@ -5,9 +5,10 @@ use attn_asks::automation::zone::Zone;
 use attn_asks::session_window::{session_list_window, wanted};
 use attn_foundation::command::{
     CODE_AMBIGUOUS_SESSION, CODE_NO_ROUTING, CODE_NO_SESSION, CODE_SESSION_NOT_FOUND,
-    CODE_UNKNOWN_ACTION, Caller, HandlerError, SessionBellArgs, SessionListArgs,
-    SessionPriorityArgs, SessionRenameArgs, SessionReopenArgs, SessionRoutingArgs, SessionShowArgs,
-    SessionSnoozeArgs, SessionUnsnoozeArgs, Then, refuse, usage,
+    CODE_UNKNOWN_ACTION, Caller, CommandError, HandlerError, Refusal, RefusalCode, SessionBellArgs,
+    SessionListArgs, SessionMemoryArgs, SessionPriorityArgs, SessionRenameArgs, SessionReopenArgs,
+    SessionRoutingArgs, SessionShowArgs, SessionSnoozeArgs, SessionUnsnoozeArgs, Then, refuse,
+    usage,
 };
 use attn_protocol::{
     ProfileID, ProfileRef, SessionID, SessionLedgerEntry, SessionListMessage, SessionListResult,
@@ -36,6 +37,7 @@ pub fn register(f: &mut Features) {
     f.catalog_legacy("session bell", Daemon::run_session_bell);
     f.catalog_legacy("session list", Daemon::run_session_list);
     f.catalog_legacy("session priority", Daemon::run_session_priority);
+    f.catalog("session memory", Daemon::run_session_memory);
     f.catalog_legacy("session rename", Daemon::run_session_rename);
     f.catalog_legacy("session reopen", Daemon::run_session_reopen);
     f.catalog_legacy("session routing", Daemon::run_session_routing);
@@ -276,6 +278,26 @@ impl Daemon {
             "" => format!("{id} routing cleared; the chain above or delegation.routing decides"),
             stored => format!("{id} delegates to {stored}"),
         })
+    }
+
+    async fn run_session_memory(
+        self: Arc<Self>,
+        _: CancelCtx,
+        caller: Caller,
+        args: SessionMemoryArgs,
+    ) -> Result<Then, CommandError> {
+        let limit = args.limit.trim();
+        if args.clear != limit.is_empty() {
+            let why = "pass either a limit, or {clear} to return the agent to the normal limit";
+            return Err(CommandError::refuse(RefusalCode::BadMemoryLimit, why));
+        }
+        let id = self.live_session_in_scope(&caller, &args.target).await;
+        let id = id.map_err(|err| match err.downcast::<Refusal>() {
+            Ok(refusal) => CommandError::from(*refusal),
+            Err(unknown) => CommandError::refuse(RefusalCode::SessionNotFound, unknown.to_string()),
+        })?;
+        let holds = self.set_session_memory_limit(&id, limit).await?;
+        Then::answer(&format!("{} {holds}", session_id::short(&id)))
     }
 
     async fn run_session_bell(

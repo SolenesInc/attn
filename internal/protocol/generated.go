@@ -290,6 +290,76 @@ type AgentListRow struct {
 	TurnOwed bool `json:"turn_owed"`
 }
 
+type AgentMemoryHit struct {
+	// Count corresponds to the JSON schema field "count".
+	Count int `json:"count"`
+
+	// Limit corresponds to the JSON schema field "limit".
+	Limit *int `json:"limit,omitempty,omitzero"`
+
+	// MemoryDisks corresponds to the JSON schema field "memory_disks".
+	MemoryDisks int `json:"memory_disks"`
+
+	// Met corresponds to the JSON schema field "met".
+	Met AgentMemoryMet `json:"met"`
+
+	// OnServer corresponds to the JSON schema field "on_server".
+	OnServer bool `json:"on_server"`
+
+	// Program corresponds to the JSON schema field "program".
+	Program *string `json:"program,omitempty,omitzero"`
+
+	// ProgramMemory corresponds to the JSON schema field "program_memory".
+	ProgramMemory *int `json:"program_memory,omitempty,omitzero"`
+
+	// SessionIds corresponds to the JSON schema field "session_ids".
+	SessionIds []SessionID `json:"session_ids"`
+
+	// SharedLimit corresponds to the JSON schema field "shared_limit".
+	SharedLimit *int `json:"shared_limit,omitempty,omitzero"`
+}
+
+type AgentMemoryHitMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Hit corresponds to the JSON schema field "hit".
+	Hit AgentMemoryHit `json:"hit"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+}
+
+type AgentMemoryLimits struct {
+	// Limits corresponds to the JSON schema field "limits".
+	Limits *AgentMemoryLimitsSet `json:"limits,omitempty,omitzero"`
+}
+
+type AgentMemoryLimitsMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Host corresponds to the JSON schema field "host".
+	Host string `json:"host"`
+}
+
+type AgentMemoryLimitsSet struct {
+	// Agent corresponds to the JSON schema field "agent".
+	Agent int `json:"agent"`
+
+	// Memory corresponds to the JSON schema field "memory".
+	Memory int `json:"memory"`
+
+	// Shared corresponds to the JSON schema field "shared".
+	Shared int `json:"shared"`
+}
+
+type AgentMemoryMet string
+
+const AgentMemoryMetAgent AgentMemoryMet = "agent"
+const AgentMemoryMetMachine AgentMemoryMet = "machine"
+const AgentMemoryMetShared AgentMemoryMet = "shared"
+
 type AgentMessageState string
 
 const AgentMessageStateNotified AgentMessageState = "notified"
@@ -13188,6 +13258,12 @@ type MachineProcessOwner struct {
 	// Kind corresponds to the JSON schema field "kind".
 	Kind MachineProcessOwnerKind `json:"kind"`
 
+	// MemoryLimit corresponds to the JSON schema field "memory_limit".
+	MemoryLimit *int `json:"memory_limit,omitempty,omitzero"`
+
+	// MemoryLimitOwn corresponds to the JSON schema field "memory_limit_own".
+	MemoryLimitOwn *bool `json:"memory_limit_own,omitempty,omitzero"`
+
 	// Name corresponds to the JSON schema field "name".
 	Name string `json:"name"`
 }
@@ -21129,6 +21205,20 @@ type SessionListResultMessage struct {
 	Success bool `json:"success"`
 }
 
+type SessionMemoryLimitResultMessage struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Success corresponds to the JSON schema field "success".
+	Success bool `json:"success"`
+}
+
 type SessionMessage struct {
 	// Key corresponds to the JSON schema field "key".
 	Key string `json:"key"`
@@ -21970,6 +22060,20 @@ type SetSessionContextWindowCapMessage struct {
 
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID SessionID `json:"session_id"`
+}
+
+type SetSessionMemoryLimitMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Limit corresponds to the JSON schema field "limit".
+	Limit *string `json:"limit,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
 
 	// SessionID corresponds to the JSON schema field "session_id".
 	SessionID SessionID `json:"session_id"`

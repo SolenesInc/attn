@@ -10,6 +10,8 @@ use darwin as system;
 #[cfg(target_os = "linux")]
 use linux as system;
 
+use std::collections::HashSet;
+
 pub use system::{Limiter, end_as_before, leave_agent};
 
 const DEFAULT_SHARE: f64 = 0.75;
@@ -42,30 +44,85 @@ pub struct Asked {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Failure {
     Unavailable(String),
-    Agent { root: i32, id: String, why: String },
+    Agent {
+        root: i32,
+        id: String,
+        why: String,
+    },
     Shared(String),
+    /// The limits hold, but what they end stays untold.
+    Unnoticed(String),
+}
+
+#[derive(Default)]
+pub struct Applied {
+    /// The root processes of the agents that have the limit they were asked to have.
+    pub limited: HashSet<i32>,
+    pub failures: Vec<Failure>,
+}
+
+/// The kernel ended programs of an agent, all within a short time.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Hit {
+    pub root: i32,
+    /// The agent's own.
+    pub limit: Option<u64>,
+    pub met: Met,
+    pub count: u64,
+    pub largest: Option<Ended>,
+    pub on_memory_disks: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Met {
+    Agent,
+    Shared,
+    Machine,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Ended {
+    pub name: String,
+    pub memory: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
     pub agent: u64,
     pub shared: u64,
+    pub memory: u64,
 }
 
 impl Limits {
-    pub fn of(memory: u64, setting: &str) -> Result<Option<Limits>, String> {
-        let memory = memory as f64;
-        let agent = match parse(setting)? {
-            Ceiling::Off => return Ok(None),
-            Ceiling::Share(share) => memory * share,
-            Ceiling::Size(size) => size,
+    pub fn of(capacity: u64, setting: &str) -> Result<Option<Limits>, String> {
+        let memory = capacity as f64;
+        let Some(agent) = parse(setting)?.of(memory) else {
+            return Ok(None);
         };
         let reserved = (memory * RESERVED_SHARE).max(RESERVED_AT_LEAST);
         let shared = memory - reserved.min(memory / 2.0);
         Ok(Some(Limits {
             agent: agent.min(shared) as u64,
             shared: shared as u64,
+            memory: capacity,
         }))
+    }
+
+    /// The limit of an agent that was given one of its own. It can be above the shared one.
+    pub fn own(&self, limit: &str) -> Result<u64, String> {
+        check_own(limit)?;
+        let own = parse(limit)?.of(self.memory as f64);
+        Ok(own.unwrap_or_default() as u64)
+    }
+}
+
+impl Ceiling {
+    fn of(self, memory: f64) -> Option<f64> {
+        match self {
+            Ceiling::Off => None,
+            Ceiling::Share(share) => Some(memory * share),
+            Ceiling::Size(size) => Some(size),
+        }
     }
 }
 
@@ -77,6 +134,13 @@ enum Ceiling {
 
 pub fn check(setting: &str) -> Result<(), String> {
     parse(setting).map(|_| ())
+}
+
+pub fn check_own(limit: &str) -> Result<(), String> {
+    match parse(limit)? {
+        Ceiling::Off => Err("you cannot turn the limit off for one agent: give a size such as 60GB, or a percentage such as 90%".into()),
+        _ => Ok(()),
+    }
 }
 
 fn parse(setting: &str) -> Result<Ceiling, String> {
@@ -106,8 +170,17 @@ fn parse(setting: &str) -> Result<Ceiling, String> {
     let amount = number.parse::<f64>().map_err(|_| refused())?;
     match unit {
         "%" if (1.0..=100.0).contains(&amount) => Ok(Ceiling::Share(amount * scale)),
-        "%" => Err("a percentage of the machine's memory goes from 1% to 100%".into()),
+        "%" => Err("a percentage of the machine's memory must be from 1% to 100%".into()),
         _ if amount * scale >= SMALLEST => Ok(Ceiling::Size(amount * scale)),
         _ => Err("an agent needs at least 300MB to run".into()),
     }
+}
+
+/// A size as people read it, and never more than it is, so that a limit named in it can be asked for.
+pub fn said(bytes: u64) -> String {
+    let (size, unit) = match bytes as f64 {
+        bytes if bytes < GIGABYTE => ((bytes / MEGABYTE).floor(), "MB"),
+        bytes => ((bytes / GIGABYTE * 10.0).floor() / 10.0, "GB"),
+    };
+    format!("{size} {unit}")
 }

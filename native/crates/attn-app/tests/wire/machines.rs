@@ -789,6 +789,33 @@ fn each_keystroke_in_the_filter_asks_every_machine_with_the_whole_filter() {
     assert_eq!(sorted["filter"], "rus", "the switch dropped the filter");
 }
 
+fn limited(raised: bool) -> Value {
+    let mut answer = listing("rustc --crate-name attn_app");
+    let owner = &mut answer["processes"]["groups"][0]["owner"];
+    owner["memory_limit"] = json!(if raised {
+        57_600_000_000_i64
+    } else {
+        48_000_000_000
+    });
+    owner["memory_limit_own"] = json!(raised);
+    answer
+}
+
+#[test]
+fn the_tile_shows_what_an_agent_uses_of_its_memory_limit() {
+    let (mut world, _) = start(typical(), with_tile());
+    world.daemon.on("machine_processes", |_| limited(false));
+    world.advance(Duration::from_secs(2));
+    let agent = group_row("oma", "session-s-b");
+    world.gesture(|app| app.click(Target::key(agent.clone())));
+    let limit = format!("{agent}.details.limit");
+    assert_eq!(words(&world, &limit), "6.2 GB of 48 GB limit");
+
+    world.daemon.on("machine_processes", |_| limited(true));
+    world.advance(Duration::from_secs(4));
+    assert_eq!(words(&world, &limit), "6.2 GB of 58 GB limit");
+}
+
 /// The machine's answer once what attn did not start is the busiest, and the largest.
 fn turned(mut answer: Value) -> Value {
     let rest = &mut answer["processes"]["groups"][1];

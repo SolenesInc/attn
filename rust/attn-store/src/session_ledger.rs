@@ -503,7 +503,7 @@ impl Files<'_> {
         let part = |part: &'static str| move || format!("close session {id} {part}");
         let changed = tx
             .exec(
-                "UPDATE sessions SET closed_at = ?, closed_by = ?, close_reason = ?,
+                "UPDATE sessions SET closed_at = ?, closed_by = ?, close_reason = ?, memory_limit = '',
 		user_label = CASE WHEN agent = 'shell' AND user_label = '' THEN ? ELSE user_label END
 		WHERE id = ? AND closed_at = ''",
                 params![

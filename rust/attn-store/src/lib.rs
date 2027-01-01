@@ -96,6 +96,7 @@ mod session_focus;
 mod session_labels;
 mod session_launches;
 mod session_ledger;
+mod session_memory_limit;
 mod session_monitor_cost;
 mod session_pull_requests;
 mod session_routings;

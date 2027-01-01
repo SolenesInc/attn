@@ -22,6 +22,7 @@ use crate::prelude::*;
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
+use attnd_state::machines::agent_limits::Limited;
 
 pub const DEFAULT_LIMIT: i64 = 20;
 
@@ -104,6 +105,7 @@ impl Daemon {
                     kind: MachineProcessOwnerKind::Program,
                     id: Some(format!("{}/{}", key.module, key.program)),
                     name: format!("{} of {}", key.program, key.module),
+                    ..MachineProcessOwner::default()
                 }),
                 false => attn.clone(),
             };
@@ -114,12 +116,15 @@ impl Daemon {
         let chat_hosts = self.chat_host_pids().into_iter();
         roots.extend(chat_hosts.map(|pid| (pid, attn.clone())));
         let mut sessions = HashMap::new();
+        let limited = self.machines.agent_limits.limited.lock().clone();
         for (terminal, pid) in self.backend.shell_pids() {
-            let owner = self.terminal_owner(ctx, &terminal, &mut sessions, profile, &attn);
+            let limited = limited.get(&pid);
+            let owner = self.terminal_owner(ctx, &terminal, limited, &mut sessions, profile, &attn);
             roots.insert(pid, owner.await);
         }
         for (session, pid) in self.chat_agent_pids() {
-            let owner = self.session_owner(&session, &mut sessions, profile, &attn);
+            let limited = limited.get(&pid);
+            let owner = self.session_owner(&session, limited, &mut sessions, profile, &attn);
             roots.insert(pid, owner.await);
         }
         roots
@@ -130,6 +135,7 @@ impl Daemon {
         &self,
         ctx: &CancelCtx,
         terminal: &str,
+        limited: Option<&Limited>,
         sessions: &mut HashMap<String, Owner>,
         profile: &str,
         attn: &Owner,
@@ -147,14 +153,18 @@ impl Daemon {
                     true => terminal.into(),
                     false => title,
                 },
+                memory_limit: limited.map(|limited| limited.limit as i64),
+                memory_limit_own: limited.map(|limited| limited.is_own).filter(|own| *own),
             });
         };
-        self.session_owner(&id, sessions, profile, attn).await
+        self.session_owner(&id, limited, sessions, profile, attn)
+            .await
     }
 
     async fn session_owner(
         &self,
         id: &str,
+        limited: Option<&Limited>,
         sessions: &mut HashMap<String, Owner>,
         profile: &str,
         attn: &Owner,
@@ -182,6 +192,8 @@ impl Daemon {
                     |found| display_name(&found),
                 ),
                 id: Some(id.into()),
+                memory_limit: limited.map(|limited| limited.limit as i64),
+                memory_limit_own: limited.map(|limited| limited.is_own).filter(|own| *own),
             }),
         };
         sessions.insert(id.into(), owner.clone());

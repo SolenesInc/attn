@@ -4929,6 +4929,70 @@ model SetSessionRoutingMessage {
   routing?: string;
 }
 
+// Gives one agent a memory limit of its own until it closes: a size such as 60GB, or a percentage of the memory of its
+// machine. No limit takes it back.
+@extension("x-on", #{ home: true })
+model SetSessionMemoryLimitMessage {
+  cmd: "set_session_memory_limit";
+  request_id: string;
+  session_id: SessionID;
+  limit?: string;
+}
+
+model SessionMemoryLimitResultMessage {
+  event: "session_memory_limit_result";
+  request_id: string;
+  success: boolean;
+  error?: string;
+}
+
+// Reads how much memory the agents of the machine host names may use.
+@extension("x-on", #{ machine: "host" })
+model AgentMemoryLimitsMessage {
+  cmd: "agent_memory_limits";
+  host: string;
+}
+
+model AgentMemoryLimits {
+  limits?: AgentMemoryLimitsSet; // Absent: this machine limits no agent
+}
+
+// In bytes.
+model AgentMemoryLimitsSet {
+  agent: safeint; // What each agent may use, unless it has a limit of its own
+  shared: safeint; // What all agents together may use, and so the most that one can be given
+  memory: safeint; // What the machine has
+}
+
+// What ran out when the kernel ended a program of an agent.
+enum AgentMemoryMet {
+  agent, // The agent's limit
+  shared, // The limit of all agents together
+  machine, // The memory of the machine
+}
+
+// Programs of one agent that the kernel ended within a few seconds.
+model AgentMemoryHit {
+  session_ids: SessionID[]; // The agents to tell: more than one where they share a server
+  on_server: boolean; // Their programs run on a server that several agents share, with one limit
+  met: AgentMemoryMet;
+  count: int32;
+  limit?: safeint; // The agent's own; absent when it has none
+  shared_limit?: safeint; // Absent when the machine limits no agent any more
+  program?: string; // The largest that ended; absent when the kernel's log cannot be read
+  program_memory?: safeint;
+  memory_disks: safeint; // What the agent's files on memory disks hold
+}
+
+// An outpost tells the home that the kernel ended programs of an agent there. id names the report: the home tells an
+// agent once however often its report arrives.
+@extension("x-on", #{ home: true })
+model AgentMemoryHitMessage {
+  cmd: "agent_memory_hit";
+  id: string;
+  hit: AgentMemoryHit;
+}
+
 // Replaces the groups of a machine, by its name or id. A group shares the namespace of machine names, and here, auto
 // and home are reserved.
 @extension("x-on", #{ home: true })
@@ -5102,6 +5166,8 @@ model MachineProcessOwner {
   kind: MachineProcessOwnerKind;
   id?: string; // The session or terminal id, or for a program <module>/<program>
   name: string;
+  memory_limit?: safeint; // The most its processes together may use; absent where nothing limits them
+  memory_limit_own?: boolean; // The user gave it, or an agent on it, a limit of its own
 }
 
 // One owner's processes. The totals count every process of the owner the filter kept; processes holds those among

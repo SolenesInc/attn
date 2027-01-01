@@ -406,6 +406,72 @@ drive "An agent on an outpost works on that machine, its commands reach the home
   exits 1
   prints "$NAME is unreachable; this needs it now"
 
+drive "An agent on an outpost reads what its memory limit ended, and the user allows it more, also while the outpost is away"
+  paired
+  mocks
+  THERE=$(tail -n 1 <<< "$OUT")
+  setting agent_memory_limits_enabled true
+  on_box settings set agent_memory_limit 400MB > /dev/null
+  cat > "$BOX/h/work/.attn-mock-agent.json" << J
+{"version": 1, "resumable": true, "turns": [
+  {"includes": "grow-past-it", "actions": [{"type": "exec", "cmd": "bash", "args": ["-c", "python3 -c 'held = [bytearray(b\\"x\\") * 1000000 for _ in range(1500)]'; echo \$? > $BOX/ended"]}, {"type": "reply", "text": "the build ended"}]},
+  {"includes": "unread items", "actions": [{"type": "attn", "args": ["agent", "inbox"]}]}
+]}
+J
+  remote mate claude
+  settle "$REMOTE"
+  limited() { attn machine ps "$NAME" --filter mate; grep -E "^mate \(session\)" <<< "$OUT"; }
+  becomes "of 400 MB " limited
+  say "$REMOTE" grow-past-it
+  sees "$REMOTE" "the build ended"
+  becomes 137 cat "$BOX/ended"
+  sees "$REMOTE" "Linux ended \`python3\` ("
+  attn session memory "$REMOTE" 2GB
+  prints "can use 2 GB"
+  becomes "of 2.0 GB +" limited
+  say "$REMOTE" grow-past-it
+  becomes 0 cat "$BOX/ended"
+  cut_off
+  becomes lost outpost .state
+  attn session memory "$REMOTE" --clear
+  prints "once $NAME is reachable"
+  attn session memory "$REMOTE" 1GB
+  exits 0
+  prints "once $NAME is reachable"
+  back
+  becomes connected outpost .state
+  becomes "of 1.0 GB +" limited
+  attn session memory "$REMOTE" --clear
+  becomes "of 400 MB " limited
+  ln -s "$PWD/app/node_modules" "$THERE/bin/node_modules"
+  CODEX_THERE=$(wsctl add-session --host "$NAME" --cwd "$BOX/h/work" --agent codex --label codex-there 2>&1 | grep -oE '[0-9a-f]{8}-[0-9a-f-]{27}' | head -1)
+  closes "$CODEX_THERE"
+  CODEX_HERE=$(agent codex-here "$W" codex)
+  settle "$CODEX_THERE"
+  servers() { attn machine ps "$1" --filter app-server; grep -E "^codex-server" <<< "$OUT"; }
+  becomes "of 400 MB " servers "$NAME"
+  attn session memory "$CODEX_THERE" 2GB
+  exits 0
+  becomes "of 2.0 GB +" servers "$NAME"
+  servers home
+  lacks " +  "
+  cat > "$BOX/chat" << J
+#!/usr/bin/env bash
+[ "\$1" = --version ] || (until [ -e "$BOX/now" ]; do sleep 0.1; done; python3 -c 'held = [bytearray(b"x") * 1000000 for _ in range(1500)]') < /dev/null > /dev/null 2>&1 &
+exec "$PWD/app/scripts/real-app-harness/mockClaudeChat.mjs" "\$@"
+J
+  chmod +x "$BOX/chat"
+  setting chat_agents_enabled true
+  on_box settings set claude_chat_executable "$BOX/chat" > /dev/null
+  CHAT=$(wsctl add-session --host "$NAME" --cwd "$BOX/h/work" --agent claude --chat --label chat-there 2>&1 | grep -oE '[0-9a-f]{8}-[0-9a-f-]{27}' | head -1)
+  closes "$CHAT"
+  chats() { attn machine ps "$NAME" --filter chat-there; grep -E "^chat-there" <<< "$OUT"; }
+  becomes "of 400 MB " chats
+  touch "$BOX/now"
+  sees "$CHAT" "unread items"
+  attn agent inbox --session "$CHAT"
+  prints "Linux ended \`python3\` ("
+
 drive "An agent at the home starts a shell and a delegate on an outpost by its name"
   paired
   mocks

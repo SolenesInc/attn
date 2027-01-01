@@ -34,6 +34,8 @@ var placements = sync.OnceValue(func() map[string][]Placement {
 	return map[string][]Placement{
 		"agent_catalog":                  {Placement{LocatorMachine, "host"}},
 		"agent_launch_close":             {Placement{LocatorSession, "session_id"}},
+		"agent_memory_hit":               {Placement{LocatorHome, ""}},
+		"agent_memory_limits":            {Placement{LocatorMachine, "host"}},
 		"apply_monitor_view":             {Placement{LocatorHome, ""}},
 		"approval_rules_keep":            {Placement{LocatorHome, ""}},
 		"ask_amend":                      {Placement{LocatorHome, ""}},
@@ -265,6 +267,7 @@ var placements = sync.OnceValue(func() map[string][]Placement {
 		"session_show":                   {Placement{LocatorHome, ""}},
 		"set_machine_groups":             {Placement{LocatorHome, ""}},
 		"set_session_context_window_cap": {Placement{LocatorHome, ""}},
+		"set_session_memory_limit":       {Placement{LocatorHome, ""}},
 		"set_session_priority":           {Placement{LocatorHome, ""}},
 		"set_session_resume_id":          {Placement{LocatorHere, ""}},
 		"set_session_routing":            {Placement{LocatorHome, ""}},
@@ -365,6 +368,30 @@ func (m AgentLaunchCloseMessage) Placement() Placement {
 
 func (m AgentLaunchCloseMessage) Locate() string {
 	return string(m.SessionID)
+}
+
+func (AgentMemoryHitMessage) CommandName() string {
+	return "agent_memory_hit"
+}
+
+func (m AgentMemoryHitMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m AgentMemoryHitMessage) Locate() string {
+	return ""
+}
+
+func (AgentMemoryLimitsMessage) CommandName() string {
+	return "agent_memory_limits"
+}
+
+func (m AgentMemoryLimitsMessage) Placement() Placement {
+	return Placement{LocatorMachine, "host"}
+}
+
+func (m AgentMemoryLimitsMessage) Locate() string {
+	return string(m.Host)
 }
 
 func (ApplyMonitorViewMessage) CommandName() string {
@@ -3256,6 +3283,18 @@ func (m SetSessionContextWindowCapMessage) Placement() Placement {
 }
 
 func (m SetSessionContextWindowCapMessage) Locate() string {
+	return ""
+}
+
+func (SetSessionMemoryLimitMessage) CommandName() string {
+	return "set_session_memory_limit"
+}
+
+func (m SetSessionMemoryLimitMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m SetSessionMemoryLimitMessage) Locate() string {
 	return ""
 }
 

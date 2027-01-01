@@ -223,6 +223,25 @@ commands:
       - {code: ambiguous_session, fix: "Pass the id of the session you mean, or more of the full id; agent_list and session_list carry full ids."}
       - {code: no_routing, usage: true, fix: "Pass a routing, or {clear} to remove the session's routing."}
 
+  - name: session memory
+    summary: give one agent a memory limit of its own, or return it to the normal limit
+    runs: home
+    grant: full
+    effect: act
+    anyone: true
+    doc: |
+      Gives one agent, with everything it runs, a memory limit of its own until the agent closes. Run it only after the user agrees to that amount for that agent. `limit` is a size such as `60GB`, or a percentage of the memory of the agent's machine such as `90%`, and never more than all agents on that machine may use together. The new limit applies at once, without a restart. `clear` returns the agent to the normal limit. A lower limit can end a program that uses more than it. Agents on a shared Codex, OpenCode or attnx server share one limit: the highest of their limits and the normal limit.
+    args:
+      - {name: target, type: text, required: true, cli: pos, placeholder: "<session>", doc: "the name, short id, full id or unique prefix of the live session"}
+      - {name: limit, type: text, cli: pos, placeholder: "<limit>", doc: "a size such as 60GB, or a percentage of the machine's memory such as 90%"}
+      - {name: clear, type: bool, cli: "--clear", doc: "return the agent to the normal limit"}
+    errors:
+      - {code: ambiguous_session, fix: "Pass the id of the session you mean, or more of the full id; agent_list and session_list carry full ids."}
+      - {code: session_not_found, fix: "List the open agents with agent_list."}
+      - {code: bad_memory_limit, usage: true, fix: "Pass a size such as 60GB or a percentage such as 90%, or {clear} alone to return the agent to the normal limit."}
+      - {code: above_shared_memory_limit, fix: "Pass a limit no larger than the size that the refusal names."}
+      - {code: memory_not_limited, fix: "Nothing limits this session, so it needs no limit of its own."}
+
   - name: session bell
     summary: show, set or clear a session's phone notification override
     runs: home

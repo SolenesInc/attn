@@ -12966,6 +12966,559 @@
       ]
     },
     {
+      "id": "memory",
+      "description": "An agent whose programs Linux ended for their memory.",
+      "events": [
+        {
+          "id": "hit",
+          "delivery": "inbox_content",
+          "description": "A notice to an agent after Linux ended programs of it, from rust/attnd/machines/src/agent_memory_hits.rs.",
+          "body": {
+            "kind": "join",
+            "separator": "\n\n",
+            "children": [
+              {
+                "kind": "text",
+                "id": "memory.hit",
+                "source": "content/memory/hit.md",
+                "bindings": [
+                  {
+                    "name": "what",
+                    "node": {
+                      "kind": "choose",
+                      "condition": {
+                        "field": {
+                          "name": "program",
+                          "kind": "text",
+                          "description": "The largest program that ended. Empty when the kernel's log cannot be read."
+                        },
+                        "test": "present"
+                      },
+                      "children": [
+                        {
+                          "kind": "choose",
+                          "condition": {
+                            "field": {
+                              "name": "several",
+                              "kind": "flag",
+                              "description": "More than one program ended."
+                            },
+                            "test": "enabled"
+                          },
+                          "children": [
+                            {
+                              "kind": "join",
+                              "separator": ", ",
+                              "children": [
+                                {
+                                  "kind": "choose",
+                                  "condition": {
+                                    "field": {
+                                      "name": "on_server",
+                                      "kind": "flag",
+                                      "description": "The agent shares its limit with the others on its server."
+                                    },
+                                    "test": "enabled"
+                                  },
+                                  "children": [
+                                    {
+                                      "kind": "join",
+                                      "separator": " ",
+                                      "children": [
+                                        {
+                                          "kind": "text",
+                                          "id": "memory.many",
+                                          "source": "content/memory/many.md",
+                                          "bindings": [
+                                            {
+                                              "name": "count",
+                                              "node": {
+                                                "kind": "input",
+                                                "field": {
+                                                  "name": "count",
+                                                  "kind": "text",
+                                                  "description": "How many programs ended."
+                                                }
+                                              }
+                                            }
+                                          ]
+                                        },
+                                        {
+                                          "kind": "text",
+                                          "id": "memory.on-server",
+                                          "source": "content/memory/on-server.md"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "kind": "text",
+                                      "id": "memory.many",
+                                      "source": "content/memory/many.md",
+                                      "bindings": [
+                                        {
+                                          "name": "count",
+                                          "node": {
+                                            "kind": "input",
+                                            "field": {
+                                              "name": "count",
+                                              "kind": "text",
+                                              "description": "How many programs ended."
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "kind": "text",
+                                  "id": "memory.largest",
+                                  "source": "content/memory/largest.md",
+                                  "bindings": [
+                                    {
+                                      "name": "program",
+                                      "node": {
+                                        "kind": "input",
+                                        "field": {
+                                          "name": "program",
+                                          "kind": "text",
+                                          "description": "The largest program that ended. Empty when the kernel's log cannot be read."
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "name": "size",
+                                      "node": {
+                                        "kind": "input",
+                                        "field": {
+                                          "name": "size",
+                                          "kind": "text",
+                                          "description": "The memory that program held, such as 41 GB."
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "choose",
+                              "condition": {
+                                "field": {
+                                  "name": "on_server",
+                                  "kind": "flag",
+                                  "description": "The agent shares its limit with the others on its server."
+                                },
+                                "test": "enabled"
+                              },
+                              "children": [
+                                {
+                                  "kind": "join",
+                                  "separator": " ",
+                                  "children": [
+                                    {
+                                      "kind": "text",
+                                      "id": "memory.one-known",
+                                      "source": "content/memory/one-known.md",
+                                      "bindings": [
+                                        {
+                                          "name": "program",
+                                          "node": {
+                                            "kind": "input",
+                                            "field": {
+                                              "name": "program",
+                                              "kind": "text",
+                                              "description": "The largest program that ended. Empty when the kernel's log cannot be read."
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "name": "size",
+                                          "node": {
+                                            "kind": "input",
+                                            "field": {
+                                              "name": "size",
+                                              "kind": "text",
+                                              "description": "The memory that program held, such as 41 GB."
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "kind": "text",
+                                      "id": "memory.on-server",
+                                      "source": "content/memory/on-server.md"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "kind": "text",
+                                  "id": "memory.one-known",
+                                  "source": "content/memory/one-known.md",
+                                  "bindings": [
+                                    {
+                                      "name": "program",
+                                      "node": {
+                                        "kind": "input",
+                                        "field": {
+                                          "name": "program",
+                                          "kind": "text",
+                                          "description": "The largest program that ended. Empty when the kernel's log cannot be read."
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "name": "size",
+                                      "node": {
+                                        "kind": "input",
+                                        "field": {
+                                          "name": "size",
+                                          "kind": "text",
+                                          "description": "The memory that program held, such as 41 GB."
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "choose",
+                          "condition": {
+                            "field": {
+                              "name": "several",
+                              "kind": "flag",
+                              "description": "More than one program ended."
+                            },
+                            "test": "enabled"
+                          },
+                          "children": [
+                            {
+                              "kind": "choose",
+                              "condition": {
+                                "field": {
+                                  "name": "on_server",
+                                  "kind": "flag",
+                                  "description": "The agent shares its limit with the others on its server."
+                                },
+                                "test": "enabled"
+                              },
+                              "children": [
+                                {
+                                  "kind": "join",
+                                  "separator": " ",
+                                  "children": [
+                                    {
+                                      "kind": "text",
+                                      "id": "memory.many",
+                                      "source": "content/memory/many.md",
+                                      "bindings": [
+                                        {
+                                          "name": "count",
+                                          "node": {
+                                            "kind": "input",
+                                            "field": {
+                                              "name": "count",
+                                              "kind": "text",
+                                              "description": "How many programs ended."
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "kind": "text",
+                                      "id": "memory.on-server",
+                                      "source": "content/memory/on-server.md"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "kind": "text",
+                                  "id": "memory.many",
+                                  "source": "content/memory/many.md",
+                                  "bindings": [
+                                    {
+                                      "name": "count",
+                                      "node": {
+                                        "kind": "input",
+                                        "field": {
+                                          "name": "count",
+                                          "kind": "text",
+                                          "description": "How many programs ended."
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "choose",
+                              "condition": {
+                                "field": {
+                                  "name": "on_server",
+                                  "kind": "flag",
+                                  "description": "The agent shares its limit with the others on its server."
+                                },
+                                "test": "enabled"
+                              },
+                              "children": [
+                                {
+                                  "kind": "join",
+                                  "separator": " ",
+                                  "children": [
+                                    {
+                                      "kind": "text",
+                                      "id": "memory.one",
+                                      "source": "content/memory/one.md"
+                                    },
+                                    {
+                                      "kind": "text",
+                                      "id": "memory.on-server",
+                                      "source": "content/memory/on-server.md"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "kind": "text",
+                                  "id": "memory.one",
+                                  "source": "content/memory/one.md"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "name": "why",
+                    "node": {
+                      "kind": "choose",
+                      "condition": {
+                        "field": {
+                          "name": "shared",
+                          "kind": "flag",
+                          "description": "All agents of the machine together met their limit."
+                        },
+                        "test": "enabled"
+                      },
+                      "children": [
+                        {
+                          "kind": "text",
+                          "id": "memory.why-shared",
+                          "source": "content/memory/why-shared.md",
+                          "bindings": [
+                            {
+                              "name": "limit",
+                              "node": {
+                                "kind": "input",
+                                "field": {
+                                  "name": "limit",
+                                  "kind": "text",
+                                  "description": "The limit that was met, such as 48 GB. Empty when the whole machine ran out of memory."
+                                }
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "choose",
+                          "condition": {
+                            "field": {
+                              "name": "limit",
+                              "kind": "text",
+                              "description": "The limit that was met, such as 48 GB. Empty when the whole machine ran out of memory."
+                            },
+                            "test": "present"
+                          },
+                          "children": [
+                            {
+                              "kind": "choose",
+                              "condition": {
+                                "field": {
+                                  "name": "on_server",
+                                  "kind": "flag",
+                                  "description": "The agent shares its limit with the others on its server."
+                                },
+                                "test": "enabled"
+                              },
+                              "children": [
+                                {
+                                  "kind": "text",
+                                  "id": "memory.why-server",
+                                  "source": "content/memory/why-server.md",
+                                  "bindings": [
+                                    {
+                                      "name": "limit",
+                                      "node": {
+                                        "kind": "input",
+                                        "field": {
+                                          "name": "limit",
+                                          "kind": "text",
+                                          "description": "The limit that was met, such as 48 GB. Empty when the whole machine ran out of memory."
+                                        }
+                                      }
+                                    }
+                                  ]
+                                },
+                                {
+                                  "kind": "text",
+                                  "id": "memory.why-agent",
+                                  "source": "content/memory/why-agent.md",
+                                  "bindings": [
+                                    {
+                                      "name": "limit",
+                                      "node": {
+                                        "kind": "input",
+                                        "field": {
+                                          "name": "limit",
+                                          "kind": "text",
+                                          "description": "The limit that was met, such as 48 GB. Empty when the whole machine ran out of memory."
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "text",
+                              "id": "memory.why-machine",
+                              "source": "content/memory/why-machine.md"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "kind": "when",
+                "condition": {
+                  "field": {
+                    "name": "disks",
+                    "kind": "text",
+                    "description": "What the agent's files on memory disks hold. Empty when that is next to nothing."
+                  },
+                  "test": "present"
+                },
+                "children": [
+                  {
+                    "kind": "text",
+                    "id": "memory.disks",
+                    "source": "content/memory/disks.md",
+                    "bindings": [
+                      {
+                        "name": "size",
+                        "node": {
+                          "kind": "input",
+                          "field": {
+                            "name": "disks",
+                            "kind": "text",
+                            "description": "What the agent's files on memory disks hold. Empty when that is next to nothing."
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "when",
+                "condition": {
+                  "field": {
+                    "name": "most",
+                    "kind": "text",
+                    "description": "The most that one agent can be allowed. Empty when more would not help."
+                  },
+                  "test": "present"
+                },
+                "children": [
+                  {
+                    "kind": "choose",
+                    "condition": {
+                      "field": {
+                        "name": "agent_tools",
+                        "kind": "flag",
+                        "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                      },
+                      "test": "enabled"
+                    },
+                    "children": [
+                      {
+                        "kind": "text",
+                        "id": "memory.more-tools",
+                        "source": "content/memory/more-tools.md",
+                        "bindings": [
+                          {
+                            "name": "most",
+                            "node": {
+                              "kind": "input",
+                              "field": {
+                                "name": "most",
+                                "kind": "text",
+                                "description": "The most that one agent can be allowed. Empty when more would not help."
+                              }
+                            }
+                          },
+                          {
+                            "name": "session",
+                            "node": {
+                              "kind": "input",
+                              "field": {
+                                "name": "session",
+                                "kind": "text",
+                                "description": "The agent's short session id."
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "kind": "text",
+                        "id": "memory.more",
+                        "source": "content/memory/more.md",
+                        "bindings": [
+                          {
+                            "name": "most",
+                            "node": {
+                              "kind": "input",
+                              "field": {
+                                "name": "most",
+                                "kind": "text",
+                                "description": "The most that one agent can be allowed. Empty when more would not help."
+                              }
+                            }
+                          },
+                          {
+                            "name": "session",
+                            "node": {
+                              "kind": "input",
+                              "field": {
+                                "name": "session",
+                                "kind": "text",
+                                "description": "The agent's short session id."
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
       "id": "annotation-markdown",
       "description": "Feedback sent from a Markdown document or seed to a session or seed log.",
       "events": [
@@ -14919,5 +15472,5 @@
       ]
     }
   ],
-  "definitions_hash": "05c812ef3573e8b481af90e72d3345fc441a20f5ae5629ef20cbd5b0fe1ad5df"
+  "definitions_hash": "05cd54ab5a1ff978d65f343dc32c04c1ff74af234911daa85c4cdfbb51660a97"
 }

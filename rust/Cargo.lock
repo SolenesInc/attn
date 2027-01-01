@@ -462,6 +462,7 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
+ "inotify",
  "libc",
  "parking_lot",
  "serde",
@@ -1282,6 +1283,7 @@ name = "attnd-machines"
 version = "0.0.0"
 dependencies = [
  "attn-foundation",
+ "attn-garden",
  "attn-git",
  "attn-harness",
  "attn-links",
@@ -1292,6 +1294,7 @@ dependencies = [
  "attn-schema",
  "attn-session-monitor",
  "attn-store",
+ "attn-transcript",
  "attnd-api",
  "attnd-base",
  "attnd-macros",

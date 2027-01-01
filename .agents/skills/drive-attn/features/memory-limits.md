@@ -4,6 +4,9 @@ attn limits the memory that each agent can use with everything it runs, and the 
 
 - **People:** in **Settings → Experimental**, or with `attn settings set`, people turn on `agent_memory_limits_enabled` for the home and its outposts, and set `agent_memory_limit` for one machine.
 - **Agents:** agents reach the same settings with `attn settings set`.
+- **One agent:** `attn session memory <session> <limit>` and `--clear` give one agent a limit of its own until it closes.
+- **What shows:** the Machines tile draws a meter with a tick at the limit under each agent's memory. `attn machine ps` shows `<used> of <limit>`, with a `+` for an agent that has its own.
+- **Message:** after Linux ends a program, each agent that the limit covers reads one inbox message from attn.
 - **Triggers:** attn limits an agent right after it starts, and when a daemon starts, the agents that already run.
 
 ## Differs
@@ -17,6 +20,7 @@ attn limits the memory that each agent can use with everything it runs, and the 
 ## Traps
 
 - Set `agent_memory_limit` to at most 500MB before a check makes a program grow. With the default, the program takes three quarters of the machine first.
-- The checks need a daemon only, not the app.
+- Swap adds up to 1 GB to a limit, so a program must grow past the limit and 1 GB before Linux ends it.
+- The checks need a daemon only, not the app. The outpost's are in `outposts.drive`.
 - A process that an agent started and that outlived its parent before the limits were turned on stays outside them, because nothing says whose it is.
 - Files in `/dev/shm` count against the agent that wrote them until they are deleted.

@@ -114,6 +114,16 @@ fn processes(result: &MachineProcesses) -> String {
         result.total,
         seconds(result.cpu_window_ms)
     );
+    if result
+        .groups
+        .iter()
+        .any(|group| most(group).is_some_and(|(_, own)| own))
+    {
+        let _ = writeln!(
+            out,
+            "+ A marked agent has a memory limit of its own until it closes."
+        );
+    }
     out
 }
 
@@ -133,9 +143,22 @@ fn group_row(group: &MachineProcessGroup) -> [String; 5] {
         owner,
         String::new(),
         format!("{:.1}", group.cpu_cores),
-        resident(group.memory),
+        match most(group) {
+            None => resident(group.memory),
+            Some((limit, own)) => {
+                let mark = if own { " +" } else { "" };
+                format!("{} of {}{mark}", resident(group.memory), resident(limit))
+            }
+        },
         count,
     ]
+}
+
+/// The most memory the group may use, and whether that is a limit of its own.
+fn most(group: &MachineProcessGroup) -> Option<(i64, bool)> {
+    let owner = group.owner.as_ref()?;
+    let limit = owner.memory_limit.filter(|limit| *limit > 0)?;
+    Some((limit, owner.memory_limit_own.unwrap_or_default()))
 }
 
 fn shortened(command: &str) -> String {

@@ -6,9 +6,11 @@
 
 use std::fs;
 
-use attn_testworld::{App, CODEX, World};
+use attn_protocol::{SessionID, SessionMemoryLimitResultMessage, SetSessionMemoryLimitMessage};
+use attn_testworld::{App, CLAUDE, CODEX, World};
 
 use crate::chat_processes::{make_fifo, read_pid, release_fifo};
+use crate::session_ledger_profile::{create_profile, select_profile};
 use crate::settings::accepted;
 
 const ENABLED: &str = "agent_memory_limits_enabled";
@@ -73,4 +75,31 @@ fn without_a_user_manager_the_kernel_still_ends_programs_of_agents_before_the_us
     turn(&w, &app, "false");
     assert_eq!(end_order(program), USERS, "once it is off again");
     release_fifo(&release);
+}
+
+fn takes_back(app: &App, session: &str) -> SessionMemoryLimitResultMessage {
+    app.request(
+        &SetSessionMemoryLimitMessage {
+            request_id: "back".into(),
+            session_id: SessionID::new(session),
+            ..SetSessionMemoryLimitMessage::new()
+        },
+        "session_memory_limit_result",
+        |answer: &SessionMemoryLimitResultMessage| answer.request_id == "back",
+    )
+}
+
+#[test]
+fn only_its_own_profile_changes_an_agents_memory_limit() {
+    let mut w = World::new(&[CLAUDE]);
+    let app = w.app();
+    let agent = w.spawn(&app, CLAUDE, &w.path("shop"), |_| {});
+    let other = create_profile(&app, "Other");
+    let other_app = w.app();
+    select_profile(&other_app, other.id.as_str());
+
+    let refused = takes_back(&other_app, &agent);
+    assert!(!refused.success && refused.error.is_some(), "{refused:?}");
+    let taken = takes_back(&app, &agent);
+    assert!(taken.success, "{taken:?}");
 }

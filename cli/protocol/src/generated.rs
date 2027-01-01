@@ -7,7 +7,7 @@ use crate::wire_types::{wire_enum, wire_scalar};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "687fd1197dc9";
+pub const PROTOCOL_VERSION: &str = "5b3a8315884f";
 pub const MODULE_API_OLDEST: i64 = 1;
 pub const MODULE_API_NEWEST: i64 = 5;
 
@@ -315,6 +315,100 @@ pub struct AgentListRow {
 }
 
 read_object!(AgentListRow requires [0, 1, 2, 3, 4, 6, 7, 8, 9] reads [0 "agent" agent required, 1 "directory" directory required, 2 "id" id required, 3 "label" label required, 4 "member" member required, 5 "member_key" member_key plain, 6 "profile" profile required, 7 "state" state required, 8 "tended_seeds" tended_seeds many, 9 "turn_owed" turn_owed required]);
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct AgentMemoryHit {
+    pub count: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit: Option<i64>,
+    pub memory_disks: i64,
+    pub met: AgentMemoryMet,
+    pub on_server: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub program: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub program_memory: Option<i64>,
+    pub session_ids: Vec<SessionID>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shared_limit: Option<i64>,
+}
+
+read_object!(AgentMemoryHit requires [0, 2, 3, 4, 7] reads [0 "count" count required, 1 "limit" limit plain, 2 "memory_disks" memory_disks required, 3 "met" met required, 4 "on_server" on_server required, 5 "program" program plain, 6 "program_memory" program_memory plain, 7 "session_ids" session_ids many, 8 "shared_limit" shared_limit plain]);
+#[derive(Debug, Clone, Serialize)]
+pub struct AgentMemoryHitMessage {
+    pub cmd: String,
+    pub hit: AgentMemoryHit,
+    pub id: String,
+}
+
+impl Default for AgentMemoryHitMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "agent_memory_hit".to_string(),
+            hit: Default::default(),
+            id: Default::default(),
+        }
+    }
+}
+
+read_object!(AgentMemoryHitMessage requires [0, 1, 2] reads [0 "cmd" cmd required, 1 "hit" hit required, 2 "id" id required]);
+
+impl AgentMemoryHitMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+impl Command for AgentMemoryHitMessage {
+    const CMD: &'static str = "agent_memory_hit";
+}
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct AgentMemoryLimits {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limits: Option<AgentMemoryLimitsSet>,
+}
+
+read_object!(AgentMemoryLimits requires [] reads [0 "limits" limits plain]);
+#[derive(Debug, Clone, Serialize)]
+pub struct AgentMemoryLimitsMessage {
+    pub cmd: String,
+    pub host: String,
+}
+
+impl Default for AgentMemoryLimitsMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "agent_memory_limits".to_string(),
+            host: Default::default(),
+        }
+    }
+}
+
+read_object!(AgentMemoryLimitsMessage requires [0, 1] reads [0 "cmd" cmd required, 1 "host" host required]);
+
+impl AgentMemoryLimitsMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+impl Command for AgentMemoryLimitsMessage {
+    const CMD: &'static str = "agent_memory_limits";
+}
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct AgentMemoryLimitsSet {
+    pub agent: i64,
+    pub memory: i64,
+    pub shared: i64,
+}
+
+read_object!(AgentMemoryLimitsSet requires [0, 1, 2] reads [0 "agent" agent required, 1 "memory" memory required, 2 "shared" shared required]);
+wire_enum!(AgentMemoryMet {
+    Agent => "agent",
+    Shared => "shared",
+    Machine => "machine",
+});
 wire_enum!(AgentMessageState {
     Queued => "queued",
     Notified => "notified",
@@ -17925,10 +18019,14 @@ pub struct MachineProcessOwner {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
     pub kind: MachineProcessOwnerKind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub memory_limit: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub memory_limit_own: Option<bool>,
     pub name: String,
 }
 
-read_object!(MachineProcessOwner requires [1, 2] reads [0 "id" id plain, 1 "kind" kind required, 2 "name" name required]);
+read_object!(MachineProcessOwner requires [1, 4] reads [0 "id" id plain, 1 "kind" kind required, 2 "memory_limit" memory_limit plain, 3 "memory_limit_own" memory_limit_own plain, 4 "name" name required]);
 wire_enum!(MachineProcessOwnerKind {
     Session => "session",
     Terminal => "terminal",
@@ -27517,6 +27615,34 @@ impl SessionListResultMessage {
         Self::default()
     }
 }
+#[derive(Debug, Clone, Serialize)]
+pub struct SessionMemoryLimitResultMessage {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub event: String,
+    pub request_id: String,
+    pub success: bool,
+}
+
+impl Default for SessionMemoryLimitResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "session_memory_limit_result".to_string(),
+            request_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
+read_object!(SessionMemoryLimitResultMessage requires [1, 2, 3] reads [0 "error" error plain, 1 "event" event required, 2 "request_id" request_id required, 3 "success" success required]);
+
+impl SessionMemoryLimitResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct SessionMessage {
     pub key: String,
@@ -28592,6 +28718,38 @@ impl SetSessionContextWindowCapMessage {
 
 impl Command for SetSessionContextWindowCapMessage {
     const CMD: &'static str = "set_session_context_window_cap";
+}
+#[derive(Debug, Clone, Serialize)]
+pub struct SetSessionMemoryLimitMessage {
+    pub cmd: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit: Option<String>,
+    pub request_id: String,
+    pub session_id: SessionID,
+}
+
+impl Default for SetSessionMemoryLimitMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "set_session_memory_limit".to_string(),
+            limit: Default::default(),
+            request_id: Default::default(),
+            session_id: Default::default(),
+        }
+    }
+}
+
+read_object!(SetSessionMemoryLimitMessage requires [0, 2, 3] reads [0 "cmd" cmd required, 1 "limit" limit plain, 2 "request_id" request_id required, 3 "session_id" session_id required]);
+
+impl SetSessionMemoryLimitMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+impl Command for SetSessionMemoryLimitMessage {
+    const CMD: &'static str = "set_session_memory_limit";
 }
 #[derive(Debug, Clone, Serialize)]
 pub struct SetSessionPriorityMessage {
@@ -33128,4 +33286,4 @@ impl ResponseField for WorktreeRestoreResult {
 impl ResponseField for WorktreeSweepLogResult {
     const FIELD: &'static str = "worktree_sweep_log_result";
 }
-pub const COMMANDS: &[&str] = &["add_outpost", "agent_catalog", "agent_launch_close", "app_performance_result", "apply_monitor_view", "approval_rule_revoke", "approval_rules", "approval_rules_keep", "approve_pr", "artifact_comment", "ask_amend", "ask_answer", "ask_command_check", "ask_dismiss", "ask_follow_up", "ask_get", "ask_open", "attach_session", "attachment_discard", "attachment_get", "attachment_put", "automation_apply", "automation_cleanup", "automation_definition_get", "automation_definitions_get", "automation_delete", "automation_output_get", "automation_run", "automation_run_stop", "automation_runs_get", "automation_schedule_preview", "automation_set_enabled", "automation_states_get", "automation_validate", "automation_versions_get", "background_task_started", "bot_exchanges_get", "bot_memory_get", "bot_memory_keep", "bot_memory_remove", "bot_memory_revert", "bot_memory_set", "bot_new", "bot_remove", "bot_revert", "bot_set", "bot_skill_change_get", "bot_skill_new", "bot_skill_remove", "bot_skill_revert", "bot_skill_set", "bot_skills_get", "bot_versions_get", "brout_apply", "brout_test", "browse_directory", "browser_control_result", "bus_set_consumer_enabled", "bus_status_get", "caller_session", "callout_result", "cancel_countdown", "change_module_data", "chat_approve", "chat_background", "chat_continue", "chat_dismiss_failure", "chat_file_diff", "chat_install", "chat_link_path", "chat_model", "chat_note", "chat_permission_mode", "chat_place", "chat_point_files", "chat_providers", "chat_remove", "chat_rows", "chat_send", "chat_sign_in", "chat_sign_in_answer", "chat_sign_out", "chat_start", "chat_stop", "chat_tree", "chat_unread_return", "chat_watch", "checkout_inspect", "claude_mod_reach", "claude_mod_reach_report", "clear_analytics_records", "clear_warnings", "client_hello", "code_nav", "code_nav_setup", "codex_machine", "codex_machines", "codex_status", "collapse_repo", "compacting_close_begin", "compacting_close_check", "compacting_close_finish", "connect_outpost_in_terminal", "conversation_read", "conversation_readiness", "conversation_search", "courier_ack", "courier_close", "create_worktree", "create_worktree_from_branch", "crew_apply", "crew_charter_get", "crew_charter_set", "crew_close", "crew_handoff_get", "crew_handoffs_get", "crew_rename", "crew_set", "crew_start", "decline_update", "delegate", "delegate_status", "delegation_preferences_get", "delegation_preferences_save", "delete_worktree", "desktop_bring_back_leaf", "desktop_close", "desktop_close_tile", "desktop_create", "desktop_dock_tile", "desktop_move_in_stack", "desktop_move_leaf", "desktop_pop_out_leaf", "desktop_remove_leaf", "desktop_rename", "desktop_reorder", "desktop_reset_home", "desktop_set_accordion", "desktop_set_active_pane", "desktop_set_current", "desktop_set_narrowest_cols", "desktop_set_order", "desktop_set_split_ratio", "desktop_set_wanted_cols", "desktop_show_leaf", "desktop_show_session", "desktop_update_tile", "detach_session", "doc_block_close", "doc_block_comment", "doc_block_op", "doc_block_open", "doc_block_reply", "doc_collab_get", "doc_collab_set", "doc_collections", "doc_convert", "doc_copy_to_notebook", "doc_count", "doc_define", "doc_delete", "doc_export_markdown", "doc_get", "doc_put", "doc_query", "doc_subscribe", "doc_thread_act", "doc_undefine", "document_refine", "draft_save", "drop_outpost_copy", "fetch_pr_details", "file_bring", "file_open", "files_edited", "files_linked", "find_missing_files", "forget_analytics_install", "fork_offer_dismiss", "fork_offer_open", "forward_analytics", "fs_exists", "fs_exists_many", "fs_index", "fs_list", "fs_read", "fs_unwatch", "fs_watch", "fs_write", "garden_bed_delete", "garden_bed_save", "garden_plot_get", "garden_search", "garden_seeds_lookup", "garden_seeds_page", "get_analytics_status", "get_command_usage", "get_kitty_image", "get_recent_locations", "get_repo_info", "get_screen_snapshot", "get_settings", "harness_logo", "harness_models", "harness_models_report", "home_dial_status", "home_fix", "home_move", "home_move_rollback", "home_move_status", "home_path_set", "home_paths", "home_update_notice", "hook_compaction", "hook_model_switched", "hook_notification", "hook_stop_failure", "inbox_ring_settle", "inject_test_pr", "inject_test_session", "inspect_caller_paths", "inspect_folder", "inspect_path", "install_codex_update", "install_plugin", "join_home", "kept_conversation_forget", "kept_conversation_keep", "kept_conversation_list", "kill_session", "launch_committed", "launch_desktop_get", "launch_desktop_set", "link_rename", "list_analytics_records", "list_plugins", "live_doc_close", "live_doc_op", "live_doc_open", "live_doc_refine", "live_doc_revert", "live_doc_review", "live_doc_suggestion", "machine_load", "machine_processes", "machine_signal", "machine_vitals", "machines_read", "markdown_annotations_get", "markdown_annotations_save", "markdown_annotations_submit", "merge_pr", "model_call_log", "model_call_report", "model_costs", "module_folder_read", "module_folder_write", "module_program_set", "module_refresh", "module_screen_report", "monitor_assistant_window", "monitor_command", "monitor_last_assistant", "monitor_state_trace", "monitor_transcript_page", "mute_author", "mute_pr", "mute_repo", "notebook_backlinks", "notebook_folders", "notebook_sync_report", "notebook_sync_verdict", "notice_run_report", "notification_list", "notification_mark_read", "open_markdown", "open_seed", "open_sent_files", "phone_pair_begin", "phone_pair_cancel", "phone_pairing_push_prefs_set", "phone_pairing_revoke", "phones_get", "plant_vent_seed", "pr_visited", "profile_create", "profile_delete", "profile_rename", "profile_select", "pty_input", "pty_resize", "pull_request_created", "pull_request_link", "query", "query_authors", "query_prs", "query_repos", "quick_capture_get", "quick_capture_list", "quick_capture_send", "read_secret", "recent_files", "record_analytics", "record_command_usage", "refresh_prs", "reload_plugin", "reload_session", "remove_outpost", "remove_plugin", "rename_session", "reopen_inspect", "reopen_worktree", "repair_outpost", "repositories_read", "repository_clone", "repository_default_clone", "repository_pin", "repository_resolve", "repository_scan", "resolve_sessions", "restart_shared_codex", "retry_home", "retry_launch", "review_edit", "review_file", "review_search", "review_sent", "routine_new", "routine_remove", "routine_revert", "routine_run", "routine_set", "run_command", "run_module_command", "seed_authorization", "seed_bed_set", "seed_check", "seed_document_get", "seed_file_transfer", "seed_file_transfer_here", "seed_note", "seed_resume", "seed_send_to_chief", "seed_transition", "seed_wait_end", "sender_list", "sender_model_call", "sender_pair", "sender_pair_decide", "sender_sessions", "sender_unpair", "senders_get", "session_agent_save", "session_annotations_submit", "session_input_reopened", "session_list", "session_message_deliver", "session_messages_get", "session_place", "session_pull_request_save", "session_push_bell_clear", "session_push_bell_set", "session_reopen", "session_show", "set_client_presence", "set_machine_groups", "set_plugin_enabled", "set_plugin_priority", "set_session_context_window_cap", "set_session_priority", "set_session_resume_id", "set_session_routing", "set_setting", "set_terminal_theme", "set_vent_dismissed", "set_vent_kind", "set_vent_send", "settle_turn", "snooze_turn", "spawn_session", "stage_fleet", "start_server_conversation", "start_update", "state", "stop", "supply_outpost_build", "support_snapshot", "surface_action", "surface_stream", "task_list", "task_retry", "terminal_exited", "terminal_focus", "terminal_kill", "terminal_launch", "terminal_pointer_activity", "terminal_read_text", "terminal_remove", "terminal_restart", "terminal_shell", "terminal_start", "terminal_theme", "terminal_wait_block", "terminal_write", "tile_document_changed", "tile_document_read", "tile_document_write", "tile_documents_watch", "tile_result", "tile_shot_write", "transcript_activity", "uninstall_plugin", "unplant_vent_seed", "unregister", "update_from_source", "update_outpost", "update_plugin", "update_request", "update_status", "wait_session", "wake_turn", "worktree_discard", "worktree_keep", "worktree_list", "worktree_refresh", "worktree_removal_prepare", "worktree_removal_preview", "worktree_removed", "worktree_restore", "worktree_sweep_log", "worktree_sweep_start", "worktree_work"];
+pub const COMMANDS: &[&str] = &["add_outpost", "agent_catalog", "agent_launch_close", "agent_memory_hit", "agent_memory_limits", "app_performance_result", "apply_monitor_view", "approval_rule_revoke", "approval_rules", "approval_rules_keep", "approve_pr", "artifact_comment", "ask_amend", "ask_answer", "ask_command_check", "ask_dismiss", "ask_follow_up", "ask_get", "ask_open", "attach_session", "attachment_discard", "attachment_get", "attachment_put", "automation_apply", "automation_cleanup", "automation_definition_get", "automation_definitions_get", "automation_delete", "automation_output_get", "automation_run", "automation_run_stop", "automation_runs_get", "automation_schedule_preview", "automation_set_enabled", "automation_states_get", "automation_validate", "automation_versions_get", "background_task_started", "bot_exchanges_get", "bot_memory_get", "bot_memory_keep", "bot_memory_remove", "bot_memory_revert", "bot_memory_set", "bot_new", "bot_remove", "bot_revert", "bot_set", "bot_skill_change_get", "bot_skill_new", "bot_skill_remove", "bot_skill_revert", "bot_skill_set", "bot_skills_get", "bot_versions_get", "brout_apply", "brout_test", "browse_directory", "browser_control_result", "bus_set_consumer_enabled", "bus_status_get", "caller_session", "callout_result", "cancel_countdown", "change_module_data", "chat_approve", "chat_background", "chat_continue", "chat_dismiss_failure", "chat_file_diff", "chat_install", "chat_link_path", "chat_model", "chat_note", "chat_permission_mode", "chat_place", "chat_point_files", "chat_providers", "chat_remove", "chat_rows", "chat_send", "chat_sign_in", "chat_sign_in_answer", "chat_sign_out", "chat_start", "chat_stop", "chat_tree", "chat_unread_return", "chat_watch", "checkout_inspect", "claude_mod_reach", "claude_mod_reach_report", "clear_analytics_records", "clear_warnings", "client_hello", "code_nav", "code_nav_setup", "codex_machine", "codex_machines", "codex_status", "collapse_repo", "compacting_close_begin", "compacting_close_check", "compacting_close_finish", "connect_outpost_in_terminal", "conversation_read", "conversation_readiness", "conversation_search", "courier_ack", "courier_close", "create_worktree", "create_worktree_from_branch", "crew_apply", "crew_charter_get", "crew_charter_set", "crew_close", "crew_handoff_get", "crew_handoffs_get", "crew_rename", "crew_set", "crew_start", "decline_update", "delegate", "delegate_status", "delegation_preferences_get", "delegation_preferences_save", "delete_worktree", "desktop_bring_back_leaf", "desktop_close", "desktop_close_tile", "desktop_create", "desktop_dock_tile", "desktop_move_in_stack", "desktop_move_leaf", "desktop_pop_out_leaf", "desktop_remove_leaf", "desktop_rename", "desktop_reorder", "desktop_reset_home", "desktop_set_accordion", "desktop_set_active_pane", "desktop_set_current", "desktop_set_narrowest_cols", "desktop_set_order", "desktop_set_split_ratio", "desktop_set_wanted_cols", "desktop_show_leaf", "desktop_show_session", "desktop_update_tile", "detach_session", "doc_block_close", "doc_block_comment", "doc_block_op", "doc_block_open", "doc_block_reply", "doc_collab_get", "doc_collab_set", "doc_collections", "doc_convert", "doc_copy_to_notebook", "doc_count", "doc_define", "doc_delete", "doc_export_markdown", "doc_get", "doc_put", "doc_query", "doc_subscribe", "doc_thread_act", "doc_undefine", "document_refine", "draft_save", "drop_outpost_copy", "fetch_pr_details", "file_bring", "file_open", "files_edited", "files_linked", "find_missing_files", "forget_analytics_install", "fork_offer_dismiss", "fork_offer_open", "forward_analytics", "fs_exists", "fs_exists_many", "fs_index", "fs_list", "fs_read", "fs_unwatch", "fs_watch", "fs_write", "garden_bed_delete", "garden_bed_save", "garden_plot_get", "garden_search", "garden_seeds_lookup", "garden_seeds_page", "get_analytics_status", "get_command_usage", "get_kitty_image", "get_recent_locations", "get_repo_info", "get_screen_snapshot", "get_settings", "harness_logo", "harness_models", "harness_models_report", "home_dial_status", "home_fix", "home_move", "home_move_rollback", "home_move_status", "home_path_set", "home_paths", "home_update_notice", "hook_compaction", "hook_model_switched", "hook_notification", "hook_stop_failure", "inbox_ring_settle", "inject_test_pr", "inject_test_session", "inspect_caller_paths", "inspect_folder", "inspect_path", "install_codex_update", "install_plugin", "join_home", "kept_conversation_forget", "kept_conversation_keep", "kept_conversation_list", "kill_session", "launch_committed", "launch_desktop_get", "launch_desktop_set", "link_rename", "list_analytics_records", "list_plugins", "live_doc_close", "live_doc_op", "live_doc_open", "live_doc_refine", "live_doc_revert", "live_doc_review", "live_doc_suggestion", "machine_load", "machine_processes", "machine_signal", "machine_vitals", "machines_read", "markdown_annotations_get", "markdown_annotations_save", "markdown_annotations_submit", "merge_pr", "model_call_log", "model_call_report", "model_costs", "module_folder_read", "module_folder_write", "module_program_set", "module_refresh", "module_screen_report", "monitor_assistant_window", "monitor_command", "monitor_last_assistant", "monitor_state_trace", "monitor_transcript_page", "mute_author", "mute_pr", "mute_repo", "notebook_backlinks", "notebook_folders", "notebook_sync_report", "notebook_sync_verdict", "notice_run_report", "notification_list", "notification_mark_read", "open_markdown", "open_seed", "open_sent_files", "phone_pair_begin", "phone_pair_cancel", "phone_pairing_push_prefs_set", "phone_pairing_revoke", "phones_get", "plant_vent_seed", "pr_visited", "profile_create", "profile_delete", "profile_rename", "profile_select", "pty_input", "pty_resize", "pull_request_created", "pull_request_link", "query", "query_authors", "query_prs", "query_repos", "quick_capture_get", "quick_capture_list", "quick_capture_send", "read_secret", "recent_files", "record_analytics", "record_command_usage", "refresh_prs", "reload_plugin", "reload_session", "remove_outpost", "remove_plugin", "rename_session", "reopen_inspect", "reopen_worktree", "repair_outpost", "repositories_read", "repository_clone", "repository_default_clone", "repository_pin", "repository_resolve", "repository_scan", "resolve_sessions", "restart_shared_codex", "retry_home", "retry_launch", "review_edit", "review_file", "review_search", "review_sent", "routine_new", "routine_remove", "routine_revert", "routine_run", "routine_set", "run_command", "run_module_command", "seed_authorization", "seed_bed_set", "seed_check", "seed_document_get", "seed_file_transfer", "seed_file_transfer_here", "seed_note", "seed_resume", "seed_send_to_chief", "seed_transition", "seed_wait_end", "sender_list", "sender_model_call", "sender_pair", "sender_pair_decide", "sender_sessions", "sender_unpair", "senders_get", "session_agent_save", "session_annotations_submit", "session_input_reopened", "session_list", "session_message_deliver", "session_messages_get", "session_place", "session_pull_request_save", "session_push_bell_clear", "session_push_bell_set", "session_reopen", "session_show", "set_client_presence", "set_machine_groups", "set_plugin_enabled", "set_plugin_priority", "set_session_context_window_cap", "set_session_memory_limit", "set_session_priority", "set_session_resume_id", "set_session_routing", "set_setting", "set_terminal_theme", "set_vent_dismissed", "set_vent_kind", "set_vent_send", "settle_turn", "snooze_turn", "spawn_session", "stage_fleet", "start_server_conversation", "start_update", "state", "stop", "supply_outpost_build", "support_snapshot", "surface_action", "surface_stream", "task_list", "task_retry", "terminal_exited", "terminal_focus", "terminal_kill", "terminal_launch", "terminal_pointer_activity", "terminal_read_text", "terminal_remove", "terminal_restart", "terminal_shell", "terminal_start", "terminal_theme", "terminal_wait_block", "terminal_write", "tile_document_changed", "tile_document_read", "tile_document_write", "tile_documents_watch", "tile_result", "tile_shot_write", "transcript_activity", "uninstall_plugin", "unplant_vent_seed", "unregister", "update_from_source", "update_outpost", "update_plugin", "update_request", "update_status", "wait_session", "wake_turn", "worktree_discard", "worktree_keep", "worktree_list", "worktree_refresh", "worktree_removal_prepare", "worktree_removal_preview", "worktree_removed", "worktree_restore", "worktree_sweep_log", "worktree_sweep_start", "worktree_work"];

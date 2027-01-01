@@ -12,6 +12,7 @@ pub(crate) use attnd_api::prelude::*;
 
 pub(crate) use crate::DaemonMethods as _;
 pub(crate) use crate::agent_limits::DaemonMethods as _;
+pub(crate) use crate::agent_memory_hits::DaemonMethods as _;
 pub(crate) use crate::app_relay::DaemonMethods as _;
 pub(crate) use crate::awaited::DaemonMethods as _;
 pub(crate) use crate::bridge_session::BridgeSessionMethods as _;
@@ -32,4 +33,5 @@ pub(crate) use crate::outposts::{
     PushMethods as _,
 };
 pub(crate) use crate::reverse_bridge::DaemonMethods as _;
+pub(crate) use crate::session_memory_limit::DaemonMethods as _;
 pub(crate) use crate::ws_outposts::DaemonMethods as _;

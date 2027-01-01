@@ -183,10 +183,28 @@ pub(crate) struct Listing {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Group {
     pub(crate) owner: Owner,
+    pub(crate) limit: Option<Limit>,
     pub(crate) cpu: f64,
     pub(crate) memory: i64,
     pub(crate) count: i64,
     pub(crate) processes: Vec<Process>,
+}
+
+/// The most memory an owner's processes may use together.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Limit {
+    pub(crate) bytes: i64,
+    /// The user gave it this one, in place of the normal limit.
+    pub(crate) own: bool,
+}
+
+impl Limit {
+    fn of(owner: &MachineProcessOwner) -> Option<Limit> {
+        Some(Limit {
+            bytes: owner.memory_limit.filter(|bytes| *bytes > 0)?,
+            own: owner.memory_limit_own.unwrap_or_default(),
+        })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -332,6 +350,7 @@ impl Listing {
                 .iter()
                 .map(|group| Group {
                     owner: Owner::named(group.owner.as_ref()),
+                    limit: group.owner.as_ref().and_then(Limit::of),
                     cpu: group.cpu_cores,
                     memory: group.memory,
                     count: group.count,

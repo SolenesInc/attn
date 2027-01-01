@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use attn_foundation::command::{Caller, HandlerError, Refusal, Then};
+use attn_foundation::command::{Caller, CommandError, HandlerError, Refusal, Then};
 use attn_harness::Error;
 use attn_links::bridge::{Build, Conn, Error as BridgeError, Identity};
 use attn_links::messages::ForwardRequest;
@@ -94,7 +94,12 @@ pub trait MachinesInterface {
         args: &str,
     ) -> Result<Then, Refusal>;
     async fn run_machine_load_loop(&self);
-    async fn run_agent_limits_loop(&self);
+    async fn run_agent_limits_loop(self: &Arc<Self>);
+    async fn set_session_memory_limit(
+        self: &Arc<Self>,
+        id: &str,
+        limit: &str,
+    ) -> Result<String, CommandError>;
     async fn retry_outpost_command(
         self: &Arc<Self>,
         message: SpawnSessionMessage,

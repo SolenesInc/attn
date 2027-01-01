@@ -25,6 +25,7 @@ pub fn attn_owner() -> Owner {
         id: None,
         kind: MachineProcessOwnerKind::Attn,
         name: "attn".into(),
+        ..MachineProcessOwner::default()
     })
 }
 

@@ -135,6 +135,17 @@ pub const COMMANDS: &[Command] = &[
         ],
     },
     Command {
+        name: "memory",
+        result: false,
+        runs_without_daemon: false,
+        usage: &["bad_memory_limit"],
+        args: &[
+            Arg { name: "target", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
+            Arg { name: "limit", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: false, list: false },
+            Arg { name: "clear", cli: Cli::Flag("clear"), value: Value::Bool, source: Source::Given, required: false, list: false },
+        ],
+    },
+    Command {
         name: "bell",
         result: false,
         runs_without_daemon: false,

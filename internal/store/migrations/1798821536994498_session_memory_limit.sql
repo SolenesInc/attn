@@ -1,0 +1,1 @@
+ALTER TABLE sessions ADD COLUMN memory_limit TEXT NOT NULL DEFAULT '';

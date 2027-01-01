@@ -1,5 +1,6 @@
 [ "$(uname -s)" = Linux ] || _fail "only Linux has these limits" "$(uname -s)"
 W=$(folder)
+WITHIN=40
 cat > "$W/grow" <<'J'
 #!/usr/bin/env python3
 import sys
@@ -14,10 +15,12 @@ cd "$PWD"
 J
 chmod +x "$W/restart"
 cat > "$W/.attn-mock-agent.json" <<J
-{"version": 1, "turns": [
+{"version": 1, "resumable": true, "turns": [
   {"includes": "restart-terminals-too", "actions": [{"type": "exec", "cmd": "bash", "args": ["-c", "setsid nohup $W/restart --terminals > $W/restart--terminals.out 2>&1 &"]}]},
   {"includes": "restart-attn", "actions": [{"type": "exec", "cmd": "bash", "args": ["-c", "setsid nohup $W/restart > $W/restart.out 2>&1 &"]}]},
   {"includes": "grow-past-it", "actions": [{"type": "exec", "cmd": "bash", "args": ["-c", "python3 $W/grow 1500; echo \$? > $W/ended"]}, {"type": "reply", "text": "the build ended"}]},
+  {"includes": "twenty-at-once", "actions": [{"type": "exec", "cmd": "bash", "args": ["-c", "for i in \$(seq 20); do python3 $W/grow 1500 & done; wait; touch $W/twenty"]}, {"type": "reply", "text": "the twenty ended"}]},
+  {"includes": "unread items", "actions": [{"type": "attn", "args": ["agent", "inbox"]}]},
   {"includes": "are-you-there", "actions": [{"type": "reply", "text": "still here"}]}
 ]}
 J
@@ -105,3 +108,95 @@ drive "attn and the user's terminals stay out of the limit of an agent that rest
   for PROGRAM in "$(daemon_pid)" "$(parent_of "$U")" "$U"; do
     ends_like "$PROGRAM" $$ || _fail "the kernel ends $(cat "/proc/$PROGRAM/comm") with the agents" "$(ends "$PROGRAM")"
   done
+
+drive "After a hit the agent reads what ended and which limit it met, and twenty programs at once make one message"
+  setting agent_memory_limit 400MB
+  setting agent_memory_limits_enabled true
+  A=$(agent mem-told "$W")
+  becomes 399998976 limit_of "$(root_of "$A")"
+  say "$A" grow-past-it
+  sees "$A" "Linux ended"
+  sees "$A" "400 MB"
+  sees "$A" "session_memory"
+  C=$(agent mem-twenty "$W")
+  becomes 399998976 limit_of "$(root_of "$C")"
+  say "$C" twenty-at-once
+  there "$W/twenty"
+  sees "$C" "Linux ended 20 programs"
+
+drive "One agent can be allowed more until it closes, and the other agents keep their limit"
+  setting agent_memory_limit 400MB
+  setting agent_memory_limits_enabled true
+  A=$(agent mem-more "$W")
+  B=$(agent mem-same "$W")
+  P=$(root_of "$A")
+  Q=$(root_of "$B")
+  becomes 399998976 limit_of "$P"
+  becomes 399998976 limit_of "$Q"
+  run ./attn session memory "$A" 2GB
+  prints "can use 2 GB"
+  becomes 1999998976 limit_of "$P"
+  [ "$(limit_of "$Q")" = 399998976 ] || _fail "the other agent's limit changed" "$(limit_of "$Q")"
+  attn machine ps home --filter mem-
+  grep -E "^mem-more \(session\) .* of 2\.0 GB \+ " <<< "$OUT" || _fail "the raised agent has no mark" "$OUT"
+  grep -E "^mem-same \(session\) .* of 400 MB  " <<< "$OUT" || _fail "the other agent has no plain limit" "$OUT"
+  say "$A" grow-past-it
+  sees "$A" "the build ended"
+  becomes 0 cat "$W/ended"
+  run ./attn daemon stop
+  run ./attn daemon ensure
+  becomes 1999998976 limit_of "$P"
+  run ./attn agent reload "$A" --session "$A"
+  _until test ! -e "/proc/$P" || _fail "the agent was not started again"
+  P=$(root_of "$A")
+  becomes 1999998976 limit_of "$P"
+  run ./attn session memory "$A" 100TB
+  [ "$CODE" != 0 ] || _fail "it took a size above the shared limit" "$OUT"
+  prints "is more than the"
+  [ "$(limit_of "$P")" = 1999998976 ] || _fail "a refused size changed the limit" "$(limit_of "$P")"
+  run ./attn session memory "$A" --clear
+  becomes 399998976 limit_of "$P"
+  run ./attn session memory "$A" 2GB
+  becomes 1999998976 limit_of "$P"
+  run ./attn agent close --self --session "$A" -m "closed to reopen it"
+  run ./attn session reopen "$A"
+  becomes 399998976 eval 'limit_of "$(root_of "$A")"'
+
+drive "A chat agent hears which program Linux ended and which limit it met"
+  setting chat_agents_enabled true
+  setting agent_memory_limit 400MB
+  setting agent_memory_limits_enabled true
+  cat > "$W/chat" <<J
+#!/usr/bin/env bash
+[ "\$1" = --version ] || (until [ -e "$W/now" ]; do sleep 0.1; done; python3 $W/grow 1500) < /dev/null > /dev/null 2>&1 &
+exec "$PWD/app/scripts/real-app-harness/mockClaudeChat.mjs" "\$@"
+J
+  chmod +x "$W/chat"
+  setting claude_chat_executable "$W/chat"
+  OUT=$(wsctl add-session --label mem-chat --cwd "$W" --agent claude --chat 2>&1) || _fail "the chat did not start" "$OUT"
+  A=$(id_in '[0-9a-f]{8}-[0-9a-f-]{27}')
+  closes "$A"
+  attn agent msg "$A" hello --as-user --session "$(shell mem-asks)"
+  sees "$A" "hello"
+  becomes 399998976 limit_of "$(root_of "$A")"
+  touch "$W/now"
+  sees "$A" "unread items"
+  attn agent inbox --session "$A"
+  prints "Linux ended \`python3\` ("
+  prints "at most 400 MB"
+
+drive "When a shared Codex server meets its limit, the agent that worked on it reads so, and an idle agent on it does not"
+  setting agent_memory_limit 400MB
+  setting agent_memory_limits_enabled true
+  A=$(agent mem-codex "$W" codex)
+  B=$(agent mem-codex-idle "$W" codex)
+  becomes "of 400 MB" ./attn machine ps home --filter app-server
+  say "$A" grow-past-it
+  sees "$A" "on your shared server: all agents on it"
+  sees "$A" "400 MB"
+  attn agent inbox --session "$B"
+  lacks "Linux ended"
+  run ./attn session memory "$A" 2GB
+  becomes "of 2.0 GB +" ./attn machine ps home --filter app-server
+  run ./attn agent close --self --session "$A" -m "closed to take its limit back"
+  becomes "of 400 MB" ./attn machine ps home --filter app-server

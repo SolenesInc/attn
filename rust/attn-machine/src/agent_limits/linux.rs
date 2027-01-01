@@ -1,5 +1,7 @@
 //! Each agent gets a systemd scope of its own, in one slice that holds all agents of the attn instance.
 
+mod hits;
+
 use std::collections::{HashMap, HashSet};
 use std::fs::OpenOptions;
 use std::io::Write;
@@ -13,7 +15,8 @@ use zbus::message::Body;
 use zbus::zvariant::{DynamicType, OwnedObjectPath, OwnedValue, Value};
 use zbus::{Connection, MatchRule, MessageStream};
 
-use super::{Agent, Asked, Failure};
+use self::hits::{Hits, Placed};
+use super::{Agent, Applied, Asked, Failure, Hit};
 use crate::machine_processes::owners;
 use crate::machinevitals::{is_running, parents};
 
@@ -37,6 +40,7 @@ type Properties<'a> = Vec<(&'a str, Value<'a>)>;
 pub struct Limiter {
     slice: String,
     set: HashMap<String, Option<u64>>,
+    hits: Option<Hits>,
 }
 
 struct Tree {
@@ -91,13 +95,18 @@ impl Limiter {
         Limiter {
             slice: slice_of(instance),
             set: HashMap::new(),
+            hits: None,
         }
     }
 
-    pub async fn apply(&mut self, asked: Asked) -> Vec<Failure> {
+    pub async fn apply(&mut self, asked: Asked) -> Applied {
+        let failed = |why| Applied {
+            limited: HashSet::new(),
+            failures: vec![Failure::Unavailable(why)],
+        };
         let trees = match look(asked.agents, asked.ends_agents_first).await {
             Ok(trees) => trees,
-            Err(why) => return vec![Failure::Unavailable(why)],
+            Err(why) => return failed(why),
         };
         let scopes = trees.iter().filter_map(|tree| self.scope_of(tree));
         let scopes: HashSet<String> = scopes.collect();
@@ -105,16 +114,34 @@ impl Limiter {
             .retain(|unit, _| *unit == self.slice || scopes.contains(unit));
         let was_limited = self.set.get(&self.slice).is_some_and(Option::is_some);
         if asked.shared.is_none() && scopes.is_empty() && !was_limited {
-            return Vec::new();
+            return Applied::default();
         }
         let applied = attn_rt::realtime::io_timeout(ANSWER_WITHIN, async {
             let systemd = Systemd::open().await?;
             Ok(self.apply_with(&systemd, trees, asked.shared).await)
         });
         match applied.await {
-            Ok(Ok(failures)) => failures,
-            Ok(Err(why)) => vec![Failure::Unavailable(why)],
-            Err(_) => vec![Failure::Unavailable(no_answer())],
+            Ok(Ok(applied)) => applied,
+            Ok(Err(why)) => failed(why),
+            Err(_) => failed(no_answer()),
+        }
+    }
+
+    /// The root process of an agent, each time that the kernel ended programs of it. Cancel safe.
+    pub async fn next_hit(&mut self) -> i32 {
+        if let Some(hits) = &mut self.hits
+            && let Ok(root) = hits.next().await
+        {
+            return root;
+        }
+        std::future::pending().await
+    }
+
+    /// What the kernel ended of agents since the last call.
+    pub async fn take_hits(&mut self) -> Vec<Hit> {
+        match &mut self.hits {
+            Some(hits) => hits.take().await,
+            None => Vec::new(),
         }
     }
 
@@ -123,31 +150,65 @@ impl Limiter {
         systemd: &Systemd,
         trees: Vec<Tree>,
         shared: Option<u64>,
-    ) -> Vec<Failure> {
-        let mut failures = Vec::new();
+    ) -> Applied {
+        let mut applied = Applied::default();
         let slice = self.slice.clone();
         if let Err(why) = self.set_limit(systemd, slice, shared).await {
-            failures.push(Failure::Shared(why));
+            applied.failures.push(Failure::Shared(why));
         }
+        let mut placed = Vec::new();
         for tree in trees {
-            let limited = match (self.scope_of(&tree), tree.agent.limit) {
+            let (scope, limit) = (self.scope_of(&tree), tree.agent.limit);
+            let is_new = scope.is_none();
+            let limited = match (scope, limit) {
                 (Some(scope), limit) => self.set_limit(systemd, scope, limit).await,
                 (None, Some(limit)) => self.place(systemd, &tree, limit).await,
                 (None, None) => Ok(()),
             };
-            if let Err(why) = limited {
-                let Agent { id, root, .. } = tree.agent;
-                failures.push(Failure::Agent { root, id, why });
+            let Agent { id, root, .. } = tree.agent;
+            match limited {
+                Ok(()) if limit.is_some() => drop(applied.limited.insert(root)),
+                Ok(()) => {}
+                Err(why) => applied.failures.push(Failure::Agent { root, id, why }),
             }
+            placed.push((root, limit, is_new));
         }
-        failures
+        if let Err(err) = self.watch(placed).await {
+            let why = os_error(&err);
+            applied.failures.push(Failure::Unnoticed(why));
+        }
+        applied
+    }
+
+    async fn watch(&mut self, agents: Vec<(i32, Option<u64>, bool)>) -> std::io::Result<()> {
+        let slice = self.slice.clone();
+        let placed = files::run(move |fs| {
+            let placed = agents.into_iter().filter_map(|(root, limit, is_new)| {
+                let cgroup = cgroup(fs, root)?;
+                let scope = scope_in(&slice, &cgroup, root)?;
+                Some(Placed {
+                    root,
+                    scope,
+                    cgroup,
+                    limit,
+                    is_new,
+                })
+            });
+            placed.collect::<Vec<_>>()
+        });
+        let placed = placed.await;
+        if self.hits.is_none() && !placed.is_empty() {
+            self.hits = Some(Hits::open()?);
+        }
+        match &mut self.hits {
+            Some(hits) => hits.follow(placed).await,
+            None => Ok(()),
+        }
     }
 
     /// The scope that an earlier placement gave the agent. Its name keeps the session that the agent had then.
     fn scope_of(&self, tree: &Tree) -> Option<String> {
-        let (above, scope) = tree.cgroup.rsplit_once('/')?;
-        let its = scope.ends_with(&format!("-{}.scope", tree.agent.root));
-        (its && above.ends_with(&format!("/{}", self.slice))).then(|| scope.to_owned())
+        scope_in(&self.slice, &tree.cgroup, tree.agent.root)
     }
 
     async fn set_limit(
@@ -199,6 +260,12 @@ impl Limiter {
         }
         Ok(())
     }
+}
+
+fn scope_in(slice: &str, cgroup: &str, root: i32) -> Option<String> {
+    let (above, scope) = cgroup.rsplit_once('/')?;
+    let its = scope.ends_with(&format!("-{root}.scope"));
+    (its && above.ends_with(&format!("/{slice}"))).then(|| scope.to_owned())
 }
 
 async fn runs(pid: i32) -> bool {

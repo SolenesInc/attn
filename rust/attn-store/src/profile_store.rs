@@ -236,6 +236,10 @@ impl ProfileStore {
                 .await
     }
 
+    pub async fn set_session_memory_limit(&self, id: &str, limit: &str) -> bool {
+        self.owns_session(id).await && self.store.set_session_memory_limit(id, limit).await
+    }
+
     pub async fn set_session_routing(
         &self,
         id: &str,

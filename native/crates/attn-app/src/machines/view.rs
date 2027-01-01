@@ -8,12 +8,12 @@ use attn_ui::blocks::{
 use attn_ui::system::{
     Button, DotShape, DotSize, IconSize, ListRow, Look, Menu, Segment, Segmented, Size, TextInput,
     Tone, Type, bar_stack, dot, dot_on_line, drawn_icon_button, icon_button, marked, meter_of,
-    search_field, tag, words,
+    meter_ticked, search_field, tag, words,
 };
 use rune::{Align, Color, El, Side, Tx, col, el, row};
 use rune_kit::{MenuItem, Placement};
 
-use super::processes::{self, Mark, Owner, Pick, Process, Shown, Signal, Sort};
+use super::processes::{self, Group, Limit, Mark, Owner, Pick, Process, Shown, Signal, Sort};
 use super::{Card, Machines, ProfileState, Scope, Vitals, river};
 use crate::State;
 use crate::action::Action;
@@ -560,6 +560,8 @@ fn machine_card(machines: &Machines, card: &Card, facts: &Facts, t: &Tokens) -> 
 }
 
 const MEMORY_METER: f32 = 72.0;
+/// From this share of its limit on, an agent is about to lose a program.
+const NEAR_LIMIT: f64 = 0.9;
 
 fn list(
     machines: &Machines,
@@ -589,9 +591,11 @@ fn list(
         };
         let picked = table.picked.as_ref() == Some(&pick);
         let ink = river::ink_of(profile, &shown.group.owner, t);
-        list = list.row(group_row(shown, &pick, picked, machine, ink, t));
+        let card = machines.cards.iter().find(|card| card.id == shown.host);
+        let of = card.and_then(|card| card.vitals.as_ref()).map(|v| v.memory);
+        list = list.row(group_row(shown, &pick, picked, machine, of, ink, t));
         if picked && let Owner::Session { id, .. } = &shown.group.owner {
-            list = list.row(agent_details(&pick, id, profile, facts, t));
+            list = list.row(agent_details(&pick, id, shown.group, profile, facts, t));
         }
         for process in shown.processes {
             let named = (shown.host.to_owned(), process.named.clone());
@@ -644,6 +648,7 @@ fn group_row(
     pick: &Pick,
     picked: bool,
     machine: Option<&Card>,
+    machine_memory: Option<i64>,
     ink: Color,
     t: &Tokens,
 ) -> El {
@@ -659,21 +664,37 @@ fn group_row(
         title = title.child(words(card.name.clone(), Type::Small, t.text_tertiary).single_line());
     }
     let pressed = pick.clone();
+    let memory = number(resident(Some(group.memory)), MEMORY_COLUMN, t.text_primary);
+    let meter = (group.limit.zip(machine_memory)).map(|(limit, whole)| {
+        limit_meter(group.memory, limit, whole, t).absolute(0.0, UNDER_NUMBER)
+    });
     ListRow::new(pick.row_key(), name)
         .compact()
         .lead(dot(ink, DotShape::Square, DotSize::Regular))
         .title_el(title)
         .selected(picked)
         .aside(number(busy(Some(group.cpu)), CORES_COLUMN, t.text_primary))
-        .aside(number(
-            resident(Some(group.memory)),
-            MEMORY_COLUMN,
-            t.text_primary,
-        ))
+        .aside(col().w(MEMORY_COLUMN).child(memory).children(meter))
         .on_press(move |state: &mut State, tx: &mut Tx| {
             processes::press(state, pressed.clone(), tx);
         })
         .build(t)
+}
+
+/// What an agent uses of the machine's memory, with a tick at the most it can use.
+fn limit_meter(used: i64, limit: Limit, whole: i64, t: &Tokens) -> El {
+    let share = |bytes: i64| (bytes as f64 / whole.max(1) as f64).clamp(0.0, 1.0) as f32;
+    let bar = if used as f64 >= limit.bytes as f64 * NEAR_LIMIT {
+        t.warning
+    } else {
+        t.text_tertiary
+    };
+    let tick = if limit.own { t.accent } else { t.text_dimmed };
+    meter_ticked(
+        MEMORY_COLUMN,
+        [(share(used), bar), (1.0 - share(used), t.border)],
+        (share(limit.bytes), tick),
+    )
 }
 
 fn process_row(
@@ -801,7 +822,14 @@ fn process_details(
     )
 }
 
-fn agent_details(pick: &Pick, id: &str, machines: &ProfileState, facts: &Facts, t: &Tokens) -> El {
+fn agent_details(
+    pick: &Pick,
+    id: &str,
+    group: &Group,
+    machines: &ProfileState,
+    facts: &Facts,
+    t: &Tokens,
+) -> El {
     let key = format!("{}.details", pick.row_key());
     let Some(session) = facts.sessions.iter().find(|s| s.id.as_str() == id) else {
         let gone = words("This agent is not open here", Type::Small, t.text_tertiary);
@@ -822,6 +850,19 @@ fn agent_details(pick: &Pick, id: &str, machines: &ProfileState, facts: &Facts, 
     {
         let name = name_of(first, facts);
         about.push(words(format!("for {name}"), Type::Small, t.text_tertiary));
+    }
+    if let Some(limit) = group.limit {
+        let ink = if limit.own {
+            t.accent
+        } else {
+            t.text_secondary
+        };
+        let used = format!(
+            "{} of {} limit",
+            resident(Some(group.memory)),
+            resident(Some(limit.bytes))
+        );
+        about.push(words(used, Type::Small, ink).key(format!("{key}.limit")));
     }
     let doing = (session.activity.as_deref().map(str::trim))
         .filter(|activity| !activity.is_empty())
@@ -951,6 +992,8 @@ fn whole_gigabytes(value: i64) -> String {
 /// its widest value in `Small` ("12.3", "12.3 GB").
 const CORES_COLUMN: f32 = 40.0;
 const MEMORY_COLUMN: f32 = 64.0;
+/// Where the meter of an agent's limit starts below the top of its number.
+const UNDER_NUMBER: f32 = 14.0;
 /// Below this many busy cores a value reads as idle and steps back; at or above a whole core, or
 /// a gigabyte resident, it steps forward.
 const IDLE_CORES: f64 = 0.05;

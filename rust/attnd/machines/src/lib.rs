@@ -1,6 +1,7 @@
 //! What runs on which machine, and the machines themselves.
 
 mod agent_limits;
+mod agent_memory_hits;
 mod app_relay;
 mod awaited;
 mod bridge_session;
@@ -18,6 +19,7 @@ mod outpost_views;
 mod outposts;
 mod prelude;
 mod reverse_bridge;
+mod session_memory_limit;
 mod ws_outposts;
 
 use std::sync::Arc;
@@ -77,6 +79,7 @@ pub fn register(f: &mut Features) {
     );
     f.catalog_legacy("machine ls", Daemon::run_machine_ls);
     agent_limits::register(f);
+    agent_memory_hits::register(f);
     app_relay::register(f);
     bridge_socket::register(f);
     forward::register(f);
@@ -91,6 +94,7 @@ pub fn register(f: &mut Features) {
     outpost_views::register(f);
     outposts::register(f);
     reverse_bridge::register(f);
+    session_memory_limit::register(f);
     ws_outposts::register(f);
 }
 
