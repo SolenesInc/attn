@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "1191156638e9994928ef51b1f0fa0454201e0991",
+  "head": "fd435682373155b16590de8710caf19aee0af668",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 106.133,
+    "ranOn": "fd435682373155b16590de8710caf19aee0af668"
+  },
+  "noMediaReason": "the note shows the commands and a diagram; nothing in the app's screens changes except one generated switch",
+  "recordings": []
+}
