@@ -117,7 +117,7 @@ const Closing = (h: H, palette: ChatPalette, owner: OwnerModel, home: Home, open
     h.text
       .key('says')
       .style({ fontSize: 15, lineHeight: 21, color: palette.muted, paddingHorizontal: 18 })
-      .children('Only this agent closes. The agents that it started stay open. You can resume it later.'),
+      .children('Only this agent closes, and you can resume it later. Any agents it started stay open.'),
     ending?.status === 'failed'
       ? h.view
           .key('failed')
@@ -153,7 +153,7 @@ const Folds = (h: H, palette: ChatPalette, owner: OwnerModel) => [
       .prop('testID', 'fold-choice')
       .prop('accessible', true)
       .prop('accessibilityRole', 'button')
-      .prop('accessibilityLabel', `${act} the queue of ${where(pairing)}`)
+      .prop('accessibilityLabel', `${act} the queue for ${where(pairing)}`)
       .prop('accessibilityState', { disabled })
       .style({
         flexDirection: 'row',

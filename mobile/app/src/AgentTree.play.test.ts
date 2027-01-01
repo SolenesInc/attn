@@ -249,7 +249,7 @@ describe.each(platforms)('the queue as a tree, on %s', (platform) => {
 
         yield* w.press(role('button', 'Expand'))
         yield* w.refuse(w.home(personal).request('queue_fold_set'), 'Mac is not connected')
-        yield* w.expect(Locator.text('Not expanded: Mac is not connected')).toExist()
+        yield* w.expect(Locator.text('Could not expand: Mac is not connected')).toExist()
         yield* w.home(personal).ordered(shop, shopOrder, false)
         yield* expectRows(w, testId('tree-agent'), 'Plan the spring release', 'Plan the prices')
       }),
@@ -279,7 +279,7 @@ describe.each(platforms)('the queue as a tree, on %s', (platform) => {
 
         yield* w.press(role('button', 'Fold'))
         yield* expectRows(w, testId('fold-choice'), 'personal', 'work')
-        yield* w.press(role('button', /^Fold the queue of .*work/))
+        yield* w.press(role('button', /^Fold the queue for .*work/))
         const fold = w.home(work).request('queue_fold_set')
         yield* w.replyTo(fold, { event: 'queue_fold_set_result' })
         yield* w.home(work).ordered(other, orderOf(1, 'checkout'), true)
@@ -420,7 +420,7 @@ describe.each(platforms)('the chain of an agent, on %s', (platform) => {
           event: 'session_close_result',
           error: 'This agent is already closed.',
         })
-        yield* w.expect(Locator.text('Not closed: This agent is already closed.')).toExist()
+        yield* w.expect(Locator.text('Could not close: This agent is already closed.')).toExist()
 
         yield* w.press(role('button', 'Close'))
         const left = shop.filter(({ id }) => id !== 'checkout')
@@ -433,7 +433,7 @@ describe.each(platforms)('the chain of an agent, on %s', (platform) => {
         })
         yield* w.press(role('button', 'Resume'))
         yield* w.refuse(home.request('session_reopen'), 'The worktree is gone')
-        yield* w.expect(Locator.text('Not resumed: The worktree is gone')).toExist()
+        yield* w.expect(Locator.text('Could not resume: The worktree is gone')).toExist()
         yield* w.press(role('button', 'Resume'))
         yield* w.replyTo(home.request('session_reopen'), { event: 'session_reopen_result' })
         yield* home.ordered([...left, checkout], orderOf(3, 'prices', 'index', 'errand'))

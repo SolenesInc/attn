@@ -533,7 +533,7 @@ export class EndAgent extends Command.Service<EndAgent>()('attn/EndAgent', {
         const failed = (message: string) =>
           OwnerMessage.FailedEndAgent({
             ...open,
-            message: `${how === 'close' ? 'Not closed' : 'Not resumed'}: ${message}`,
+            message: `${how === 'close' ? 'Could not close' : 'Could not resume'}: ${message}`,
           })
         return phone.request(open.pairingId, { cmd: `session_${how}`, session_id: open.sessionId }).pipe(
           Effect.match({
@@ -562,7 +562,7 @@ export class FoldQueue extends Command.Service<FoldQueue>()('attn/FoldQueue', {
         const failed = (message: string) =>
           OwnerMessage.FailedFold({
             pairingId,
-            message: `${fold ? 'Not folded' : 'Not expanded'}: ${message}`,
+            message: `${fold ? 'Could not fold' : 'Could not expand'}: ${message}`,
           })
         return phone.request(pairingId, { cmd: 'queue_fold_set', fold }).pipe(
           Effect.match({

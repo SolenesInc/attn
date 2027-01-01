@@ -242,7 +242,7 @@ var (
 	AutoApproveEnabled           = add(&Setting{Key: "auto_approve_enabled", Class: Home, Kind: Bool, Default: On, Description: "Auto-approve supported agent requests: true or false."})
 	QueueModeEnabled             = add(&Setting{Key: "queue_mode_enabled", Class: Home, Kind: Bool, Description: "Use queue flow across all profiles: true or false."})
 	QueueCrewEnabled             = add(&Setting{Key: "queue_crew_enabled", Class: Home, Kind: Bool, Description: "Include crew sessions in the queue: true or false."})
-	QueueFold                    = add(&Setting{Key: "queue.fold", Class: Home, Kind: Bool, Scope: PerProfile, Description: "Whether the queue of this profile lists only the agents that wait, in order, in the desktop app and on its paired phones: true or false. Off by default, which also shows the agents above each one as a tree. Needs Queue v2."})
+	QueueFold                    = add(&Setting{Key: "queue.fold", Class: Home, Kind: Bool, Scope: PerProfile, Description: "Fold this profile's queue to list only waiting agents, in order, in the desktop app and on paired phones: true or false. Off by default. When off, the queue shows each waiting agent in a tree under the agents that started it. Needs queue_v2_enabled."})
 	SidebarHarnessLogosEnabled   = add(&Setting{Key: "sidebar_harness_logos_enabled", Class: Home, Kind: Bool, Default: On, Description: "Show harness logos in the sidebar: true or false."})
 	AutoSettleEnabled            = add(&Setting{Key: "auto_settle_enabled", Class: Home, Kind: Bool, Description: "Settle completed turns automatically: true or false."})
 	ActivityEnabled              = add(&Setting{Key: "activity.enabled", Class: Home, Kind: Bool, Description: "Track session activity: true or false."})
