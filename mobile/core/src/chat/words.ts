@@ -311,6 +311,11 @@ export const sameDay = (one: number, other: number): boolean =>
 export const clockOrWeekday = (at: number, now: number): string =>
   sameDay(at, now) ? clockTime(at) : `${shortWeekdays[new Date(at).getDay()]} ${clockTime(at)}`
 
+export const shortDate = (at: number): string => {
+  const day = new Date(at)
+  return `${months[day.getMonth()]!.slice(0, 3)} ${day.getDate()}`
+}
+
 export const dayName = (at: number, now: number): string => {
   if (sameDay(at, now)) return 'Today'
   const day = new Date(at)

@@ -79,6 +79,7 @@ impl Mapper {
             drv.configure().await?;
             drv.main_stream().pump(&ctx).await?;
             drv.main_stream().ask_beside().await;
+            drv.m.attnx.ask_usage(&drv.st.applied.model);
         }
         if let Some(err) = drv.failure.take() {
             return Err(err);

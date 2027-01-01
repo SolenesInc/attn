@@ -227,27 +227,31 @@ fn a_steppers_minus_and_plus_are_small_marks_on_square_buttons_in_its_tab_order(
 }
 
 #[test]
-fn the_context_meter_gives_up_its_numbers_before_the_composer_squeezes_the_rest_in_the_narrowest_chat()
- {
+fn the_composer_gives_up_the_context_bar_first_and_the_figures_last() {
     for dark in [true, false] {
-        let rt = story(dark, "Blocks/Chat", "Smallest long");
-        let card = element(&rt, "chat.composer.card").rect;
-        let width = |key: &str| {
-            let part = element(&rt, key).rect;
-            assert!(
-                part[0] >= card[0] && part[0] + part[2] <= card[0] + card[2] + 0.5,
-                "{key} at {part:?} leaves the composer card at {card:?}"
-            );
-            part[2]
+        let widths = |variant: &str| {
+            let rt = story(dark, "Blocks/Chat", variant);
+            let card = element(&rt, "chat.composer.card").rect;
+            let width = |key: &str| {
+                let part = element(&rt, key).rect;
+                assert!(
+                    part[0] >= card[0] && part[0] + part[2] <= card[0] + card[2] + 0.5,
+                    "{key} at {part:?} leaves the composer card at {card:?}"
+                );
+                part[2]
+            };
+            for part in ["chat.limits", "chat.send", "chat.stop"] {
+                width(part);
+            }
+            ["chat.meter.bar", "chat.model", "chat.meter"].map(width)
         };
-        let meter = width("chat.meter");
-        let model = width("chat.model");
-        for part in ["chat.week", "chat.send", "chat.stop"] {
-            width(part);
-        }
+        let [_, _, whole] = widths("Rest");
+        let [_, _, narrow] = widths("Narrow long");
+        assert!(narrow >= whole - 0.5, "dark={dark}: {narrow} of {whole}");
+        let [bar, model, figures] = widths("Smallest long");
         assert!(
-            model >= 60.0 && meter <= model + 1.0,
-            "dark={dark}: context meter ({meter:.1}) squeezed the model chip ({model:.1}) inside {card:?}"
+            bar < 1.0 && model >= 36.0 && figures >= 24.0,
+            "dark={dark}: bar {bar}, model {model}, figures {figures}"
         );
     }
 }

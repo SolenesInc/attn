@@ -1130,7 +1130,7 @@ fn a_subagent_s_row_says_what_its_calls_did_and_unfolds_them_beside_the_notices_
         {"_tag": "end", "id": "e9", "entry": 9, "outcome": "failed",
          "failure": {"kind": "rate_limited", "text": "The agent reached a usage limit.", "steps": ["wait", "switch_model"],
                      "details": "Claude Code ended the run: Usage limit reached",
-                     "limit": "Five-hour limit", "resets_at": 4102444800i64}},
+                     "limit": "5-hour limit", "resets_at": 4102444800i64}},
     ]);
     emit(&mut world, 1, true, timeline(rows, idle()));
 
@@ -1147,7 +1147,7 @@ fn a_subagent_s_row_says_what_its_calls_did_and_unfolds_them_beside_the_notices_
         assert!(says(&world, notice), "the chat shows the notice {notice:?}");
     }
     assert!(
-        says(&world, "Five-hour limit reached until "),
+        says(&world, "5-hour limit reached until "),
         "{}",
         world.screen()
     );
@@ -3342,55 +3342,279 @@ fn hours(count: i64) -> i64 {
     minutes(60 * count)
 }
 
-#[test]
-fn the_composer_says_how_much_of_the_week_is_used_and_counts_down_to_its_reset() {
+const LIMITS: &str = "tile.c.limits";
+const LIMITS_CARD: &str = "tile.c.limits.popover";
+
+fn now_ms(world: &World) -> i64 {
+    attn_testkit::WALL_START_MS + world.now().as_millis() as i64
+}
+
+/// A limit by its name, the length of its period, the percentage used and the time left until its reset.
+fn limit(world: &World, (name, period): (&str, i64), percent: i64, left: i64) -> Value {
+    json!({"name": name, "serves": [], "percent": percent, "minutes": period / minutes(1),
+           "resets_at": (now_ms(world) + left) / 1000})
+}
+
+const FIVE_HOURS: (&str, i64) = ("5-hour", 5 * 60 * 60_000);
+const WEEK: (&str, i64) = ("weekly", 7 * 24 * 60 * 60_000);
+const MONTH: (&str, i64) = ("monthly", 30 * 24 * 60 * 60_000);
+
+fn set_limits(world: &mut World, seq: i64, limits: Value) {
+    change(world, seq, json!([["s", ["state", "limits"], limits]]));
+}
+
+fn said_of(world: &World, key: &str) -> Option<String> {
+    world
+        .screen()
+        .find(Target::key(key))
+        .and_then(|node| node.name)
+}
+
+fn card_says(world: &World, words: &str) -> bool {
+    let card = world.screen().find(Target::key(LIMITS_CARD));
+    card.is_some()
+        && (world.screen().descendants(Target::key(LIMITS_CARD)).iter()).any(|node| {
+            node.name
+                .as_deref()
+                .is_some_and(|said| said.contains(words))
+        })
+}
+
+fn with_two_limits() -> World {
     let mut world = start(Daemon::scripted());
-    let week = |world: &World, percent: i64, left: i64| {
-        let now_ms = attn_testkit::WALL_START_MS + world.now().as_millis() as i64;
-        json!({"name": "weekly", "serves": [], "percent": percent, "resets_at": (now_ms + left) / 1000})
-    };
     emit(&mut world, 1, true, timeline(rows(), idle()));
-    let shows = |world: &World| {
-        let week = world.screen().find(Target::key("tile.c.chat.week"));
-        week.and_then(|week| week.name.clone())
-    };
-    assert_eq!(shows(&world), None, "an unknown week shows nothing");
+    let limits = json!([
+        limit(&world, FIVE_HOURS, 62, hours(1) + minutes(48)),
+        limit(&world, WEEK, 47, hours(4 * 24 + 6)),
+    ]);
+    set_limits(&mut world, 2, limits);
+    world
+}
 
-    let set = |world: &mut World, seq, percent, left| {
-        let week = week(world, percent, left);
-        change(world, seq, json!([["s", ["state", "weeklyLimit"], week]]));
-    };
-    set(&mut world, 2, 4, hours(6 * 24 + 17) + minutes(30));
+#[test]
+fn the_composer_shows_a_column_for_each_limit_that_still_runs() {
+    let mut world = start(Daemon::scripted());
+    emit(&mut world, 1, true, timeline(rows(), idle()));
     assert_eq!(
-        shows(&world).as_deref(),
-        Some("Weekly limit 4% used, resets in 6d 17h")
-    );
-    assert!(says(&world, "7d 4%"), "{}", world.screen());
-    assert!(!drawn_in(&mut world, "tile.c.chat.week", |t| t.warning));
-    let half_hour = Duration::from_secs(30 * 60);
-    assert!(
-        world.runtime_rests_for(half_hour),
-        "a known week wakes the window only when its words change"
-    );
-
-    world.advance(half_hour + Duration::from_secs(1));
-    assert_eq!(
-        shows(&world).as_deref(),
-        Some("Weekly limit 4% used, resets in 6d 16h")
-    );
-
-    set(&mut world, 3, 70, hours(48));
-    assert!(drawn_in(&mut world, "tile.c.chat.week", |t| t.warning));
-    set(&mut world, 4, 90, hours(1));
-    assert!(drawn_in(&mut world, "tile.c.chat.week", |t| t.error));
-
-    world.advance(Duration::from_secs(3600));
-    assert_eq!(
-        shows(&world),
+        said_of(&world, LIMITS),
         None,
-        "a week that is over says nothing of the next"
+        "no known limit shows nothing"
     );
+
+    let week = json!([limit(&world, WEEK, 47, hours(4 * 24 + 6))]);
+    set_limits(&mut world, 2, week);
+    assert_eq!(
+        said_of(&world, LIMITS).as_deref(),
+        Some("Weekly limit 47% used, resets in 4d 6h")
+    );
+    let one = world.rect(LIMITS)[2];
+    assert!(!drawn_in(&mut world, LIMITS, |t| t.warning));
+
+    let three = json!([
+        limit(&world, FIVE_HOURS, 100, hours(2)),
+        limit(&world, WEEK, 70, hours(4 * 24 + 6)),
+        limit(&world, MONTH, 22, hours(12 * 24)),
+    ]);
+    set_limits(&mut world, 3, three);
+    assert_eq!(
+        said_of(&world, LIMITS).as_deref(),
+        Some(
+            "5-hour limit 100% used, resets in 2h 0m. Weekly limit 70% used, resets in 4d 6h. \
+             Monthly limit 22% used, resets in 12d 0h"
+        )
+    );
+    assert!(world.rect(LIMITS)[2] > one, "a column for each limit");
+    assert!(drawn_in(&mut world, LIMITS, |t| t.warning));
+    assert!(
+        drawn_in(&mut world, LIMITS, |t| t.error),
+        "a limit that is reached keeps a red foot"
+    );
+
+    world.advance(Duration::from_secs(2 * 3600));
+    assert!(
+        !said_of(&world, LIMITS).unwrap().contains("5-hour"),
+        "a period that is over says nothing of the next"
+    );
+    assert!(!drawn_in(&mut world, LIMITS, |t| t.error));
+    world.advance(Duration::from_secs(12 * 24 * 3600));
+    assert_eq!(said_of(&world, LIMITS), None);
     assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn the_limits_wake_an_idle_window_only_to_move_a_line() {
+    let mut world = start(Daemon::scripted());
+    emit(&mut world, 1, true, timeline(rows(), idle()));
+    let drawn = |world: &mut World| world.pixels_when(LIMITS, |_| true).rgba().to_vec();
+    let day = Duration::from_secs(24 * 3600);
+    let half_a_step = Duration::from_millis(WEEK.1 as u64 / (2 * 14) / 2);
+
+    let week = json!([limit(&world, WEEK, 47, hours(4 * 24))]);
+    set_limits(&mut world, 2, week);
+    world.advance(day);
+    let before = drawn(&mut world);
+    world.advance(day);
+    assert_ne!(
+        drawn(&mut world),
+        before,
+        "a day later the line stands lower"
+    );
+
+    let at_the_foot = json!([limit(&world, WEEK, 47, minutes(200))]);
+    set_limits(&mut world, 3, at_the_foot);
+    world.advance(Duration::from_secs(1));
+    assert!(
+        world.runtime_rests_for(Duration::from_secs(190 * 60)),
+        "a line at the foot of its column stays there until the reset"
+    );
+
+    let just_moved = json!([limit(&world, WEEK, 47, WEEK.1 / 2 + 1_000)]);
+    set_limits(&mut world, 4, just_moved);
+    let wake = world.runtime().wake_deadline().expect("the line moves on");
+    world.advance(Duration::from_secs_f64(
+        wake - world.now().as_secs_f64() + 1.0,
+    ));
+    assert!(
+        world.runtime_rests_for(half_a_step),
+        "between two steps of the line the window rests"
+    );
+}
+
+#[test]
+fn a_tile_300_wide_keeps_the_limits_and_the_context_figures_whole() {
+    let mut world = with_two_limits();
+    change(
+        &mut world,
+        3,
+        json!([
+            ["s", ["state", "context"], 209_000],
+            ["s", ["state", "contextWindow"], 1_000_000],
+            ["s", ["state", "permission"], {"mode": "yolo", "modes": ["accept_edits", "yolo"]}]
+        ]),
+    );
+    let wide = |world: &mut World| [LIMITS, "tile.c.chat.meter"].map(|key| world.rect(key)[2]);
+    let whole = wide(&mut world);
+    let [width, height] = [world.rect("window")[2], world.rect("window")[3]];
+    let beside = width - world.rect("tile.c")[2];
+    world.resize(((beside + 300.0) as f32, height as f32));
+    world.settle();
+    let tile = world.rect("tile.c")[2];
+    assert!((300.0..=345.0).contains(&tile), "the tile is {tile} wide");
+    for (now, whole) in wide(&mut world).into_iter().zip(whole) {
+        assert!((now - whole).abs() < 0.5, "{now} of {whole}");
+    }
+    let card = world.rect("tile.c.chat.composer.card");
+    let send = world.rect("tile.c.chat.send");
+    assert!(
+        send[0] + send[2] <= card[0] + card[2],
+        "Send {send:?} stays in the composer {card:?}"
+    );
+}
+
+#[test]
+fn the_keyboard_opens_the_limits_card_and_escape_goes_back_to_the_message() {
+    let mut world = with_two_limits();
+    world.gesture(|app| app.click(Target::key("tile.c.chat.composer")));
+    while !world.screen().get(Target::key(LIMITS)).is("focused") {
+        world.gesture(|app| app.press("tab"));
+    }
+    assert_eq!(said_of(&world, LIMITS_CARD), None);
+    world.gesture(|app| app.press("space"));
+    world.settle();
+    for said in [
+        "5-hour limit",
+        "38% left",
+        "1h 48m to the reset",
+        "Lasts until the reset at this pace",
+        "Weekly limit",
+        "53% left",
+        "4d 6h to the reset",
+    ] {
+        assert!(card_says(&world, said), "{said}: {}", world.screen());
+    }
+    assert!(
+        card_says(&world, "Runs out "),
+        "47% in 2d 18h does not last a week"
+    );
+    let (card, composer) = (
+        world.rect(LIMITS_CARD),
+        world.rect("tile.c.chat.composer.card"),
+    );
+    assert!(
+        card[1] + card[3] <= composer[1],
+        "the card {card:?} stands above the message field {composer:?}"
+    );
+    assert!((card[0] + card[2] - composer[0] - composer[2]).abs() < 1.0);
+
+    world.gesture(|app| app.press("escape"));
+    world.settle();
+    assert_eq!(said_of(&world, LIMITS_CARD), None);
+    let focused = world.screen().focused().and_then(|node| node.key);
+    assert_eq!(focused.as_deref(), Some("tile.c.chat.composer"));
+}
+
+#[test]
+fn the_limits_card_opens_in_the_window_of_a_chat_that_has_its_own() {
+    let mut world = with_two_limits();
+    let mut popped = pane("c");
+    popped["window"] = json!({"x": 60.0, "y": 60.0, "width": 900.0, "height": 700.0});
+    arrange(&mut world, split(vec![pane("a"), popped]), 2);
+    let window = world.tile_windows()[0].key.clone();
+
+    world.tile_gesture(&window, |app| app.click(Target::key(LIMITS)));
+    world.settle();
+
+    let there = world.tile_screen(&window);
+    assert!(there.find(Target::key(LIMITS_CARD)).is_some(), "{there}");
+    assert_eq!(said_of(&world, LIMITS_CARD), None);
+}
+
+#[test]
+fn pointing_at_the_limits_opens_their_card_and_moves_nothing() {
+    let mut world = with_two_limits();
+    let before = (world.rect(LIMITS), world.rect("tile.c.chat.composer.card"));
+    let [x, y, w, h] = before.0;
+    world.gesture(|app| app.move_to(((x + w / 2.0) as f32, (y + h / 2.0) as f32)));
+    world.advance(Duration::from_secs(1));
+    assert!(card_says(&world, "38% left"), "{}", world.screen());
+    let after = (world.rect(LIMITS), world.rect("tile.c.chat.composer.card"));
+    assert_eq!(after, before);
+
+    world.gesture(|app| app.move_to((2.0, 2.0)));
+    world.advance(Duration::from_secs(1));
+    assert_eq!(said_of(&world, LIMITS_CARD), None);
+}
+
+#[test]
+fn a_limit_shows_its_pace_only_while_it_can_tell() {
+    let mut world = start(Daemon::scripted());
+    emit(&mut world, 1, true, timeline(rows(), idle()));
+    let of = [
+        ("a reached limit", 100, hours(2), false),
+        ("a limit that nobody used", 0, hours(2), false),
+        (
+            "the first tenth of a period",
+            3,
+            hours(4) + minutes(40),
+            false,
+        ),
+        ("the time after it", 3, hours(4) + minutes(20), true),
+    ];
+    let first = json!([limit(&world, FIVE_HOURS, 50, hours(2))]);
+    set_limits(&mut world, 2, first);
+    world.gesture(|app| app.click(Target::key(LIMITS)));
+    world.settle();
+    for (seq, (when, percent, left, tells)) in (3..).zip(of) {
+        let five = json!([limit(&world, FIVE_HOURS, percent, left)]);
+        set_limits(&mut world, seq, five);
+        world.settle();
+        assert!(
+            card_says(&world, "to the reset"),
+            "{when}: {}",
+            world.screen()
+        );
+        assert_eq!(card_says(&world, "at this pace"), tells, "{when}");
+    }
 }
 
 #[test]

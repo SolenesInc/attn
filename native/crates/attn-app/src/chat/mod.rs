@@ -6,9 +6,7 @@ use std::sync::Arc;
 
 use attn_client::{Chat, Live, Row, RowKind};
 use attn_ui::Tokens;
-use attn_ui::blocks::{
-    CHAT_TREE_WIDTH, CHAT_WEEK_WHOLE, RowGap, UserRun, chat_scroll_to_end, chat_unread,
-};
+use attn_ui::blocks::{RowGap, UserRun, chat_scroll_to_end, chat_unread};
 use attn_ui::system::{Said, Type, words};
 use rune::{El, GrowthSpec, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, row};
 use rune_kit::ScrollBar;
@@ -25,6 +23,7 @@ mod drafts;
 mod failed_run;
 pub(crate) mod failure;
 mod files;
+pub(crate) mod limits;
 mod minimap;
 pub(crate) mod permission;
 mod pictures;
@@ -113,6 +112,7 @@ type ChipRead = (
     Option<ChipSaid>,
     Option<failure::Failure>,
     Option<failure::Failure>,
+    bool,
 );
 
 pub(crate) type Reads<'a> = (
@@ -131,10 +131,7 @@ pub(crate) fn reads(state: &State) -> Reads<'_> {
     (
         chats.revision,
         state.readings.revision,
-        (
-            ticking,
-            state_line::week_changes(state, state.window.now_ms),
-        ),
+        (ticking, limits::change_at(state, state.window.now_ms)),
         connected,
         (
             state.window.accounts.revision,
@@ -146,6 +143,7 @@ pub(crate) fn reads(state: &State) -> Reads<'_> {
                         chip.words.map(|words| words.said().clone()),
                         chip.failure,
                         chip.warning,
+                        chip.limits_open,
                     )
                 })
                 .collect(),
@@ -1252,13 +1250,20 @@ pub(crate) fn body(
         .and_then(|chip| chip.pick_failure.as_ref())
         .map(|failure| failure.pick_bar((pane, session), failure.is_open(tile, session), t));
     let tree = tree::view(tiles, chat, (pane, session), t);
-    let beside = if tree.is_some() { CHAT_TREE_WIDTH } else { 0.0 };
-    let whole = (tile.width).is_none_or(|width| width - beside >= CHAT_WEEK_WHOLE);
-    let meters = [
-        state_line::context_meter(pane, chat, t),
-        state_line::week_meter(pane, chat, (now_ms, whole), t),
-    ]
-    .map(|meter| meter.filter(|_| bot.is_none()));
+    let limits_open = chip.is_some_and(|chip| chip.limits_open);
+    let meters = match bot {
+        Some(_) => Vec::new(),
+        None => (state_line::context_meter(pane, chat, t)
+            .into_iter()
+            .flatten())
+        .chain(limits::line(
+            (pane, session),
+            chat,
+            (now_ms, limits_open),
+            t,
+        ))
+        .collect(),
+    };
     let bot_name = bot.map(|b| b.name.as_str());
     let chat_column = col()
         .key(format!("tile.{pane}.chat.body"))
@@ -1316,6 +1321,7 @@ pub(crate) struct Chip {
     failure: Option<failure::Failure>,
     pick_failure: Option<failure::Failure>,
     warning: Option<failure::Failure>,
+    limits_open: bool,
 }
 
 pub(crate) fn shows_its_model(state: &State, session: &str) -> bool {
@@ -1332,6 +1338,7 @@ pub(crate) fn chips(state: &State) -> Vec<Chip> {
             failure: failure::standing(state, session),
             pick_failure: failure::pick(state, session),
             warning: failure::warning(state, session),
+            limits_open: limits::is_open(state, session),
         })
         .collect()
 }

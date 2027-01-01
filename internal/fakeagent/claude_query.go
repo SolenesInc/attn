@@ -132,17 +132,17 @@ func claudeAccount(cfg config) json.RawMessage {
 	return RecordedClaudeAccounts().Accounts[SignedInThroughClaudeAI]
 }
 
-// claudeUsedWeek holds the seven_day window of the stand-in's account, once a test wrote it.
-const claudeUsedWeek = "claude-used-week.json"
+// claudeUsed holds the windows of the stand-in's plan, such as five_hour and seven_day, once a test wrote them.
+const claudeUsed = "claude-used.json"
 
 // claudeUsage is what Claude Code 2.1.358 answers get_usage on a subscription, and on an account without plan limits
-// while no test wrote a week.
+// while no test wrote a window.
 func claudeUsage(cfg config) map[string]any {
-	week, err := os.ReadFile(filepath.Join(cfg.Bin, claudeUsedWeek))
+	windows, err := os.ReadFile(filepath.Join(cfg.Bin, claudeUsed))
 	if err != nil {
 		return map[string]any{"rate_limits_available": false, "rate_limits": nil}
 	}
-	return map[string]any{"rate_limits_available": true, "rate_limits": map[string]any{"five_hour": nil, "seven_day": json.RawMessage(week)}}
+	return map[string]any{"rate_limits_available": true, "rate_limits": json.RawMessage(windows)}
 }
 
 // claudeCompactsAt holds the tokens at which the stand-in's account compacts, once a test wrote it.

@@ -6,7 +6,7 @@ use attn_rt::gojson::from_json;
 use attn_rt::golang;
 
 use super::effects::{Fx, read};
-use crate::chat::millis_of;
+use crate::chat::{FIVE_HOURS, Period, WEEK, millis_of};
 
 pub(super) const USAGE_REF: &str = "usage";
 
@@ -17,6 +17,7 @@ from_json! {
     }
 
     struct Windows {
+        five_hour: Option<Window>,
         seven_day: Option<Window>,
     }
 
@@ -27,14 +28,9 @@ from_json! {
 }
 
 impl Window {
-    fn limit(&self) -> Option<ChatLimit> {
+    fn limit(&self, period: &Period) -> Option<ChatLimit> {
         let reset = golang::parse_rfc3339(self.resets_at.as_ref()?)?;
-        Some(ChatLimit {
-            name: "weekly".into(),
-            serves: Vec::new(),
-            percent: self.utilization?.round() as i64,
-            resets_at: millis_of(reset) / 1000,
-        })
+        Some(period.limit(self.utilization?.round() as i64, millis_of(reset) / 1000))
     }
 }
 
@@ -45,7 +41,7 @@ impl Fx<'_> {
             return;
         }
         let harness = self.m.chat.harness();
-        if !harness.weekly_limits().due(harness.id(), self.st.now()) {
+        if !harness.plan_limits().due(harness.id(), self.st.now()) {
             return;
         }
         let request = GetUsageRequest {
@@ -64,15 +60,18 @@ impl Fx<'_> {
             .flatten()
             .and_then(|raw| read(raw.get()))
             .unwrap_or_default();
-        let limit = match (usage.rate_limits_available, usage.rate_limits) {
-            (Some(false), _) => None,
-            (_, Some(windows)) => windows.seven_day.as_ref().and_then(Window::limit),
+        let limits = match (usage.rate_limits_available, usage.rate_limits) {
+            (Some(false), _) => Vec::new(),
+            (_, Some(windows)) => [(windows.five_hour, FIVE_HOURS), (windows.seven_day, WEEK)]
+                .into_iter()
+                .filter_map(|(window, period)| window?.limit(&period))
+                .collect(),
             _ => return,
         };
         let harness = self.m.chat.harness();
-        let limits = harness.weekly_limits();
-        limits
-            .heard(harness.host(), harness.id(), limit, self.at())
+        harness
+            .plan_limits()
+            .heard(harness.host(), harness.id(), limits, self.at())
             .await;
     }
 }

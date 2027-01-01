@@ -9,7 +9,7 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
 use super::keys::{GO, OPEN_AI, OPEN_CODE, Provider};
-use crate::chat::millis_of;
+use crate::chat::{FIVE_HOURS, MONTH, Period, WEEK, millis_of};
 
 const TEST_SERVER: &str = "ATTN_ATTNX_TEST_SERVER";
 const GO_USAGE: &str = "/inference/go/v1/usage";
@@ -41,7 +41,7 @@ struct Used {
 }
 
 impl Used {
-    fn limit(self, name: &str) -> Option<ChatLimit> {
+    fn limit(self, period: &Period) -> Option<ChatLimit> {
         let reset = golang::parse_rfc3339(&self.resets_at)?;
         let percent = match self.status.as_str() {
             "ok" if (0..=100).contains(&self.percent) => self.percent.min(99),
@@ -50,9 +50,7 @@ impl Used {
         };
         Some(ChatLimit {
             serves: vec![GO.into()],
-            name: name.into(),
-            percent,
-            resets_at: millis_of(reset) / 1000,
+            ..period.limit(percent, millis_of(reset) / 1000)
         })
     }
 }
@@ -159,9 +157,9 @@ impl<'a> Check<'a> {
         let usage: Usage =
             serde_json::from_value(data["usage"].take()).map_err(|_| Problem::Unreachable)?;
         let limits = [
-            usage.rolling.limit("5-hour"),
-            usage.weekly.limit("weekly"),
-            usage.monthly.limit("monthly"),
+            usage.rolling.limit(&FIVE_HOURS),
+            usage.weekly.limit(&WEEK),
+            usage.monthly.limit(&MONTH),
         ];
         let limits = limits
             .into_iter()

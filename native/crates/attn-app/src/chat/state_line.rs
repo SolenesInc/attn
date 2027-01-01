@@ -2,7 +2,7 @@ use attn_client::{Chat, Connection, Facts, Live};
 use attn_ui::Tokens;
 use attn_ui::blocks::{
     BackgroundTask, LiveCalls, LiveMark, chat_background_line, chat_background_list,
-    chat_failure_bar, chat_live_card, chat_live_line, chat_meter, chat_week,
+    chat_failure_bar, chat_live_card, chat_live_line, chat_meter,
 };
 use rune::{El, col};
 use serde_json::Value;
@@ -231,7 +231,7 @@ pub(super) fn offline_bar(pane: &str, chat: &Chat, facts: &Facts, t: &Tokens) ->
     ))
 }
 
-pub(super) fn context_meter(pane: &str, chat: &Chat, t: &Tokens) -> Option<El> {
+pub(super) fn context_meter(pane: &str, chat: &Chat, t: &Tokens) -> Option<[El; 2]> {
     let state = chat.state()?;
     let count = |field: &str| state.get(field).and_then(Value::as_f64);
     let used = count("context")?;
@@ -248,67 +248,6 @@ pub(super) fn context_meter(pane: &str, chat: &Chat, t: &Tokens) -> Option<El> {
         said,
         t,
     ))
-}
-
-const WEEK_RUNS_LOW: i64 = 70;
-const WEEK_NEARLY_USED: i64 = 90;
-
-const MINUTE_MS: i64 = 60_000;
-const HOUR_MS: i64 = 60 * MINUTE_MS;
-const DAY_MS: i64 = 24 * HOUR_MS;
-
-/// How much of the weekly limit is used and when it resets, unless that week is over.
-fn week(chat: &Chat, now_ms: i64) -> Option<(i64, i64)> {
-    let limit = chat.state()?.get("weeklyLimit")?;
-    let number = |field: &str| limit.get(field).and_then(Value::as_i64);
-    let (percent, resets_at) = (number("percent")?, number("resets_at")? * 1000);
-    (resets_at > now_ms).then_some((percent, resets_at))
-}
-
-pub(super) fn week_meter(
-    pane: &str,
-    chat: &Chat,
-    (now_ms, whole): (i64, bool),
-    t: &Tokens,
-) -> Option<El> {
-    let (percent, resets_at) = week(chat, now_ms)?;
-    let ink = match percent {
-        WEEK_NEARLY_USED.. => t.error,
-        WEEK_RUNS_LOW.. => t.warning,
-        _ => t.text_tertiary,
-    };
-    let resets = format!("resets in {}", time_left(resets_at - now_ms));
-    Some(chat_week(
-        format!("tile.{pane}.chat.week"),
-        format!("Weekly limit {percent}% used, {resets}"),
-        (format!("7d {percent}%"), ink),
-        whole.then(|| format!(", {resets}")),
-        t,
-    ))
-}
-
-fn time_left(ms: i64) -> String {
-    match ms {
-        DAY_MS.. => format!("{}d {}h", ms / DAY_MS, ms % DAY_MS / HOUR_MS),
-        HOUR_MS.. => format!("{}h {}m", ms / HOUR_MS, ms % HOUR_MS / MINUTE_MS),
-        _ => format!("{}m", (ms / MINUTE_MS).max(1)),
-    }
-}
-
-/// When `time_left` next says something else.
-fn time_left_changes(resets_at: i64, now_ms: i64) -> i64 {
-    let left = resets_at - now_ms;
-    let step = if left >= DAY_MS { HOUR_MS } else { MINUTE_MS };
-    now_ms + left % step + 1
-}
-
-/// When a chat's weekly limit next reads another way.
-pub(super) fn week_changes(state: &State, now_ms: i64) -> Option<i64> {
-    let chats = state.window.desk.chats.tiles.keys();
-    chats
-        .filter_map(|session| week(state.facts.chats.get(session)?, now_ms))
-        .map(|(_, resets_at)| time_left_changes(resets_at, now_ms))
-        .min()
 }
 
 pub(super) fn names_a_model(chat: &Chat) -> bool {
@@ -382,12 +321,12 @@ fn working_next_change(state: &State, now_ms: i64, window_visible: bool) -> Opti
 }
 
 pub(crate) fn next_change(state: &State, now_ms: i64, window_visible: bool) -> Option<i64> {
-    let week = crate::visibility::tiles_show(state, window_visible)
-        .then(|| week_changes(state, now_ms))
+    let limits = crate::visibility::tiles_show(state, window_visible)
+        .then(|| super::limits::change_at(state, now_ms))
         .flatten();
     working_next_change(state, now_ms, window_visible)
         .into_iter()
-        .chain(week)
+        .chain(limits)
         .chain(super::talk::next_change(state, now_ms, window_visible))
         .chain(state.window.accounts.next_reset(now_ms))
         .min()

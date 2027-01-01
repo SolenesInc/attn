@@ -15,7 +15,7 @@ fn allows(status: &str) -> bool {
 /// A failure names a limit by its period only.
 fn name_of(limit: &str) -> &'static str {
     match limit {
-        "five_hour" => "Five-hour limit",
+        "five_hour" => "5-hour limit",
         "seven_day" | "seven_day_overage_included" | "seven_day_opus" | "seven_day_sonnet" => {
             "Weekly limit"
         }

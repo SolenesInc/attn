@@ -63,7 +63,11 @@ pub(super) fn chip(
     } else {
         t.text_primary
     };
-    let said = words(named.clone(), Type::Body, ink).single_line();
+    let said = words(named.clone(), Type::Body, ink)
+        .single_line()
+        .truncate()
+        .shrink()
+        .min_w(0.0);
     if permission.modes.len() < 2 {
         return Some(
             said.key(chip_key(pane))

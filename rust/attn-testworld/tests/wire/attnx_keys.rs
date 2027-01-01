@@ -1,7 +1,8 @@
 use std::time::Duration;
 
 use attn_protocol::{
-    ChatConnection, ConnectionsResult, DelegateAssignment, DelegateMessage, HarnessModelsMessage,
+    ChatConnection, ChatState, ConnectionsResult, DelegateAssignment, DelegateMessage,
+    HarnessModelsMessage,
 };
 use attn_testworld::{App, CLAUDE, CODEX, World};
 use jiff::tz::TimeZone;
@@ -91,6 +92,56 @@ fn attnx_checks_each_key_before_saving_and_opencode_answers_for_each_of_its_prov
     app.set(OPEN_CODE, "");
     let refused = app.refused_words(&chat, "do not send");
     assert!(refused.contains(OPEN_CODE), "{refused}");
+}
+
+#[test]
+fn a_chat_shows_the_limits_of_opencode_go_while_go_pays_for_its_model_and_asks_again_after_five_minutes()
+ {
+    let mut world = World::with_attnx_providers();
+    let app = enable_attnx(&mut world);
+    app.set(OPEN_CODE, "subscribed");
+    let used = |state: &ChatState| -> Vec<(String, Option<i64>, i64)> {
+        let limits = state.limits.iter().flatten();
+        limits
+            .map(|limit| (limit.name.clone(), limit.minutes, limit.percent))
+            .collect()
+    };
+    let go = |hours, week, month| {
+        vec![
+            ("5-hour".to_owned(), Some(300), hours),
+            ("weekly".to_owned(), Some(10_080), week),
+            ("monthly".to_owned(), Some(43_200), month),
+        ]
+    };
+    let chat = attnx_chat_on(&world, &app, GO_MODEL);
+    let mut watching = app.watch_chat(&chat);
+    watching.await_state(|state| used(state) == go(1, 14, 5));
+    app.pick_model(&chat, BALANCE_MODEL);
+    watching.await_state(|state| used(state).is_empty());
+    app.pick_model(&chat, GO_MODEL);
+    watching.await_state(|state| used(state) == go(1, 14, 5));
+
+    world.go_used([40, 20, 6]);
+    world.advance(Duration::from_secs(5 * 60));
+    runs_on(&app, &chat, GO_MODEL);
+    watching.await_state(|state| used(state) == go(40, 20, 6));
+
+    world.settle();
+    world.fail_go_usage();
+    world.restart();
+    let app = world.app();
+    runs_on(&app, &chat, GO_MODEL);
+    world.settle();
+    let state = app.chat_state(&chat);
+    assert_eq!(
+        used(&state),
+        go(40, 20, 6),
+        "a new daemon that could not ask keeps what the last one heard"
+    );
+
+    app.set(OPEN_CODE, "");
+    let mut watching = app.watch_chat(&chat);
+    watching.await_state(|state| used(state).is_empty());
 }
 
 #[test]

@@ -34,6 +34,7 @@ import {
   type ChatItem,
   askOfCard,
 } from 'attn-phone-core/chat/items'
+import { planLimits, type PlanLimit } from 'attn-phone-core/chat/limits'
 import { backgroundKey, liveKey, liveWork } from 'attn-phone-core/chat/live'
 import { answerOf, answersWithRules, patternWords } from 'attn-phone-core/chat/rules'
 import type { ChatAssistantRow, ChatReasoningRow, ChatState } from 'attn-phone-core/chat/rows.generated'
@@ -96,10 +97,11 @@ import { Phone, PhoneError, type HomeCommand } from '../Phone'
 import { launchText } from '../QueueScreen'
 import { navigationOf, openArtifact } from '../routes'
 import { Title, chatDark, chatLight, readable, type ChatPalette, type H } from '../ui'
-import { Week, days } from './Clocks'
+import { days } from './Clocks'
 import { Composer, StopDialog, draftNote, showCaret, showStart } from './Composer'
 import { PickFailureBar, PressFailureBar, StandingFailureBar } from './Failure'
 import { Icon, SessionMark, Spinner, chatWhere, logoUriOf, type ChatIcon } from './Marks'
+import { Limits, LimitsCard, limitsClock } from './Limits'
 import { LiveCard } from './LiveCard'
 import {
   ModelButton,
@@ -504,6 +506,8 @@ const ChatLocal = Schema.Struct({
   continuing: Schema.Boolean,
   tree: Schema.Literals(['closed', 'open', 'closing']),
   reducesMotion: Schema.Boolean,
+  limitsOpen: Schema.Boolean,
+  readsAloud: Schema.Boolean,
   sheet: Schema.NullOr(Sheet),
   modelReads: ModelReads,
   modelSheet: Schema.NullOr(ModelSheet),
@@ -693,9 +697,10 @@ const Header = (
   state: ChatState | undefined,
   live: boolean,
   treeOpen: boolean | undefined,
+  limits: { readonly all: ReadonlyArray<PlanLimit>; readonly now: number; readonly open: boolean },
 ) => {
   const bell = activePushBell(session.pushBell, owner.now)
-  const week = state?.weeklyLimit
+  const hasLimits = limits.all.length > 0
   const button = (icon: ChatIcon, size: number, color: string, label: string, onPress: AppMessage) =>
     HeaderButton(h, label, onPress, Icon(h, icon, size, color))
   return h.view
@@ -738,23 +743,12 @@ const Header = (
             .prop('numberOfLines', 1)
             .style({ flex: 1, fontSize: 12, lineHeight: 17, color: palette.muted })
             .children(chatWhere(home.pairing, session, owner.homes.length)),
-          week ? null : Meter(h, palette, state),
+          hasLimits ? null : Meter(h, palette, state),
         ),
-        week
-          ? h.view.style({ flexDirection: 'row', alignItems: 'center', gap: 5 }).children(
-              Meter(h, palette, state),
-              Week(h, {
-                key: 'week',
-                props: {
-                  besideContext: Boolean(state?.context && state.contextWindow),
-                  percent: week.percent,
-                  resetsAt: week.resets_at * 1000,
-                  muted: palette.muted,
-                  low: palette.approval,
-                  nearlyUsed: palette.error,
-                },
-              }),
-            )
+        hasLimits
+          ? h.view
+              .style({ flexDirection: 'row', alignItems: 'center', gap: 5 })
+              .children(Meter(h, palette, state), Limits(h, palette, limits.all, limits.now, limits.open))
           : null,
       ),
       treeOpen === undefined ? null : TreeButton(h, palette, treeOpen),
@@ -1307,6 +1301,8 @@ export const ChatScreen = Native.component({
     continuing: false,
     tree: 'closed' as const,
     reducesMotion: false,
+    limitsOpen: false,
+    readsAloud: false,
     sheet: null,
     modelReads: noModelReads,
     modelSheet: null,
@@ -1532,6 +1528,13 @@ export const ChatScreen = Native.component({
       }
       case 'ReachedDay':
         return $.evolve({ now: message.now })
+      case 'ReachedLimits': {
+        const { now } = message
+        const limitsOpen = model.limitsOpen && planLimits(model.view?.state, now).length > 0
+        return $.evolve({ now, limitsOpen })
+      }
+      case 'PressedLimits':
+        return $.evolve({ limitsOpen: !model.limitsOpen, bellOpen: false })
       case 'ScrolledChat': {
         const { first, atEnd, scrolling } = message
         const reachedEnd = model.reachedEnd || atEnd
@@ -1652,13 +1655,15 @@ export const ChatScreen = Native.component({
       }
       case 'PressedTree': {
         if (model.tree !== 'open')
-          return $.evolve({ tree: 'open' as const, bellOpen: false }).run(hideKeyboard)
+          return $.evolve({ tree: 'open' as const, bellOpen: false, limitsOpen: false }).run(hideKeyboard)
         return $.evolve({ tree: closing })
       }
       case 'FadedTree':
         return model.tree === 'closing' ? $.evolve({ tree: 'closed' as const }) : model
       case 'LearnedReduceMotion':
         return $.evolve({ reducesMotion: message.reduced })
+      case 'LearnedScreenReader':
+        return $.evolve({ readsAloud: message.runs })
       case 'PressedReadTree':
         return $.run(tell({ ask: 'readTree' }))
       case 'PressedPlace':
@@ -2073,7 +2078,7 @@ export const ChatScreen = Native.component({
         const sheet = model.sheet && sheetAfter(model.sheet, message)
         if (sheet) return $.evolve({ sheet })
         const bell = bellAfter(model, message)
-        if (bell) return $.evolve(bell)
+        if (bell) return $.evolve({ ...bell, limitsOpen: false })
         const zoom = zoomAfter(message)
         if (zoom) return $.evolve(zoom)
         const loaded = picturesAfter(model.pictures, props, message)
@@ -2091,7 +2096,10 @@ export const ChatScreen = Native.component({
   subscriptions: ({ props: { pairingId, sessionId }, model }) => [
     Keyboard.onChange((keyboard) => AppMessage.ChangedKeyboard({ height: keyboard?.height ?? 0 })),
     model.tree === 'open' && BackHandler.onPress(AppMessage.PressedTree()),
+    model.limitsOpen && BackHandler.onPress(AppMessage.PressedLimits()),
+    limitsClock(model.view?.state, { open: model.limitsOpen, readAloud: model.readsAloud }),
     AccessibilityInfo.onChange('reduceMotion', (reduced) => AppMessage.LearnedReduceMotion({ reduced })),
+    AccessibilityInfo.onChange('screenReader', (runs) => AppMessage.LearnedScreenReader({ runs })),
     Subscription.make('followed-chat', [pairingId, sessionId], () =>
       Stream.unwrap(Effect.map(Phone, (phone) => phone.followChat(pairingId, sessionId))).pipe(
         Stream.map((view) => AppMessage.FollowedChat({ view })),
@@ -2120,6 +2128,7 @@ export const ChatScreen = Native.component({
     const queued = state?.inbox ?? []
     const calls = local.view?.waiting.calls ?? []
     const now = Math.max(local.now, owner.now)
+    const limits = session.bot === null ? planLimits(state, now) : []
     const continues = !away && sends && !local.continuing && canContinue(view)
     const failureContext = standingContextOf(view, away, home, session, local.dismissedFailure, now)
     const standingChatFailure = standingFailure(failureContext)
@@ -2196,7 +2205,11 @@ export const ChatScreen = Native.component({
           .root(h.view.prop('testID', 'chat').style({ flex: 1, backgroundColor: palette.page }))
           .children(
             session.bot === null
-              ? Header(h, palette, owner, home, session, state, live, treeOpen)
+              ? Header(h, palette, owner, home, session, state, live, treeOpen, {
+                  all: limits,
+                  now,
+                  open: local.limitsOpen,
+                })
               : BotHeader(h, palette, owner, home, session, live),
             UnderHeader(h, owner, home, session),
             local.bellOpen
@@ -2328,6 +2341,7 @@ export const ChatScreen = Native.component({
                       { here: look ? look.place : state.place, latest: state.place },
                       { open: local.tree === 'open', still: local.reducesMotion },
                     ),
+                local.limitsOpen && limits.length > 0 ? LimitsCard(h, palette, limits, now) : null,
               ),
             local.toast === null ? null : Toast(h, palette, local.toast),
             local.inboxOpen ? Inbox(h, palette, queued) : null,

@@ -645,16 +645,17 @@ recording or contract page it names.
 - **Usage limits:** `rate_limit_event`, and an `assistant` reply whose
   `error` is `rate_limit`, carry `sdk.d.ts`'s `SDKRateLimitInfo`. attn holds
   a `rejected` limit that no overage covers, and a run that then fails names
-  the limit, such as "Five-hour limit", and when it resets. No recording shows
+  the limit, such as "5-hour limit", and when it resets. No recording shows
   one: on the fake API a 429 only retries
   ([Model errors](../sdk-contract/attn-chat.md#model-errors)).
-- **The weekly limit:** `get_usage` with `skip_behaviors` answers in a chat's
+- **The plan's limits:** `get_usage` with `skip_behaviors` answers in a chat's
   process, before any message and without a model. On a plan, one read with a
   real sign-in took 0.45 s and gave `rate_limits.seven_day` with
-  `utilization` (0 to 100) and `resets_at` `[2.1.358]`. An API key gives
-  `rate_limits_available` false. The SDK marks the shape as experimental. attn
-  asks when a chat rests, at most every five minutes over all chats, and shows
-  the last answer in every Claude chat until the reset or a new sign-in.
+  `utilization` (0 to 100) and `resets_at` `[2.1.358]`. `sdk.d.ts` types
+  `rate_limits.five_hour` alike and marks the shape as experimental. An API key
+  gives `rate_limits_available` false. attn asks when a chat rests, at most every
+  five minutes over all chats, and shows the last answer in every Claude chat
+  until the reset or a new sign-in.
 
 ### Permissions
 

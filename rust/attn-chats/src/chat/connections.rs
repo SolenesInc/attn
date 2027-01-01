@@ -116,10 +116,9 @@ fn not_connected(connection: &ChatConnection) -> FailureKind {
 /// A failure names a limit the same way whichever harness reached it, as "Weekly limit".
 pub(crate) fn limit_in_words(name: &str) -> String {
     let mut letters = name.chars();
-    match (name, letters.next()) {
-        ("5-hour", _) => "Five-hour limit".into(),
-        (_, Some(first)) => format!("{}{} limit", first.to_uppercase(), letters.as_str()),
-        (_, None) => String::new(),
+    match letters.next() {
+        Some(first) => format!("{}{} limit", first.to_uppercase(), letters.as_str()),
+        None => String::new(),
     }
 }
 

@@ -13143,6 +13143,57 @@ fn chat_tile(dark: bool) {
     snap(&mut world, "chat-tile", dark);
 }
 
+fn chat_limits(dark: bool) {
+    let limit = |name: &str, period: i64, percent: i64, left: i64| {
+        let resets_at = attn_testkit::WALL_START_MS / 1000 + left * 60;
+        json!({"name": name, "serves": [], "percent": percent, "minutes": period, "resets_at": resets_at})
+    };
+    let five_hours = || limit("5-hour", 300, 62, 108);
+    let week = || limit("weekly", 7 * 1440, 47, 4 * 1440 + 360);
+    let month = || limit("monthly", 30 * 1440, 22, 12 * 1440);
+    let reached = || limit("5-hour", 300, 100, 108);
+    let low = || limit("weekly", 7 * 1440, 74, 4 * 1440 + 360);
+    for (name, limits, tile) in [
+        ("chat-limits", json!([five_hours(), week()]), None),
+        ("chat-limits-week", json!([week()]), None),
+        (
+            "chat-limits-three",
+            json!([five_hours(), week(), month()]),
+            None,
+        ),
+        ("chat-limits-reached", json!([reached(), low()]), None),
+        (
+            "chat-limits-narrow",
+            json!([five_hours(), week()]),
+            Some(300.0),
+        ),
+    ] {
+        let rows = json!([
+            {"_tag": "user", "id": "u1", "entry": 1, "text": "Fix the parser"},
+            {"_tag": "assistant", "id": "a1", "entry": 2, "text": CHAT_ANSWER},
+        ]);
+        let mut state = chat_state("idle");
+        state["context"] = json!(209_000);
+        state["contextWindow"] = json!(1_000_000);
+        state["compactThreshold"] = json!(967_000);
+        state["permission"] = json!({"mode": "yolo", "modes": ["accept_edits", "yolo"]});
+        state["limits"] = limits;
+        let mut world = chat_beside(dark, chat_timeline(rows, state), json!([]));
+        if let Some(wide) = tile {
+            let mut all = window().0;
+            while world.rect("tile.c")[2] as f32 > wide {
+                all -= world.rect("tile.c")[2] as f32 - wide;
+                world.resize((all, window().1));
+                world.settle();
+            }
+        }
+        snap(&mut world, name, dark);
+        world.gesture(|app| app.click(Target::key("tile.c.limits")));
+        world.advance(std::time::Duration::from_secs(1));
+        snap(&mut world, &format!("{name}-card"), dark);
+    }
+}
+
 fn chat_live_calls(dark: bool) {
     let ran = |id: &str, entry: i64, says: &str, command: &str, status: &str| {
         let mut call = chat_call(id, "execute", "Bash", command, status);
@@ -13587,6 +13638,7 @@ fn attnx_answers(daemon: &Daemon, dark: bool, signed_in: bool) {
                 name: "weekly".into(),
                 percent: 14,
                 resets_at: 4_102_444_800,
+                minutes: Some(10_080),
                 serves: vec!["opencode-go".into()],
             }]);
         } else {
@@ -16619,6 +16671,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("markdown_reader", || markdown_reader(dark));
         scene("markdown_missing", || markdown_missing(dark));
         scene("chat_tile", || chat_tile(dark));
+        scene("chat_limits", || chat_limits(dark));
         scene("chat_tile_working", || chat_tile_working(dark));
         scene("chat_live_calls", || chat_live_calls(dark));
         scene("chat_live_thoughts", || chat_live_thoughts(dark));

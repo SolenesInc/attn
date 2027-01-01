@@ -477,7 +477,7 @@ pub(crate) fn composer_key(pane: &str) -> String {
     format!("tile.{pane}.chat.composer")
 }
 
-fn composer_card_key(pane: &str) -> String {
+pub(super) fn composer_card_key(pane: &str) -> String {
     format!("tile.{pane}.chat.composer.card")
 }
 
@@ -1980,12 +1980,7 @@ pub(super) fn dock(
     chat: &Chat,
     talk: &Talk,
     (tiles, stash, pictures): (&Tiles, &[StashEntry], &crate::markdown::images::Pictures),
-    (chip, bar, live, meters): (
-        Option<&super::Chip>,
-        Option<El>,
-        Option<El>,
-        [Option<El>; 2],
-    ),
+    (chip, bar, live, meters): (Option<&super::Chip>, Option<El>, Option<El>, Vec<El>),
     (panel, pick_bar, bot_name, still): (Option<El>, Option<El>, Option<&str>, bool),
     t: &Tokens,
 ) -> El {
@@ -2101,7 +2096,7 @@ pub(super) fn dock(
         ),
         field((pane, session), chat, talk, pictures, waits, bot_name, t),
         model.into_iter().chain(permission).collect(),
-        meters.into_iter().flatten().collect(),
+        meters,
         acts,
         panel.map(ComposerTop::Away).or(offer),
         t,
@@ -2179,21 +2174,18 @@ pub(super) fn slash_overlays(state: &State, t: &Tokens, layers: &mut Vec<El>) {
         )
         .preserve_focus_on_press(true)
         .on_background_press(|_: &mut State| {});
-        let width = rune::memo::layout_with(&anchor, |[_, _, w, _]| {
-            if w.is_finite() && w > 0.0 {
-                w.to_bits()
-            } else {
-                0
-            }
-        })
-        .filter(|&bits| bits != 0)
-        .map(f32::from_bits);
-        let drawer = match width {
+        let drawer = match width_of(&anchor) {
             Some(width) => drawer.w(width),
             None => drawer.max_w(CHAT_MEASURE),
         };
         layers.push(drawer);
     }
+}
+
+/// How wide the element with the key was laid out.
+pub(super) fn width_of(key: &str) -> Option<f32> {
+    let width = rune::memo::layout_with(key, |[_, _, w, _]| w.to_bits())?;
+    Some(f32::from_bits(width)).filter(|w| w.is_finite() && *w > 0.0)
 }
 
 fn start_offer((pane, session): (&str, &str), offer: StartOffer, t: &Tokens) -> El {

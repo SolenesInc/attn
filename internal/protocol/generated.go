@@ -4461,6 +4461,9 @@ type ChatInstallResultMessage struct {
 }
 
 type ChatLimit struct {
+	// Minutes corresponds to the JSON schema field "minutes".
+	Minutes *int `json:"minutes,omitempty,omitzero"`
+
 	// Name corresponds to the JSON schema field "name".
 	Name string `json:"name"`
 
@@ -5193,6 +5196,9 @@ type ChatState struct {
 
 	// Inbox corresponds to the JSON schema field "inbox".
 	Inbox []ChatQueuedInput `json:"inbox,omitempty,omitzero"`
+
+	// Limits corresponds to the JSON schema field "limits".
+	Limits []ChatLimit `json:"limits,omitempty,omitzero"`
 
 	// Model corresponds to the JSON schema field "model".
 	Model *ChatModelSelection `json:"model,omitempty,omitzero"`

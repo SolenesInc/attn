@@ -2,7 +2,7 @@ import { AccessibilityInfo } from '@effect/ui-native/kit'
 import * as Native from '@effect/ui-native/Native'
 import * as Subscription from '@effect/ui/Subscription'
 import * as UiSchema from '@effect/ui/UiSchema'
-import { elapsed, timeLeft, timeLeftHolds } from 'attn-phone-core/chat/words'
+import { elapsed } from 'attn-phone-core/chat/words'
 import { Clock, Effect, Schema, Stream } from 'effect'
 
 const ElapsedMessage = UiSchema.TaggedEnum({ Ticked: { now: Schema.Finite } })
@@ -33,60 +33,6 @@ export const Elapsed = Native.component({
     return h.text
       .style({ fontSize: 14, color: h.props.color, fontVariant: ['tabular-nums'] })
       .children(now === null || since === null ? h.props.said : `${h.props.said} for ${elapsed(now - since)}`)
-  },
-})
-
-const WeekMessage = UiSchema.TaggedEnum({ Reached: { now: Schema.Finite } })
-
-const weekRunsLow = 70
-const weekNearlyUsed = 90
-
-const countdown = (resetsAt: number): Stream.Stream<number> =>
-  Stream.unfold(false, (waits) =>
-    Effect.gen(function* () {
-      if (waits) yield* Effect.sleep(timeLeftHolds(resetsAt - (yield* Clock.currentTimeMillis)))
-      const now = yield* Clock.currentTimeMillis
-      return [now, true] as const
-    }),
-  ).pipe(Stream.takeUntil((now) => now >= resetsAt))
-
-/** How much of the week's limit is used and when it resets, and nothing once that week is over. */
-export const Week = Native.component({
-  name: 'Week',
-  props: Schema.Struct({
-    besideContext: Schema.Boolean,
-    percent: Schema.Finite,
-    resetsAt: Schema.Finite,
-    muted: Schema.String,
-    low: Schema.String,
-    nearlyUsed: Schema.String,
-  }),
-  model: Schema.Struct({ now: Schema.NullOr(Schema.Finite) }),
-  message: WeekMessage,
-}).make({
-  init: () => ({ now: null }),
-  update: { Reached: (_, { now }) => ({ now }) },
-  subscriptions: ({ props: { resetsAt } }) => [
-    Subscription.make('week', [resetsAt], () =>
-      countdown(resetsAt).pipe(Stream.map((now) => WeekMessage.Reached({ now }))),
-    ),
-  ],
-  view: (h, { now }) => {
-    const { besideContext, percent, resetsAt, muted, low, nearlyUsed } = h.props
-    if (now === null || now >= resetsAt) return h.view
-    const left = timeLeft(resetsAt - now)
-    const ink = percent >= weekNearlyUsed ? nearlyUsed : percent >= weekRunsLow ? low : muted
-    const small = { fontSize: 12, lineHeight: 17, fontVariant: ['tabular-nums' as const] }
-    return h.text
-      .prop('testID', 'chat-week')
-      .prop('accessibilityLabel', `Weekly limit ${percent}% used, resets in ${left}`)
-      .prop('numberOfLines', 1)
-      .style({ ...small, flexShrink: 1, color: muted })
-      .children(
-        besideContext ? '· ' : '',
-        h.text.style({ ...small, color: ink }).children(`7d ${percent}%`),
-        ` · ${left}`,
-      )
   },
 })
 

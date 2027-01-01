@@ -44,10 +44,10 @@ impl Harness {
         }
     }
 
-    async fn forget_weekly_limit(&self) {
+    async fn forget_plan_limits(&self) {
         let host = self.host();
         let now = millis_of(host.clock().wall());
-        self.weekly_limits().forget(host, self.id(), now).await;
+        self.plan_limits().forget(host, self.id(), now).await;
     }
 
     /// How a sign-in or a sign-out in a terminal ended, by its command and by what the program now says of the account.
@@ -85,7 +85,7 @@ impl Harness {
             Some(true) => {}
         }
         let now = account.await?;
-        self.forget_weekly_limit().await;
+        self.forget_plan_limits().await;
         if signing_out {
             return match now.status == ChatProviderStatus::Ready {
                 true => ended(

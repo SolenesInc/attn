@@ -107,20 +107,23 @@ pub fn meter_ticked(
     parts: impl IntoIterator<Item = (f32, Color)>,
     (at, ink): (f32, Color),
 ) -> El {
-    let x =
-        (at.clamp(0.0, 1.0) * length - METER_TICK_WIDE / 2.0).clamp(0.0, length - METER_TICK_WIDE);
-    row()
+    let at = at.clamp(0.0, 1.0);
+    let tick = el().w(METER_TICK_WIDE).h(METER_TICK_HIGH).fill(ink);
+    let bar = row()
         .w(length)
         .h(METER_TICK_HIGH)
         .items_center()
         .a11y_hidden()
-        .child(meter_of(length, parts))
+        .child(meter_of(length, parts).shrink().min_w(0.0))
         .child(
-            el().w(METER_TICK_WIDE)
-                .h(METER_TICK_HIGH)
-                .fill(ink)
-                .absolute(x, 0.0),
-        )
+            row()
+                .absolute(0.0, 0.0)
+                .w_full()
+                .child(el().grow(at))
+                .child(tick)
+                .child(el().grow(1.0 - at)),
+        );
+    door::clip(bar)
 }
 
 /// `said` as `kind` in `ink`, with each byte range of `marks` drawn in `mark` at `Name` weight,
@@ -131,6 +134,26 @@ pub fn marked(said: &str, marks: &[(usize, usize)], kind: Type, ink: Color, mark
         .map(|&(from, to)| Span::new(from, to).color(mark).bold())
         .collect();
     door::font(rich(said.to_owned(), spans).label(said.to_owned()), kind).color(ink)
+}
+
+/// `pieces` as one line of `kind` with a space between them, each in its own ink, cut at the end where the line has less
+/// room.
+pub fn inked_line(pieces: Vec<(String, Color)>, kind: Type) -> El {
+    let mut said = String::new();
+    let mut spans = Vec::with_capacity(pieces.len());
+    for (piece, ink) in pieces {
+        if !said.is_empty() {
+            said.push(' ');
+        }
+        let from = said.len();
+        said.push_str(&piece);
+        spans.push(Span::new(from, said.len()).color(ink));
+    }
+    door::font(rich(said.clone(), spans).label(said), kind)
+        .single_line()
+        .truncate()
+        .shrink()
+        .min_w(0.0)
 }
 
 /// `said` as `kind` in `ink`, with the byte range `command` set as a command: `Mono` on a quiet

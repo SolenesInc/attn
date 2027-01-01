@@ -22,6 +22,8 @@ pub struct Providers {
 #[derive(Default)]
 struct State {
     opencode_refused: bool,
+    go_used: Option<[i64; 3]>,
+    go_fails: bool,
     held: Option<Held>,
 }
 
@@ -85,6 +87,16 @@ impl Providers {
         self.state.change(|state| state.opencode_refused = refused);
     }
 
+    /// From then on OpenCode does not say how much of Go is used.
+    pub fn fail_go_usage(&self) {
+        self.state.change(|state| state.go_fails = true);
+    }
+
+    /// The percentages used from then on of the five hours, the week and the month of OpenCode Go.
+    pub fn go_used(&self, used: [i64; 3]) {
+        self.state.change(|state| state.go_used = Some(used));
+    }
+
     pub fn hold_next_usage_of(&self, key: &str) -> HeldUsage {
         let (asked, was_asked) = channel();
         let (let_go, go_on) = channel();
@@ -130,6 +142,8 @@ fn answer(state: &Watched<State>, mut client: TcpStream, path: &str, key: &str) 
         let _ = held.go_on.recv_timeout(HANG_GUARD);
     }
     let refused = usage && state.change(|state| state.opencode_refused);
+    let fails = usage && state.change(|state| state.go_fails);
+    let [hours, week, month] = state.change(|state| state.go_used).unwrap_or([1, 14, 5]);
     let limit = |used| json!({"status": "ok", "percent": used, "resetsAt": "2099-12-27T04:25:12Z"});
     let error = |kind: &str| json!({"type": "error", "error": {"type": kind}});
     let (status, body) = match (path, key) {
@@ -137,10 +151,11 @@ fn answer(state: &Watched<State>, mut client: TcpStream, path: &str, key: &str) 
         (_, "regional") => ("403 Forbidden", error("RegionError")),
         (GO_USAGE | "/v1/models", "wrong") => ("401 Unauthorized", error("AuthError")),
         _ if refused => ("401 Unauthorized", json!({})),
+        _ if fails => ("503 Service Unavailable", json!({})),
         (GO_USAGE, "balance") => ("403 Forbidden", error("EntitlementError")),
         (GO_USAGE, _) => (
             "200 OK",
-            json!({"usage": {"rolling": limit(1), "weekly": limit(14), "monthly": limit(5)}}),
+            json!({"usage": {"rolling": limit(hours), "weekly": limit(week), "monthly": limit(month)}}),
         ),
         ("/inference/v1/models" | "/v1/models", _) => ("200 OK", json!({"data": []})),
         _ => ("404 Not Found", json!({})),

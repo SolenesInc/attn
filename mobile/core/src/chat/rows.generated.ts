@@ -276,6 +276,7 @@ export interface ChatState {
     readonly context?:          number;
     readonly contextWindow?:    number;
     readonly inbox?:            ChatQueuedInput[];
+    readonly limits?:           Limit[];
     readonly model?:            Model;
     readonly permission?:       Permission;
     readonly pick_failure?:     Failure;
@@ -324,6 +325,15 @@ export interface ChatQueuedInput {
     [property: string]: unknown;
 }
 
+export interface Limit {
+    readonly minutes?:  number;
+    readonly name:      string;
+    readonly percent:   number;
+    readonly resets_at: number;
+    readonly serves:    string[];
+    [property: string]: unknown;
+}
+
 export interface Model {
     readonly effort?: string;
     readonly harness: string;
@@ -344,14 +354,6 @@ export type ChatStateStatus = "idle" | "working" | "compacting";
 export interface StopTarget {
     readonly conversation: string;
     readonly entry:        number;
-    [property: string]: unknown;
-}
-
-export interface Limit {
-    readonly name:      string;
-    readonly percent:   number;
-    readonly resets_at: number;
-    readonly serves:    string[];
     [property: string]: unknown;
 }
 

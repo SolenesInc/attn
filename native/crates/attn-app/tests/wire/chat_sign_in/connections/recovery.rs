@@ -222,10 +222,10 @@ fn a_run_that_failed_at_a_limit_offers_another_model_until_the_reset() {
     at_limit(&daemon, 600);
     let mut world = stopped_on(daemon, "rate_limited", GO);
     let mut rows = failed("rate_limited", GO);
-    rows[1]["failure"]["limit"] = json!("Five-hour limit");
+    rows[1]["failure"]["limit"] = json!("5-hour limit");
     rows[1]["failure"]["resets_at"] = json!(attn_testkit::WALL_START_MS / 1000 + 600);
     emit(&mut world, 2, true, timeline(rows, at(GO)));
-    assert!(title(&world).starts_with("Five-hour limit reached until "));
+    assert!(title(&world).starts_with("5-hour limit reached until "));
     assert!(!shows(&world, &format!("{END}.note")));
     press_chord(&mut world, "mod+enter");
     assert!(shows(&world, FILTER));
@@ -233,7 +233,7 @@ fn a_run_that_failed_at_a_limit_offers_another_model_until_the_reset() {
     press(&mut world, Key::Escape);
     assert!(world.runtime_rests_for(Duration::from_secs(599)));
     world.advance(Duration::from_secs(600));
-    assert!(line(&world).starts_with("Five-hour limit reached until "));
+    assert!(line(&world).starts_with("5-hour limit reached until "));
     assert!(world.runtime_is_at_rest());
 }
 
@@ -541,7 +541,7 @@ fn a_draft_at_its_limit_names_the_day_and_wakes_once_without_sending() {
     let mut world = limited(GO, 86400);
     send_words(&mut world, "save this");
     let line = named(&world, "tile.c.chat.failure.says").unwrap();
-    let when = line.strip_prefix("Five-hour limit reached until ").unwrap();
+    let when = line.strip_prefix("5-hour limit reached until ").unwrap();
     assert!(when.starts_with(char::is_alphabetic), "{when}");
     changed(&mut world);
     assert!(

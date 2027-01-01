@@ -212,6 +212,16 @@ impl World {
         self.providers.as_ref().unwrap().refuse_opencode(refused);
     }
 
+    /// From then on OpenCode does not say how much of Go is used.
+    pub fn fail_go_usage(&self) {
+        self.providers.as_ref().unwrap().fail_go_usage();
+    }
+
+    /// The percentages used from then on of the five hours, the week and the month of OpenCode Go.
+    pub fn go_used(&self, used: [i64; 3]) {
+        self.providers.as_ref().unwrap().go_used(used);
+    }
+
     /// Holds the next question of how much of Go the OpenCode key has used.
     pub fn hold_next_usage_of(&self, key: &str) -> HeldUsage {
         let providers = self.providers.as_ref().unwrap();
@@ -788,14 +798,16 @@ impl World {
         self.agents.claude_caches(tokens);
     }
 
-    /// What the stand-in Claude Code says from then on of its account's week: the percentage used and when it ends, or that
-    /// the account has no plan limits.
-    pub fn claude_used_week(&self, week: Option<(i64, &str)>) {
-        let path = self.data().join("bin/claude-used-week.json");
-        match week {
-            Some((percent, resets_at)) => {
-                let week = json!({"utilization": percent, "resets_at": resets_at});
-                fs::write(path, week.to_string()).unwrap();
+    /// What the stand-in Claude Code says from then on of its plan: the percentage used of its five hours, if it has them,
+    /// and of its week, which both end then. Without a plan, its account has no limits.
+    pub fn claude_used(&self, plan: Option<(Option<i64>, i64)>, resets_at: &str) {
+        let path = self.data().join("bin/claude-used.json");
+        let window = |percent: i64| json!({"utilization": percent, "resets_at": resets_at});
+        match plan {
+            Some((five_hours, week)) => {
+                let windows =
+                    json!({"five_hour": five_hours.map(window), "seven_day": window(week)});
+                fs::write(path, windows.to_string()).unwrap();
             }
             None => fs::remove_file(path).unwrap(),
         }

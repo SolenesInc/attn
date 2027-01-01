@@ -14,7 +14,7 @@ use super::keys::KeyState::{Accepted, Refused};
 use super::keys::{self, GO, OPEN_AI, OPEN_CODE, PROVIDERS, Provider};
 use super::wire::Offer;
 use super::{Attnx, Harness};
-use crate::chat::{Snapshot, doing};
+use crate::chat::{Snapshot, doing, millis_of};
 
 // The catalog's age agreed for the picker (P8, 2026-12-26).
 const REFRESH_EVERY: Duration = Duration::from_hours(12);
@@ -94,23 +94,9 @@ impl Attnx {
                 continue;
             }
             if p.id == OPEN_CODE {
-                let usage = p.usage(ctx, &value).await;
-                let mut facts = self.standing.lock();
+                self.read_plan(ctx, p, &value, credentials).await?;
                 if credentials != self.connections.credentials() {
                     return Ok(());
-                }
-                if facts.last_failure == last_failure {
-                    match usage {
-                        Ok(plan) => {
-                            facts.observe(p.id, Accepted(self.host.clock().now()));
-                            facts.plan = plan;
-                        }
-                        Err(Problem::Refused) => {
-                            facts.observe(p.id, Refused(self.host.clock().now()));
-                        }
-                        Err(Problem::Config(error)) => return Err(error),
-                        Err(_) => self.host.logf("could not read OpenCode Go usage"),
-                    }
                 }
             } else {
                 keys.push(p.id);
@@ -147,6 +133,82 @@ impl Attnx {
             }
         }
         Ok(())
+    }
+
+    /// Reads how much of OpenCode Go is used, and keeps it unless a changed key or a failed run said something newer.
+    async fn read_plan(
+        &self,
+        ctx: &CancelCtx,
+        provider: &Provider,
+        key: &str,
+        credentials: u64,
+    ) -> Result<(), Error> {
+        let last_failure = self.standing.lock().last_failure;
+        let usage = provider.usage(ctx, key).await;
+        {
+            let mut facts = self.standing.lock();
+            if credentials != self.connections.credentials() || facts.last_failure != last_failure {
+                return Ok(());
+            }
+            match usage {
+                Ok(plan) => {
+                    facts.observe(provider.id, Accepted(self.host.clock().now()));
+                    facts.plan = plan;
+                }
+                Err(Problem::Refused) => {
+                    facts.observe(provider.id, Refused(self.host.clock().now()));
+                    return Ok(());
+                }
+                Err(Problem::Config(error)) => return Err(error),
+                Err(_) => {
+                    self.host.logf("could not read OpenCode Go usage");
+                    return Ok(());
+                }
+            }
+        }
+        self.show_limits().await;
+        Ok(())
+    }
+
+    /// Asks how much of OpenCode Go is used for a chat that runs on it, unless one asked lately.
+    pub(super) fn ask_usage(self: &Arc<Self>, model: &str) {
+        let runs_on_go = model
+            .split_once('/')
+            .is_some_and(|(prefix, _)| prefix == GO);
+        if !runs_on_go || !self.limits.due(self.def.id(), self.now_ms()) {
+            return;
+        }
+        let attnx = self.clone();
+        self.host.life().go("attnxUsage", async move {
+            let ctx = attnx.host.life().ctx();
+            let credentials = attnx.connections.credentials();
+            let asked = async {
+                let Some(provider) = Provider::serving(GO) else {
+                    return Ok(());
+                };
+                let key = attnx.host.secret(ctx, provider.key).await?;
+                if key.is_empty() {
+                    return Ok(());
+                }
+                attnx.read_plan(ctx, provider, &key, credentials).await
+            };
+            if let Err(why) = asked.await {
+                attnx
+                    .host
+                    .logf(&format!("ask for the OpenCode Go usage: {why}"));
+            }
+        });
+    }
+
+    /// Hands the chats the limits of the plan as attn knows them now.
+    pub(super) async fn show_limits(&self) {
+        let limits = self.standing.lock().plan.limits.clone();
+        let (host, id) = (&self.host, self.def.id());
+        self.limits.heard(host, id, limits, self.now_ms()).await;
+    }
+
+    fn now_ms(&self) -> i64 {
+        millis_of(self.host.clock().wall())
     }
 
     pub(super) async fn offered_models(
@@ -256,6 +318,7 @@ impl Attnx {
         let Some(provider) = Provider::of(model) else {
             return;
         };
+        let mut reached = false;
         {
             let mut known = self.known.lock().await;
             let mut facts = self.standing.lock();
@@ -284,6 +347,7 @@ impl Attnx {
                         limits.iter_mut().find(|limit| limit.resets_at == resets_at)
                     {
                         limit.percent = 100;
+                        reached = true;
                     } else {
                         limits.retain(|limit| !limit.name.is_empty());
                         limits.push(attn_protocol::ChatLimit {
@@ -291,12 +355,16 @@ impl Attnx {
                             percent: 100,
                             serves: vec![GO.into()],
                             resets_at,
+                            minutes: None,
                         });
                     }
                 }
                 _ => return,
             }
             facts.last_failure += 1;
+        }
+        if reached {
+            self.show_limits().await;
         }
         self.forget_models().await;
     }

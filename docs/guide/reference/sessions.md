@@ -238,14 +238,25 @@ While a turn is stopping, the status line counts up with **Stopping**. After you
 stop a turn, **Continue** lets the agent go on. After a failed run, send a
 message instead.
 
-### The weekly limit
+### Usage limits
 
-Beside its context meter, a Claude Code chat says how much of your plan's weekly
-limit is used and when it resets, such as `7d 4%, resets in 6d 17h`. The number
-turns yellow from 70% and red from 90%. A narrow chat leaves out the reset. All
-Claude Code chats on one machine show the same number. attn asks Claude Code for
-it when a chat opens and after a turn, at most every five minutes. You see none
-once the week is over, when you use an API key, or in chats of other harnesses.
+Beside its context meter, a Claude Code or OpenCode Go chat shows a column for
+each usage limit of your plan, the shortest period first. The fill is how much of
+the limit is left. The line across it is how much time is left until the reset. A
+fill below the line means that the limit runs out before the reset if you go on at
+this pace. The fill turns yellow when 70% is used and red at 90%.
+
+Point at the columns to read them in words: how much is left and when each limit
+resets. Once a tenth of a period has passed, the card also says whether a limit
+that is partly used lasts until the reset at this pace, or when it runs out. To
+keep the card open, click the columns, or reach them with Tab and press Space.
+Escape closes it.
+
+All chats that use the same plan on one machine show the same numbers. attn asks
+for them when a chat opens and after a turn, at most every five minutes. A column
+goes once its period is over, until attn hears of the next one. You see none when
+you use an API key, when Go does not pay for the chat's model, or in chats of
+other harnesses.
 
 ### Chat settings
 

@@ -214,6 +214,7 @@ fn a_refusal_names_the_limit_as_every_harness_does_and_a_key_only_a_provider_can
                 serves: vec!["north".into()],
                 percent: 100,
                 resets_at: 20,
+                minutes: None,
             }]),
             ..ChatConnection::default()
         };
@@ -230,7 +231,7 @@ fn a_refusal_names_the_limit_as_every_harness_does_and_a_key_only_a_provider_can
         (refused.kind, refused.limit)
     };
     for (name, words) in [
-        ("5-hour", "Five-hour limit"),
+        ("5-hour", "5-hour limit"),
         ("weekly", "Weekly limit"),
         ("monthly", "Monthly limit"),
         ("", ""),

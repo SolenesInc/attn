@@ -512,10 +512,9 @@ fn at_limit(
     holds_a_message: bool,
 ) -> Failure {
     let mut name = limit.name.chars();
-    let period = match (limit.name.as_str(), name.next()) {
-        ("5-hour", _) => "Five-hour".into(),
-        (_, Some(first)) => format!("{}{}", first.to_uppercase(), name.as_str()),
-        (_, None) => "Usage".into(),
+    let period = match name.next() {
+        Some(first) => format!("{}{}", first.to_uppercase(), name.as_str()),
+        None => "Usage".into(),
     };
     let at = crate::calendar::clock_or_weekday(limit.resets_at * 1000, state.window.now_ms);
     let mut note = Vec::new();

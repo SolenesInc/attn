@@ -46,7 +46,7 @@ pub struct Harnesses {
     pub permission: Option<Permission>,
     pub writes_notes: Option<WritesNotes>,
     pub builtin_commands: Option<BuiltinCommands>,
-    pub weekly_limits: Option<WeeklyLimits>,
+    pub plan_limits: Option<PlanLimits>,
     /// Whether the state leaves out all that an app goes back in the chat with.
     pub hides_branches: bool,
 }
@@ -54,8 +54,8 @@ pub struct Harnesses {
 /// From a harness to whether its agent writes about the turns that a chat leaves. None for a harness that attn does not know.
 pub type WritesNotes = Arc<dyn Fn(&str) -> Option<bool> + Send + Sync>;
 
-/// The weekly limit of each harness that said how much of it is used.
-pub type WeeklyLimits = watch::Receiver<HashMap<String, ChatLimit>>;
+/// The limits of the plan behind each harness that said how much of them is used, shortest period first.
+pub type PlanLimits = watch::Receiver<HashMap<String, Vec<ChatLimit>>>;
 
 /// The chat's timeline as a stream of loads. The context ends the wait for more of the log. A read that has begun runs to
 /// its end.
@@ -75,7 +75,7 @@ pub fn source(chat: Chat, session: &str, harnesses: Harnesses) -> courier::Sourc
     })
 }
 
-async fn changed(limits: Option<&mut WeeklyLimits>) {
+async fn changed(limits: Option<&mut PlanLimits>) {
     let sent = match limits {
         Some(limits) => limits.changed().await.is_ok(),
         None => false,
@@ -113,7 +113,7 @@ impl Source {
                 further = self.chat.wait(ctx, position) => {
                     further?;
                 }
-                () = changed(view.harnesses.weekly_limits.as_mut()) => {}
+                () = changed(view.harnesses.plan_limits.as_mut()) => {}
             }
             let read = self.chat.changed(view.position).await?;
             if read.turned_at != view.turned_at {
@@ -784,8 +784,18 @@ impl View {
             state.permission =
                 permission(self.active_harness(), self.desired.permission_mode.as_str());
         }
-        if let Some(limits) = &self.harnesses.weekly_limits {
-            state.weeklyLimit = limits.borrow().get(self.active_harness()).cloned();
+        if let Some(limits) = &self.harnesses.plan_limits {
+            let provider = self.active_model().split_once('/').map(|(id, _)| id);
+            let pays = |limit: &&ChatLimit| {
+                let serves = &limit.serves;
+                limit.minutes.is_some()
+                    && (serves.is_empty() || serves.iter().any(|id| Some(&**id) == provider))
+            };
+            let known = limits.borrow();
+            let known = known.get(self.active_harness()).into_iter().flatten();
+            let known: Vec<ChatLimit> = known.filter(pays).cloned().collect();
+            state.weeklyLimit = known.iter().find(|limit| limit.name == "weekly").cloned();
+            state.limits = some(known);
         }
         if self.context_at >= self.compacted_at && self.context > 0 {
             state.context = Some(self.context);

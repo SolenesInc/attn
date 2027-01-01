@@ -203,6 +203,7 @@ pub(crate) fn header_popover(state: &State, t: &attn_ui::Tokens) -> Option<rune:
     let pop = state.window.desk.header_pop.open.as_ref()?;
     match pop.what {
         header_pop::What::Usage => usage::popover(state, pop, t),
+        header_pop::What::Limits => crate::chat::limits::card(state, pop, t),
         header_pop::What::Details => provenance::popover(state, pop, t),
         header_pop::What::Chain => chain::popover(state, pop, t),
         header_pop::What::Ask => crate::asks::preview(state, pop, t),
@@ -211,14 +212,14 @@ pub(crate) fn header_popover(state: &State, t: &attn_ui::Tokens) -> Option<rune:
     }
 }
 
-/// Whether the open card belongs in a tile's own window: it opened from a mark or a module's row.
+/// Whether the open card belongs in a tile's own window: it opened from a mark, a module's row or a chat's line.
 pub(crate) fn shows_card_in_tile_window(state: &State) -> bool {
     let open = state.window.desk.header_pop.open.as_ref();
     open.is_some_and(|pop| {
         matches!(
             pop.host,
             header_pop::Host::Mark(_) | header_pop::Host::Screen { .. }
-        )
+        ) || pop.what == header_pop::What::Limits
     })
 }
 

@@ -609,7 +609,7 @@ fn sublines(desktop: &Desktop, state: &State, keys: &HeaderKeys) -> Vec<(String,
                         What::Chain => Some(Piece::Role),
                         What::Ask => Some(Piece::Ask),
                         What::Seed => Some(Piece::Seed),
-                        What::SeedCard => None,
+                        What::Limits | What::SeedCard => None,
                     })
                     .into_iter()
                     .chain(crate::outpost::offline(s, facts).then_some(Piece::Host))

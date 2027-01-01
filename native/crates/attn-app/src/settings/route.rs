@@ -1771,7 +1771,11 @@ pub(crate) fn chat_chip(
     label: &str,
     t: &Tokens,
 ) -> Control {
-    Trigger::new(target.chip_key(), label, chip_content(said, true, t))
+    let content = Inline::joined()
+        .children(chip_mark(said, t))
+        .child(system::inked_line(chip_pieces(said, true, t), Type::Body))
+        .a11y_hidden();
+    Trigger::new(target.chip_key(), label, content)
         .look(TriggerLook::Quiet)
         .size(system::Size::Compact)
         .value(said.said.summary())
@@ -1790,73 +1794,71 @@ fn pressed(target: Target, opener: String) -> impl Fn(&mut State, &mut Tx) + 'st
     }
 }
 
+fn chip_mark(chip: &ChipWords, t: &Tokens) -> Option<El> {
+    let mark = chip.mark.clone()?;
+    Some(system::icon(mark, IconSize::Regular, t.text_primary))
+}
+
 fn chip_content(chip: &ChipWords, omit_harness_with_mark: bool, t: &Tokens) -> El {
+    let words = chip_pieces(chip, omit_harness_with_mark, t)
+        .into_iter()
+        .map(|(piece, ink)| words(piece, Type::Body, ink).min_w(0.0).shrink());
+    Inline::tight()
+        .min_w(0.0)
+        .items_center()
+        .children(chip_mark(chip, t))
+        .children(words)
+        .a11y_hidden()
+}
+
+/// What a chip says, each piece in its ink.
+fn chip_pieces(
+    chip: &ChipWords,
+    omit_harness_with_mark: bool,
+    t: &Tokens,
+) -> Vec<(String, rune::Color)> {
     let said = &chip.said;
-    let mut line = Inline::tight().min_w(0.0).items_center();
-    if let Some(mark) = &chip.mark {
-        line = line.child(system::icon(
-            mark.clone(),
-            IconSize::Regular,
-            t.text_primary,
-        ));
-    }
+    let mut pieces = Vec::new();
     let show_harness = !(omit_harness_with_mark
         && chip.mark.is_some()
         && said.setup.is_none()
         && said.model.is_some());
     if show_harness {
-        line = line.child(words(said.name.clone(), Type::Body, t.text_primary));
+        pieces.push((said.name.clone(), t.text_primary));
     }
+    let dot = || ("·".to_owned(), t.text_tertiary);
     if let Some(setup) = said.setup {
-        return line
-            .child(words("·", Type::Body, t.text_tertiary))
-            .child(words(setup.said(), Type::Body, t.accent))
-            .a11y_hidden();
+        pieces.extend([dot(), (setup.said().to_owned(), t.accent)]);
+        return pieces;
     }
     if let Some(model) = &said.model {
         if show_harness {
-            line = line.child(words("›", Type::Body, t.text_tertiary));
+            pieces.push(("›".to_owned(), t.text_tertiary));
         }
-        line = line.child(
-            words(
-                model.clone(),
-                Type::Body,
-                if model == "Choose a model" {
-                    t.accent
-                } else if said.missing {
-                    t.warning
-                } else {
-                    t.text_primary
-                },
-            )
-            .min_w(0.0)
-            .shrink(),
-        );
+        let ink = if model == "Choose a model" {
+            t.accent
+        } else if said.missing {
+            t.warning
+        } else {
+            t.text_primary
+        };
+        pieces.push((model.clone(), ink));
     }
     if let Some(effort) = &said.effort {
-        line = line
-            .child(words("·", Type::Body, t.text_tertiary))
-            .child(words(effort.clone(), Type::Body, t.text_secondary));
+        pieces.extend([dot(), (effort.clone(), t.text_secondary)]);
     }
     if let Some(payer) = &said.payer {
-        line = line
-            .child(words("·", Type::Body, t.text_tertiary))
-            .child(words(
-                payer.clone(),
-                Type::Body,
-                if said.missing {
-                    t.warning
-                } else {
-                    t.text_secondary
-                },
-            ));
+        let ink = if said.missing {
+            t.warning
+        } else {
+            t.text_secondary
+        };
+        pieces.extend([dot(), (payer.clone(), ink)]);
     }
     if let Some(kind) = said.kind {
-        line = line
-            .child(words("·", Type::Body, t.text_tertiary))
-            .child(words(kind_label(kind), Type::Body, t.text_secondary));
+        pieces.extend([dot(), (kind_label(kind).to_owned(), t.text_secondary)]);
     }
-    line.a11y_hidden()
+    pieces
 }
 
 pub(crate) fn badge(state: &State, t: &Tokens, value: &Route) -> El {

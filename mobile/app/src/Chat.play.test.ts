@@ -99,35 +99,107 @@ const sees = (w: World, text: string) => w.expect(Locator.text(text)).toExist()
 const lacks = (w: World, text: string) => w.expect(Locator.text(text)).toBeAbsent()
 const copies = role('button', 'Copy message')
 
-describe('the weekly limit in the header of a chat', () => {
-  const week = testId('chat-week')
-  const used = (percent: number, minutes: number): ChatView =>
-    chatOf([], {
-      state: {
-        status: 'idle',
-        weeklyLimit: { name: 'weekly', serves: [], percent, resets_at: now / 1000 + minutes * 60 },
-      },
-    })
+describe('the usage limits in the header of a chat', () => {
+  const columns = testId('chat-limits')
+  const column = testId('chat-limit-column')
+  const card = testId('chat-limits-card')
+  const limit = (name: string, period: number, percent: number, left: number) => ({
+    name,
+    serves: [],
+    percent,
+    minutes: period,
+    resets_at: now / 1000 + left * 60,
+  })
+  const hour = 60
+  const day = 24 * hour
+  const fiveHours = (percent: number, left: number) => limit('5-hour', 5 * hour, percent, left)
+  const week = (percent: number, left: number) => limit('weekly', 7 * day, percent, left)
+  const withLimits = (...limits: ReadonlyArray<ReturnType<typeof limit>>): ChatView =>
+    chatOf([], { state: { status: 'idle', limits: [...limits] } })
+  const said = (w: World) => w.prop(columns, 'accessibilityLabel')
 
-  it.effect('shows nothing while no number is known', () =>
+  it.effect('shows nothing while no limit is known', () =>
     opened((w) =>
       Effect.gen(function* () {
         yield* w.showChat(chatOf([]))
-        yield* w.expect(week).toBeAbsent()
+        yield* w.expect(columns).toBeAbsent()
       }),
     ),
   )
 
-  it.effect('says how much is used, counts down to the reset, and goes once the week is over', () =>
+  it.effect('shows a column for each limit until its reset', () =>
     opened((w) =>
       Effect.gen(function* () {
-        yield* w.showChat(used(4, 61))
-        assert.deepStrictEqual(yield* w.texts(week), ['7d 4% · 1h 1m'])
-        assert.strictEqual(yield* w.prop(week, 'accessibilityLabel'), 'Weekly limit 4% used, resets in 1h 1m')
+        yield* w.showChat(
+          withLimits(
+            fiveHours(100, 61),
+            week(47, 4 * day + 6 * hour),
+            limit('monthly', 30 * day, 22, 12 * day),
+          ),
+        )
+        assert.strictEqual(
+          yield* said(w),
+          '5-hour limit 100% used, resets in 1h 1m. Weekly limit 47% used, resets in 4d 6h. Monthly limit 22% used, resets in 12d 0h',
+        )
+        assert.lengthOf(yield* w.all(column), 3)
+        yield* TestClock.adjust('61 minutes')
+        assert.lengthOf(yield* w.all(column), 2)
+        yield* w.showChat(withLimits(fiveHours(100, 62)))
+        yield* TestClock.adjust('1 minute')
+        yield* w.expect(columns).toBeAbsent()
+      }),
+    ),
+  )
+
+  it.effect('shows the weekly limit of a home that does not list its limits', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        const { minutes: _, ...weeklyLimit } = week(4, 61)
+        yield* w.showChat(chatOf([], { state: { status: 'idle', weeklyLimit } }))
+        assert.strictEqual(yield* said(w), 'Weekly limit 4% used, resets in 1h 1m')
+      }),
+    ),
+  )
+
+  it.effect('opens the card on a press, keeps its words true, and closes it on another press', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        yield* w.showChat(withLimits(fiveHours(62, hour + 48), week(47, 4 * day + 6 * hour)))
+        yield* w.expect(card).toBeAbsent()
+        yield* w.press(columns)
+        for (const words of [
+          '5-hour limit',
+          '38% left',
+          '1h 48m to the reset',
+          'Lasts until the reset at this pace',
+          'Weekly limit',
+          '53% left',
+          '4d 6h to the reset',
+        ])
+          yield* sees(w, words)
+        yield* w.expect(card).toHaveText(/Runs out \w+ .+ at this pace/)
         yield* TestClock.adjust('61 seconds')
-        assert.deepStrictEqual(yield* w.texts(week), ['7d 4% · 59m'])
-        yield* TestClock.adjust('1 hour')
-        yield* w.expect(week).toBeAbsent()
+        yield* sees(w, '1h 46m to the reset')
+        yield* w.press(columns)
+        yield* w.expect(card).toBeAbsent()
+      }),
+    ),
+  )
+
+  it.effect('says no pace for a limit that is reached, unused, or early in its period', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        yield* w.showChat(withLimits(fiveHours(50, 2 * hour)))
+        yield* w.press(columns)
+        yield* w.expect(card).toHaveText(/at this pace/)
+        for (const untold of [
+          fiveHours(100, 2 * hour),
+          fiveHours(0, 2 * hour),
+          fiveHours(3, 4 * hour + 40),
+        ]) {
+          yield* w.showChat(withLimits(untold))
+          yield* w.expect(card).toHaveText(/^(?!.*at this pace)/)
+        }
       }),
     ),
   )
@@ -4314,12 +4386,12 @@ describe('chat failure banner and waiting messages', () => {
               kind: HomeGatewayChatFailureKind.RateLimited,
               text: 'Limit reached',
               details: 'OpenCode Go five-hour window exhausted',
-              limit: 'Five-hour limit',
+              limit: '5-hour limit',
               resets_at: now / 1000 + 3600,
               steps: [],
             },
           })
-          yield* w.expect(testId('chat-press-bar-sentence')).toHaveText(/Five-hour limit reached until /)
+          yield* w.expect(testId('chat-press-bar-sentence')).toHaveText(/5-hour limit reached until /)
           yield* w.press(testId('chat-press-bar-details-toggle'))
           yield* sees(w, 'OpenCode Go five-hour window exhausted')
           assert.strictEqual(yield* written(w), 'Try again with Go')
@@ -4445,7 +4517,7 @@ describe('chat failure banner and waiting messages', () => {
           failure: {
             kind: 'rate_limited',
             text: 'Limit reached',
-            limit: 'Five-hour limit',
+            limit: '5-hour limit',
             resets_at: now / 1000 - 60,
             steps: [],
           },

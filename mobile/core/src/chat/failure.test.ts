@@ -64,8 +64,8 @@ describe('failureSentence', () => {
 
   it('formats rate_limited with same-day clock, other-day weekday, no reset time, and default limit name', () => {
     expect(
-      failureSentence({ kind: 'rate_limited', limit: 'Five-hour limit', resetsAt: sameDayReset }, noon),
-    ).toBe(`Five-hour limit reached until ${clockTime(sameDayReset * 1000)}`)
+      failureSentence({ kind: 'rate_limited', limit: '5-hour limit', resetsAt: sameDayReset }, noon),
+    ).toBe(`5-hour limit reached until ${clockTime(sameDayReset * 1000)}`)
     expect(
       failureSentence({ kind: 'rate_limited', limit: 'Weekly limit', resetsAt: nextDayReset }, noon),
     ).toBe(`Weekly limit reached until ${clockOrWeekday(nextDayReset * 1000, noon)}`)
@@ -140,12 +140,12 @@ describe('failureOfRow and standingFailure', () => {
       entry: 2,
       outcome: 'failed',
       reason: 'rate_limited',
-      rateLimit: { name: 'Five-hour limit', resetsAt: sameDayReset },
+      rateLimit: { name: '5-hour limit', resetsAt: sameDayReset },
     }
     const standing = ctxOf([oldRateLimit], { hasSessionFailure: false })
     expect(failureOfRow(oldRateLimit, standing)).toMatchObject({
       kind: 'rate_limited',
-      sentence: `Five-hour limit reached until ${clockTime(sameDayReset * 1000)}`,
+      sentence: `5-hour limit reached until ${clockTime(sameDayReset * 1000)}`,
       isOver: false,
       marksChat: false,
     })
@@ -159,7 +159,7 @@ describe('failureOfRow and standingFailure', () => {
   })
 
   it('folds expired rate_limited failures once the reset time passes while keeping marksChat', () => {
-    const end = endRow('end/1', 'rate_limited', { limit: 'Five-hour limit', resets_at: sameDayReset })
+    const end = endRow('end/1', 'rate_limited', { limit: '5-hour limit', resets_at: sameDayReset })
     const after = ctxOf([end], { sessionFailure: 'rate_limited', now: sameDayReset * 1000 })
     expect(failureOfRow(end, after)).toMatchObject({ isOver: true, marksChat: true })
     expect(standingFailure(after)).toBeUndefined()
@@ -296,11 +296,11 @@ describe('refusedSendFailure and pressFailure', () => {
     const rateLimited: FailureInfo = {
       kind: 'rate_limited',
       details: 'OpenCode Go returned 429',
-      limit: 'Five-hour limit',
+      limit: '5-hour limit',
       resetsAt: sameDayReset,
     }
     expect(refusedSendFailure(rateLimited, 'Limit reached', noon)).toEqual({
-      sentence: `Five-hour limit reached until ${clockTime(sameDayReset * 1000)}`,
+      sentence: `5-hour limit reached until ${clockTime(sameDayReset * 1000)}`,
       details: 'OpenCode Go returned 429',
     })
 

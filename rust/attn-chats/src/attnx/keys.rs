@@ -342,18 +342,22 @@ impl Attnx {
             }
         }
         let set = self.has_key(p).await;
-        let mut facts = self.standing.lock();
-        self.connections.changed(p.id);
-        if set {
-            facts
-                .keys
-                .insert(p.id, KeyState::Accepted(self.host.clock().now()));
-        } else {
-            facts.keys.remove(p.id);
-        }
-        if p.id == OPEN_CODE {
+        {
+            let mut facts = self.standing.lock();
+            self.connections.changed(p.id);
+            if set {
+                facts
+                    .keys
+                    .insert(p.id, KeyState::Accepted(self.host.clock().now()));
+            } else {
+                facts.keys.remove(p.id);
+            }
+            if p.id != OPEN_CODE {
+                return;
+            }
             facts.plan = plan.unwrap_or_default();
         }
+        self.show_limits().await;
     }
 
     async fn has_key(&self, provider: &Provider) -> bool {

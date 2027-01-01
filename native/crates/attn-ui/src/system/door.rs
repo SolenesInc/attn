@@ -88,6 +88,11 @@ pub(crate) fn menu_rule(line: El) -> El {
     line.my(Space::S4.pt())
 }
 
+/// The columns of a chat's usage limits, apart as the design draws them.
+pub(crate) fn limit_columns(row: El) -> El {
+    row.gap(3.0)
+}
+
 /// A line of words at the foot of a menu, under a rule of `ink` that runs to the menu's edges.
 pub(crate) fn menu_note(e: El, ink: rune::Color) -> El {
     let edge = Space::S4.pt();

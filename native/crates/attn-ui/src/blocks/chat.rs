@@ -8,7 +8,7 @@ use crate::Tokens;
 use crate::colors::{READS, moved_until_it_reads};
 use crate::system::{
     BusyDots, IconSize, Radius, Said, Space, Type, door, focus, glyph, icon, layers, meter_of,
-    meter_ticked, shimmer_words, tonal_chip, width_of, words,
+    meter_ticked, shimmer_words, tonal_chip, words,
 };
 
 pub const CHAT_MEASURE: f32 = 736.0;
@@ -39,6 +39,10 @@ const OFFER_LINE: f32 = 38.0;
 const GLOW: f32 = 3.0;
 /// The context meter's length beside its numbers, as pictures 6–8 on s-0yca5z draw it.
 const CONTEXT_METER: f32 = 44.0;
+/// Gives up no room while anything beside it can.
+const LAST_TO_SHRINK: f32 = 1.0 / crate::system::FIRST_TO_SHRINK;
+/// The room that a chip of the toolbar keeps, for its chevron. Two chips then leave "209k / 1m" whole in a tile 300 wide.
+const CHIP_FLOOR: f32 = 36.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum RowGap {
@@ -320,14 +324,15 @@ pub fn chat_given(text: String, copy: El, t: &Tokens) -> El {
     call_card(call_card_header(title, Some(copy), t), body, t)
 }
 
-/// How full a chat's context is: a meter with `used` of it filled and a tick at `limit`, both
-/// shares of the window, beside `said`.
+/// How full a chat's context is, as the parts of a composer's toolbar: a meter with `used` of it filled and a tick at
+/// `limit`, both shares of the window, and the same in figures. The composer gives up the meter first and the figures
+/// last.
 pub fn chat_meter(
     key: impl Into<String>,
     (used, limit): (f32, Option<f32>),
     said: String,
     t: &Tokens,
-) -> El {
+) -> [El; 2] {
     let used = used.clamp(0.0, 1.0);
     let parts = [(used, t.text_secondary), (1.0 - used, t.border)];
     let bar = match limit {
@@ -335,52 +340,17 @@ pub fn chat_meter(
         None => meter_of(CONTEXT_METER, parts),
     };
     let key = key.into();
-    door::gap(
-        row()
-            .items_center()
-            .shrink_by(crate::system::FIRST_TO_SHRINK)
-            .min_w(0.0),
-        Space::S6,
-    )
-    .key(key.clone())
-    .label(said.clone())
-    .child(bar.key(format!("{key}.bar")))
-    .child(
-        words(said, Type::Mono, t.text_tertiary)
-            .single_line()
-            .truncate()
-            .shrink()
-            .min_w(0.0),
-    )
-}
-
-/// The width under which a chat says how much of the week is used without when it resets.
-pub const CHAT_WEEK_WHOLE: f32 = 640.0;
-
-/// How much of a week's limit is used, beside the context meter. The composer gives up when it `resets`
-/// before anything of what is `used`.
-pub fn chat_week(
-    key: impl Into<String>,
-    label: String,
-    used: (String, rune::Color),
-    resets: Option<String>,
-    t: &Tokens,
-) -> El {
-    let (used, ink) = used;
-    row()
-        .key(key.into())
-        .label(label)
-        .items_center()
+    let bar = (bar.key(format!("{key}.bar")))
         .shrink_by(crate::system::FIRST_TO_SHRINK)
-        .min_w(width_of(used.clone(), Type::Mono))
-        .child(words(used, Type::Mono, ink).single_line())
-        .children(resets.map(|resets| {
-            words(resets, Type::Mono, t.text_tertiary)
-                .single_line()
-                .truncate()
-                .shrink()
-                .min_w(0.0)
-        }))
+        .min_w(0.0);
+    let figures = words(said.clone(), Type::Mono, t.text_tertiary)
+        .key(key)
+        .label(said)
+        .single_line()
+        .truncate()
+        .shrink_by(LAST_TO_SHRINK)
+        .min_w(0.0);
+    [bar, figures]
 }
 
 /// The card above the composer that says what a chat does now: its live line, what it runs in the
@@ -1900,17 +1870,13 @@ pub fn chat_composer_card(
     top: Option<ComposerTop>,
     t: &Tokens,
 ) -> El {
+    let chips = chips
+        .into_iter()
+        .map(|chip| chip.shrink().min_w(CHIP_FLOOR));
     let toolbar = door::gap(row().w_full().items_center().min_w(0.0), Space::S8)
         .children(chips)
         .child(el_fill())
-        .children(meters.into_iter().enumerate().flat_map(|(at, meter)| {
-            let dot = words("·", Type::Mono, t.text_tertiary)
-                .single_line()
-                .shrink_by(crate::system::FIRST_TO_SHRINK)
-                .min_w(0.0)
-                .truncate();
-            [(at > 0).then_some(dot), Some(meter)].into_iter().flatten()
-        }))
+        .children(meters)
         .children(acts);
     let away = matches!(top, Some(ComposerTop::Away(_)));
     let edge = if away { t.focus } else { t.border };

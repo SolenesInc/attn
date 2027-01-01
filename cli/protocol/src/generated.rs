@@ -7,7 +7,7 @@ use crate::wire_types::{wire_enum, wire_scalar};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "2c928758f6e4";
+pub const PROTOCOL_VERSION: &str = "211e59c7e5e4";
 pub const MODULE_API_OLDEST: i64 = 1;
 pub const MODULE_API_NEWEST: i64 = 5;
 
@@ -5661,13 +5661,15 @@ impl ChatInstallResultMessage {
 }
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ChatLimit {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub minutes: Option<i64>,
     pub name: String,
     pub percent: i64,
     pub resets_at: i64,
     pub serves: Vec<String>,
 }
 
-read_object!(ChatLimit requires [0, 1, 2, 3] reads [0 "name" name required, 1 "percent" percent required, 2 "resets_at" resets_at required, 3 "serves" serves many]);
+read_object!(ChatLimit requires [1, 2, 3, 4] reads [0 "minutes" minutes plain, 1 "name" name required, 2 "percent" percent required, 3 "resets_at" resets_at required, 4 "serves" serves many]);
 #[derive(Debug, Clone, Serialize)]
 pub struct ChatLinkPathMessage {
     pub cmd: String,
@@ -6640,6 +6642,8 @@ pub struct ChatState {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub inbox: Option<Vec<ChatQueuedInput>>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub limits: Option<Vec<ChatLimit>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<ChatModelSelection>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub permission: Option<ChatPermission>,
@@ -6664,7 +6668,7 @@ pub struct ChatState {
     pub writesNotes: Option<bool>,
 }
 
-read_object!(ChatState requires [15] reads [0 "background" background many_or_none, 1 "bot" bot plain, 2 "branches" branches plain, 3 "commands" commands many_or_none, 4 "compactThreshold" compactThreshold plain, 5 "compaction" compaction plain, 6 "context" context plain, 7 "contextWindow" contextWindow plain, 8 "inbox" inbox many_or_none, 9 "model" model plain, 10 "permission" permission plain, 11 "pick_failure" pick_failure plain, 12 "place" place plain, 13 "silent" silent plain, 14 "since" since plain, 15 "status" status required, 16 "stopTarget" stopTarget plain, 17 "stoppingSince" stoppingSince plain, 18 "tokens" tokens plain, 19 "weeklyLimit" weeklyLimit plain, 20 "writesNotes" writesNotes plain]);
+read_object!(ChatState requires [16] reads [0 "background" background many_or_none, 1 "bot" bot plain, 2 "branches" branches plain, 3 "commands" commands many_or_none, 4 "compactThreshold" compactThreshold plain, 5 "compaction" compaction plain, 6 "context" context plain, 7 "contextWindow" contextWindow plain, 8 "inbox" inbox many_or_none, 9 "limits" limits many_or_none, 10 "model" model plain, 11 "permission" permission plain, 12 "pick_failure" pick_failure plain, 13 "place" place plain, 14 "silent" silent plain, 15 "since" since plain, 16 "status" status required, 17 "stopTarget" stopTarget plain, 18 "stoppingSince" stoppingSince plain, 19 "tokens" tokens plain, 20 "weeklyLimit" weeklyLimit plain, 21 "writesNotes" writesNotes plain]);
 wire_enum!(ChatStatus {
     Idle => "idle",
     Working => "working",

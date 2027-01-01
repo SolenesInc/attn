@@ -31,8 +31,8 @@ use tokio::sync::{Mutex, Notify, oneshot, watch};
 
 use super::beside::{Beside, GOT_MESSAGE};
 use super::connections::Gate;
+use super::plan_limits::PlanLimits;
 use super::transport::AgentTransport;
-use super::weekly_limits::WeeklyLimits;
 use super::{Chat, Connections, Mapper, Reported, attn_author, from_attn, rests};
 
 const STAYS_THERE: CannotGoBack = CannotGoBack(
@@ -61,7 +61,7 @@ pub struct Deps {
     pub(super) transports: Arc<ShortMutex<HashMap<ID, Arc<dyn AgentTransport>>>>,
     mappers: Arc<ShortMutex<HashMap<ID, Mappers>>>,
     pub(super) tracker: Option<Arc<dyn ProcessTracker>>,
-    weekly_limits: Arc<WeeklyLimits>,
+    pub(crate) plan_limits: Arc<PlanLimits>,
 }
 
 impl Deps {
@@ -73,7 +73,7 @@ impl Deps {
             transports: Arc::default(),
             mappers: Arc::default(),
             tracker: None,
-            weekly_limits: Arc::default(),
+            plan_limits: Arc::default(),
         }
     }
 
@@ -144,8 +144,8 @@ impl Harness {
         &self.0.deps
     }
 
-    pub(crate) fn weekly_limits(&self) -> &WeeklyLimits {
-        &self.0.deps.weekly_limits
+    pub(crate) fn plan_limits(&self) -> &PlanLimits {
+        &self.0.deps.plan_limits
     }
 
     pub(super) fn transport(&self) -> &Arc<dyn AgentTransport> {
@@ -514,7 +514,7 @@ impl Harness {
             permission: Some(Arc::new(permission)),
             writes_notes: Some(Arc::new(|id| Some(chatdef::of(id)?.answers_beside))),
             builtin_commands: Some(Arc::new(builtin_commands)),
-            weekly_limits: Some(self.weekly_limits().watch(self.host()).await),
+            plan_limits: Some(self.plan_limits().watch(self.host()).await),
             hides_branches: !chat.keeps_branches().await,
         };
         Ok(timeline::source(chat.log.clone(), session, harnesses))

@@ -14515,7 +14515,7 @@ model ChatFailure {
   // The model it happened with, by the id that the chat chose it by, such as
   // opencode-go/glm-5.3.
   `model`?: string;
-  // The usage limit that was reached, as a person reads it, such as Five-hour
+  // The usage limit that was reached, as a person reads it, such as 5-hour
   // limit.
   limit?: string;
   // When that limit resets, in seconds since the epoch.
@@ -14526,7 +14526,7 @@ model ChatFailure {
 
 // The usage limit a run reached.
 model ChatRateLimit {
-  // Which limit, as a person reads it, such as Five-hour limit.
+  // Which limit, as a person reads it, such as 5-hour limit.
   name?: string;
   // When it resets, in seconds since the epoch.
   resetsAt?: safeint;
@@ -14630,9 +14630,11 @@ model ChatState {
   contextWindow?: safeint;
   // The context size at which that run's harness compacts by itself.
   compactThreshold?: safeint;
-  // The weekly limit of the account that the chat's harness runs on, as the
-  // harness last said in any chat on this machine. After its reset the
-  // percentage says nothing. Absent while nothing is known.
+  // The limits of the plan that pays for the chat's model, shortest period
+  // first, as the harness last said in any chat on this machine. After its reset
+  // a limit's percentage says nothing. Absent while nothing is known.
+  limits?: ChatLimit[];
+  // The weekly one of limits, for phone apps that do not read limits.
   weeklyLimit?: ChatLimit;
   // Slash commands offered by the running chat harness.
   commands?: ChatSlashCommand[];
@@ -14915,6 +14917,7 @@ model ChatLimit {
   serves: string[];                    // the model prefixes this limit applies to
   percent: int32;
   resets_at: safeint;                  // seconds since the epoch
+  minutes?: int32;                     // the length of its period, absent while attn does not know which limit it is
 }
 
 model ChatPayer {

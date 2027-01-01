@@ -46,6 +46,7 @@ struct Attnx {
     /// The account that attnx named last. Held while it is asked, so that it is asked once at a time.
     known: Mutex<Option<Account>>,
     connections: chat::Connections,
+    limits: Arc<chat::PlanLimits>,
     standing: parking_lot::Mutex<keys::Standing>,
     refresh: Mutex<()>,
     renew_catalog: OnceLock<EnqueueNow>,
@@ -125,6 +126,7 @@ impl Harness {
             host: host.clone(),
             known: Mutex::default(),
             connections: chat::Connections::default(),
+            limits: deps.plan_limits.clone(),
             standing: parking_lot::Mutex::default(),
             refresh: Mutex::default(),
             renew_catalog: OnceLock::new(),

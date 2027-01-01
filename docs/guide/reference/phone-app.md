@@ -157,9 +157,9 @@ While a call waits for your OK, the approval takes the card's place.
 A bot's own chat shows its messages, its cards and the calls that wait for you,
 and no other work.
 
-Under its title, a Claude Code chat says how much of your plan's weekly limit is
-used and how long until it resets, such as `7d 4% · 6d 17h`, as
-[on the computer](sessions.md#the-weekly-limit).
+Under its title, a Claude Code or OpenCode Go chat shows a column for each usage
+limit of your plan, as [on the computer](sessions.md#usage-limits). Tap the
+columns to read them in words, and tap them again to close that card.
 
 The message box shows the chat's model and effort, beside **Attach**. Tap the
 name to change them. The sheet has a tab for each agent on the chat's machine.

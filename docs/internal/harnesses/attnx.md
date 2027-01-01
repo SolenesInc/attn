@@ -149,7 +149,8 @@ the release binary in attn against a loopback OpenAI stand-in.
   missing model or sends the words to a different one. A known Go limit
   blocks only Go, until reset or until the person closes the warning.
   Only a limit in force reads as 100%: if OpenCode rounds usage up to 100%
-  but still says `ok`, attn shows 99%.
+  but still says `ok`, attn shows 99%. A chat on a Go model asks for the usage
+  again when it rests, at most every five minutes over all chats.
 - **What the balance paid:** an `opencode-go/` call can charge the balance.
   `modelCalled` gives the `payer` and, when known, the `cost` in US dollars
   `[cafde11]`. If the balance paid anything, attn shows the total in one note

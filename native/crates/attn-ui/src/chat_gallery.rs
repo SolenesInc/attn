@@ -7,16 +7,15 @@ use rune::{Cx, El, Playground, Story, col, row};
 
 use crate::blocks::{
     ActionTone, BackgroundTask, CallLine, CallMark, CallWhat, ChatTreeLines, Chipped, ComposerTop,
-    DiffSign, Kept, LiveCalls, LiveMark, RowGap, Setup, Stack, TreePlace, UserRun, Waiting,
-    WaitingAs, approval_answers, approval_card, call_diff_card, chat_background_line,
+    DiffSign, Kept, LimitColumn, LiveCalls, LiveMark, RowGap, Setup, Stack, TreePlace, UserRun,
+    Waiting, WaitingAs, approval_answers, approval_card, call_diff_card, chat_background_line,
     chat_compaction, chat_composer_card, chat_dock, chat_failed_start, chat_failure_bar,
-    chat_failure_card, chat_field, chat_from_line, chat_icon_action, chat_live_card,
+    chat_failure_card, chat_field, chat_from_line, chat_icon_action, chat_limits, chat_live_card,
     chat_live_line, chat_measure, chat_meter, chat_notice, chat_place_line, chat_place_panel,
     chat_place_words, chat_queue_tray, chat_row, chat_rows, chat_stash_drawer, chat_stash_row,
     chat_stash_shoulder, chat_summary_words, chat_tree, chat_tree_row, chat_under_said,
-    chat_version, chat_week, chat_went_on, chat_writing_area, folded_body, minimap_preview,
-    minimap_tick, person_said, spaced_row, thought_row, thought_said, within_work, work_line,
-    work_rail,
+    chat_version, chat_went_on, chat_writing_area, folded_body, minimap_preview, minimap_tick,
+    person_said, spaced_row, thought_row, thought_said, within_work, work_line, work_rail,
 };
 use crate::colors::scheme_for;
 use crate::glyph;
@@ -791,21 +790,25 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
                         .shrink()
                         .min_w(0.0),
                 ],
-                vec![
-                    chat_meter(
+                chat_meter(
                         "chat.meter",
                         (0.82, Some(0.95)),
                         "212k / 258k".to_owned(),
                         &t,
-                    ),
-                    chat_week(
-                        "chat.week",
-                        "Weekly limit 74% used, resets in 6d 17h".to_owned(),
-                        ("7d 74%".to_owned(), t.warning),
-                        (!s.long).then(|| ", resets in 6d 17h".to_owned()),
+                    )
+                .into_iter()
+                .chain([
+                    chat_limits(
+                        "chat.limits",
+                        "5-hour limit 91% used, resets in 1h 48m. Weekly limit 74% used, resets in 4d 6h"
+                            .to_owned(),
+                        [(0.09, 0.36, t.error), (0.26, 0.61, t.warning)]
+                            .map(|(left, time, ink)| LimitColumn { left, time, ink }),
+                        false,
                         &t,
                     ),
-                ],
+                ])
+                .collect(),
                 vec![
                     chat_icon_action(
                         "chat.send",

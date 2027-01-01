@@ -14,6 +14,8 @@ use crate::shell::Layer;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum What {
     Usage,
+    /// The usage limits in a chat's line.
+    Limits,
     Details,
     Chain,
     Ask,
@@ -25,6 +27,7 @@ impl What {
     fn part(self) -> &'static str {
         match self {
             What::Usage => "usage",
+            What::Limits => "limits",
             What::Details => "details",
             What::Chain => "role",
             What::Ask => "ask",
@@ -40,7 +43,7 @@ impl What {
             What::Chain => super::chain::shown(session, facts),
             What::Ask => !crate::asks::in_header(facts, session).is_empty(),
             What::Seed => super::seed_chip::shown(session, facts),
-            What::SeedCard => false,
+            What::Limits | What::SeedCard => false,
         }
     }
 
@@ -48,7 +51,7 @@ impl What {
         match self {
             What::Chain => super::chain::current_row(session, facts),
             What::Seed => super::seed_chip::first_pick(session, facts),
-            What::Usage | What::Details | What::Ask | What::SeedCard => 0,
+            What::Usage | What::Limits | What::Details | What::Ask | What::SeedCard => 0,
         }
     }
 
@@ -179,7 +182,9 @@ impl Pop {
         match (&self.host, self.what) {
             (Host::Mark(_), _) => (0.16, 0.24),
             (_, What::Details | What::Chain) => (0.0, 0.12),
-            (_, What::Usage | What::Ask | What::Seed | What::SeedCard) => (0.16, 0.24),
+            (_, What::Usage | What::Limits | What::Ask | What::Seed | What::SeedCard) => {
+                (0.16, 0.24)
+            }
         }
     }
 
@@ -745,13 +750,20 @@ fn stands(state: &State, pop: &Pop) -> bool {
             };
             return shows && state.terminals.references().knows(&on.mark.target);
         }
-        Host::Tile(leaf) => facts
-            .current_desktop()
-            .is_some_and(|d| d.panes.iter().any(|p| &p.pane_id == leaf)),
+        Host::Tile(leaf) => {
+            facts
+                .current_desktop()
+                .is_some_and(|d| d.panes.iter().any(|p| &p.pane_id == leaf))
+                || (state.window.tile.as_ref()).is_some_and(|tile| tile.leaf == *leaf)
+        }
         Host::Row(row) => crate::sidebar::draws_row(state, row),
         Host::Screen { place, at } => crate::module::draws_part(state, place, at),
     };
-    hosted && has(pop.what, &pop.session, facts)
+    hosted
+        && match pop.what {
+            What::Limits => crate::chat::limits::shown(state, &pop.session),
+            what => has(what, &pop.session, facts),
+        }
 }
 
 /// Whether a menu, a popover that holds the keyboard or the asks screen is over the agent's card.

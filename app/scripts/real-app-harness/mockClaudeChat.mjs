@@ -26,7 +26,7 @@ import fs from 'node:fs';
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
-const USED_WEEK = '.mock-claude-week.json';
+const USED = { five: '.mock-claude-five.json', week: '.mock-claude-week.json' };
 
 export const MOCK_CLAUDE_CHAT_EXECUTABLE = fileURLToPath(import.meta.url);
 export const MOCK_CLAUDE_VERSION = '2.1.353';
@@ -113,11 +113,11 @@ export function serve(args = process.argv.slice(2)) {
       finish(n, 'noted');
       return;
     }
-    if (command === 'week') {
+    if (command === 'week' || command === 'five') {
       const [, percent, hours] = words.split(' ').map(Number);
       const resetsAt = new Date(Date.now() + hours * 3_600_000).toISOString();
-      fs.writeFileSync(USED_WEEK, JSON.stringify({ utilization: percent, resets_at: resetsAt }));
-      finish(n, 'week told');
+      fs.writeFileSync(USED[command], JSON.stringify({ utilization: percent, resets_at: resetsAt }));
+      finish(n, `${command} told`);
       return;
     }
     if (command === 'limit') {
@@ -169,8 +169,9 @@ export function serve(args = process.argv.slice(2)) {
         answer(message.request_id, { applied: { model: MOCK_CLAUDE_MODELS[0].resolvedModel } });
         break;
       case 'get_usage': {
-        const seven_day = fs.existsSync(USED_WEEK) ? JSON.parse(fs.readFileSync(USED_WEEK, 'utf8')) : null;
-        answer(message.request_id, { rate_limits_available: seven_day !== null, rate_limits: seven_day && { five_hour: null, seven_day } });
+        const [five_hour, seven_day] = [USED.five, USED.week].map((file) => (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null));
+        const known = five_hour !== null || seven_day !== null;
+        answer(message.request_id, { rate_limits_available: known, rate_limits: known ? { five_hour, seven_day } : null });
         break;
       }
       case 'set_model':

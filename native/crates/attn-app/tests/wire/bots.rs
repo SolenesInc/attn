@@ -1848,7 +1848,8 @@ fn a_bots_chat_has_none_of_its_harnesss_controls_and_their_keys_lead_to_the_bots
         let state = json!({"status": status, "bot": true, "model": model,
                            "permission": permission,
                            "context": 50_000, "contextWindow": 200_000,
-                           "weeklyLimit": {"percent": 4, "resets_at": 4_000_000_000_i64},
+                           "limits": [{"name": "weekly", "serves": [], "percent": 4, "minutes": 10_080,
+                                       "resets_at": 4_000_000_000_i64}],
                            "stopTarget": {"conversation": "c1", "entry": 1}});
         world.daemon.deliver(
             "wire-client/s-ledger",
@@ -1887,10 +1888,10 @@ fn a_bots_chat_has_none_of_its_harnesss_controls_and_their_keys_lead_to_the_bots
                 .is_none(),
             "the message box names no model"
         );
-        for control in ["permission", "meter", "week"] {
+        for control in ["chat.permission", "chat.meter", "limits"] {
             assert!(
                 (world.screen())
-                    .find(Target::key(format!("tile.p-bot.chat.{control}")))
+                    .find(Target::key(format!("tile.p-bot.{control}")))
                     .is_none(),
                 "the message box shows no {control}"
             );
