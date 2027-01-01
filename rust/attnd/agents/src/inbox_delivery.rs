@@ -845,8 +845,8 @@ impl Daemon {
             let addresses = self.held_ring_addresses(&ring.record()).await?;
             let opened = ring.opened()?;
             if let Some(record) = &mut ring.message.ring {
-                let asks = self.has_unanswered_asks(session.as_str()).await;
-                record.keep_turn = asks.then_some(true);
+                let stays = self.turn_stays(session.as_str()).await;
+                record.keep_turn = stays.then_some(true);
             }
             bell.pending = Some(ring.clone());
             let delivery = Delivery::from_message(ring.message.clone());
@@ -951,10 +951,7 @@ impl Daemon {
             authorized_seeds: some(paste.authorized_seeds),
             turn: paste.turn,
             notice: paste.notice,
-            keep_turn: self
-                .has_unanswered_asks(session.as_str())
-                .await
-                .then_some(true),
+            keep_turn: self.turn_stays(session.as_str()).await.then_some(true),
         });
         let run = self.store.agent_driver_run(session.as_str()).await;
         if run.route == DIRECT && !run.run_id.is_empty() {

@@ -125,18 +125,20 @@ pub fn register(f: &mut Features) {
 
 #[methods]
 impl Daemon {
-    /// Gives the turn back to the agent after the user answered it, unless the session still asks something. With Queue v2, only the user settles it.
+    /// Gives the turn back to the agent after the user answered it, unless it stays.
     pub async fn hand_back_turn(self: &Arc<Self>, session: &str) {
-        if self.on(&QUEUE_V2_ENABLED)
-            || session.is_empty()
-            || self.has_unanswered_asks(session).await
-        {
+        if session.is_empty() || self.turn_stays(session).await {
             return;
         }
         let handed = self.monitor_command(session, "hand_back", None, "").await;
         if let Err(err) = handed {
             self.logf(&format!("hand back turn: {err}"));
         }
+    }
+
+    /// Whether the turn of `session` stays when something reaches it: it still asks something, or Queue v2 leaves settling to the user.
+    pub async fn turn_stays(&self, session: &str) -> bool {
+        self.on(&QUEUE_V2_ENABLED) || self.has_unanswered_asks(session).await
     }
 
     /// Lets the client go on while an outpost answers for one of its sessions.

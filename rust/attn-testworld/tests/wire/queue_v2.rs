@@ -46,6 +46,7 @@ fn a_working_agent_needs_the_user_from_its_ask_until_the_ask_closes() {
 fn an_answer_leaves_a_stopped_agent_until_the_user_settles_it() {
     let mut w = World::new(&[CLAUDE]);
     let (app, cli) = (w.app(), w.client());
+    app.set("queue_mode_enabled", "true");
     app.set(QUEUE_V2, "true");
     let (session, run) = working(&w, &app);
     let question = ask(&cli, &session, "Ship it?", true);
@@ -55,8 +56,8 @@ fn an_answer_leaves_a_stopped_agent_until_the_user_settles_it() {
         s.turn_owed == Some(true) && asks(s) == [question.as_str(), told.as_str()]
     });
 
-    answer(&app, &question);
     dismiss(&app, &told);
+    answer(&app, &question);
     run.prompted();
     let working_on = app.await_state_after(&stopped, |s| {
         s.state == SessionState::Working && asks(s).is_empty()
@@ -66,6 +67,9 @@ fn an_answer_leaves_a_stopped_agent_until_the_user_settles_it() {
         Some(since(&working_on)),
         working_on.turn_opened_at.as_deref()
     );
+    run.reply("I read the answer. <!-- attn:state=waiting_input -->");
+    let read = app.await_state_after(&working_on, |s| s.state != SessionState::Working);
+    assert_eq!(read.turn_owed, Some(true));
 
     forget_shown(&app);
     settle_turn(&app, &session);
