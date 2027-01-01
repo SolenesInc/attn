@@ -108,7 +108,11 @@ func TestASinceReadOlderThanTheEventLogIsAFullRead(t *testing.T) {
 		old := sinceShow(t, cli, "", seed, nil).Bookmark
 		lost := sinceNote(t, cli, seed, "saved after the bookmark, then trimmed from the event log", false)
 
-		w.advance(2*bus.DefaultTrimInterval + time.Minute)
+		for range 2 {
+			armings := w.clock.Armings()
+			w.advance(bus.DefaultTrimInterval + time.Minute)
+			w.awaitArmedSince("bus-trim", armings)
+		}
 		emptied := sinceShow(t, cli, "", seed, &old)
 		if emptied.Since.Expired == nil || !slices.ContainsFunc(emptied.Notes, noteWithID(lost.ID)) {
 			t.Fatalf("a since-read from %d after retention emptied the event log answered %+v with notes %+v, want the full read with the trimmed note", old, emptied.Since, emptied.Notes)
