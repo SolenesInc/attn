@@ -3291,15 +3291,6 @@ model InjectTestSessionMessage {
   unplaced?: boolean; // Leave it without a pane, as a session no launch placed; its terminal is its id.
 }
 
-@extension("x-on", #{ here: true })
-model InjectTestStartedConversationMessage {
-  cmd: "inject_test_started_conversation";
-  parent_session_id: SessionID;
-  conversation: string;
-  title?: string;
-  resume?: boolean;
-}
-
 model GetRecentLocationsMessage {
   cmd: "get_recent_locations";
   limit?: int32;  // Default 20

@@ -149,7 +149,6 @@ pub const PLACEMENTS: &[(&str, &[(Locator, &str)])] = &[
     ("inbox_ring_settle", &[(Locator::Home, "")]),
     ("inject_test_pr", &[(Locator::Here, "")]),
     ("inject_test_session", &[(Locator::Here, "")]),
-    ("inject_test_started_conversation", &[(Locator::Here, "")]),
     ("inspect_caller_paths", &[(Locator::Machine, "host"), (Locator::Here, "")]),
     ("inspect_folder", &[(Locator::Machine, "host"), (Locator::Here, "")]),
     ("inspect_path", &[(Locator::Machine, "host"), (Locator::Here, "")]),

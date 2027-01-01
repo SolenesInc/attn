@@ -5,10 +5,10 @@ use std::path::{Path, PathBuf};
 use attn_protocol::{
     CommandRefusal, DelegateAssignment, DelegateMessage, DelegateResult, DelegateStatusMessage,
     DelegationOperation, HookCompactionMessage, HookNotificationMessage, HookTurn,
-    InjectTestSessionMessage, InjectTestStartedConversationMessage, QueryMessage,
-    QuickCaptureSendMessage, Response, RunCommandMessage, SenderPairMessage, SenderPairingRequest,
-    Session, SessionKind, SessionListMessage, SessionListResult, SetSessionResumeIDMessage,
-    StateMessage, StopMessage, TerminalID, UnregisterMessage,
+    InjectTestSessionMessage, QueryMessage, QuickCaptureSendMessage, Response, RunCommandMessage,
+    SenderPairMessage, SenderPairingRequest, Session, SessionKind, SessionListMessage,
+    SessionListResult, SetSessionResumeIDMessage, StateMessage, StopMessage, TerminalID,
+    UnregisterMessage,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -325,25 +325,5 @@ impl Client {
             id: attn_protocol::SessionID::new(id),
             ..UnregisterMessage::new()
         });
-    }
-
-    pub fn try_start_server_conversation(
-        &self,
-        parent: &str,
-        conversation: &str,
-        title: Option<&str>,
-        resume: bool,
-    ) -> Result<(), String> {
-        let answer = self.answer(&InjectTestStartedConversationMessage {
-            parent_session_id: attn_protocol::SessionID::new(parent),
-            conversation: conversation.into(),
-            title: title.map(Into::into),
-            resume: Some(resume),
-            ..InjectTestStartedConversationMessage::new()
-        });
-        answer
-            .ok
-            .then_some(())
-            .ok_or_else(|| answer.error.unwrap_or_default())
     }
 }
