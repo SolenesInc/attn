@@ -267,3 +267,41 @@ fn a_phone_folds_the_queue_of_its_profile_as_the_desktop_does() {
     let of_first = w.app().initial.settings.as_ref().unwrap()["queue.fold"].clone();
     assert_eq!(of_first, "true");
 }
+
+#[test]
+fn a_phone_sees_an_agent_whose_seed_waits_above_the_one_that_it_started() {
+    let mut w = World::with_cloud(&[CLAUDE]);
+    let (app, cli) = (w.app(), w.client());
+    let phone = w.phone(&app);
+    let (lead, _lead_runs) = working(&w, &app);
+    let planner = cli.delegate(&lead, CLAUDE, "terminal", &w.path("plan"), "Plan");
+    let planner_run = w.launched(planner.session_id.as_str());
+    planner_run.prompted();
+    let builder = cli.delegate(
+        planner.session_id.as_str(),
+        CLAUDE,
+        "terminal",
+        &w.path("build"),
+        "Build",
+    );
+    let builder_run = w.launched(builder.session_id.as_str());
+    builder_run.prompted();
+
+    let wait = json!({"seed": planner.seed_id, "next": "Review the build", "in": "6h"});
+    let _: Value = cli.run_as(planner.session_id.as_str(), "seed wait", wait);
+    planner_run.exit(0);
+    let told = phone.await_event("sessions", |told| {
+        let listed = told["sessions"].as_array().unwrap();
+        listed.len() == 2
+            && listed
+                .iter()
+                .all(|s| s["id"] != planner.session_id.as_str())
+    });
+    let listed = told["sessions"].as_array().unwrap();
+    let below = listed
+        .iter()
+        .find(|s| s["id"] == builder.session_id.as_str());
+    let above = &below.unwrap()["closed_dispatchers"];
+    assert_eq!(above[0]["id"], planner.session_id.as_str(), "{told}");
+    assert_eq!(above[0]["dispatcher_session_id"], lead.as_str());
+}

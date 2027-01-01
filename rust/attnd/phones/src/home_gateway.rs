@@ -867,7 +867,7 @@ impl Daemon {
         let queue_fold = folds && self.queue_folds(profile).await;
         let mut open = store.sessions("").await;
         if api >= QUEUE_ORDER_API {
-            self.show_dispatches(&mut open).await;
+            self.show_dispatches_without_waits(&mut open).await;
         }
         let mut sessions = Vec::new();
         let mut for_bots = Vec::new();

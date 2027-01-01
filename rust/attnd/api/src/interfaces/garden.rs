@@ -88,6 +88,7 @@ pub trait GardenInterface {
     async fn capture_garden_executions_in_directory(self: &Arc<Self>, machine: &str, path: &str);
     async fn garden_keeps_branch(&self, machine: &str, repository: &str, branch: &str) -> bool;
     async fn show_dispatches(&self, sessions: &mut [Session]);
+    async fn show_dispatches_without_waits(&self, sessions: &mut [Session]);
     async fn live_delegate_dispatchers(&self) -> HashMap<SessionID, SessionID>;
     async fn delegates_below(&self, dispatcher: &str) -> Vec<SessionID>;
     async fn dispatches(&self) -> Dispatches;

@@ -52,13 +52,36 @@ impl Daemon {
     /// Says on each session which seed it works at and who sent it.
     pub async fn show_dispatches(&self, sessions: &mut [Session]) {
         let dispatches = self.dispatches().await;
+        let parties = self.parties_above(sessions, &dispatches).await;
+        self.show_dispatches_of(sessions, &dispatches, &parties)
+            .await;
+    }
+
+    /// Like `show_dispatches`, for a reader that does not know which agents have a seed that waits: they count as closed.
+    pub async fn show_dispatches_without_waits(&self, sessions: &mut [Session]) {
+        let dispatches = self.dispatches().await;
+        let mut parties = self.parties_above(sessions, &dispatches).await;
+        parties.waits.clear();
+        self.show_dispatches_of(sessions, &dispatches, &parties)
+            .await;
+    }
+
+    async fn parties_above(&self, sessions: &[Session], dispatches: &Dispatches) -> Parties {
         let sent = |session: &Session| dispatches.parent(session.id.as_str()).is_some();
-        let parties = match sessions.iter().any(sent) {
+        match sessions.iter().any(sent) {
             true => self.parties_now().await,
             false => Parties::default(),
-        };
+        }
+    }
+
+    async fn show_dispatches_of(
+        &self,
+        sessions: &mut [Session],
+        dispatches: &Dispatches,
+        parties: &Parties,
+    ) {
         for session in sessions {
-            self.show_dispatch(session, &dispatches, &parties).await;
+            self.show_dispatch(session, dispatches, parties).await;
         }
     }
 
