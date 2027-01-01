@@ -271,6 +271,14 @@ impl Stage {
         }
     }
 
+    /// Ends the daemon that runs the agent as it stands.
+    fn kill(&mut self) {
+        match &mut self.outpost {
+            Some((world, paired)) => paired.crash(&self.app, world),
+            None => self.home.kill(),
+        }
+    }
+
     /// Starts the daemon that runs the agent again, with its app when it is the home.
     pub(super) fn start(&mut self) {
         match &mut self.outpost {
@@ -357,7 +365,7 @@ fn a_crash_at(point: &str, place: Place, shown: Shown, harness: &'static str) {
     let mut stage = Stage::new(place, shown, harness);
     stage.turn("one");
     let (words, held) = stage.ask_held();
-    stage.runner_mut().kill();
+    stage.kill();
     stage.let_go(held);
     stage.runner_mut().start_into_crash(point);
     stage.start();
@@ -379,7 +387,7 @@ fn an_agent_that_goes_on_while_attn_is_down(place: Place, shown: Shown, harness:
     let mut stage = Stage::new(place, shown, harness);
     stage.turn("one");
     let (words, held) = stage.ask_held();
-    stage.runner_mut().kill();
+    stage.kill();
     stage.let_go(held);
     stage.start();
     if shown == Shown::Chat {
@@ -401,7 +409,7 @@ fn a_crash_at_a_commit(step: &str, place: Place, harness: &'static str) {
     let pause = stage.runner().pause_at(&format!("{batch}-{step}"));
     stage.let_go(held);
     let commit = pause.held();
-    stage.runner_mut().kill();
+    stage.kill();
     pause.disarm();
     drop(commit);
     stage.start();
@@ -496,7 +504,7 @@ fn an_outpost_that_was_away(shown: Shown, harness: &'static str) {
     let sent = outpost.pause_at("session-message-sent-home");
     outpost.fire(DELIVERY);
     let sent_once = sent.held();
-    stage.runner_mut().kill();
+    stage.kill();
     sent.disarm();
     drop(sent_once);
     stage.start();

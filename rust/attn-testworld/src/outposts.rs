@@ -144,27 +144,31 @@ impl PairedOutpost {
 
     /// Drops the bridge link to the outpost while leaving the outpost daemon running.
     pub fn drop_link(&self, app: &App) {
-        app.take_events::<OutpostsUpdatedMessage>("outposts_updated");
-        fs::write(&self.road.offline, "offline").unwrap();
-        let _ = fs::remove_file(&self.road.master);
-        let pid: i32 = fs::read_to_string(&self.road.bridge_pid)
-            .unwrap()
-            .trim()
-            .parse()
-            .unwrap();
-        assert_eq!(unsafe { libc::kill(pid, libc::SIGTERM) }, 0);
-        app.await_event("outposts_updated", |m: &OutpostsUpdatedMessage| {
-            m.outposts
-                .iter()
-                .any(|o| o.id == self.id && o.state != OutpostState::Connected)
+        self.lose(app, || {
+            let pid: i32 = fs::read_to_string(&self.road.bridge_pid)
+                .unwrap()
+                .trim()
+                .parse()
+                .unwrap();
+            assert_eq!(unsafe { libc::kill(pid, libc::SIGTERM) }, 0);
         });
     }
 
     pub fn disconnect(&self, app: &App, outpost: &mut World) {
+        self.lose(app, || outpost.stop());
+    }
+
+    /// Ends the outpost's daemon as [`World::kill`] does. [`PairedOutpost::reconnect`] starts the next one.
+    pub fn crash(&self, app: &App, outpost: &mut World) {
+        self.lose(app, || outpost.kill());
+    }
+
+    /// Closes the road before the link ends, because a home that reconnects to a machine without a daemon starts one
+    /// there.
+    fn lose(&self, app: &App, end_link: impl FnOnce()) {
         app.take_events::<OutpostsUpdatedMessage>("outposts_updated");
-        fs::write(&self.road.offline, "offline").unwrap();
-        let _ = fs::remove_file(&self.road.master);
-        outpost.stop();
+        self.road.close();
+        end_link();
         app.await_event("outposts_updated", |m: &OutpostsUpdatedMessage| {
             m.outposts
                 .iter()
