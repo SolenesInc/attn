@@ -9,7 +9,6 @@ use attn_foundation::command::{
     CODE_RUN_REFUSED, CODE_RUN_UNKNOWN, Caller, HandlerError, Refusal, Then, TileCallArgs,
     TileCloseArgs, TileLsArgs, TilePressArgs, TileShotArgs, TileShowArgs, refuse, usage,
 };
-use attn_foundation::setting::MODULES_ENABLED;
 use attn_garden::layouttree::{TILE_KIND_MODULE, tile_leaves};
 use attn_garden::profiles::{PANE_KIND_CHAT, Profile, desktop_label};
 use attn_modules::catalog::Effect;
@@ -158,9 +157,6 @@ impl BuiltInMethod {
 #[methods]
 impl Daemon {
     pub(super) async fn tiles_profile(&self, caller: &Caller) -> Result<Profile, HandlerError> {
-        if !self.on(&MODULES_ENABLED) {
-            return Err(MODULES_ENABLED.refusal().into());
-        }
         let named = ProfileRef::new(&caller.profile);
         let resolved = self.resolve_garden_profile(&caller.session, &named, "");
         Ok(resolved.await?)

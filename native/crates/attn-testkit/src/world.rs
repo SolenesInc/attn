@@ -1387,8 +1387,8 @@ impl World {
         serde_json::from_value(found["rect"].clone()).unwrap_or_else(|e| panic!("{key}: {e}"))
     }
 
-    /// Leaves home for the current desktop the way a person does, by its sidebar row, then takes
-    /// the pointer out of the window and lets the row's hover fade out: the app opens on home.
+    /// Presses the current desktop's sidebar row the way a person does, which leaves no tile with
+    /// the keyboard, then takes the pointer out of the window and lets the row's hover fade out.
     pub fn open_desktop(&mut self) {
         let desktop = {
             let profiles = &self.runtime.state.facts.profiles;

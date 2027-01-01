@@ -71,7 +71,6 @@ pub(super) fn crowded() -> InitialStateMessage {
 
 fn started(mut message: InitialStateMessage, module: Option<ModuleSourceEvent>, at: At) -> World {
     let settings = message.settings.get_or_insert_default();
-    settings.insert("modules_enabled".into(), "true".into());
     if let Some(module) = &module {
         let sidebar = (module.screens.iter())
             .find(|screen| screen.place == attn_protocol::ModulePlace::Sidebar);
@@ -590,7 +589,6 @@ fn step_of(world: &World, screen: &str) -> u32 {
 /// Has the home hold `bar` among its settings, in place of what an earlier call set.
 fn set(world: &mut World, bar: &[(&str, &str)]) {
     let on = [
-        ("modules_enabled", "true"),
         ("queue_mode_enabled", "true"),
         ("sidebar.screen", "bar/list"),
     ];

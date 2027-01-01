@@ -57,7 +57,6 @@ func TestAFileOpensInTheTileThatFileOpenersNames(t *testing.T) {
 	placeSessions(t, w, app, cli, "s1")
 	folder := t.TempDir()
 	script := writeWords(t, filepath.Join(folder, "setup.sh"))
-	setSetting(t, app, "modules_enabled", "true")
 	for _, refused := range []string{`["csv"]`, `{"CSV":"notebook"}`, `{"exe":"system"}`, `{"exe":"notebook"}`, `{"csv":"browser"}`, `{"csv":"grid"}`} {
 		if result := trySetSetting(app, "file_openers", refused); protocol.Deref(result.Success) {
 			t.Errorf("file_openers took %s", refused)
@@ -66,8 +65,4 @@ func TestAFileOpensInTheTileThatFileOpenersNames(t *testing.T) {
 
 	setSetting(t, app, "file_openers", `{"sh":"notebook"}`)
 	assertTile(t, w, cli, script, "notebook", map[string]any{"root": folder, "path": "setup.sh"})
-	setSetting(t, app, "modules_enabled", "false")
-	if tile, docked := openedTile(t, w, cli, script); !docked || tile.TileKind != "markdown" {
-		t.Errorf("with modules_enabled off, open docked %q, want a markdown tile", tile.TileKind)
-	}
 }

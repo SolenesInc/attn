@@ -3,8 +3,7 @@ use std::sync::{Arc, Mutex};
 
 use attn_app::Action;
 use attn_protocol::{
-    InitialStateMessage, ModuleScreen, ModuleSourceEvent, Profile,
-    ProfileArrangementChangedMessage, ProfileID,
+    ModuleScreen, ModuleSourceEvent, Profile, ProfileArrangementChangedMessage, ProfileID,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Node, Target, World, message};
@@ -86,12 +85,6 @@ fn the_pages_module() -> ModuleSourceEvent {
     }
 }
 
-fn with_modules(mut message: InitialStateMessage) -> InitialStateMessage {
-    let settings = message.settings.get_or_insert_with(BTreeMap::new);
-    settings.insert("modules_enabled".into(), "true".into());
-    message
-}
-
 fn index_tile() -> Value {
     let named = json!({"module": "pages", "screen": "index"});
     json!({"type": "tile", "tile_id": "index-tile", "tile_kind": "module", "tile_params": named.to_string()})
@@ -138,7 +131,7 @@ fn arrangement(desktop: &attn_protocol::Desktop, leaves: &[Value]) -> Value {
 #[test]
 fn a_screen_opens_a_screen_for_a_subject_in_a_tile_of_its_own_and_goes_back_to_it_for_the_same_subject()
  {
-    let mut initial = with_modules(one_desktop(vec![session("a1", "working")]));
+    let mut initial = one_desktop(vec![session("a1", "working")]);
     let first = (initial.desktops.as_mut().and_then(|d| d.first_mut())).expect("one desktop");
     first.tree_json = row([pane("p0"), index_tile()]).to_string();
     let desktop = first.clone();
@@ -214,7 +207,7 @@ fn a_screen_opens_a_screen_for_a_subject_in_a_tile_of_its_own_and_goes_back_to_i
 }
 
 fn page_beside_an_agent() -> World {
-    let mut message = with_modules(one_desktop(vec![session("a1", "working")]));
+    let mut message = one_desktop(vec![session("a1", "working")]);
     let desktop = (message.desktops.as_mut().and_then(|d| d.first_mut())).expect("one desktop");
     let named = json!({"module": "pages", "screen": "page", "subject": {"item": "a"}});
     let tile = json!({"type": "tile", "tile_id": "module-tile", "tile_kind": "module",

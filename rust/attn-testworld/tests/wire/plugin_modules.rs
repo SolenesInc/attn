@@ -1,9 +1,8 @@
 use attn_protocol::{
     InstallPluginMessage, ModuleDataChangeResult, ModuleDataChangedEvent, ModuleDataResult,
     ModuleForkResult, ModuleInstallResult, ModuleListResult, ModuleProgramsEvent,
-    ModuleProgramsResult, ModuleRemovedEvent, ModuleSourceEvent, ModuleSourcesEvent,
-    ModuleUndoResult, PluginActionResultMessage, PluginsUpdatedMessage, ReloadPluginMessage,
-    SetPluginEnabledMessage,
+    ModuleProgramsResult, ModuleRemovedEvent, ModuleSourceEvent, ModuleUndoResult,
+    PluginActionResultMessage, PluginsUpdatedMessage, ReloadPluginMessage, SetPluginEnabledMessage,
 };
 use attn_testworld::{App, Client, World, can_be_run};
 use serde_json::{Value, json};
@@ -71,13 +70,6 @@ fn a_plugins_module_program_waits_for_a_start_and_stops_when_the_plugin_changes_
     await_program(&app, "changed");
 
     start_adapter(&app, &cli, "v2");
-    turn_modules_off(&app, || ended.held().release());
-
-    app.set("modules_enabled", "true");
-    app.await_event("module_sources", |event: &ModuleSourcesEvent| {
-        event.modules.iter().any(|module| module.module == MODULE)
-    });
-    await_program(&app, "started");
     app.send(&disable());
     ended.held().release();
     await_done(&app, "disable");
@@ -89,10 +81,12 @@ fn a_plugin_disabled_while_its_modules_program_starts_leaves_no_program_running(
     let (app, cli) = (w.app(), w.client());
     link_feed_plugin(&w, &app);
     start_adapter(&app, &cli, "v1");
-    turn_modules_off(&app, || {});
+    drop(app);
+    w.stop();
 
     let starting = w.pause_at("module-programs-starting");
-    app.set("modules_enabled", "true");
+    w.start();
+    let app = w.app();
     let start = starting.held();
     let ended = w.pause_at("module-program-ended");
     let awaits_turn = w.pause_at("module-awaits-turn");
@@ -105,7 +99,6 @@ fn a_plugin_disabled_while_its_modules_program_starts_leaves_no_program_running(
 
 /// Links a plugin whose module has a program that puts its version.
 fn link_feed_plugin(w: &World, app: &App) {
-    app.set("modules_enabled", "true");
     let files = [
         ("attn-plugin.toml", PLUGIN_MANIFEST),
         ("feed/module.toml", MODULE_MANIFEST),
@@ -138,17 +131,6 @@ fn start_adapter(app: &App, cli: &Client, version: &str) {
     });
 }
 
-/// Turns modules off, which stops the program, and leaves no earlier news of the program unread.
-fn turn_modules_off(app: &App, while_it_stops: impl FnOnce()) {
-    app.set("modules_enabled", "false");
-    while_it_stops();
-    app.await_event("module_sources", |event: &ModuleSourcesEvent| {
-        event.modules.is_empty()
-    });
-    app.take_events::<ModuleProgramsEvent>(PROGRAMS);
-    app.take_events::<ModuleSourcesEvent>("module_sources");
-}
-
 fn await_program(app: &App, state: &str) {
     app.await_event(PROGRAMS, |event: &ModuleProgramsEvent| {
         event.module == MODULE
@@ -177,7 +159,6 @@ fn await_done(app: &App, action: &str) {
 fn declarative_plugin_manages_modules_overrides_and_gating() {
     let mut w = World::new(&[]);
     let (app, cli) = (w.app(), w.client());
-    app.set("modules_enabled", "true");
 
     let manifest_v1 = r#"name = "acme-status"
 title = "Acme Status v1"
@@ -362,9 +343,4 @@ path = "modules/acme-status"
         json!({"module": "acme-status", "path": ["notes", "banner"]}),
     );
     assert_eq!(after_disable.value, None);
-
-    app.set("modules_enabled", "false");
-    app.await_event("module_sources", |event: &ModuleSourcesEvent| {
-        event.modules.is_empty()
-    });
 }

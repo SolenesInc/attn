@@ -103,7 +103,6 @@ pub(super) fn the_bots_module() -> ModuleSourceEvent {
 
 pub(super) fn with_bots(mut state: InitialStateMessage, bots_on: bool) -> InitialStateMessage {
     let settings = state.settings.get_or_insert_with(BTreeMap::new);
-    settings.insert("modules_enabled".into(), "true".into());
     settings.insert("chat_agents_enabled".into(), "true".into());
     settings.insert("bots_enabled".into(), bots_on.to_string());
     state
@@ -261,7 +260,6 @@ fn bots_section_shows_only_while_bots_enabled_is_on() {
 
     world.daemon.emit(SettingsUpdatedMessage {
         settings: Some(BTreeMap::from([
-            ("modules_enabled".into(), "true".into()),
             ("chat_agents_enabled".into(), "true".into()),
             ("bots_enabled".into(), "true".into()),
         ])),
@@ -366,7 +364,6 @@ fn bot_sessions_are_queued_and_closable_while_bots_enabled_is_off() {
 
     world.daemon.emit(SettingsUpdatedMessage {
         settings: Some(BTreeMap::from([
-            ("modules_enabled".into(), "true".into()),
             ("chat_agents_enabled".into(), "true".into()),
             ("bots_enabled".into(), "false".into()),
             ("queue_mode_enabled".into(), "false".into()),
@@ -1597,7 +1594,6 @@ fn a_routine_chat_and_a_bots_worker_are_in_no_list_and_the_bots_row_opens_the_bo
 
     world.daemon.emit(SettingsUpdatedMessage {
         settings: Some(BTreeMap::from([
-            ("modules_enabled".into(), "true".into()),
             ("chat_agents_enabled".into(), "true".into()),
             ("bots_enabled".into(), "true".into()),
             ("queue_mode_enabled".into(), "false".into()),

@@ -88,7 +88,6 @@ func TestAScreenHearsAProgramStartStopAndCrashButNothingAsATimedOneRuns(t *testi
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "modules_enabled", "true")
 	folder, ctl := newFeedFolder(t, w, cli)
 	writeModuleFiles(t, folder, map[string]string{"module.toml": feedManifest + pollProgram, "poll": pollScript})
 	armings := w.clock.Armings()

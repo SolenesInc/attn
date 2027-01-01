@@ -4,7 +4,6 @@ groups:
     usage: "<command>"
     summary: "open, read, check, press, and close session surfaces"
     map:
-      setting: modules_enabled
       lead: "When the user wants items one by one, a form, a table, media or live status, show a surface (`surface_guide()`)."
       rows:
         - {need: "Show or read a surface", tools: [surface_open, surface_read], cli_extra: [surface guide, surface shot]}
@@ -50,7 +49,6 @@ commands:
     errors:
       - {code: not_found, fix: "Check the file path or surface id."}
       - {code: bad_value, fix: "Fix the JSON or frame syntax in the input."}
-      - {code: refused, fix: "Check the message; turn on modules_enabled if surfaces are off."}
 
   - name: surface ls
     summary: list live session surfaces in this profile

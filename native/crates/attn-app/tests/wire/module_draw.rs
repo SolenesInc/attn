@@ -864,11 +864,35 @@ fn a_page_that_was_moved_is_saved_whole_while_the_board_is_out_of_sight() {
         page.as_object().unwrap().keys().filter(still).count()
     };
     (board.world).gesture_in_motion(|app| app.release((x + 60.0, y + 30.0)));
+    let mut d1 = (super::queue::one_desktop(vec![super::sidebar::session("a1", "working")])
+        .desktops
+        .unwrap())
+    .remove(0);
+    let tile = json!({
+        "type": "tile",
+        "tile_id": "module-tile",
+        "tile_kind": "module",
+        "tile_params": json!({"module": "draw", "screen": "board"}).to_string(),
+    });
+    d1.tree_json = attn_testkit::tree::row([attn_testkit::tree::pane("p0"), tile]).to_string();
+    d1.active_pane_id = "p0".into();
     (board.world).gesture_in_motion(|app| {
         app.update(|state, tx| {
             attn_app::dispatch(state, attn_app::Action::SessionGoToDashboard, tx);
         });
     });
+    board
+        .world
+        .deliver_one_frame(attn_protocol::ProfileArrangementChangedMessage {
+            profile: attn_protocol::Profile {
+                id: ProfileID::new("work"),
+                name: "Work".into(),
+                current_desktop_id: "work/home".into(),
+                ..attn_protocol::Profile::default()
+            },
+            desktops: vec![super::queue::home_desktop(), d1],
+            ..attn_protocol::ProfileArrangementChangedMessage::new()
+        });
     let body = Target::key("module.module-tile.body");
     assert!(
         board.world.screen().bounds(body).is_none(),

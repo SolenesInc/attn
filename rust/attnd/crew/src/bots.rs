@@ -3,7 +3,7 @@ use std::sync::Arc;
 use attn_documents::bot;
 use attn_documents::bot::{Bot, FOLDERS_DIR, INSTRUCTIONS, Version, unread_change};
 use attn_foundation::command::{HandlerError, refuse};
-use attn_foundation::setting::{BOTS_ENABLED, CHAT_AGENTS_ENABLED, MODULES_ENABLED, parse_bool};
+use attn_foundation::setting::{BOTS_ENABLED, CHAT_AGENTS_ENABLED, parse_bool};
 use attn_harness::chatlog::{Data, End};
 use attn_harness::harness::BotTold;
 use attn_protocol::{
@@ -91,7 +91,7 @@ fn name_refusal(err: HandlerError) -> HandlerError {
 impl Daemon {
     /// Why bots are off: one of the settings that they need is.
     pub(super) fn bots_refusal(&self) -> Result<(), HandlerError> {
-        let needed = [&BOTS_ENABLED, &CHAT_AGENTS_ENABLED, &MODULES_ENABLED];
+        let needed = [&BOTS_ENABLED, &CHAT_AGENTS_ENABLED];
         let off = needed
             .iter()
             .find(|setting| !parse_bool(&self.setting(setting)));

@@ -9,22 +9,7 @@ use crate::profiles::{
     Arranging, checked_edit, load_desktop, new_split_id, order_desktops, profile_desktops, refused,
 };
 use crate::sql::Sql;
-use crate::store::{Shared, Store};
-
-pub(crate) const HOME_UNLISTED: &str = "Home is a desktop only while modules_enabled is on";
-
-impl Shared {
-    pub(crate) fn listed_desktops(&self, desktops: Vec<Desktop>) -> Vec<Desktop> {
-        match self.profiles.home_listed() {
-            true => desktops,
-            false => ordinary_desktops(desktops),
-        }
-    }
-
-    pub(crate) fn unlisted_home(&self, desktop: &Desktop) -> bool {
-        desktop.kind == DESKTOP_KIND_HOME && !self.profiles.home_listed()
-    }
-}
+use crate::store::Store;
 
 pub(crate) fn ordinary_desktops(mut desktops: Vec<Desktop>) -> Vec<Desktop> {
     desktops.retain(|desktop| desktop.kind != DESKTOP_KIND_HOME);
@@ -70,12 +55,7 @@ fn home_of(at: &Arranging, profile_id: &str) -> Result<Desktop> {
 }
 
 impl Store {
-    /// Says whether a Home is one of its profile's desktops. It is none until this is called.
-    pub fn list_home_desktop(&self, listed: bool) {
-        self.0.profiles.list_home(listed);
-    }
-
-    /// The profile's Home, listed or not.
+    /// The profile's Home desktop.
     pub(crate) async fn home_desktop(&self, profile_id: &str) -> Result<Desktop> {
         let profile_id = profile_id.to_string();
         let read = move |at: &Arranging| home_of(at, &profile_id);
@@ -87,15 +67,11 @@ impl Store {
         let profile_id = profile_id.to_string();
         let reset = move |at: &Arranging| {
             let home = home_of(at, &profile_id)?;
-            if at.store.unlisted_home(&home) {
-                return Err(refused(ProfileErrorCode::Invalid, HOME_UNLISTED));
-            }
             checked_edit(at, &home.id, |desktop| {
                 let tree = profiles::reset_home_tree(&desktop.tree, new_split_id);
                 Ok(Desktop { tree, ..desktop })
             })?;
-            let desktops = profile_desktops(at.tx, &profile_id)?;
-            let desktops = at.store.listed_desktops(desktops).into_iter();
+            let desktops = profile_desktops(at.tx, &profile_id)?.into_iter();
             let others = desktops.map(|desktop| desktop.id);
             let others = others.filter(|id| *id != home.id);
             let order: Vec<String> = std::iter::once(home.id.clone()).chain(others).collect();

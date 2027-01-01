@@ -7,7 +7,8 @@ use attn_testkit::{Daemon, Target, World};
 
 use super::super::palette::{self, run_command};
 use super::super::queue::{
-    ago, changes, daemon_shows, one_desktop, queue, sent_ids, tile_close_succeeded, turn,
+    ago, changes, daemon_shows, home_desktop, one_desktop, queue, sent_ids, tile_close_succeeded,
+    turn, with_home_switching,
 };
 use super::super::sidebar::{chord, session};
 use super::{click, has};
@@ -182,9 +183,12 @@ fn the_waiting_pill_key_palette_and_bar_follow_the_flat_order_across_automations
         ..run_of("zulu", 3, "Zulu", true)
     };
     let sessions = [&alpha, &beta, &zulu];
-    let mut world = World::start(palette::daemon(
+    let mut world = World::start(crate::wire::queue::with_home_switching(
+        palette::daemon(
+            queue(one_desktop(vec![alpha.clone(), beta.clone(), zulu.clone()])),
+            vec![],
+        ),
         queue(one_desktop(vec![alpha.clone(), beta.clone(), zulu.clone()])),
-        vec![],
     ));
 
     let [zulu_y, beta_y, alpha_y] =
@@ -279,7 +283,10 @@ fn settling_the_automations_queue_walks_it_then_the_queue_then_home() {
         delegated("second", "first", Some(30)),
     ];
     let all: Vec<&Session> = sessions.iter().collect();
-    let mut world = World::start(Daemon::scripted().state(queue(one_desktop(sessions.clone()))));
+    let mut world = World::start(with_home_switching(
+        Daemon::scripted(),
+        queue(one_desktop(sessions.clone())),
+    ));
     let settle = |world: &mut World| world.gesture(|app| app.key(chord(Action::SessionSettle)));
 
     next_run(&mut world);
@@ -342,12 +349,15 @@ fn closing_an_automations_queue_agent_walks_that_queue_then_the_queue_then_home(
         delegated("second", "first", Some(30)),
     );
     let (idle, last) = (session("idle", "working"), run("last", "r3", Some(10)));
-    let mut world = World::start(Daemon::scripted().state(queue(one_desktop(vec![
-        agent.clone(),
-        first.clone(),
-        second.clone(),
-        idle.clone(),
-    ]))));
+    let mut world = World::start(with_home_switching(
+        Daemon::scripted(),
+        queue(one_desktop(vec![
+            agent.clone(),
+            first.clone(),
+            second.clone(),
+            idle.clone(),
+        ])),
+    ));
     let close = |world: &mut World, leaving: &Session, left: &[&Session]| {
         daemon_shows(world, &[&[leaving][..], left].concat(), leaving.id.as_str());
         world.gesture(|app| app.key(chord(Action::SessionClose)));
@@ -407,8 +417,10 @@ fn closing_one_of_two_tiles_of_a_waiting_run_stays_on_its_desktop() {
     let mut second = pane("d1", "second", "shared");
     second.runtime_id = attn_protocol::TerminalID::new("term-two");
     let review = desktop("d1", "a", "Review", vec![first, second.clone()]);
-    let mut world =
-        World::start(Daemon::scripted().state(queue(state(vec![shared.clone()], vec![review]))));
+    let mut world = World::start(with_home_switching(
+        Daemon::scripted(),
+        queue(state(vec![shared.clone()], vec![review])),
+    ));
     next_run(&mut world);
     world.gesture(|app| app.key(chord(Action::SessionClose)));
     let closes = world.daemon.sent_of("desktop_close_tile");
@@ -421,7 +433,7 @@ fn closing_one_of_two_tiles_of_a_waiting_run_stays_on_its_desktop() {
             current_desktop_id: "d1".into(),
             ..Profile::default()
         },
-        desktops: vec![desktop("d1", "a", "Review", vec![second])],
+        desktops: vec![home_desktop(), desktop("d1", "a", "Review", vec![second])],
         ..ProfileArrangementChangedMessage::new()
     });
     tile_close_succeeded(&mut world, None);
@@ -445,7 +457,7 @@ fn closing_one_of_two_tiles_of_a_waiting_run_stays_on_its_desktop() {
             current_desktop_id: "d1".into(),
             ..Profile::default()
         },
-        desktops: vec![desktop("d1", "a", "Review", vec![])],
+        desktops: vec![home_desktop(), desktop("d1", "a", "Review", vec![])],
         ..ProfileArrangementChangedMessage::new()
     });
     tile_close_succeeded(&mut world, Some("shared"));

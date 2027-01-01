@@ -10,7 +10,6 @@ use rune::{Key, KeyEvent, Mods, Tx};
 use crate::State;
 use crate::markdown::Shows;
 use crate::scripts;
-use crate::shell::View;
 use crate::tile_kinds::TileKind;
 use crate::visibility::SurfaceVisibility;
 
@@ -267,11 +266,7 @@ fn sight(state: &State, place: &TileKey, tx: &Tx) -> Result<Target, attn_protoco
     let vis = SurfaceVisibility::of(state, tx);
     let shown = (vis.desktop(&state.facts)).filter(|desktop| desktop.id == place.desktop);
     let Some(desktop) = shown else {
-        return Err(if behind_home(state, place) {
-            attn_protocol::TileRefusal::Covered
-        } else {
-            attn_protocol::TileRefusal::OtherDesktop
-        });
+        return Err(attn_protocol::TileRefusal::OtherDesktop);
     };
     if !vis.window_visible {
         return Err(attn_protocol::TileRefusal::WindowHidden);
@@ -305,13 +300,6 @@ fn sight(state: &State, place: &TileKey, tx: &Tx) -> Result<Target, attn_protoco
         kind: target,
         unseen,
     })
-}
-
-/// Whether the window shows Home in the place of the tile's desktop.
-fn behind_home(state: &State, place: &TileKey) -> bool {
-    state.window.tile.is_none()
-        && state.window.view == View::Home
-        && (state.facts.current_desktop()).is_some_and(|desktop| desktop.id == place.desktop)
 }
 
 fn is_chat(desktop: &Desktop, tile: &str) -> bool {

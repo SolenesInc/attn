@@ -29,7 +29,7 @@ pub fn a_bot_and_its_routine(w: &World, app: &App, cli: &Client) -> [String; 2] 
 }
 
 pub fn a_bot_and_its_routine_on(w: &World, app: &App, cli: &Client, harness: &str) -> [String; 2] {
-    for setting in ["chat_agents_enabled", "modules_enabled", "bots_enabled"] {
+    for setting in ["chat_agents_enabled", "bots_enabled"] {
         app.set(setting, "true");
     }
     app.set("new_chat_harness", harness);

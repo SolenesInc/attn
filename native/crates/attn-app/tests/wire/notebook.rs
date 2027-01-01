@@ -819,16 +819,13 @@ fn an_editor_tile_docks_beside_the_agent_on_its_folder_unless_that_is_the_notebo
 }
 
 #[test]
-fn an_editor_tile_opened_from_home_is_shown_and_types_into_its_finder_when_the_arrangement_comes_first()
- {
+fn an_editor_tile_opened_is_shown_and_types_into_its_finder_when_the_arrangement_comes_first() {
     let disk = Disk::default();
     let mut world = start_with(&disk, Some(row(vec![pane("a")])));
     world.daemon.on(
         "desktop_show_leaf",
         |_| json!({ "event": "profile_action_result", "success": true }),
     );
-    world.gesture(|d| d.click(Target::key("sidebar.home")));
-    assert!(world.screen().find(Target::key("home")).is_some());
     world
         .daemon
         .answer_in_turn("desktop_dock_tile", [Answer::Hold]);
@@ -850,7 +847,6 @@ fn an_editor_tile_opened_from_home_is_shown_and_types_into_its_finder_when_the_a
     let shown = world.daemon.sent_of("desktop_show_leaf").pop().unwrap();
     assert_eq!(shown["desktop_id"], dock["desktop_id"]);
     assert_eq!(shown["leaf_id"], dock["tile_id"]);
-    assert!(world.screen().find(Target::key("home")).is_none());
     assert_eq!(
         world.screen().focused().and_then(|n| n.key).as_deref(),
         Some("notebook.finder.field")

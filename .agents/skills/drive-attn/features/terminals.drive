@@ -434,10 +434,10 @@ drive "Known ids in a terminal are marked, show a card, and open what they name,
   is "$T.agent-card" focused
   key escape
   hides "$T.agent-card"
-  hover sidebar.home
+  hover sidebar.overview
   on_words hover "$GONE"
   holds "$T.agent-card.picked.state" closed
-  hover sidebar.home
+  hover sidebar.overview
   hides "$T.agent-card"
   on_words hover "not ag-"
   hides "$T.agent-card"
@@ -612,7 +612,7 @@ drive "A terminal that is off screen keeps running, and shows its latest screen 
   press "$T"
   enters "$W/lines 3; until [ -e $W/go ]; do sleep 0.1; done; $W/adds 5 5"
   row line-3
-  press sidebar.home
+  key session.goToDashboard
   hides "$T"
   touch "$W/go"
   sees "$S" native-10

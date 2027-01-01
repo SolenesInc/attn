@@ -5,7 +5,7 @@ use std::time::SystemTime;
 
 use attn_foundation::command::{CODE_NO_TARGET, Caller, HandlerError, OpenArgs, Then, refuse};
 use attn_foundation::filetypes;
-use attn_foundation::setting::{MODULES_ENABLED, OPEN_SENT_FILES_ENABLED};
+use attn_foundation::setting::OPEN_SENT_FILES_ENABLED;
 use attn_foundation::who::Party;
 use attn_garden::layouttree;
 use attn_garden::layouttree::{Node, TILE_KIND_MARKDOWN, TILE_KIND_NOTEBOOK, TILE_KIND_SEED};
@@ -488,16 +488,14 @@ impl Daemon {
         let (path, found) = self.caller_path(&ctx, &caller, asked).await?;
         let host = self.origin_host(&ctx);
         let now = self.clock.wall();
-        if self.on(&MODULES_ENABLED) {
-            let (session, profile) = (&caller.session, &caller.profile);
-            let opening = self.open_in_chosen_tile(&ctx, &host, &path, session, profile);
-            if opening.await.map_err(|err| format!("open: {err}"))? {
-                self.record_shown_file(session, &host, &path, now).await;
-                return Then::answer(&OpenResult {
-                    opened: filepath::clean(&path),
-                    problems: None,
-                });
-            }
+        let (session, profile) = (&caller.session, &caller.profile);
+        let opening = self.open_in_chosen_tile(&ctx, &host, &path, session, profile);
+        if opening.await.map_err(|err| format!("open: {err}"))? {
+            self.record_shown_file(session, &host, &path, now).await;
+            return Then::answer(&OpenResult {
+                opened: filepath::clean(&path),
+                problems: None,
+            });
         }
         let opening =
             self.open_markdown_tile(&host, &path, &caller.session, false, &caller.profile);

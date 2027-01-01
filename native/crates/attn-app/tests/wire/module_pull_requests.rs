@@ -1,11 +1,14 @@
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use attn_protocol::{
-    Desktop, HarnessCatalogMessage, InitialStateMessage, ModuleScreen, ModuleSourceEvent, PR,
-    PRsUpdatedMessage, Profile, ProfileID, TilePoint, TileRequestMessage,
+    AuthorsUpdatedMessage, Desktop, FetchPRDetailsResultMessage, HarnessCatalogMessage,
+    InitialStateMessage, ModuleScreen, ModuleSourceEvent, PR, PRsUpdatedMessage, Profile,
+    ProfileID, ReposUpdatedMessage, SpawnResultMessage, TilePoint, TileRequestMessage,
 };
 use attn_testkit::tree::{below, pane, row};
-use attn_testkit::{Daemon, Target, World};
+use attn_testkit::{Daemon, Target, World, message};
+use rune::{Key, KeyEvent, Mods};
 use serde_json::json;
 
 use super::queue::one_desktop;
@@ -49,10 +52,16 @@ fn pr(id: &str, repo: &str, number: i64, title: &str, author: &str, role: &str) 
     }
 }
 
-fn open_prs(prs: Vec<PR>) -> World {
+fn open_prs_with_settings(prs: Vec<PR>, settings: &[(&str, &str)]) -> World {
     let mut state = one_desktop(vec![session("a1", "working")]);
-    let settings = state.settings.get_or_insert_with(BTreeMap::new);
-    settings.insert("modules_enabled".into(), "true".into());
+    if !settings.is_empty() {
+        state.settings = Some(
+            settings
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                .collect(),
+        );
+    }
     state.prs = Some(prs);
     let desktop = &mut state.desktops.as_mut().expect("desktops")[0];
     let tile = json!({
@@ -73,6 +82,10 @@ fn open_prs(prs: Vec<PR>) -> World {
     world.daemon.emit(pull_requests_module());
     world.settle();
     world
+}
+
+fn open_prs(prs: Vec<PR>) -> World {
+    open_prs_with_settings(prs, &[])
 }
 
 fn press_key(world: &mut World, key: &str) {
@@ -166,6 +179,53 @@ fn the_pull_requests_module_renders_sections_folding_and_keeps_the_views_keys_an
         vec!["pr-mine"],
         "Enter on Yours PR should mark it visited"
     );
+    assert_eq!(
+        world.opened_links(),
+        vec!["https://github.com/acme/web/pull/42"],
+        "Enter on PR should open its GitHub URL"
+    );
+    let mut visited_mine = pr(
+        "pr-mine",
+        "acme/web",
+        42,
+        "Ship home modules",
+        "me",
+        "author",
+    );
+    visited_mine.has_new_changes = false;
+    visited_mine.approved_by_me = true;
+    visited_mine.merge_queue_state = Some("MERGEABLE".into());
+    visited_mine.merge_queue_position = Some(2);
+    visited_mine.ci_status = Some("success".into());
+    visited_mine.reason = "ci_failed".into();
+    world.daemon.emit(PRsUpdatedMessage {
+        prs: Some(vec![
+            visited_mine,
+            pr(
+                "pr-rev-1",
+                "acme/api",
+                7,
+                "Add health endpoint",
+                "alice",
+                "reviewer",
+            ),
+            pr(
+                "pr-rev-2",
+                "acme/api",
+                8,
+                "Bump deps",
+                "dependabot[bot]",
+                "reviewer",
+            ),
+        ]),
+        ..PRsUpdatedMessage::new()
+    });
+    world.settle();
+    let after_visit = super::drawn_words(&world, "tile.tile-prs").unwrap_or_default();
+    assert!(
+        !after_visit.contains("Updated"),
+        "clearing has_new_changes should hide Updated tag: {after_visit}"
+    );
 
     press_key(&mut world, "a");
     assert_eq!(
@@ -192,18 +252,33 @@ fn the_pull_requests_module_renders_sections_folding_and_keeps_the_views_keys_an
             .is_some(),
         "key 'm' should open the Merge confirmation dialog"
     );
+    world.gesture(|app| app.click(Target::key("home.prs.merge.cancel")));
+    world.settle();
+    assert!(world.daemon.sent_of("merge_pr").is_empty());
+    assert!(
+        world
+            .screen()
+            .find(Target::key("home.prs.merge.confirm"))
+            .is_none()
+    );
+
+    press_key(&mut world, "m");
+    press_key(&mut world, "escape");
+    assert!(world.daemon.sent_of("merge_pr").is_empty());
+    assert!(
+        world
+            .screen()
+            .find(Target::key("home.prs.merge.confirm"))
+            .is_none()
+    );
+
+    press_key(&mut world, "m");
     world.gesture(|app| app.click(Target::key("home.prs.merge.confirm")));
     world.settle();
-    assert_eq!(
-        world
-            .daemon
-            .sent_of("merge_pr")
-            .into_iter()
-            .map(|r| r["id"].as_str().unwrap_or("").to_owned())
-            .collect::<Vec<_>>(),
-        vec!["pr-mine"],
-        "confirming Merge dialog should send merge_pr"
-    );
+    let merges = world.daemon.sent_of("merge_pr");
+    assert_eq!(merges.len(), 1);
+    assert_eq!(merges[0]["id"], "pr-mine");
+    assert_eq!(merges[0]["method"], "squash");
 
     press_key(&mut world, "h");
     assert!(
@@ -266,6 +341,36 @@ fn the_pull_requests_module_renders_sections_folding_and_keeps_the_views_keys_an
         "key 't' on PR row should send mute_author"
     );
 
+    world.daemon.emit(AuthorsUpdatedMessage {
+        authors: Some(vec![attn_protocol::AuthorState {
+            author: "alice".into(),
+            muted: true,
+        }]),
+        ..AuthorsUpdatedMessage::new()
+    });
+    world.settle();
+    let after_author_mute = super::drawn_words(&world, "tile.tile-prs").unwrap_or_default();
+    assert!(
+        !after_author_mute.contains("Add health endpoint")
+            && after_author_mute.contains("Bump deps"),
+        "muting author should filter only that author's PRs: {after_author_mute}"
+    );
+
+    world.daemon.emit(ReposUpdatedMessage {
+        repos: Some(vec![attn_protocol::RepoState {
+            repo: "acme/api".into(),
+            muted: true,
+            ..attn_protocol::RepoState::default()
+        }]),
+        ..ReposUpdatedMessage::new()
+    });
+    world.settle();
+    let after_repo_mute = super::drawn_words(&world, "tile.tile-prs").unwrap_or_default();
+    assert!(
+        !after_repo_mute.contains("Bump deps"),
+        "muting repo should filter its PRs: {after_repo_mute}"
+    );
+
     world.daemon.emit(PRsUpdatedMessage {
         prs: Some(vec![]),
         ..PRsUpdatedMessage::new()
@@ -319,10 +424,6 @@ fn home_keeps_its_own_tiles_in_the_window_and_lets_a_docked_sessions_module_pop_
             ..Profile::default()
         }]),
         desktops: Some(vec![home]),
-        settings: Some(BTreeMap::from([(
-            "modules_enabled".to_owned(),
-            "true".to_owned(),
-        )])),
         ..InitialStateMessage::new()
     });
     let mut world = World::start_sized(daemon, (2400.0, 900.0));
@@ -335,7 +436,7 @@ fn home_keeps_its_own_tiles_in_the_window_and_lets_a_docked_sessions_module_pop_
     ] {
         assert!(
             world.screen().find(Target::key(id)).is_some(),
-            "Home desktop should draw {id} while modules_enabled is on"
+            "Home desktop should draw {id}"
         );
         assert!(
             world
@@ -641,8 +742,6 @@ return {
 }
 "#;
     let mut state = one_desktop(vec![session("a1", "working")]);
-    let settings = state.settings.get_or_insert_with(BTreeMap::new);
-    settings.insert("modules_enabled".into(), "true".into());
     state.prs = Some(vec![ent]);
     let desktop = &mut state.desktops.as_mut().expect("desktops")[0];
     let tile = json!({
@@ -794,4 +893,342 @@ fn an_agents_button_or_key_approves_as_the_persons_and_an_edited_copy_asks_the_p
             assert_eq!(sent, approved, "{copy} {way}");
         }
     }
+}
+
+fn branch_fetched(request: &attn_testkit::Request) -> serde_json::Value {
+    message(FetchPRDetailsResultMessage {
+        success: true,
+        prs: Some(vec![PR {
+            head_branch: Some("feature".into()),
+            ..pr(
+                request["id"].as_str().unwrap(),
+                "victorarias/attn",
+                10,
+                "review this",
+                "someone",
+                "reviewer",
+            )
+        }]),
+        ..FetchPRDetailsResultMessage::new()
+    })
+}
+
+fn press_raw(world: &mut World, key: Key) {
+    world.gesture(|app| {
+        app.key(KeyEvent {
+            key,
+            mods: Mods::default(),
+        });
+    });
+    world.settle();
+}
+
+#[test]
+fn a_new_worktree_session_with_no_harness_picked_yet_asks_which_and_starts_the_one_chosen() {
+    let mut world = open_prs_with_settings(
+        vec![pr(
+            "r1",
+            "victorarias/attn",
+            10,
+            "review this",
+            "someone",
+            "reviewer",
+        )],
+        &[],
+    );
+    world
+        .daemon
+        .on("fetch_pr_details", branch_fetched)
+        .on("spawn_session", |r| {
+            message(SpawnResultMessage {
+                id: attn_protocol::SessionID::new(r["id"].as_str().unwrap()),
+                success: true,
+                ..SpawnResultMessage::new()
+            })
+        });
+    press_key(&mut world, "j");
+    press_key(&mut world, "j");
+    press_key(&mut world, "n");
+    assert!(
+        world
+            .screen()
+            .find(Target::key("harness-menu.claude"))
+            .is_some()
+    );
+    for cmd in ["fetch_pr_details", "spawn_session"] {
+        assert!(world.daemon.sent_of(cmd).is_empty(), "{cmd}");
+    }
+    press_raw(&mut world, Key::Down);
+    press_raw(&mut world, Key::Enter);
+    assert!(
+        world
+            .screen()
+            .find(Target::key("harness-menu.claude"))
+            .is_none(),
+        "harness menu closes after pick"
+    );
+    let saved = world.daemon.sent_of("set_setting");
+    assert!(
+        saved
+            .iter()
+            .any(|m| m["key"] == "new_session_agent" && m["value"] == "codex"),
+        "picking harness saves new_session_agent: {saved:?}"
+    );
+    let spawned = world.daemon.sent_of("spawn_session");
+    assert_eq!(spawned.len(), 1);
+    assert_eq!(spawned[0]["repository"], "github.com/victorarias/attn");
+    assert_eq!(spawned[0]["worktree"]["branch"], "origin/feature");
+    assert_eq!(spawned[0]["agent"], "codex");
+}
+
+#[test]
+fn a_new_worktree_session_from_prs_is_one_launch_naming_the_repository_and_the_prs_branch() {
+    let mut world = open_prs_with_settings(
+        vec![pr(
+            "r1",
+            "victorarias/attn",
+            10,
+            "review this",
+            "someone",
+            "reviewer",
+        )],
+        &[("new_session_agent", "claude")],
+    );
+    world
+        .daemon
+        .on("fetch_pr_details", branch_fetched)
+        .on("spawn_session", |r| {
+            message(SpawnResultMessage {
+                id: attn_protocol::SessionID::new(r["id"].as_str().unwrap()),
+                success: true,
+                ..SpawnResultMessage::new()
+            })
+        });
+    press_key(&mut world, "j");
+    press_key(&mut world, "j");
+    press_key(&mut world, "n");
+    press_key(&mut world, "n");
+    world.advance(Duration::from_millis(600));
+    assert_eq!(world.daemon.sent_of("fetch_pr_details").len(), 2);
+    let spawned = world.daemon.sent_of("spawn_session");
+    assert_eq!(spawned.len(), 2, "each open starts its own launch");
+    assert_ne!(spawned[0]["id"], spawned[1]["id"]);
+    assert_eq!(spawned[0]["repository"], "github.com/victorarias/attn");
+    assert_eq!(spawned[0]["cwd"], "");
+    assert!(spawned[0]["host"].is_null());
+    assert_eq!(
+        spawned[0]["worktree"],
+        json!({"branch": "origin/feature", "existing": true})
+    );
+    assert_eq!(spawned[0]["label"], "attn#10");
+    assert_eq!(spawned[0]["agent"], "claude");
+    assert_eq!(spawned[0]["placement"]["desktop_id"], "d1");
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn a_new_worktree_session_that_cannot_start_says_why_and_can_be_tried_again() {
+    let unknown = pr(
+        "r1",
+        "victorarias/attn",
+        10,
+        "review this",
+        "someone",
+        "reviewer",
+    );
+    let mut world = open_prs_with_settings(
+        vec![PR {
+            head_branch: Some("feature".into()),
+            ..unknown.clone()
+        }],
+        &[("new_session_agent", "claude")],
+    );
+    let notice = |world: &World| {
+        world
+            .screen()
+            .find(Target::key("notice.text"))
+            .and_then(|n| n.name)
+    };
+    world.daemon.on("spawn_session", |r| {
+        message(SpawnResultMessage {
+            id: attn_protocol::SessionID::new(r["id"].as_str().unwrap()),
+            success: false,
+            error: Some("the worktree names no branch".into()),
+            ..SpawnResultMessage::new()
+        })
+    });
+    press_key(&mut world, "j");
+    press_key(&mut world, "j");
+    press_key(&mut world, "n");
+    assert_eq!(
+        notice(&world).as_deref(),
+        Some("the worktree names no branch")
+    );
+
+    world.daemon.emit(PRsUpdatedMessage {
+        prs: Some(vec![unknown.clone()]),
+        ..PRsUpdatedMessage::new()
+    });
+    world.daemon.on("fetch_pr_details", |_| {
+        message(FetchPRDetailsResultMessage {
+            success: false,
+            error: Some("API rate limit exceeded".into()),
+            ..FetchPRDetailsResultMessage::new()
+        })
+    });
+    world.settle();
+    press_key(&mut world, "n");
+    assert!(
+        notice(&world)
+            .is_some_and(|n| n.contains("Failed to fetch PR details. API rate limit exceeded")),
+        "{:?}",
+        notice(&world)
+    );
+
+    world.daemon.on("fetch_pr_details", move |_| {
+        message(FetchPRDetailsResultMessage {
+            success: true,
+            prs: Some(vec![unknown.clone()]),
+            ..FetchPRDetailsResultMessage::new()
+        })
+    });
+    press_key(&mut world, "n");
+    assert!(
+        notice(&world).is_some_and(|n| n.contains("PR branch information not available.")),
+        "{:?}",
+        notice(&world)
+    );
+    assert_eq!(world.daemon.sent_of("spawn_session").len(), 1);
+    world.advance(Duration::from_secs(7));
+    assert_eq!(notice(&world), None);
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn two_pr_worktree_fetches_answered_out_of_order_each_launch_their_own_branch() {
+    let alpha = pr(
+        "r1",
+        "acme/alpha",
+        10,
+        "alpha change",
+        "someone",
+        "reviewer",
+    );
+    let beta = pr("r2", "acme/beta", 20, "beta change", "someone", "reviewer");
+    let mut world = open_prs_with_settings(
+        vec![alpha.clone(), beta.clone()],
+        &[("new_session_agent", "claude")],
+    );
+    world.daemon.on("fetch_pr_details", |_| ());
+    world.daemon.on("spawn_session", |r| {
+        message(SpawnResultMessage {
+            id: attn_protocol::SessionID::new(r["id"].as_str().unwrap()),
+            success: true,
+            ..SpawnResultMessage::new()
+        })
+    });
+    press_key(&mut world, "j");
+    press_key(&mut world, "j");
+    press_key(&mut world, "n");
+    press_key(&mut world, "j");
+    press_key(&mut world, "j");
+    press_key(&mut world, "n");
+    assert_eq!(world.daemon.sent_of("fetch_pr_details").len(), 2);
+
+    let beta_ready = PR {
+        head_branch: Some("beta-fix".into()),
+        ..beta.clone()
+    };
+    world.daemon.emit(FetchPRDetailsResultMessage {
+        success: true,
+        prs: Some(vec![alpha.clone(), beta_ready.clone()]),
+        ..FetchPRDetailsResultMessage::new()
+    });
+    world.settle();
+    let spawned = world.daemon.sent_of("spawn_session");
+    assert_eq!(spawned.len(), 1);
+    assert_eq!(spawned[0]["repository"], "github.com/acme/beta");
+    assert_eq!(spawned[0]["worktree"]["branch"], "origin/beta-fix");
+    assert!(
+        world.screen().find(Target::key("notice.text")).is_none(),
+        "beta response must not raise a failure notice for pending alpha"
+    );
+
+    let alpha_ready = PR {
+        head_branch: Some("alpha-fix".into()),
+        ..alpha
+    };
+    world.daemon.emit(FetchPRDetailsResultMessage {
+        success: true,
+        prs: Some(vec![alpha_ready, beta_ready]),
+        ..FetchPRDetailsResultMessage::new()
+    });
+    world.settle();
+    let spawned = world.daemon.sent_of("spawn_session");
+    assert_eq!(spawned.len(), 2);
+    assert_eq!(spawned[1]["repository"], "github.com/acme/alpha");
+    assert_eq!(spawned[1]["worktree"]["branch"], "origin/alpha-fix");
+}
+
+#[test]
+fn a_row_pressed_with_command_and_shift_opens_the_pull_request_in_a_browser_tile_beside_the_list() {
+    let mine = pr("pr-mine", "acme/web", 42, "Ship it", "me", "author");
+    super::browser::scripted();
+    let mut world = open_prs(vec![mine]);
+    world.gesture(|app| {
+        app.hold(Mods {
+            cmd: true,
+            shift: true,
+            logo: attn_testkit::mac(),
+            ctrl: !attn_testkit::mac(),
+            ..Mods::default()
+        })
+    });
+    world.gesture(|app| app.click(Target::key("tile.tile-prs:pr.pr-mine")));
+    world.gesture(|app| app.hold(Mods::default()));
+    world.settle();
+
+    assert!(world.opened_links().is_empty());
+    let docked = world.daemon.sent_of("desktop_dock_tile");
+    assert_eq!(docked.len(), 1);
+    assert_eq!(docked[0]["tile_kind"], "browser");
+    assert_eq!(
+        docked[0]["tile_params"],
+        "https://github.com/acme/web/pull/42"
+    );
+}
+
+#[test]
+fn a_merged_pull_request_leaves_the_list_at_once_and_a_refused_merge_keeps_its_row() {
+    let rows = || {
+        vec![
+            pr("pr-done", "acme/web", 1, "Merge me", "me", "author"),
+            pr("pr-held", "acme/web", 2, "Blocked", "me", "author"),
+        ]
+    };
+    let mut world = open_prs(rows());
+    world.daemon.on("merge_pr", |r| {
+        let success = r["id"] == "pr-done";
+        json!({
+            "event": "pr_action_result",
+            "action": "merge",
+            "id": r["id"],
+            "success": success,
+            "error": (!success).then_some("a required check failed"),
+        })
+    });
+    for id in ["pr-done", "pr-held"] {
+        world.gesture(|app| app.click(Target::key(format!("tile.tile-prs:pr.{id}.merge"))));
+        world.gesture(|app| app.click(Target::key("home.prs.merge.confirm")));
+        world.settle();
+    }
+    world.daemon.emit(PRsUpdatedMessage {
+        prs: Some(rows()),
+        ..PRsUpdatedMessage::new()
+    });
+    world.settle();
+
+    let words = super::drawn_words(&world, "tile.tile-prs").unwrap_or_default();
+    assert!(!words.contains("Merge me"), "{words}");
+    assert!(words.contains("Blocked"), "{words}");
 }

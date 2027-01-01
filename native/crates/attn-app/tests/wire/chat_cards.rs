@@ -1,9 +1,8 @@
 use std::collections::BTreeMap;
 
 use attn_protocol::{
-    Bot, BotVersionsMessage, BotsUpdatedMessage, GardenSeedsUpdatedMessage, InitialStateMessage,
-    ModuleDataChange, ModuleDataChangedEvent, ModuleRemovedEvent, ModuleScreen, ModuleSourceEvent,
-    ProfileID,
+    Bot, BotVersionsMessage, BotsUpdatedMessage, GardenSeedsUpdatedMessage, ModuleDataChange,
+    ModuleDataChangedEvent, ModuleRemovedEvent, ModuleScreen, ModuleSourceEvent, ProfileID,
 };
 use attn_testkit::{Daemon, Node, Target, World};
 use rune::Key;
@@ -30,12 +29,6 @@ return {
 	end,
 }
 "#;
-
-fn with_modules(mut message: InitialStateMessage) -> InitialStateMessage {
-    let settings = message.settings.get_or_insert_with(BTreeMap::new);
-    settings.insert("modules_enabled".into(), "true".into());
-    message
-}
 
 fn notes() -> ModuleSourceEvent {
     ModuleSourceEvent {
@@ -102,7 +95,7 @@ fn seed_arrives(world: &mut World) {
 #[test]
 fn a_card_shows_its_text_line_until_its_seed_arrives_then_draws_its_screen_without_the_keyboard_and_its_text_again_once_its_module_is_gone()
  {
-    let mut world = start_with(Daemon::scripted(), chat_session(None), with_modules);
+    let mut world = start_with(Daemon::scripted(), chat_session(None), |state| state);
     world.open_desktop();
     world.daemon.emit(notes());
     world.settle();
@@ -156,7 +149,7 @@ fn a_card_placed_while_a_chat_works_leaves_its_calls_folded_into_the_live_line()
         json!({"_tag": "call", "id": id, "entry": entry, "kind": "execute", "name": "Bash",
                "subject": said, "summary": said, "status": status, "ms": 40})
     };
-    let mut world = start_with(Daemon::scripted(), chat_session(None), with_modules);
+    let mut world = start_with(Daemon::scripted(), chat_session(None), |state| state);
     world.open_desktop();
     let mut working = idle();
     working["status"] = json!("working");
@@ -177,7 +170,7 @@ fn a_card_placed_while_a_chat_works_leaves_its_calls_folded_into_the_live_line()
 
 #[test]
 fn a_home_that_restarted_hears_again_which_card_shows_and_that_its_module_is_gone() {
-    let mut world = start_with(Daemon::scripted(), chat_session(None), with_modules);
+    let mut world = start_with(Daemon::scripted(), chat_session(None), |state| state);
     world.open_desktop();
     world.daemon.emit(notes());
     seed_arrives(&mut world);
@@ -211,7 +204,7 @@ fn a_home_that_restarted_hears_again_which_card_shows_and_that_its_module_is_gon
 #[test]
 fn a_card_for_a_bot_draws_its_screen_once_the_app_holds_the_bot() {
     let mut world = start_with(Daemon::scripted(), chat_session(None), |state| {
-        with_bots(with_modules(state), true)
+        with_bots(state, true)
     });
     world.open_desktop();
     world.daemon.emit(notes());
@@ -248,20 +241,8 @@ fn a_card_for_a_bot_draws_its_screen_once_the_app_holds_the_bot() {
 }
 
 #[test]
-fn a_card_whose_screen_is_not_a_chat_screen_or_whose_modules_are_off_shows_its_text_line() {
+fn a_card_whose_screen_is_not_a_chat_screen_shows_its_text_line() {
     let mut world = start_with(Daemon::scripted(), chat_session(None), |state| state);
-    world.open_desktop();
-    world.daemon.emit(notes());
-    seed_arrives(&mut world);
-    emit(&mut world, 1, true, timeline(rows(), idle()));
-    assert!(says(&world, "Pinned Clean up the flaky tests"));
-    assert_eq!(
-        drawn(&world),
-        None,
-        "with modules off no card draws its screen"
-    );
-
-    let mut world = start_with(Daemon::scripted(), chat_session(None), with_modules);
     world.open_desktop();
     let mut tile = notes();
     tile.screens[0].place = attn_protocol::ModulePlace::Tile;
@@ -295,7 +276,7 @@ return {
 fn a_card_keeps_its_screen_across_a_reconnect() {
     let mut keeping = notes();
     keeping.files = BTreeMap::from([("pinned.luau".to_owned(), KEPT.to_owned())]);
-    let mut world = start_with(Daemon::scripted(), chat_session(None), with_modules);
+    let mut world = start_with(Daemon::scripted(), chat_session(None), |state| state);
     world.open_desktop();
     world.daemon.emit(every_module(vec![keeping.clone()]));
     seed_arrives(&mut world);
@@ -348,7 +329,7 @@ fn a_card_whose_render_returns_nil_shows_its_text_line_at_rest_and_its_screen_on
     let line = "Pinned Clean up the flaky tests";
     let mut noted = notes();
     noted.files = BTreeMap::from([("pinned.luau".to_owned(), SAID.to_owned())]);
-    let mut world = start_with(Daemon::scripted(), chat_session(None), with_modules);
+    let mut world = start_with(Daemon::scripted(), chat_session(None), |state| state);
     world.open_desktop();
     world.daemon.emit(noted);
     seed_arrives(&mut world);
@@ -407,7 +388,7 @@ fn reports(world: &World) -> Vec<bool> {
 
 #[test]
 fn a_card_s_script_runs_while_the_card_is_in_view_and_stops_once_the_chat_scrolls_it_away() {
-    let mut world = start_with(Daemon::scripted(), chat_session(None), with_modules);
+    let mut world = start_with(Daemon::scripted(), chat_session(None), |state| state);
     world.open_desktop();
     world.daemon.emit(notes());
     seed_arrives(&mut world);

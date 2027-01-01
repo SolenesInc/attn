@@ -43,7 +43,7 @@ The in-app browser shows a web page in a tile beside your agents, and you and th
 - The checks need Node and Chromium ([artifacts.md](artifacts.md) says how to install it).
 - Both `open` and a click on a link return before the new page has loaded. First run `attn browser wait` for text that only its body shows, because a wait for text can match `<title>`.
 - An element reference is valid for one page load only.
-- If you move a browser tile to a desktop that has one, agents' commands still act on the first. Only `--tile`, which needs `modules_enabled`, reaches the moved tile. After the first tile closes, commands without `--tile` say that no browser tile is open.
+- If you move a browser tile to a desktop that has one, agents' commands still act on the first. Only `--tile` reaches the moved tile. After the first tile closes, commands without `--tile` say that no browser tile is open.
 - Neither `bridge shot` nor `scripts/vm shot` captures the browser page, and the page is not in the accessibility tree. Read the page with `attn browser snapshot`, and take a picture from `scripts/vm record`.
 - `bridge key` does not reach the page, so a check of its keys needs system input.
 - **Known fault:** in Chromium, `attn browser back` can fail with "Inspected target navigated or closed" even though the page went back, so read its address instead of the exit code.

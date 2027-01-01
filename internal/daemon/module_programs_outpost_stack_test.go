@@ -110,7 +110,6 @@ func connectOutpostDesk(t *testing.T, prepare func(home *testworld.Stack)) *outp
 	}
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	pair.Start()
-	setSetting(t, pair.App, "modules_enabled", "true")
 	return &outpostDesk{t: t, home: home, outpost: outpost, pair: pair, app: pair.App, file: outpost.Path("cities.csv")}
 }
 

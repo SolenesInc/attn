@@ -44,6 +44,7 @@ const (
 	methodWork            = "work"
 	methodInstructions    = "instructions"
 	methodDeveloperTexts  = "developer_texts"
+	methodAwaitArchived   = "await_archived"
 	methodCompactLimit    = "compact_limit"
 	methodMemoryConfig    = "memory_config"
 	methodWorkspaceRoots  = "workspace_roots"
@@ -86,6 +87,7 @@ type codexAppServer struct {
 	named           chan struct{}
 	terminalsListed chan struct{}
 	listed          chan struct{}
+	archived        chan struct{}
 	held            map[string]*codexHeldReply
 	modelCalls      map[string]*codexModelCall
 	reads           map[string]int
@@ -177,6 +179,7 @@ func runCodexAppServer(cfg config) int {
 		named:           make(chan struct{}),
 		terminalsListed: make(chan struct{}, 1),
 		listed:          make(chan struct{}),
+		archived:        make(chan struct{}),
 		held:            map[string]*codexHeldReply{},
 	}
 	control, err := dialControl(cfg, s.handleKit)
@@ -1103,6 +1106,10 @@ func (s *codexAppServer) archive(id string) (any, func(), error) {
 	if err := os.Rename(path, filepath.Join(archived, filepath.Base(path))); err != nil {
 		return nil, nil, err
 	}
+	s.mu.Lock()
+	close(s.archived)
+	s.archived = make(chan struct{})
+	s.mu.Unlock()
 	return map[string]any{}, func() {
 		s.unloaded(id)
 		s.broadcast("thread/archived", map[string]any{"threadId": id})
@@ -1329,6 +1336,16 @@ func (s *codexAppServer) handleKit(_ *rpcPeer, method string, raw json.RawMessag
 	case methodDeveloperTexts:
 		path, _ := s.findRollout(p.ThreadID)
 		return s.developerTexts(path, 0)
+	case methodAwaitArchived:
+		for {
+			s.mu.Lock()
+			next := s.archived
+			s.mu.Unlock()
+			if codexArchivedRollout(s.cfg.CodexHome, p.ThreadID) != "" {
+				return struct{}{}, nil
+			}
+			<-next
+		}
 	case methodMCPStartup:
 		thread, err := s.loaded(p.ThreadID)
 		if err != nil {

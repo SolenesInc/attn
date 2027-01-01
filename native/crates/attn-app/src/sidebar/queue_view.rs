@@ -526,7 +526,7 @@ pub(crate) fn view(state: &State, t: &Tokens) -> El {
             crate::chief::view(state),
         ),
         (
-            window.view,
+            crate::home::shown(state),
             window.agent_list_open,
             window.automations_finished_open,
             roles::folded(),

@@ -190,7 +190,7 @@ opens_ask() {
   ASK=$(id_in 'a-[a-z0-9]{6}')
   trap 'leave; attn ask close "$ASK" --session "$A"' EXIT
   key session.goToDashboard
-  press "home.ask.$ASK"
+  press "tile.tile-module-sessions-home:ask.$ASK"
   shows asks.sheet
 }
 docks() { run wsctl request --event profile_action_result --json "$(jq -nc --arg cmd "$1" --arg desktop "$D" --argjson more "$2" '{cmd: $cmd, request_id: "drive", desktop_id: $desktop} + $more')"; }

@@ -17,9 +17,6 @@ func TestSurfaceCLIOpensSubmitsToInboxAndPrintsPlainFormOutsideAttn(t *testing.T
 	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	s.Start()
 	app := s.App()
-	if res := s.Run(testworld.Invocation{Args: []string{"settings", "set", "modules_enabled", "true"}}); res.Code != 0 {
-		t.Fatalf("enable modules_enabled: code=%d stdout=%q stderr=%q", res.Code, res.Stdout, res.Stderr)
-	}
 
 	asker := s.Spawn(app, fakeagent.Claude, s.Path("shop"))
 	agent := s.Launched(asker)
@@ -124,9 +121,6 @@ func TestSurfaceCLIOpensSubmitsToInboxAndPrintsPlainFormOutsideAttn(t *testing.T
 func TestSurfaceCLIFileOpenWithoutSessionPrintsPlainForm(t *testing.T) {
 	s := testworld.NewStack(t, testworld.WithoutAgentKit())
 	s.Start()
-	if res := s.Run(testworld.Invocation{Args: []string{"settings", "set", "modules_enabled", "true"}}); res.Code != 0 {
-		t.Fatalf("enable modules_enabled: code=%d stdout=%q stderr=%q", res.Code, res.Stdout, res.Stderr)
-	}
 
 	file := filepath.Join(t.TempDir(), "plain.surface.json")
 	doc := `{"title":"Cron report","nodes":[{"id":"fa","k":"facts","p":{"rows":[["Status","ok"]]}}]}`

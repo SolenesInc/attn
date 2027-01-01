@@ -80,7 +80,6 @@ fn default_desktop(app: &App) -> String {
 fn modules_show_whether_an_app_shows_each_screen_and_list_its_problems() {
     let (mut w, _guard) = world_with_ok_checker();
     let (app, cli) = (w.app(), w.client());
-    app.set("modules_enabled", "true");
     let desktop = default_desktop(&app);
 
     let folder = w.write_folder(
@@ -175,7 +174,6 @@ fn modules_show_whether_an_app_shows_each_screen_and_list_its_problems() {
 fn modules_show_each_warning_of_the_running_version_once() {
     let (mut w, _guard) = world_with_ok_checker();
     let (app, cli) = (w.app(), w.client());
-    app.set("modules_enabled", "true");
     let desktop = default_desktop(&app);
 
     let folder = w.write_folder(
@@ -257,7 +255,6 @@ fn modules_show_each_warning_of_the_running_version_once() {
 fn modules_refuse_a_screen_report_for_a_module_of_another_profile() {
     let (mut w, _guard) = world_with_ok_checker();
     let (app, cli) = (w.app(), w.client());
-    app.set("modules_enabled", "true");
     let first_desktop = default_desktop(&app);
 
     let req = ProfileCreateMessage {

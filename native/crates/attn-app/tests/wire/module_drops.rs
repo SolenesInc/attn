@@ -95,7 +95,6 @@ fn started() -> World {
         session.agent = "claude".into();
     }
     let settings = state.settings.get_or_insert_with(BTreeMap::new);
-    settings.insert("modules_enabled".into(), "true".into());
     settings.insert("sidebar.screen".into(), "drops/drops".into());
     settings.insert("queue_mode_enabled".into(), "true".into());
     let mut world = World::start_sized(Daemon::scripted().state(state), TWO_FIT);

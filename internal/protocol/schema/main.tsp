@@ -51,7 +51,7 @@ enum LayoutPaneKind {
   chat, // A session that is a chat; the pane holds no terminal
 }
 
-// Every profile has one desktop of kind home; the daemon lists it only while modules_enabled is on.
+// Every profile has one desktop of kind home, listed first.
 enum DesktopKind {
   desktop,
   home,
@@ -5106,7 +5106,7 @@ model ModuleOrigin {
   path?: string;
 }
 
-// A profile's module as the home keeps it, while modules_enabled is on.
+// A profile's module as the home keeps it.
 model ModuleListing {
   name: string;
   title?: string; // From the running version's module.toml; absent for a module no version of runs, or whose running version failed to load
@@ -5328,7 +5328,7 @@ model ModuleItemList {
   newest?: string; // The field with the time an item was last used, in RFC 3339
 }
 
-// Sent to a profile's apps whenever another version of one of its modules runs, while modules_enabled is on.
+// Sent to a profile's apps whenever another version of one of its modules runs.
 model ModuleSourceEvent {
   event: "module_source";
   profile_id: ProfileID;
@@ -5342,8 +5342,8 @@ model ModuleLoaded {
   programs: ModuleScreenProgram[];
 }
 
-// Every module of a profile, sent to an app on connect, when it switches to the profile, and when modules_enabled turns
-// on or off. It replaces every module the app holds, with its data and its programs; none while modules_enabled is off.
+// Every module of a profile, sent to an app on connect and when it switches to the profile.
+// It replaces every module the app holds, with its data and its programs.
 model ModuleSourcesEvent {
   event: "module_sources";
   profile_id: ProfileID;
@@ -5362,7 +5362,7 @@ model ModuleScreenProgram {
 enum ModuleProgramStatus { stopped, changed, crashed, started }
 
 // The state of each program of a module, sent to the profile's apps when one of its programs starts, stops or crashes for
-// good, or a version is applied, while modules_enabled is on.
+// good, or a version is applied.
 // Nothing is sent as a program that runs every so often starts and ends its runs.
 model ModuleProgramsEvent {
   event: "module_programs";
@@ -5372,7 +5372,7 @@ model ModuleProgramsEvent {
 }
 
 // Load problems of a module that failed to load, sent to the profile's apps on connect, when they switch
-// to the profile, and when a plugin reloads, while modules_enabled is on.
+// to the profile, and when a plugin reloads.
 model ModuleProblemsEvent {
   event: "module_problems";
   profile_id: ProfileID;
@@ -5387,8 +5387,8 @@ model ModuleRemovedEvent {
   module: string;
 }
 
-// The person starts or stops a module's program from an app, as attn module start and stop do, while modules_enabled
-// is on. The app's press is the person's.
+// The person starts or stops a module's program from an app, as attn module start and stop do.
+// The app's press is the person's.
 @extension("x-on", #{ home: true })
 model ModuleProgramSetMessage {
   cmd: "module_program_set";
@@ -5407,7 +5407,7 @@ model ModuleProgramSetResultEvent {
 }
 
 // The person reloads a folder-sourced module or updates a Git-sourced module from an app, as attn module reload and
-// update do, while modules_enabled is on.
+// update do.
 @extension("x-on", #{ home: true })
 model ModuleRefreshMessage {
   cmd: "module_refresh";
@@ -5542,7 +5542,7 @@ model ModuleDataChange {
   value?: unknown;
 }
 
-// A module's data changed at the home, sent to the profile's apps while modules_enabled is on. On connect, and when an
+// A module's data changed at the home, sent to the profile's apps. On connect, and when an
 // app switches to the profile, each module's data comes as one put for each top-level name that holds a value.
 model ModuleDataChangedEvent {
   event: "module_data_changed";

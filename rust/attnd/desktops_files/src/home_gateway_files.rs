@@ -6,7 +6,6 @@ use attn_asks::ask::link_targets;
 use attn_documents::files::{Address, Content, Error, File, Info};
 use attn_foundation::filetypes;
 use attn_foundation::protocol::{FRAME_FILE_CHUNK, RequestFrame};
-use attn_foundation::setting::MODULES_ENABLED;
 use attn_git::checkout::LocalPath;
 use attn_harness::chatlog::Data;
 use attn_harness::harness::NoChat;
@@ -255,9 +254,6 @@ impl Daemon {
         module: &str,
         src: &str,
     ) -> Result<OpenFile, Error> {
-        if !self.on(&MODULES_ENABLED) {
-            return Err(MODULES_ENABLED.refusal().into());
-        }
         if !conn.cards.watches(module) {
             return Err(format!("this phone shows no card of the module {module}").into());
         }

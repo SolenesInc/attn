@@ -561,9 +561,8 @@ drive "A document's tile comes back after attn restarts and shows what the file 
   holds "$E" "New words."
   beside "$A"
 
-drive "With Modules on, Opening files in Settings chooses what opens a kind of file, and goes back to what opened it before"
+drive "Opening files in Settings chooses what opens a kind of file, and goes back to what opened it before"
   home_of
-  setting modules_enabled true
   setting file_openers ""
   cp native/crates/attn-app/assets/icon.png "$H/pic.png"
   printf '# Cities\n\n[Pic](pic.png)\n' > "$H/cities.md"

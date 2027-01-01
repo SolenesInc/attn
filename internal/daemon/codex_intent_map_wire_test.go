@@ -3,7 +3,6 @@ package daemon_test
 import (
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -159,29 +158,4 @@ func TestACodexConversationStartedWithoutTheIntentMapGetsItOnceBeforeItsNextProm
 	codex = w.Launched(session)
 	wantOneIntentMap(t, w, conversation, intentMap, "after a compaction")
 	ask("write the changelog", "when reopened after a compaction")
-}
-
-func TestACodexConversationKeepsAnOlderIntentMapUntilItCompacts(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app := w.App()
-	session, codex, _ := sharedCodexWaiting(t, w, app)
-	conversation, cwd := codex.ConversationID, w.Path("shop")
-	older := w.CodexServer().DeveloperTexts(conversation)
-
-	setSetting(t, app, "modules_enabled", "true")
-	codex = respawn(w, app, fakeagent.Codex, session, cwd)
-	app.TypeLine(session, "run the tests")
-	codex.Prompted()
-	if got := w.CodexServer().DeveloperTexts(conversation); !slices.Equal(got, older) {
-		t.Errorf("a changed setting left the model reading:\n%s\nwant what it read before:\n%s", strings.Join(got, "\n---\n"), strings.Join(older, "\n---\n"))
-	}
-	codex.Reply("Green. <!-- attn:state=idle -->")
-	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-
-	current := intentMapServedTo(t, agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(session))})
-	closeCompacting(t, w.Client(), session)
-	awaitClosed(app, session)
-	w.CodexServer().AwaitArchived(conversation)
-	w.Launched(w.Spawn(app, fakeagent.Codex, cwd, func(m *protocol.SpawnSessionMessage) { m.ResumeSessionID = protocol.Ptr(conversation) }))
-	wantOneIntentMap(t, w, conversation, current, "after a compaction")
 }

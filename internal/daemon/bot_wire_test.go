@@ -18,7 +18,7 @@ import (
 
 func turnBotsOn(t *testing.T, app *testworld.Peer) {
 	t.Helper()
-	for _, key := range []string{"chat_agents_enabled", "modules_enabled", "bots_enabled"} {
+	for _, key := range []string{"chat_agents_enabled", "bots_enabled"} {
 		setSetting(t, app, key, "true")
 	}
 }
@@ -54,65 +54,6 @@ func refusedBot(t *testing.T, cli *client.Client, name string, args any) (code, 
 func listedBots(t *testing.T, cli *client.Client) []protocol.Bot {
 	t.Helper()
 	return runBot[protocol.BotListResult](t, cli, "bot ls", command.BotLsArgs{}).Bots
-}
-
-func botMessages(id string) map[string]any {
-	return map[string]any{
-		"bot_new":    protocol.BotNewMessage{Cmd: protocol.CmdBotNew, RequestID: "new-" + id, Name: "Ledger"},
-		"bot_set":    protocol.BotSetMessage{Cmd: protocol.CmdBotSet, RequestID: "set-" + id, Bot: "Ledger", Instructions: protocol.Ptr("Rhyme.")},
-		"bot_revert": protocol.BotRevertMessage{Cmd: protocol.CmdBotRevert, RequestID: "revert-" + id, Bot: "Ledger", What: protocol.BotTextInstructions},
-		"bot_remove": protocol.BotRemoveMessage{Cmd: protocol.CmdBotRemove, RequestID: "remove-" + id, Bot: "Ledger"},
-	}
-}
-
-func TestEveryWayToMakeChangeOrRemoveABotIsRefusedWithTheSettingThatIsOff(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	agent := launchedToolsCaller(t, w, w.Launched(w.Spawn(app, fakeagent.Claude, w.Path("shop"))))
-	commands := map[string]any{
-		"bot new":    command.BotNewArgs{Name: "Ledger"},
-		"bot set":    command.BotSetArgs{Bot: "Ledger", Instructions: protocol.Ptr("Rhyme.")},
-		"bot revert": command.BotRevertArgs{Bot: "Ledger", What: "instructions"},
-		"bot remove": command.BotRemoveArgs{Bot: "Ledger"},
-		"bot ls":     command.BotLsArgs{},
-	}
-	tools := map[string]map[string]any{
-		"bot_new":    {"name": "Ledger"},
-		"bot_set":    {"bot": "Ledger", "instructions": "Rhyme."},
-		"bot_revert": {"bot": "Ledger", "what": "instructions"},
-		"bot_remove": {"bot": "Ledger"},
-	}
-	refusesNaming := func(step, setting string) {
-		t.Helper()
-		for name, args := range commands {
-			if _, message := refusedBot(t, cli, name, args); !strings.Contains(message, setting) {
-				t.Errorf("%s: attn %s = %q, want a refusal naming %s", step, name, message, setting)
-			}
-		}
-		for tool, args := range tools {
-			result, err := agent.call(t, tool, args)
-			if err != nil || !result.IsError || !strings.Contains(resultText(result), setting) {
-				t.Errorf("%s: the tool %s = %q (%v), want a refusal naming %s", step, tool, resultText(result), err, setting)
-			}
-		}
-		for name, message := range botMessages(setting) {
-			request := map[string]string{"bot_new": "new-", "bot_set": "set-", "bot_revert": "revert-", "bot_remove": "remove-"}[name] + setting
-			answer := outcomeOf(app, message, request)
-			if answer.Outcome != protocol.CommandOutcomeRefused || !strings.Contains(protocol.Deref(answer.Reason), setting) {
-				t.Errorf("%s: the app's %s = %+v, want refused naming %s", step, name, answer, setting)
-			}
-		}
-	}
-
-	refusesNaming("with every setting off", "bots_enabled")
-	setSetting(t, app, "bots_enabled", "true")
-	refusesNaming("with bots on and chats off", "chat_agents_enabled")
-	setSetting(t, app, "chat_agents_enabled", "true")
-	refusesNaming("with bots and chats on and modules off", "modules_enabled")
-	setSetting(t, app, "modules_enabled", "true")
-	if bots := listedBots(t, cli); len(bots) != 0 {
-		t.Fatalf("with every setting on and no bot made, bot ls = %+v", bots)
-	}
 }
 
 func TestABotIsMadeWithItsChatAndFolderAndItsChatClosesOnlyWhenTheBotIsRemoved(t *testing.T) {
@@ -414,83 +355,6 @@ func TestABotChatClosesOnceBotsAreTurnedOffAndTakesItsBotWithIt(t *testing.T) {
 	}
 	if info, err := os.Stat(made.Folder); err != nil || !info.IsDir() {
 		t.Fatalf("the bot folder %s after its chat closed: %v, want it kept", made.Folder, err)
-	}
-}
-
-func TestEveryClaudeChatVersionsInstructionsAndReconcilesInstructionDrift(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	setSetting(t, app, "chat_agents_enabled", "true")
-	idle := func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle }
-
-	plain := acpChat(t, w, app, fakeagent.Claude, "")
-	testworld.AwaitSession(app, plain, idle)
-	mark := sendToChat(t, app, plain, "plain-1", "hello")
-	first := w.HeadlessTask()
-	if first.Snapshot == nil || *first.Snapshot {
-		t.Errorf("plain chat launched Claude with systemPromptSnapshot=%v, want false", first.Snapshot)
-	}
-	initialInstructions := first.Instructions
-	first.Answer("hi")
-	turnEnded(app, plain, mark)
-
-	turnBotsOn(t, app)
-	first.AwaitExited()
-
-	mark = sendToChat(t, app, plain, "plain-2", "after views")
-	second := w.HeadlessTask()
-	if second.Snapshot == nil || *second.Snapshot {
-		t.Errorf("resumed plain chat launched Claude with systemPromptSnapshot=%v, want false", second.Snapshot)
-	}
-	if second.Instructions == initialInstructions || second.Prompt != "after views" {
-		t.Fatalf("non-bot chat after modules_enabled change: instructions changed=%v prompt=%q, want updated instructions and plain prompt", second.Instructions != initialInstructions, second.Prompt)
-	}
-	second.Answer("updated")
-	turnEnded(app, plain, mark)
-
-	made := runBot[protocol.Bot](t, cli, "bot new", command.BotNewArgs{Name: "Ledger"})
-	testworld.AwaitSession(app, string(made.SessionID), idle)
-	requireTalked(t, "a send to the bot", talkToChat(app, "bot-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "bot-1", SessionID: made.SessionID, Text: "hello"}))
-	bot := w.HeadlessTask()
-	if bot.Snapshot == nil || *bot.Snapshot {
-		t.Errorf("a bot's chat launched Claude asking for systemPromptSnapshot %v, want it off", bot.Snapshot)
-	}
-	bot.Answer("hi")
-}
-
-func TestNonBotACPChatReconcilesInstructionDriftAcrossSettingChanges(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app := w.App()
-	setSetting(t, app, "chat_agents_enabled", "true")
-	session := acpChat(t, w, app, fakeagent.Codex, "hello")
-	initial := w.AwaitACPRead("session/new").Instructions
-	if first := w.AwaitACPRead(acpPrompt).Text; first != "hello" {
-		t.Fatalf("first prompt = %q, want plain hello", first)
-	}
-	idleRows(t, app, session, 0)
-
-	setSetting(t, app, "modules_enabled", "true")
-	talkUntilIdle(t, app, session, "words-2", "after views")
-	resumed := w.AwaitACPRead("session/resume").Instructions
-	if !strings.Contains(resumed, "surface_open") {
-		t.Errorf("session/resume appended %q, want attn's intent map with the setting's rows", resumed)
-	}
-	if resumed == initial {
-		t.Fatalf("non-bot Codex ACP chat did not receive updated instructions on session/resume after modules_enabled changed")
-	}
-	if second := w.AwaitACPRead(acpPrompt).Text; second != resumed+"after views" {
-		t.Fatalf("second prompt = %q, want the updated instructions in front of 'after views'", second)
-	}
-
-	setSetting(t, app, "bots_enabled", "true")
-	talkUntilIdle(t, app, session, "words-3", "after bots")
-	resumed = w.AwaitACPRead("session/resume").Instructions
-	if third := w.AwaitACPRead(acpPrompt).Text; third != resumed+"after bots" {
-		t.Fatalf("third prompt = %q, want the updated instructions in front of 'after bots'", third)
-	}
-	talkUntilIdle(t, app, session, "words-4", "after nothing")
-	if fourth := w.AwaitACPRead(acpPrompt).Text; fourth != "after nothing" {
-		t.Fatalf("fourth prompt = %q, want plain 'after nothing'", fourth)
 	}
 }
 

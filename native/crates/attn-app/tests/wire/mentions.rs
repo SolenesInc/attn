@@ -94,9 +94,9 @@ fn start(tile: Value, asks: Vec<attn_protocol::Ask>) -> World {
         };
         document_reply(r, Some(seed))
     });
+    resolves(&daemon, vec![mapper()]);
+    looks_up(&daemon, vec![mapped(), other_seed("planted")]);
     let mut world = World::start_sized(daemon, (1800.0, 900.0));
-    resolves(&world, vec![mapper()]);
-    looks_up(&world, vec![mapped(), other_seed("planted")]);
     world.open_desktop();
     world
 }

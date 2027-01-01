@@ -519,7 +519,6 @@ uploads() {
   taken "$PHONE" "$(jq -nc --arg kind "$1" --arg owner "$2" --arg id "$UPLOAD" --arg name "${3##*/}" --arg data "$(base64 < "$3" | tr -d '\n')" '{cmd: "attachment_put", owner: {kind: $kind, id: $owner}, attachment_id: $id, name: $name, offset: 0, data_base64: $data, is_last: true}')"
 }
 bot() {
-  setting modules_enabled true
   setting bots_enabled true
   setting new_chat_harness agy
   attn bot new "Bram $N" --json

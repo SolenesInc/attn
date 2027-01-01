@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use attn_foundation::command::HandlerError;
-use attn_foundation::{crashpoint, setting};
+use attn_foundation::crashpoint;
 use attn_harness::harness::NoChat;
 use attn_modules::modules::pasted_picture;
 use attn_protocol::{
@@ -358,13 +358,6 @@ impl Daemon {
                 }
             }
             attn_protocol::AttachmentOwnerKind::Module => {
-                if !setting::parse_bool(&self.setting(&setting::MODULES_ENABLED)) {
-                    return Err(format!(
-                        "a picture pasted into a module needs the setting {} on",
-                        setting::MODULES_ENABLED.key
-                    )
-                    .into());
-                }
                 self.require_running_module(profile, id).await
             }
             attn_protocol::AttachmentOwnerKind::Chat => match store.session(id).await {

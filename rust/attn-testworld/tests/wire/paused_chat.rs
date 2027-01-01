@@ -202,7 +202,7 @@ fn try_reopen(app: &App, session: &str, request_id: &str) -> SessionReopenResult
 fn a_closed_chat_reopens_once_its_log_can_be_read_again() {
     let mut w = World::new(&[CODEX]);
     let (app, cli) = (w.app(), w.client());
-    for setting in ["chat_agents_enabled", "modules_enabled", "bots_enabled"] {
+    for setting in ["chat_agents_enabled", "bots_enabled"] {
         app.set(setting, "true");
     }
     app.set("new_chat_harness", CODEX);

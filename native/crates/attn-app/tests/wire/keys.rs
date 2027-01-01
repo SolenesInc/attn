@@ -760,11 +760,20 @@ fn a_key_that_types_text_goes_to_the_terminal_holding_the_keyboard_even_when_bou
         rest(&mut world);
     }
 
-    let mut world = World::start(
-        Daemon::scripted().state(state(two_terminals(), &[("keybindings_config", bound)])),
+    let mut desktops = two_terminals();
+    desktops.insert(
+        0,
+        Desktop {
+            id: "work/home".into(),
+            profile_id: ProfileID::new("work"),
+            kind: attn_protocol::DesktopKind::Home,
+            order_key: "0".into(),
+            revision: 1,
+            ..Desktop::default()
+        },
     );
-    world.open_desktop();
-    world.gesture(|app| app.click(Target::key("sidebar.home")));
+    let mut world =
+        World::start(Daemon::scripted().state(state(desktops, &[("keybindings_config", bound)])));
     world.gesture(|app| app.key(tilde.clone()));
     world.gesture(|app| app.type_text("x"));
     assert!(
@@ -785,11 +794,24 @@ fn the_close_keys_close_nothing_behind_home_an_overlay_or_a_dialog_and_never_rea
         ("new session", Some(Action::SessionNew)),
     ];
     for (front, open) in fronts {
-        let mut world = World::start(Daemon::scripted().state(state(two_terminals(), &[])));
-        world.open_desktop();
-        match &open {
-            None => world.gesture(|app| app.click(Target::key("sidebar.home"))),
-            Some(action) => press(&mut world, action),
+        let mut desktops = two_terminals();
+        if open.is_none() {
+            desktops.insert(
+                0,
+                Desktop {
+                    id: "work/home".into(),
+                    profile_id: ProfileID::new("work"),
+                    kind: attn_protocol::DesktopKind::Home,
+                    order_key: "0".into(),
+                    revision: 1,
+                    ..Desktop::default()
+                },
+            );
+        }
+        let mut world = World::start(Daemon::scripted().state(state(desktops, &[])));
+        if let Some(action) = &open {
+            world.open_desktop();
+            press(&mut world, action);
         }
 
         for close in [Action::SessionClose, Action::TerminalClose] {

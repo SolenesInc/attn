@@ -1099,22 +1099,9 @@
                               {
                                 "name": "surface",
                                 "node": {
-                                  "kind": "when",
-                                  "condition": {
-                                    "field": {
-                                      "name": "modules_enabled",
-                                      "kind": "flag",
-                                      "description": "Offer module screens and surfaces in chat presentation and ask guidance when the session launched with modules_enabled on."
-                                    },
-                                    "test": "enabled"
-                                  },
-                                  "children": [
-                                    {
-                                      "kind": "text",
-                                      "id": "session.chat-presentation-surface",
-                                      "source": "content/agents/chat/presentation-surface.md"
-                                    }
-                                  ]
+                                  "kind": "text",
+                                  "id": "session.chat-presentation-surface",
+                                  "source": "content/agents/chat/presentation-surface.md"
                                 }
                               }
                             ]
@@ -1215,43 +1202,17 @@
                                             {
                                               "name": "module",
                                               "node": {
-                                                "kind": "when",
-                                                "condition": {
-                                                  "field": {
-                                                    "name": "modules_enabled",
-                                                    "kind": "flag",
-                                                    "description": "Offer module screens and surfaces in chat presentation and ask guidance when the session launched with modules_enabled on."
-                                                  },
-                                                  "test": "enabled"
-                                                },
-                                                "children": [
-                                                  {
-                                                    "kind": "text",
-                                                    "id": "ask.visuals-module",
-                                                    "source": "content/agents/ask/visuals-module.md"
-                                                  }
-                                                ]
+                                                "kind": "text",
+                                                "id": "ask.visuals-module",
+                                                "source": "content/agents/ask/visuals-module.md"
                                               }
                                             },
                                             {
                                               "name": "surface",
                                               "node": {
-                                                "kind": "when",
-                                                "condition": {
-                                                  "field": {
-                                                    "name": "modules_enabled",
-                                                    "kind": "flag",
-                                                    "description": "Offer module screens and surfaces in chat presentation and ask guidance when the session launched with modules_enabled on."
-                                                  },
-                                                  "test": "enabled"
-                                                },
-                                                "children": [
-                                                  {
-                                                    "kind": "text",
-                                                    "id": "ask.visuals-chat-surface",
-                                                    "source": "content/agents/ask/visuals-chat-surface.md"
-                                                  }
-                                                ]
+                                                "kind": "text",
+                                                "id": "ask.visuals-chat-surface",
+                                                "source": "content/agents/ask/visuals-chat-surface.md"
                                               }
                                             },
                                             {
@@ -1303,43 +1264,17 @@
                                             {
                                               "name": "module",
                                               "node": {
-                                                "kind": "when",
-                                                "condition": {
-                                                  "field": {
-                                                    "name": "modules_enabled",
-                                                    "kind": "flag",
-                                                    "description": "Offer module screens and surfaces in chat presentation and ask guidance when the session launched with modules_enabled on."
-                                                  },
-                                                  "test": "enabled"
-                                                },
-                                                "children": [
-                                                  {
-                                                    "kind": "text",
-                                                    "id": "ask.visuals-module",
-                                                    "source": "content/agents/ask/visuals-module.md"
-                                                  }
-                                                ]
+                                                "kind": "text",
+                                                "id": "ask.visuals-module",
+                                                "source": "content/agents/ask/visuals-module.md"
                                               }
                                             },
                                             {
                                               "name": "surface",
                                               "node": {
-                                                "kind": "when",
-                                                "condition": {
-                                                  "field": {
-                                                    "name": "modules_enabled",
-                                                    "kind": "flag",
-                                                    "description": "Offer module screens and surfaces in chat presentation and ask guidance when the session launched with modules_enabled on."
-                                                  },
-                                                  "test": "enabled"
-                                                },
-                                                "children": [
-                                                  {
-                                                    "kind": "text",
-                                                    "id": "ask.visuals-surface",
-                                                    "source": "content/agents/ask/visuals-surface.md"
-                                                  }
-                                                ]
+                                                "kind": "text",
+                                                "id": "ask.visuals-surface",
+                                                "source": "content/agents/ask/visuals-surface.md"
                                               }
                                             },
                                             {
@@ -10581,43 +10516,17 @@
                     {
                       "name": "module",
                       "node": {
-                        "kind": "when",
-                        "condition": {
-                          "field": {
-                            "name": "modules_enabled",
-                            "kind": "flag",
-                            "description": "Offer module screens and surfaces in chat presentation and ask guidance when the session launched with modules_enabled on."
-                          },
-                          "test": "enabled"
-                        },
-                        "children": [
-                          {
-                            "kind": "text",
-                            "id": "ask.visuals-module",
-                            "source": "content/agents/ask/visuals-module.md"
-                          }
-                        ]
+                        "kind": "text",
+                        "id": "ask.visuals-module",
+                        "source": "content/agents/ask/visuals-module.md"
                       }
                     },
                     {
                       "name": "surface",
                       "node": {
-                        "kind": "when",
-                        "condition": {
-                          "field": {
-                            "name": "modules_enabled",
-                            "kind": "flag",
-                            "description": "Offer module screens and surfaces in chat presentation and ask guidance when the session launched with modules_enabled on."
-                          },
-                          "test": "enabled"
-                        },
-                        "children": [
-                          {
-                            "kind": "text",
-                            "id": "ask.visuals-surface",
-                            "source": "content/agents/ask/visuals-surface.md"
-                          }
-                        ]
+                        "kind": "text",
+                        "id": "ask.visuals-surface",
+                        "source": "content/agents/ask/visuals-surface.md"
                       }
                     },
                     {
@@ -10712,43 +10621,17 @@
                     {
                       "name": "module",
                       "node": {
-                        "kind": "when",
-                        "condition": {
-                          "field": {
-                            "name": "modules_enabled",
-                            "kind": "flag",
-                            "description": "Offer module screens and surfaces in chat presentation and ask guidance when the session launched with modules_enabled on."
-                          },
-                          "test": "enabled"
-                        },
-                        "children": [
-                          {
-                            "kind": "text",
-                            "id": "ask.visuals-module",
-                            "source": "content/agents/ask/visuals-module.md"
-                          }
-                        ]
+                        "kind": "text",
+                        "id": "ask.visuals-module",
+                        "source": "content/agents/ask/visuals-module.md"
                       }
                     },
                     {
                       "name": "surface",
                       "node": {
-                        "kind": "when",
-                        "condition": {
-                          "field": {
-                            "name": "modules_enabled",
-                            "kind": "flag",
-                            "description": "Offer module screens and surfaces in chat presentation and ask guidance when the session launched with modules_enabled on."
-                          },
-                          "test": "enabled"
-                        },
-                        "children": [
-                          {
-                            "kind": "text",
-                            "id": "ask.visuals-surface",
-                            "source": "content/agents/ask/visuals-surface.md"
-                          }
-                        ]
+                        "kind": "text",
+                        "id": "ask.visuals-surface",
+                        "source": "content/agents/ask/visuals-surface.md"
                       }
                     },
                     {
@@ -15036,5 +14919,5 @@
       ]
     }
   ],
-  "definitions_hash": "ffc848d9ed9c2f6e60f7d2b73b908dae0d42b0d24c369ba2aa4b8f18e1e14064"
+  "definitions_hash": "a2d8cee7037c7fe5dd57dcbc47a0b538a623a50467477942a3632e2faf3d85ba"
 }

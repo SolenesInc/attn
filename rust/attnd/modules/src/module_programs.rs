@@ -16,7 +16,6 @@ use attn_foundation::config;
 use attn_foundation::launchenv::{
     active_attn_executable, look_path, with_active_attn_first, without,
 };
-use attn_foundation::setting::MODULES_ENABLED;
 use attn_machine::procreap::ReapOutcome;
 use attn_machine::run::start_error;
 use attn_machine::supervise::{
@@ -1264,7 +1263,7 @@ impl Daemon {
     ) -> Option<(Arc<Source>, Vec<Program>)> {
         let source = self.running_module(profile, module).await.ok()?;
         let is_own = source.version > 0 || !source.plugin.is_empty();
-        if !is_own || !self.role.active() || !self.on(&MODULES_ENABLED) {
+        if !is_own || !self.role.active() {
             return None;
         }
         let starts = self.program_starts(profile, module).await;
@@ -1645,9 +1644,6 @@ impl Daemon {
 
     async fn send_module_programs(self: &Arc<Self>, profile: &str, module: &str) {
         self.recheck_tile_waits();
-        if !self.on(&MODULES_ENABLED) {
-            return;
-        }
         let Ok(source) = self.running_module(profile, module).await else {
             return;
         };

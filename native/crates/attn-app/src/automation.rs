@@ -56,7 +56,7 @@ impl Hooks<State> for AppHooks {
             "outposts" => json!(*facts.outposts),
             "profiles" => json!({"selected": facts.profiles.selected, "all": facts.profiles.all}),
             "window" => json!({
-                "view": format!("{:?}", window.view),
+                "view": if crate::home::shown(state) { "Home" } else { "Desktop" },
                 "current_desktop": facts.current_desktop().map(|d| d.id.clone()),
                 "on_screen": window.on_screen(facts),
                 "sidebar_hidden": window.sidebar_hidden,

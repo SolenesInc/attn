@@ -359,7 +359,10 @@ async fn of_desktops(
 
 async fn of_tiles(of: &ProfileStore, op: &str, given: &mut Given<'_>) -> Result<Option<Value>> {
     if op == "MoveTile" {
-        return Ok(Some(leaf_move(of.move_tile(move_request(given)).await?)));
+        let moved = of
+            .move_tile_group(move_request(given), Default::default())
+            .await?;
+        return Ok(Some(leaf_move(moved)));
     }
     if op == "MoveTileGroup" {
         let request = move_request(given);

@@ -975,8 +975,7 @@ fn empty_desktop() -> World {
     );
     state.desktops.as_mut().unwrap().reverse();
     state.profiles.as_mut().unwrap()[0].current_desktop_id = "d2".into();
-    let mut world = World::start(daemon(state, &[]));
-    world.open_desktop();
+    let world = World::start(daemon(state, &[]));
     world.daemon.on("inspect_path", in_repo);
     world
         .daemon

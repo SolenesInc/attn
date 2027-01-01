@@ -49,7 +49,6 @@ func TestAnAgentOnAnOutpostReadsThroughAttnRecordAndActsOnlyThroughAttnDo(t *tes
 		}
 		return ran
 	}
-	person("settings", "set", "modules_enabled", "true")
 	var made protocol.ModuleNewResult
 	person("module", "new", "mail", "--to", o.home.Path("mail"), "--json").JSON(t, &made)
 	if err := os.Remove(filepath.Join(made.Folder, "mail.luau")); err != nil {

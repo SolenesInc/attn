@@ -734,7 +734,6 @@ fn a_switch_from_a_module_tile_that_has_the_keyboard_shows_a_profile_with_more_i
         }]),
         profiles: Some(vec![work(), home()]),
         selected_profile_id: Some(ProfileID::new("work")),
-        settings: Some(BTreeMap::from([("modules_enabled".into(), "true".into())])),
         ..InitialStateMessage::new()
     });
     daemon.on("profile_select", |_: &Request| {

@@ -17,7 +17,6 @@ func TestAScreenReadsAPictureItsModulesProgramWroteAndNothingOutsideItsFilesFold
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "modules_enabled", "true")
 	mark := len(app.Log())
 	newFeedModule(t, w, cli)
 	awaitModuleSource(app, 0, "feed", 1)
@@ -58,7 +57,6 @@ func TestAScreenReadsAPictureBundledInItsModuleFolder(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "modules_enabled", "true")
 	folder := newModuleFolder(t, cli, "poster")
 	if err := os.Remove(filepath.Join(folder, "poster.luau")); err != nil {
 		t.Fatal(err)

@@ -825,7 +825,7 @@ pub(crate) fn settle_drag(state: &mut State) {
         .find(|d| d.id == source.desktop())
         .and_then(attn_client::Desktop::tree)
         .is_some_and(|tree| tree.has_leaf(source.leaf()));
-    if !there || state.window.view != crate::shell::View::Desktop {
+    if !there {
         state.window.desk.drag = None;
     }
 }

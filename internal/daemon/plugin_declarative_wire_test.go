@@ -467,7 +467,6 @@ func TestMixedRPCAndDeclarativePluginRunsProcessAndExposesDeclarativeSurfaces(t 
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "modules_enabled", "true")
 
 	checkout := writeDeclarativePlugin(t, w.Path("checkouts", "hybrid-kit"), `name = "hybrid-kit"
 version = "0.1.0"
@@ -800,7 +799,6 @@ func TestModulesOfAPluginWaitForAStartWhenARestoreBringsTheirVersionBack(t *test
 	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
-		setSetting(t, app, "modules_enabled", "true")
 		linkFeedPlugin(t, w, app)
 
 		own := w.Path("own-feed")

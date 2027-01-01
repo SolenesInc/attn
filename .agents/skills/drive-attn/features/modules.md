@@ -1,6 +1,6 @@
 # Modules
 
-Modules let you and your agents change what attn shows without building attn. Each module, declared by `module.toml`, adds screens to attn over attn's own data and the data that the module keeps. A Luau script draws a screen, or a module program fills a surface. A module screen can fill the sidebar, stand in the title bar or on the title bar's shelf, open in a tile, or appear as a card in a chat. This card also covers surfaces, which are the forms, tables, and steps that an agent draws beside its session for one task. Modules and surfaces are experimental, and both need `modules_enabled`.
+Modules let you and your agents change what attn shows without building attn. Each module, declared by `module.toml`, adds screens to attn over attn's own data and the data that the module keeps. A Luau script draws a screen, or a module program fills a surface. A module screen can fill the sidebar, stand in the title bar or on the title bar's shelf, open in a tile, or appear as a card in a chat. This card also covers surfaces, which are the forms, tables, and steps that an agent draws beside its session for one task.
 
 - **People:**
   - From the palette, people can open a module screen in a tile, put one in the sidebar or on the shelf, and switch back to attn's own sidebar or shelf. The sidebar and shelf choices are the settings `sidebar.screen` and `shelf.screen`.
@@ -24,11 +24,11 @@ Modules let you and your agents change what attn shows without building attn. Ea
 
 | Module | Screens | When it is available |
 | --- | --- | --- |
-| `sessions` | `sessions` draws a sidebar with agents in the same order as attn's own sidebar. `bar` stands in for the attention queue bar. `home` lists asks, owed turns, agents, and waiting seeds in a tile. | With `modules_enabled`. |
-| `about`, `pull-requests` | One tile each, shown on the Home desktop beside `sessions/home` ([home.md](home.md)). | With `modules_enabled`. |
-| `bots` | The bot page in a tile, and the cards in a bot's chat ([bots.md](bots.md)). | With `modules_enabled`, `bots_enabled`, and `chat_agents_enabled`. |
-| `draw` | `board`, titled "Board", is a canvas on which the user and agents draw together. A board has pages, and its message to an agent names the one on screen. | With `modules_enabled` and `board_enabled`. |
-| `video` | `player` plays MP4, MOV, and M4V files in a tile, or beside the ask that links to the file. | With `modules_enabled`, on macOS. |
+| `sessions` | `sessions` draws a sidebar with agents in the same order as attn's own sidebar. `bar` stands in for the attention queue bar. `home` lists asks, owed turns, agents, and waiting seeds in a tile. | Always on. |
+| `about`, `pull-requests` | One tile each, shown on the Home desktop beside `sessions/home` ([home.md](home.md)). | Always on. |
+| `bots` | The bot page in a tile, and the cards in a bot's chat ([bots.md](bots.md)). | With `bots_enabled` and `chat_agents_enabled`. |
+| `draw` | `board`, titled "Board", is a canvas on which the user and agents draw together. A board has pages, and its message to an agent names the one on screen. | With `board_enabled`. |
+| `video` | `player` plays MP4, MOV, and M4V files in a tile, or beside the ask that links to the file. | On macOS. |
 
 The repository also holds example modules that you can install with `attn module install examples/modules/<name>`. Installing a new module also starts its programs.
 
@@ -39,8 +39,7 @@ The repository also holds example modules that you can install with `attn module
 - **Next and previous agent:** in attention queue flow, while a module screen is chosen for the sidebar, `session.next` and `session.prev` follow the first list on that screen, even when the sidebar is hidden. Both actions skip any agent whose machine cannot be reached.
 - **Tile titles:** a tile shows the module's title alone when the screen has the same title as the module, or when the module has only one screen that opens in a tile. Otherwise, the tile reads `<module title>: <screen title>`. A tile opened for a file or a bot takes the name of the file or the bot instead.
 - **Notices above a screen:** a tile and the sidebar show a notice when a script has a problem; an unloaded module tile shows a notice when the module fails to load. Only a tile shows a notice when a program has stopped. In that tile, when no field has keyboard focus, pressing `r` starts every program of the module. The title bar, the shelf, and chat cards show none of these notices.
-- **Settings:** turning `modules_enabled` off stops every module program, hides every module screen, and makes attn refuse to open a surface for a session. Turning `modules_enabled` back on brings the same choices back.
-- **Recordings:** with `modules_enabled` off, a recording opens in the system's app instead of the `video` module. On Linux, a linked or dropped recording does not open in the `video` module either, although `attn open` still docks a tile.
+- **Recordings:** on macOS, MP4, MOV, and M4V files open in the `video` module by default. On Linux, a linked or dropped recording opens in the system's app, although `attn open` still docks a tile.
 - **Screens that open files:** a screen that opens files, such as `video/player`, is not in the palette, and `attn module open` refuses it without `--subject`. Pass `--subject <file>` or open a file instead.
 - **Agents' presses:** an agent's press has the same effect as a user's press, except that it sends no message to an agent from a module screen. On a surface, the message that the press sends names the agent instead of the user. In a tile that is scrolled out of view, attn refuses any command that would open or move something in the window, such as `session.goToDashboard` or `agent.open`. Other commands still run.
 - **Messages to an agent:** a module screen can send an agent the user's message, with or without a picture of the tile. The message names the module, and only the user's own click or key on a screen that they see sends it. attn refuses to send it from an agent's press, a drag or a timer. Phones send it too.
@@ -70,9 +69,9 @@ The repository also holds example modules that you can install with `attn module
 
 ## By hand
 
-- **Files between attn and other apps:** this check needs a real drag. Turn on `modules_enabled`, and use Finder in the macOS VM ([macOS VM](../../../../docs/internal/macos-vm.md)) or a file manager in the same compositor on Linux. Drag a `.csv` file onto a tile of the `table` example. The tile reads "Drop to open", and the file opens beside the tile. If you drag a file of a type that the screen does not open, no such message appears. To drag out of attn, install a module that draws a row with `ui.dragFile` (no example does). Drag that row into a folder. The folder holds a copy.
+- **Files between attn and other apps:** this check needs a real drag. Use Finder in the macOS VM ([macOS VM](../../../../docs/internal/macos-vm.md)) or a file manager in the same compositor on Linux. Drag a `.csv` file onto a tile of the `table` example. The tile reads "Drop to open", and the file opens beside the tile. If you drag a file of a type that the screen does not open, no such message appears. To drag out of attn, install a module that draws a row with `ui.dragFile` (no example does). Drag that row into a folder. The folder holds a copy.
 - **A file on an outpost:** this check needs a second machine ([outposts.md](outposts.md)). Install `examples/modules/table` and run `attn open <file.csv>` in a shell on the outpost. The tile shows the file's rows, and `attn module programs` lists the program with that machine. Stop the bridge. A strip under the rows says that the machine is unreachable, and the strip disappears once the machine is connected again.
-- **Plugin modules:** install a plugin that declares a module with a program, and turn on `modules_enabled`. `attn module ls` names the plugin, and the program does not run until you run `attn module start`. Fork the module, edit and install the copy, and then update the plugin. The profile's own version still runs, and running `attn module restore` switches back to the plugin's version.
+- **Plugin modules:** install a plugin that declares a module with a program. `attn module ls` names the plugin, and the program does not run until you run `attn module start`. Fork the module, edit and install the copy, and then update the plugin. The profile's own version still runs, and running `attn module restore` switches back to the plugin's version.
 - **A video:** on macOS, run `attn open <file.mp4>`. The tile plays the video. On Linux, the tile explains why it cannot play the video and offers "Open in your player".
 - **A picture pasted into a screen:** install a module whose field has `onPaste` and whose screen draws and saves the pasted image name (no example does). Copy a picture and paste it into the field. The picture appears at once and stays there after the app restarts.
 - **A real agent changes the sidebar:** ask a fresh agent in one sentence to group the agents in the sidebar by bed. The agent reads the guide, forks `sessions`, edits the copy, and installs it. The sidebar redraws with its cursor and scroll position unchanged, and `attn module undo sessions` brings back the previous sidebar.

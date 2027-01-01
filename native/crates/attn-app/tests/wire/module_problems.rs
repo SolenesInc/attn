@@ -10,7 +10,7 @@ use attn_testkit::{Daemon, Target, World};
 use serde_json::{Value, json};
 
 use super::browser::press;
-use super::module_screens::{says, with_modules};
+use super::module_screens::{says, with_notes_sidebar};
 use super::queue::one_desktop;
 use super::sidebar::session;
 
@@ -88,7 +88,7 @@ fn the_probe_module(version: i64, script: &str) -> ModuleSourceEvent {
 
 /// The probe's screens in a tile beside an agent, in the sidebar and in the title bar.
 fn probing(daemon: Daemon, settings: &[(&str, &str)]) -> World {
-    let mut message = with_modules(one_desktop(vec![session("a1", "working")]));
+    let mut message = with_notes_sidebar(one_desktop(vec![session("a1", "working")]));
     let all = message.settings.as_mut().expect("settings");
     all.insert("queue_mode_enabled".into(), "true".into());
     all.insert("sidebar.screen".into(), "probe/side".into());
@@ -349,7 +349,7 @@ fn a_colour_with_no_name_leaves_the_screen_drawn_and_reaches_the_home_once_until
 
 #[test]
 fn a_module_tile_shows_the_home_s_problem_when_no_version_runs() {
-    let mut message = with_modules(one_desktop(vec![session("a1", "working")]));
+    let mut message = with_notes_sidebar(one_desktop(vec![session("a1", "working")]));
     let desktop = (message.desktops.as_mut().and_then(|d| d.first_mut())).expect("one desktop");
     let tile = json!({"type": "tile", "tile_id": "module-tile", "tile_kind": "module",
         "tile_params": json!({"module": "probe", "screen": "panel"}).to_string()});

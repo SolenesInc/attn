@@ -3663,39 +3663,6 @@ fn a_pull_request_in_the_chain_card_opens_in_the_browser_tile_with_command_and_s
 }
 
 #[test]
-fn a_command_shift_click_on_a_pull_request_on_home_visits_it_and_shows_the_browser_tile() {
-    let mut initial = initial_state(row(vec![pane("a")]), &[]);
-    initial.prs = Some(vec![attn_protocol::PR {
-        id: "p1".into(),
-        number: 418,
-        role: attn_protocol::PRRole::Reviewer,
-        title: "Change 418".into(),
-        repo: "northwind/atlas".into(),
-        author: "someone".into(),
-        reason: "review_requested".into(),
-        url: PULL_REQUEST.into(),
-        host: "github.com".into(),
-        state: "waiting".into(),
-        ..attn_protocol::PR::default()
-    }]);
-    let daemon = daemon_of(initial);
-    daemon.on("pr_visited", |_| ());
-    docks(&daemon);
-    let engine = scripted();
-    let mut world = World::start_sized(daemon, (1600.0, 900.0));
-
-    only_command_shift_docks(&mut world, &Target::key("home.pr.p1.role"), PULL_REQUEST);
-    assert_eq!(world.daemon.sent_of("pr_visited").len(), 3);
-    lay_out(
-        &mut world,
-        row(vec![pane("a"), browser_at(PULL_REQUEST)]),
-        2,
-    );
-    assert!(engine.shown().is_some(), "the tile's page shows");
-    rest(&mut world);
-}
-
-#[test]
 fn the_links_a_seed_shows_beside_its_text_open_in_the_browser_tile_with_command_and_shift() {
     const RUN: &str = "https://ci.example.test/run/9";
     const DESIGN: &str = "https://example.test/design";
@@ -4131,7 +4098,14 @@ fn evicting_or_closing_a_page_or_changing_or_closing_a_tab_settles_in_flight_wai
 fn sending_a_link_to_a_popped_out_browser_tile_from_home_focuses_its_window_without_leaving_home() {
     let engine = Engine::default();
     browser::use_host(Box::new(Scripted(engine.clone())));
-    let mut world = World::start_sized(daemon(popped_out(START)), (1600.0, 900.0));
+    let mut initial = initial_state(popped_out(START), &[]);
+    {
+        let desktop = &mut initial.desktops.as_mut().unwrap()[0];
+        desktop.id = "work/home".into();
+        desktop.kind = attn_protocol::DesktopKind::Home;
+    }
+    initial.profiles.as_mut().unwrap()[0].current_desktop_id = "work/home".into();
+    let mut world = World::start_sized(daemon_of(initial), (1600.0, 900.0));
     let windows = world.tile_windows();
     assert_eq!(windows.len(), 1, "{windows:?}");
     let window = windows[0].key.clone();
@@ -4214,8 +4188,7 @@ fn a_popped_out_browser_retries_placement_until_its_window_is_adopted() {
 }
 
 #[test]
-fn step_tab_ignores_home_and_popped_out_tiles_in_the_main_window_and_steps_a_non_default_browser_tile()
- {
+fn step_tab_ignores_popped_out_tiles_in_the_main_window_and_steps_a_non_default_browser_tile() {
     let (mut world, engine, window) = start_popped_out(START);
     page_says(&mut world, tabs(&[START, OTHER], 0));
     engine.take();
@@ -4277,19 +4250,6 @@ fn step_tab_ignores_home_and_popped_out_tiles_in_the_main_window_and_steps_a_non
         "non-default browser tile ID steps tabs on desktop"
     );
 
-    world.gesture(|app| app.click(Target::key("sidebar.home")));
-    assert_eq!(
-        world.automate("state", json!({"of": "window"})).unwrap()["view"],
-        "Home"
-    );
-    let on_home = engine.of(&custom_page).len();
-    press(&mut world, Action::BrowserNextTab);
-    press(&mut world, Action::BrowserPreviousTab);
-    assert_eq!(
-        engine.of(&custom_page).len(),
-        on_home,
-        "step_tab is ignored on View::Home"
-    );
     rest(&mut world);
 }
 

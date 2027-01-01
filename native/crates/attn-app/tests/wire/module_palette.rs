@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 
 use super::bots::arrangement;
 use super::module_kept_data::every_module_of;
-use super::module_screens::with_modules;
+use super::module_screens::with_notes_sidebar;
 use super::module_titled::{ended, selected};
 use super::palette;
 use super::queue::one_desktop;
@@ -133,7 +133,7 @@ fn with_beside(
     settings: &[(&str, &str)],
     tile: Option<Value>,
 ) -> Shown {
-    let mut initial = with_modules(one_desktop(vec![session("a1", "working")]));
+    let mut initial = with_notes_sidebar(one_desktop(vec![session("a1", "working")]));
     let kept = initial.settings.as_mut().unwrap();
     kept.remove("sidebar.screen");
     kept.extend(settings.iter().map(|(k, v)| ((*k).into(), (*v).into())));
@@ -462,12 +462,11 @@ fn a_question_does_not_follow_the_person_to_another_profile() {
     shown.commands("jot it");
     shown.keys("enter");
     assert_eq!(shown.asks().as_deref(), Some("Jot it down"));
-    let settings = [("modules_enabled".to_owned(), "true".to_owned())];
     let theirs = ModuleSourceEvent {
         profile_id: ProfileID::new("home"),
         ..quick_notes()
     };
-    selected(&mut shown.0, "home", settings.into(), theirs);
+    selected(&mut shown.0, "home", BTreeMap::new(), theirs);
     shown.types("Buy milk");
     shown.keys("enter");
     assert_eq!(shown.runs(), Vec::<Request>::new());

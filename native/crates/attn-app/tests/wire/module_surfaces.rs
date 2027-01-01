@@ -36,7 +36,6 @@ fn the_board_module() -> ModuleSourceEvent {
 
 fn with_the_board_sidebar(mut message: InitialStateMessage) -> InitialStateMessage {
     let settings = message.settings.get_or_insert_with(BTreeMap::new);
-    settings.insert("modules_enabled".into(), "true".into());
     settings.insert("sidebar.screen".into(), "board/board".into());
     message
 }
@@ -136,7 +135,7 @@ fn a_node_that_names_a_file_drags_it_out() {
     assert!(drags);
 }
 
-fn with_a_session_surface_tile(surface: &str, modules: bool) -> World {
+fn with_a_session_surface_tile(surface: &str) -> World {
     let params = json!({"surface": surface, "title": "Release form"}).to_string();
     let tile = json!({
         "type": "tile",
@@ -156,9 +155,7 @@ fn with_a_session_surface_tile(surface: &str, modules: bool) -> World {
         revision: 1,
         ..attn_protocol::Desktop::default()
     };
-    let mut initial = super::sidebar::state(Vec::new(), vec![desktop]);
-    let settings = initial.settings.get_or_insert_with(BTreeMap::new);
-    settings.insert("modules_enabled".into(), modules.to_string());
+    let initial = super::sidebar::state(Vec::new(), vec![desktop]);
 
     let mut world = World::start(Daemon::scripted().state(initial));
     world.open_desktop();
@@ -174,14 +171,8 @@ fn drawing_of(world: &World, surface: &str) -> Option<String> {
 }
 
 #[test]
-fn a_session_surface_tile_names_the_setting_it_needs_while_modules_are_off() {
-    let world = with_a_session_surface_tile("sf-demo01", false);
-    assert!(shows(&world, "Surfaces show while modules_enabled is on"));
-}
-
-#[test]
 fn a_session_surface_tile_draws_and_sends_surface_action_without_running_a_module_command() {
-    let mut world = with_a_session_surface_tile("sf-demo01", true);
+    let mut world = with_a_session_surface_tile("sf-demo01");
     let node = |k: &str, parent: &str, at: &str, p: serde_json::Value| json!({"k": k, "parent": parent, "at": at, "p": p});
     world.daemon.emit(ModuleDataChangedEvent {
         module: "_surface".into(),
@@ -236,7 +227,7 @@ fn a_session_surface_tile_draws_and_sends_surface_action_without_running_a_modul
 
 #[test]
 fn an_agents_clicks_work_in_a_sessions_surface_and_what_they_send_names_the_agent() {
-    let mut world = with_a_session_surface_tile("sf-demo01", true);
+    let mut world = with_a_session_surface_tile("sf-demo01");
     let node = |k: &str, parent: &str, at: &str, p: serde_json::Value| json!({"k": k, "parent": parent, "at": at, "p": p});
     world.daemon.emit(ModuleDataChangedEvent {
         module: "_surface".into(),
@@ -391,7 +382,7 @@ fn a_late_answer_keeps_newer_typing_and_a_refused_pick_goes_back_in_a_modules_su
 
 #[test]
 fn a_late_answer_keeps_newer_typing_and_a_refused_pick_goes_back_in_a_sessions_surface() {
-    let mut world = with_a_session_surface_tile("sf-demo01", true);
+    let mut world = with_a_session_surface_tile("sf-demo01");
     world.daemon.emit(a_late_form("_surface", "sf-demo01"));
     let values = answers_late(
         &mut world,
@@ -426,10 +417,6 @@ fn a_session_surface_linked_from_an_ask_draws_beside_the_question() {
         vec![asked],
         vec![super::asks::api_working(), super::asks::web_waiting()],
     );
-    world.daemon.emit(attn_protocol::SettingsUpdatedMessage {
-        settings: Some(BTreeMap::from([("modules_enabled".into(), "true".into())])),
-        ..attn_protocol::SettingsUpdatedMessage::new()
-    });
     let node = |k: &str, parent: &str, at: &str, p: serde_json::Value| json!({"k": k, "parent": parent, "at": at, "p": p});
     world.daemon.emit(ModuleDataChangedEvent {
         module: "_surface".into(),
@@ -505,10 +492,6 @@ fn an_outpost_session_surface_in_the_asks_panel_reads_pictures_from_its_host_and
         vec![asked],
         vec![super::asks::api_working(), super::asks::web_waiting()],
     );
-    world.daemon.emit(attn_protocol::SettingsUpdatedMessage {
-        settings: Some(BTreeMap::from([("modules_enabled".into(), "true".into())])),
-        ..attn_protocol::SettingsUpdatedMessage::new()
-    });
     world.daemon.on_file_open(|at| {
         use base64::Engine;
         let on_outpost = at["path"] == json!({"host": "ai-sandbox", "path": "/far/shot.png"});
@@ -609,7 +592,7 @@ fn a_press_on_a_link_in_a_surfaces_markdown_opens_the_agent_the_bot_the_seed_or_
     press(&mut world, "https://example.test/notes");
     assert_eq!(world.opened_links(), ["https://example.test/notes"]);
 
-    resolves(&world, vec![mapper()]);
+    resolves(&world.daemon, vec![mapper()]);
     press(&mut world, &format!("attn://session/{STRANGER}"));
     let notice = world.screen().get(Target::key("notice.text"));
     let said_gone = format!("attn cannot find attn://session/{STRANGER}");

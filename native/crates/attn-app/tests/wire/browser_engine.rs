@@ -823,9 +823,18 @@ fn a_download_the_last_run_cut_short_is_told_at_launch_and_leaves_no_part_of_the
     }]);
     std::fs::write(work.join("attn-downloads.json"), unfinished.to_string()).unwrap();
 
-    let (world, _engines) = start_in(&[ON], folder, profiles, both_tiles());
-    let said = (world.screen().find(Target::key("notice.text"))).and_then(|notice| notice.name);
-    assert!(said.is_some_and(|said| said.contains("report.html did not download")));
+    let (mut world, _engines) = start_in(&[ON], folder, profiles, both_tiles());
+    world.gesture(|app| app.press("escape"));
+    world.settle();
+    let row = Target::key(format!("tile.{BROWSER}.downloads.{DESKTOP}.4"));
+    let told = world.screen().descendants(row);
+    let said: Vec<_> = told.iter().filter_map(|n| n.name.as_deref()).collect();
+    assert!(said.contains(&"report.html"), "{said:?}");
+    assert!(
+        said.iter()
+            .any(|words| words.contains("attn quit before it ended.")),
+        "{said:?}"
+    );
     assert!(!exists(&partial));
 }
 

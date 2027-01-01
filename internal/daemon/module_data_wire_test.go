@@ -32,7 +32,6 @@ func TestModulesKeepWhatAScreenWritesAfterTheHomeRestarts(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "modules_enabled", "true")
 	folder := newModuleFolder(t, cli, "tasks")
 	writeModuleFiles(t, folder, tasksModuleFiles(t))
 	mark := len(app.Log())
@@ -107,7 +106,6 @@ func TestAModuleValueThatCannotBeSavedIsRefusedAndLeavesTheOneBefore(t *testing.
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "modules_enabled", "true")
 	mark := len(app.Log())
 	pushFilesOfModule(t, w, cli, "journal", map[string]string{"module.toml": journalManifest})
 	profile := awaitModuleSource(app, mark, "journal", 1).ProfileID

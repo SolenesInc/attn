@@ -38,7 +38,8 @@ pulls() {
   exits 0
 }
 url() { echo "https://$MOCK/$REPO/pull/$1"; }
-row() { echo "home.pr.$MOCK:$REPO#$1"; }
+PRS=tile.tile-module-pull-requests-pull-requests
+row() { echo "$PRS:pr.$MOCK:$REPO#$1"; }
 button() {
   hover "$(row "$1")"
   press "$(row "$1").$2"
@@ -47,12 +48,7 @@ go_home() {
   key session.goToDashboard
   state window '.view == "Home"'
 }
-refreshed() { WITHIN=30 named home.prs.refresh "Refresh PRs"; }
-polls() {
-  refreshed
-  key session.refreshPRs
-  refreshed
-}
+polls() { wsctl send --json '{"cmd": "refresh_prs"}' > /dev/null; }
 lists() {
   go_home
   pulls "$1"
@@ -67,14 +63,13 @@ starts() {
   local earlier
   earlier=$(cat "$W/started" 2> /dev/null || true)
   [ -z "$earlier" ] || wsctl rm-session --id "$earlier"
+  key desktop.select1
   A=$(agent "$1" "$W")
   echo "$A" > "$W/started"
   press "sidebar.session.$A"
   onscreen "$A"
   T=$(pane_of "$A").details
 }
-_described() { _bridge tree && jq -e --arg key "$1" --arg text "$2" 'any(.. | objects; .key == $key and ((.description // "") | contains($text)))' <<< "$OUT" > /dev/null; }
-described() { WITHIN=${WITHIN:-5} _until _described "$1" "$2" || _fail "$1 is not described as: $2" "$(jq -r --arg key "$1" '.. | objects | select(.key? == $key) | .description' <<< "$OUT")"; }
 clone_of() {
   git clone -q "$W/origin.git" "$1"
   git -C "$1" remote set-url origin "https://$MOCK/$2.git"
@@ -93,41 +88,43 @@ drive "Home lists the user's own pull requests, then the review requests by repo
   repo atlas
   lists '[{"number": 1, "title": "Mine"}, {"number": 2, "title": "Not ready"}, {"number": 3, "title": "Theirs", "roles": ["review-requested"], "author": "dana-park"}, {"number": 4, "title": "Machine", "roles": ["review-requested"], "author": "renovate-bot"}]'
   shows "$(row 2)"
-  named "$(row 1).open" "atlas #1: Mine"
+  named "$(row 1)" "atlas #1: Mine"
   named "$(row 1).role" "Yours"
-  named "$(row 3).open" "#3: Theirs"
+  named "$(row 3)" "#3: Theirs"
   named "$(row 3).role" "Review requested"
   named "$(row 4).role" "Review requested by a bot"
-  holds home.prs.yours "Mine"
-  omits home.prs.yours "Theirs"
-  holds "home.prs.repo.$REPO" "Theirs"
-  above home.prs.yours "home.prs.repo.$REPO"
-  named home.prs.count "4 need attention"
+  holds "$PRS:prs.yours" "Mine"
+  omits "$PRS:prs.yours" "Theirs"
+  holds "$PRS:group.$REPO" "Theirs"
+  above "$PRS:prs.yours" "$PRS:group.$REPO"
+  named "$PRS:prs.yours.count" 2
+  named "$PRS:prs.review.count" 2
   lists '[{"number": 1, "title": "Mine"}, {"number": 2, "title": "Not ready", "draft": true}]'
   hides "$(row 2)"
   shows "$(row 1)"
-  named home.prs.count "1 need attention"
+  named "$PRS:prs.yours.count" 1
 
-drive "The refresh key and the card's button poll GitHub, and a failed poll marks the button until a poll succeeds"
+drive "The refresh key and the tile's button poll GitHub, and a failed poll says so on the tile until a poll succeeds"
   repo refresh
-  lists '[{"number": 1, "title": "First"}]'
-  shows "$(row 1)"
+  go_home
+  pulls '[{"number": 1, "title": "First"}]'
+  press "$PRS:refresh"
+  WITHIN=30 named "$(row 1)" "refresh #1: First"
   pulls '[{"number": 1, "title": "First"}, {"number": 2, "title": "Second"}]'
-  press home.prs.refresh
-  refreshed
-  shows "$(row 2)"
+  key session.refreshPRs
+  WITHIN=30 named "$(row 2)" "refresh #2: Second"
   trap reset_github EXIT
   control /offline -X POST > /dev/null
-  polls
-  described home.prs.refresh "failed to fetch PRs"
+  press "$PRS:refresh"
+  WITHIN=30 named "$PRS:prs.notice" "*failed to fetch PRs*"
   shows "$(row 2)"
   reset_github
   trap - EXIT
   pulls '[{"number": 3, "title": "Third"}]'
-  polls
-  shows "$(row 3)"
+  press "$PRS:refresh"
+  WITHIN=30 named "$(row 3)" "refresh #3: Third"
   hides "$(row 2)"
-  described home.prs.refresh "Refresh PRs ("
+  hides "$PRS:prs.notice"
 
 drive "Without pressing a key, attn lists a new pull request and its checks within 90 seconds"
   repo timer
@@ -137,26 +134,22 @@ drive "Without pressing a key, attn lists a new pull request and its checks with
   named "$(row 2).ci" "CI pending"
   named "$(row 3).ci" "CI failure"
 
-drive "Approving a pull request reaches GitHub, confirms the approval, marks the row, and removes it from the count"
+drive "Approving a pull request reaches GitHub and marks the row"
   repo approve
   lists '[{"number": 1, "roles": ["review-requested"], "author": "dana-park"}, {"number": 2, "roles": ["review-requested"], "author": "dana-park"}]'
-  named home.prs.count "2 need attention"
   button 1 approve
-  named "$(row 1).approve" "Approved"
-  named "$(row 1).approve" "Approve"
   shows "$(row 1).approved"
-  named home.prs.count "1 need attention"
   hides "$(row 2).approved"
   becomes "POST /repos/$REPO/pulls/1/reviews" requests
 
-drive "Merge asks for confirmation, Escape returns focus to the button, and a confirmed merge removes the row"
+drive "Merge asks for confirmation, Escape returns the keyboard to the tile, and a confirmed merge removes the row"
   repo merge
   lists '[{"number": 1}, {"number": 2}]'
   button 1 merge
   named home.prs.merge-dialog "Merge PR #1?"
   key escape
   hides home.prs.merge-dialog
-  is "$(row 1).merge" focused
+  is "$PRS.render" focused
   button 1 merge
   press home.prs.merge.cancel
   hides home.prs.merge-dialog
@@ -164,7 +157,6 @@ drive "Merge asks for confirmation, Escape returns focus to the button, and a co
   lacks "/repos/$REPO/pulls/1/merge"
   button 1 merge
   press home.prs.merge.confirm
-  named "$(row 1).merge" "Merged"
   hides "$(row 1)"
   shows "$(row 2)"
   becomes "PUT /repos/$REPO/pulls/1/merge" requests
@@ -194,7 +186,7 @@ drive "A muted repository and a muted author leave Home, and Settings brings bot
   AUTHOR=author$RANDOM
   lists "[{\"repo\": \"$LOUD\", \"number\": 1, \"roles\": [\"review-requested\"], \"author\": \"dana-park\"}, {\"repo\": \"$LOUD\", \"number\": 2}, {\"number\": 3, \"roles\": [\"review-requested\"], \"author\": \"$AUTHOR\"}, {\"number\": 4}]"
   shows "$OWN"
-  press "home.prs.repo.$LOUD.mute"
+  press "$PRS:repo.$LOUD.mute"
   hides "$THEIRS"
   hides "$OWN"
   button 3 mute-author
@@ -216,32 +208,32 @@ drive "A repository's group folds and unfolds"
   repo folds
   lists '[{"number": 1, "roles": ["review-requested"]}]'
   shows "$(row 1)"
-  press "home.prs.repo.$REPO.fold"
+  press "$PRS:repo.$REPO"
   hides "$(row 1)"
-  named "home.prs.repo.$REPO.fold" "folds, 1 review"
-  press "home.prs.repo.$REPO.fold"
+  named "$PRS:repo.$REPO" "folds, 1 review"
+  press "$PRS:repo.$REPO"
   shows "$(row 1)"
 
 drive "A row opens the pull request, and new comments after that visit mark the row Updated until the next visit"
   repo visit
   lists '[{"number": 1, "comments": 1}]'
-  press "$(row 1).open"
+  press "$(row 1)"
   opens "$(url 1)"
   hides "$(row 1).updated"
   pulls '[{"number": 1, "comments": 2}]'
   polls
   shows "$(row 1).updated"
-  press "$(row 1).open"
+  press "$(row 1)"
   hides "$(row 1).updated"
 
 drive "A row says where its pull request is in the merge queue"
   repo queue
   lists '[{"number": 1, "mergeQueueEntry": {"state": "AWAITING_CHECKS", "position": 2}}, {"number": 2}]'
-  named "$(row 1).queue" "In the merge queue #2: awaiting checks (AWAITING_CHECKS)"
+  named "$(row 1).queue" "Queue #2"
   hides "$(row 2).queue"
   pulls '[{"number": 1, "mergeQueueEntry": {"state": "UNMERGEABLE", "position": 1}}, {"number": 2}]'
   polls
-  named "$(row 1).queue" "In the merge queue #1: cannot merge (UNMERGEABLE)"
+  named "$(row 1).queue" "Queue #1"
   pulls '[{"number": 1}, {"number": 2}]'
   polls
   hides "$(row 1).queue"
@@ -499,13 +491,12 @@ drive "New worktree session starts on the pull request's branch in the user's cl
   attn worktree delete --close-sessions "$CLONE--topic"
   exits 0
 
-drive "H on a focused row asks for the harness of a new worktree session"
+drive "H on the selected row asks for the harness of a new worktree session"
   repo harness
   setting new_session_agent codex
   lists '[{"number": 1}]'
-  button 1 merge
-  key escape
-  is "$(row 1).merge" focused
+  press "$PRS:refresh"
+  key j
   key h
   is harness-menu.codex checked
   key escape
@@ -558,10 +549,10 @@ drive "A daemon that does not poll GitHub says so on Home and in Settings, and k
   trap restart_daemon EXIT
   restart_daemon ATTN_MOCK_GH_URL=
   go_home
-  named home.prs.empty "GitHub polling is off for instance $ATTN_INSTANCE.*"
-  hides home.prs.count
-  polls
-  described home.prs.refresh "GitHub client not available"
+  named "$PRS:prs.polling-off" "GitHub polling is off for instance $ATTN_INSTANCE.*"
+  hides "$PRS:prs.yours"
+  press "$PRS:refresh"
+  named "$PRS:prs.notice" "*GitHub client not available*"
   page connectivity
   named settings.github.polling-off "GitHub polling is off for instance $ATTN_INSTANCE.*"
   key escape
@@ -571,15 +562,12 @@ drive "A daemon that does not poll GitHub says so on Home and in Settings, and k
   attn pr unwatch "$(url 1)" --session "$A"
   exits 0
 
-drive "On the Home desktop, the Pull requests tile lists the same rows and approves with a key"
+drive "J and K select a row on the Pull requests tile, and A approves it"
   repo tile
-  setting modules_enabled true
-  state desktops 'any(.[]; .kind == "home")'
-  key session.goToDashboard
+  go_home
   pulls '[{"number": 1, "roles": ["review-requested"], "author": "dana-park", "mergeQueueEntry": {"state": "QUEUED", "position": 2}}]'
-  TILE=tile.tile-module-pull-requests-pull-requests
-  press "$TILE:refresh"
-  ROW="$TILE:pr.$MOCK:$REPO#1"
+  press "$PRS:refresh"
+  ROW=$(row 1)
   WITHIN=30 named "$ROW" "#1: *"
   named "$ROW.queue" "Queue #2"
   key j

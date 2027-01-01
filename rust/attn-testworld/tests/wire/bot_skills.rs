@@ -24,7 +24,7 @@ struct Flats {
 }
 
 fn a_bot(app: &App, cli: &Client) -> Flats {
-    for setting in ["chat_agents_enabled", "modules_enabled", "bots_enabled"] {
+    for setting in ["chat_agents_enabled", "bots_enabled"] {
         app.set(setting, "true");
     }
     app.set("new_chat_harness", CODEX);

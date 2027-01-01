@@ -177,7 +177,6 @@ drive "The Notebook lists boards beside notes while the Board is on, and renames
   note knowledge/areas/start.md '# Start\n'
   data() { ./attn module data "$@" 2> /dev/null; }
   trap 'for name in boards items pages last; do data remove draw "[\"$name\"]" > /dev/null; done; tidies' EXIT
-  setting modules_enabled true
   setting board_enabled true
   data put draw '["boards","plan"]' '{"name": "Plan"}' > /dev/null
   data put draw '["pages","plan","plan/2"]' '{"place": 1}' > /dev/null
@@ -399,7 +398,7 @@ drive "An editor tile saves an edit typed before closing, and brings back an uns
   key "$MOD+End"
   text "Held up."
   echo "From a shell." >> "$H/draft.md"
-  press sidebar.home
+  key session.goToDashboard
   state window '.view == "Home"'
   press "sidebar.session.$A"
   shows "$T.document.conflict"

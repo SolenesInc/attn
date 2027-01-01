@@ -1002,7 +1002,7 @@ pub(super) fn dock_back(world: &mut World) {
 fn drawing_the_ask(window: Option<serde_json::Value>, drawn: Ask, others: Vec<Ask>) -> World {
     let state = drawing_state(window);
     let asks = std::iter::once(drawn).chain(others).collect();
-    let mut world = attaching(start_on(state, asks, &[("modules_enabled", "true")]));
+    let mut world = attaching(start_on(state, asks, &[]));
     draw_the_ask(&mut world);
     world
 }

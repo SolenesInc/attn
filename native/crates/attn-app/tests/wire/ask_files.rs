@@ -11,7 +11,8 @@ use rune::{ClipboardContent, ClipboardImage};
 use serde_json::Value;
 
 use super::asks::{
-    add_note, api_working, ask, checked, open_sheet, question, start, update_asks, web_waiting,
+    add_note, api_working, ask, checked, open_sheet, question, start, start_at_home, update_asks,
+    web_waiting,
 };
 
 const NOTE: &str = "asks.note.field";
@@ -196,7 +197,7 @@ fn send_waits_for_a_file_still_uploading_then_sends_it_though_another_ask_shows(
         1,
         vec![question("q1", "one", "Later?", &["Yes", "No"])],
     );
-    let mut world = start(vec![shipping(), later], vec![api_working(), web_waiting()]);
+    let mut world = start_at_home(vec![shipping(), later], vec![api_working(), web_waiting()]);
     world.daemon.on("attachment_put", |_| Vec::<Value>::new());
     open_sheet(&mut world);
     add_note(&mut world);
@@ -246,7 +247,7 @@ fn an_ask_closed_while_its_send_waits_on_a_file_leaves_send_working_for_the_next
         1,
         vec![question("q1", "one", "Later?", &["Yes", "No"])],
     );
-    let mut world = start(
+    let mut world = start_at_home(
         vec![shipping(), later.clone()],
         vec![api_working(), web_waiting()],
     );

@@ -70,9 +70,9 @@ pub use busy_dots::BusyDots;
 pub use button::{Button, Look};
 pub use check::Check;
 pub use chip::{
-    PillFace, PillLook, PillWears, chip_button, chip_edge, chip_width, count_badge, count_chip,
-    face_pill, keycaps, keycaps_width, keys_hint, keys_hint_width, number_chip, pill_button,
-    pill_surface, slot_badge, tonal_chip,
+    PillFace, PillLook, PillWears, chip_button, chip_edge, chip_width, count_badge, face_pill,
+    keycaps, keycaps_width, keys_hint, keys_hint_width, number_chip, pill_button, pill_surface,
+    slot_badge, tonal_chip,
 };
 pub use choice::{Choice, ChoicePill, answers, checks, choices, key_under_choices, pills};
 pub use composer::{composer, text_input};

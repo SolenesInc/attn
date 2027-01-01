@@ -52,7 +52,6 @@ fn a_file_type_a_module_opens_has_a_row_that_chooses_its_opener_and_goes_back_to
         "log": {"chosen": "gone/tail", "options": ["notebook"]},
     });
     let mut world = files_page(&[
-        ("modules_enabled", "true"),
         ("file_openers", r#"{"csv":"tables/grid","log":"gone/tail"}"#),
         ("file_openers.effective", &effective.to_string()),
     ]);
@@ -86,10 +85,7 @@ fn a_file_type_a_module_opens_has_a_row_that_chooses_its_opener_and_goes_back_to
 fn a_kind_of_file_has_one_row_that_names_its_opener_and_chooses_for_all_its_types() {
     let video = json!({"opener": "video/player", "default": "video/player", "options": ["video/player", "system"]});
     let effective = json!({"mp4": video, "mov": video, "m4v": video});
-    let mut world = files_page(&[
-        ("modules_enabled", "true"),
-        ("file_openers.effective", &effective.to_string()),
-    ]);
+    let mut world = files_page(&[("file_openers.effective", &effective.to_string())]);
 
     for (first, opener, name) in [
         ("md", "markdown", "Formatted page"),
@@ -127,7 +123,6 @@ fn a_kind_of_file_has_one_row_that_names_its_opener_and_chooses_for_all_its_type
 fn a_choice_saved_for_one_type_shows_on_a_row_of_its_own() {
     let effective = json!({"png": {"chosen": "system", "options": ["system"]}});
     let mut world = files_page(&[
-        ("modules_enabled", "true"),
         ("file_openers", r#"{"png":"system"}"#),
         ("file_openers.effective", &effective.to_string()),
     ]);
@@ -139,10 +134,4 @@ fn a_choice_saved_for_one_type_shows_on_a_row_of_its_own() {
 
     click(&mut world, "settings.file-opener.png.gallery");
     assert_eq!(writes(&world), [("file_openers".to_owned(), String::new())]);
-}
-
-#[test]
-fn without_modules_nothing_chooses_what_opens_a_file() {
-    let world = files_page(&[]);
-    assert_eq!(named(&world, "settings.block.file-openers.heading"), None);
 }

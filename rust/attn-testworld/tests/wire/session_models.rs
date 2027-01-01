@@ -161,7 +161,7 @@ fn reopen(app: &App, session: &str) {
 fn every_way_to_start_a_session_runs_the_exact_model_that_the_session_shows() {
     let mut w = World::new(&[CLAUDE, CODEX]);
     let (app, cli) = (w.app(), w.client());
-    for setting in ["chat_agents_enabled", "modules_enabled", "bots_enabled"] {
+    for setting in ["chat_agents_enabled", "bots_enabled"] {
         app.set(setting, "true");
     }
     fs::create_dir_all(w.path("shop")).unwrap();
@@ -286,7 +286,7 @@ fn a_session_goes_on_with_its_model_after_the_harness_stops_listing_it() {
 fn a_routine_runs_on_the_model_of_its_bot_after_the_harness_stops_listing_it() {
     let mut w = World::new(&[CLAUDE]);
     let (app, cli) = (w.app(), w.client());
-    for setting in ["chat_agents_enabled", "modules_enabled", "bots_enabled"] {
+    for setting in ["chat_agents_enabled", "bots_enabled"] {
         app.set(setting, "true");
     }
     let start = Start {
@@ -337,7 +337,7 @@ fn a_bots_routines_start_after_its_chat_moves_to_a_harness_without_efforts() {
 
     let mut w = World::new(&[CLAUDE, OPENCODE, CODEX]);
     let (app, cli) = (w.app(), w.client());
-    for setting in ["chat_agents_enabled", "modules_enabled", "bots_enabled"] {
+    for setting in ["chat_agents_enabled", "bots_enabled"] {
         app.set(setting, "true");
     }
     let start = Start {

@@ -108,23 +108,24 @@ make
 `make install` skips the launch. To update, pull and run `make` again. Source
 builds don't check for releases.
 
-## The home screen
+## Home
 
 Welcome to Attn! On first start, and once after each update that brings
 something new, Attn opens **What's new**, a short tour of what changed. You can
-replay it from the banner on the home screen, or with **What's new** in the
-command palette (Cmd+Shift+K, Ctrl+Alt+K on Linux).
+replay it from the banner on Home, or with **What's new** in the command
+palette (Cmd+Shift+K, Ctrl+Alt+K on Linux).
 
-Then you see your home screen. Cmd+Shift+H (Ctrl+Alt+H on Linux) brings you
-back to it at any time.
+Then you see **Home**, a desktop at the top of your desktops made of built-in
+[module](../reference/modules.md) tiles. Cmd+Shift+H (Ctrl+Alt+H on Linux)
+brings you back to Home at any time.
 
-![The home screen, with the Chief at the top of the sidebar's Crew section, then your sessions grouped by state and your pull requests](../images/home-screen.png)
+![Home, with the Chief at the top of the sidebar's Crew section, then your sessions grouped by state and your pull requests](../images/home-screen.png)
 
 This is where you watch all your agents and your open PRs:
 
 - **Sessions** lists every agent, grouped by state. Click one to go to it, or
-  click **+ New** to start one.
-- **Pull Requests** lists your PRs and the ones waiting for your review, with
+  start a new one from its button.
+- **Pull requests** lists your PRs and the ones waiting for your review, with
   their CI status. This list needs `gh`.
 
 Every profile also has a Chief, a crew member that keeps track of your other
@@ -134,8 +135,8 @@ its first day.
 
 The gear at the top right opens Settings (Cmd+, or Ctrl+Shift+, on Linux).
 
-The sidebar on the left lists your desktops and the tiles on them. Cmd+B
-(Ctrl+Alt+B on Linux) collapses and expands it.
+The sidebar on the left lists Home, your other desktops, and the tiles on them.
+Cmd+B (Ctrl+Alt+B on Linux) collapses and expands it.
 
 ## Start an agent
 
@@ -166,7 +167,7 @@ reading terminals. Attn tracks each agent's state and shows the state as a dot:
 | 🟣 Purple           | Unknown        | Attn can't tell what the agent is doing, and the state may be an error. Hover the dot to see why. |
 | An emoji            | Launching      | Starting up.                                                        |
 
-The home screen groups your agents by the same states.
+Home groups your agents by the same states.
 
 The colors work the same in desktop flow, which is the default, and in queue
 flow. Queue flow adds one thing. It brings you the next agent that needs you, so

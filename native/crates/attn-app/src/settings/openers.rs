@@ -169,7 +169,7 @@ fn extensions(types: &[String]) -> String {
 }
 
 pub(super) fn section(state: &State, t: &Tokens) -> Option<Block> {
-    if !crate::module::enabled(&state.facts) || !state.facts.profile_settings_ready {
+    if !state.facts.profile_settings_ready {
         return None;
     }
     let rows = rows(&file_openers::types(state));

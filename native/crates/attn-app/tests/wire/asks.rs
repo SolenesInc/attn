@@ -14,7 +14,7 @@ use attn_protocol::{
 use attn_testkit::{Daemon, Target, World, message};
 use rune::{Key, KeyEvent, Mods};
 
-use super::queue::{ago, one_desktop};
+use super::queue::{ago, from_home, one_desktop};
 use super::sidebar::{chord, session};
 
 fn choice(label: &str) -> AskChoice {
@@ -181,6 +181,10 @@ pub(super) fn start(asks: Vec<Ask>, sessions: Vec<Session>) -> World {
     start_with(asks, sessions, &[])
 }
 
+pub(super) fn start_at_home(asks: Vec<Ask>, sessions: Vec<Session>) -> World {
+    start_on(from_home(one_desktop(sessions)), asks, &[])
+}
+
 fn start_with(asks: Vec<Ask>, sessions: Vec<Session>, settings: &[(&str, &str)]) -> World {
     start_on(one_desktop(sessions), asks, settings)
 }
@@ -339,16 +343,6 @@ pub(super) fn name(world: &World, key: &str) -> String {
         .unwrap_or_default()
 }
 
-fn drawn_text(world: &World, key: &str) -> String {
-    world
-        .runtime()
-        .elements()
-        .into_iter()
-        .find(|e| e.key.as_deref() == Some(key))
-        .and_then(|e| e.text)
-        .unwrap_or_default()
-}
-
 pub(super) fn update_asks(world: &mut World, asks: Vec<Ask>) {
     world.daemon.emit(AsksUpdatedMessage {
         profile_id: ProfileID::new("work"),
@@ -391,7 +385,7 @@ pub(super) fn sent_answers(world: &World) -> Vec<serde_json::Value> {
 #[test]
 fn the_sheet_opens_on_the_ask_of_the_agent_waiting_on_you_first_with_the_keyboard_in_its_first_answer()
  {
-    let mut world = start(
+    let mut world = start_at_home(
         vec![cache_store(), release_day()],
         vec![api_working(), web_waiting()],
     );
@@ -987,7 +981,7 @@ fn start_with_seeds(asks: Vec<Ask>, sessions: Vec<Session>, seeds: Vec<Seed>) ->
     let mut state = one_desktop(sessions);
     state.seeds = Some(seeds.clone());
     let world = start_on(state, asks, &[]);
-    super::terminal_ids::looks_up(&world, seeds);
+    super::terminal_ids::looks_up(&world.daemon, seeds);
     world.daemon.on("seed_document_get", |r| {
         message(SeedDocumentGetResultMessage {
             request_id: r["request_id"].as_str().unwrap().into(),
@@ -1651,10 +1645,6 @@ fn a_prompt_and_its_choices_show_their_inline_markdown_with_links_that_open_and_
         )],
         vec![api_working()],
     );
-    assert_eq!(
-        drawn_text(&world, "home.ask.a-sign.subject"),
-        "Sign in to OpenCode"
-    );
     open_sheet(&mut world);
 
     assert_eq!(name(&world, "asks.subject"), "Sign in to OpenCode");
@@ -1724,10 +1714,6 @@ fn an_image_in_a_subject_prompt_or_choice_reads_as_its_alt_text_and_only_the_con
             .decode(PNG)
             .unwrap())
     });
-    assert_eq!(
-        drawn_text(&world, "home.ask.a-layout.subject"),
-        "Layout the subject shot"
-    );
     open_sheet(&mut world);
     world.settle();
 
@@ -2431,7 +2417,7 @@ fn the_sheet_opened_again_in_a_short_window_shows_the_whole_field_the_keyboard_i
 
 #[test]
 fn tab_walks_the_questions_and_the_note_then_the_sheets_controls_and_never_the_list_of_asks() {
-    let mut world = start(
+    let mut world = start_at_home(
         vec![release_plan(), release_day()],
         vec![api_working(), web_waiting()],
     );
@@ -2500,7 +2486,7 @@ fn q_quotes_the_selected_passage_into_the_note_and_puts_the_keyboard_there() {
 
 #[test]
 fn a_note_stays_open_on_its_ask_while_another_asks_note_is_written() {
-    let mut world = start(
+    let mut world = start_at_home(
         vec![cache_store(), release_day()],
         vec![api_working(), web_waiting()],
     );
@@ -3131,7 +3117,7 @@ fn the_rail_groups_asks_by_agent_names_each_groups_count_and_steps_through_the_g
         20,
         vec![question("q1", "one", "Deploy today?", &["Yes", "No"])],
     );
-    let mut world = start(
+    let mut world = start_at_home(
         vec![cache_store(), ops_ask, api_second, release_day()],
         vec![api_working(), ops, web_waiting()],
     );

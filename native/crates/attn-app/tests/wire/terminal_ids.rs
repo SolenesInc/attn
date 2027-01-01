@@ -8,7 +8,7 @@ use attn_protocol::{
     SessionReopenResult, SessionReopenResultMessage, SessionStateChangedMessage,
     SessionUnregisteredMessage,
 };
-use attn_testkit::{Driver, Node, Request, Target, World, message, tree};
+use attn_testkit::{Daemon, Driver, Node, Request, Target, World, message, tree};
 use rune::{Key, KeyEvent, Mods, PhysicalInput};
 use serde_json::{Value, json};
 
@@ -82,14 +82,14 @@ pub(super) fn start(
     state.seeds_total = Some(seeds.len() as i64);
     state.seeds = Some(seeds);
     let mut world = World::start_sized(ledger_daemon(state, ledger.clone()), (1400.0, 900.0));
-    resolves(&world, ledger);
+    resolves(&world.daemon, ledger);
     world.open_desktop();
     world
 }
 
 /// Answers the sessions the app asks about with those of `ledger` it names.
-pub(super) fn resolves(world: &World, ledger: Vec<SessionLedgerEntry>) {
-    world.daemon.on("resolve_sessions", move |r| {
+pub(super) fn resolves(daemon: &Daemon, ledger: Vec<SessionLedgerEntry>) {
+    daemon.on("resolve_sessions", move |r| {
         let found = ledger
             .iter()
             .filter(|e| {
@@ -522,8 +522,8 @@ fn resting_on_a_live_sessions_id_shows_its_agent_card_and_return_opens_the_agent
 
 /// Answers each seed lookup with the seeds of `archive` whose ids or slugs it names, the newest
 /// one per slug, and with the slugs that one seed alone has.
-pub(super) fn looks_up(world: &World, archive: Vec<Seed>) {
-    world.daemon.on("garden_seeds_lookup", move |r| {
+pub(super) fn looks_up(daemon: &Daemon, archive: Vec<Seed>) {
+    daemon.on("garden_seeds_lookup", move |r| {
         let asked = |field: &str| -> Vec<String> {
             let names = r[field].as_array().into_iter().flatten();
             names
@@ -584,7 +584,7 @@ fn a_click_with_the_accelerator_on_a_seed_slug_opens_the_seed_and_plain_hyphenat
  {
     let held = slugged(SEED, "map-uploader", "2026-11-13T09:00:00Z");
     let mut world = start(vec![], vec![held.clone()], vec![]);
-    looks_up(&world, vec![held]);
+    looks_up(&world.daemon, vec![held]);
     write(
         &mut world,
         1,
@@ -627,7 +627,7 @@ fn a_terminal_slug_names_a_seed_only_while_no_other_seed_has_it() {
     };
     let mut world = start(vec![], vec![older.clone()], vec![]);
     let alone = slugged("s-al0ne0", "lone-task", "2026-11-02T09:00:00Z");
-    looks_up(&world, vec![older.clone(), alone.clone()]);
+    looks_up(&world.daemon, vec![older.clone(), alone.clone()]);
     write(&mut world, 1, "shared-work and lone-task");
 
     assert_eq!(marked(&mut world), ["shared-work", "lone-task"]);
@@ -648,7 +648,7 @@ fn a_terminal_slug_names_a_seed_only_while_no_other_seed_has_it() {
         "an unrelated plant needs no new lookup"
     );
 
-    looks_up(&world, vec![older.clone(), newer, alone.clone()]);
+    looks_up(&world.daemon, vec![older.clone(), newer, alone.clone()]);
     let order = vec![older.id.clone()];
     world.daemon.emit(GardenSeedsChangedMessage {
         profile_id: older.profile_id.clone(),
@@ -666,7 +666,7 @@ fn a_terminal_slug_names_a_seed_only_while_no_other_seed_has_it() {
     opens(&mut world, 2, 0);
     assert!(world.daemon.sent_of("open_seed").is_empty());
 
-    looks_up(&world, vec![older.clone(), alone]);
+    looks_up(&world.daemon, vec![older.clone(), alone]);
     world.daemon.emit(GardenSeedsChangedMessage {
         profile_id: older.profile_id.clone(),
         order,
@@ -950,6 +950,7 @@ pub(super) fn popped_out(
     state.seeds_total = Some(seeds.len() as i64);
     state.seeds = Some(seeds);
     state.asks = Some(asks);
+    let state = super::queue::from_home(state);
     let world = World::start_sized(ledger_daemon(state, ledger.clone()), (1400.0, 900.0));
     world
         .daemon

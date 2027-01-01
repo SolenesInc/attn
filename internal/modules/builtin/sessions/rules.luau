@@ -29,7 +29,7 @@ local function crew(s): boolean
 end
 
 local function bots_on(read): boolean
-	return setting(read, "bots_enabled") and setting(read, "chat_agents_enabled") and setting(read, "modules_enabled")
+	return setting(read, "bots_enabled") and setting(read, "chat_agents_enabled")
 end
 
 local function unlisted(s, read): boolean

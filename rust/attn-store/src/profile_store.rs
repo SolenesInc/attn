@@ -587,10 +587,6 @@ impl ProfileStore {
             .await
     }
 
-    pub async fn move_tile(&self, request: LeafMoveRequest) -> Result<LeafMove> {
-        self.move_tile_group(request, HashMap::new()).await
-    }
-
     pub async fn move_tile_group(
         &self,
         request: LeafMoveRequest,

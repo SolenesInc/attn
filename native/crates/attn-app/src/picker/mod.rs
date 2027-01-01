@@ -734,9 +734,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) -> bool {
     };
     let shown = facts
         .current_desktop()
-        .filter(|d| {
-            crate::desktop::holds_nothing(d) && state.window.view == crate::shell::View::Desktop
-        })
+        .filter(|d| crate::desktop::holds_nothing(d))
         .map(|d| d.id.clone());
     let launching = &mut state.window.launching;
     let before = launching.kept();

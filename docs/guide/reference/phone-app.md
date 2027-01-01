@@ -440,11 +440,11 @@ A review needs a recent attn on the computer too. The phone says when the comput
 
 ## Draw on the Board
 
-When **Modules** and **Board** are on in the computer's **Settings →
-Experimental**, the **Notebook** tab lists your boards, the one you opened last
-first. These are the same boards and pages as
-[the Board on the computer](desktops.md#the-board), with the same tools. A narrow
-screen, such as an iPhone held upright, has no **Fill** button.
+When **Board** is on in the computer's **Settings → Experimental**, the
+**Notebook** tab lists your boards, the one you opened last first. These are the
+same boards and pages as [the Board on the computer](desktops.md#the-board),
+with the same tools. A narrow screen, such as an iPhone held upright, has no
+**Fill** button.
 
 - Tap a board to open it. If you have more than three, tap **Show all** to see
   the rest.

@@ -63,10 +63,7 @@ fn opening(file_type: &str, opener: &str) -> BTreeMap<String, String> {
         "default": "tables/grid",
         "options": ["tables/chart", "tables/grid"],
     }});
-    BTreeMap::from([
-        ("modules_enabled".into(), "true".into()),
-        ("file_openers.effective".into(), openers.to_string()),
-    ])
+    BTreeMap::from([("file_openers.effective".into(), openers.to_string())])
 }
 
 #[derive(Clone, Copy, Debug)]

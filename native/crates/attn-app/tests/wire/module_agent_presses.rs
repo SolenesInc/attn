@@ -50,7 +50,7 @@ fn drawing_both(state: InitialStateMessage) -> World {
 fn drawn_by(script: &str, state: InitialStateMessage) -> World {
     let mut asked = the_drawn_ask();
     asked.parts[0] = question("q1", "one", "Ship it?", &["Yes", "No"]);
-    let daemon = daemon_with(state, vec![asked], &[("modules_enabled", "true")]);
+    let daemon = daemon_with(state, vec![asked], &[]);
     let mut world = attaching(World::start_sized(daemon, TALL));
     world.daemon.on("module_program_set", |_| {
         message(ModuleProgramSetResultEvent {

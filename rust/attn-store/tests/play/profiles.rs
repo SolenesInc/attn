@@ -411,7 +411,6 @@ async fn of_desktops(store: &Store, op: &str, given: &mut Given<'_>) -> Option<R
                         .await?,
                 )
             }
-            "ListHomeDesktop" => told(store.list_home_desktop(given.take()))?,
             "HomeDesktop" => desktop(
                 store
                     .across_profiles("play")

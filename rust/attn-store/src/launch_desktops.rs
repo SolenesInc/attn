@@ -517,20 +517,14 @@ fn background_desktop(
         let query = "SELECT last_desktop_id FROM sessions WHERE id = ?";
         let last: String = at.tx.value(query, [session_id])?;
         match load_or_create_numbered_desktop(at.tx, at.now, profile.id.as_str(), &last) {
-            Ok((desktop, _))
-                if desktop.profile_id == profile.id && !at.store.unlisted_home(&desktop) =>
-            {
+            Ok((desktop, _)) if desktop.profile_id == profile.id => {
                 return Ok(desktop);
             }
             Err(err) if !not_found(&err) => return Err(err),
             _ => {}
         }
     }
-    let desktop = launch_item_desktop(at, profile, kind, id)?;
-    match at.store.unlisted_home(&desktop) {
-        true => load_launch_desktop(at.tx, profile, ""),
-        false => Ok(desktop),
-    }
+    launch_item_desktop(at, profile, kind, id)
 }
 
 const REMOVABLE_DESKTOP: &str = "tree_json = '' AND id != (SELECT current_desktop_id FROM profiles WHERE id = desktops.profile_id) AND NOT EXISTS (SELECT 1 FROM profile_migration WHERE phase = 'placement_required') AND ((name = '' AND NOT EXISTS (SELECT 1 FROM launch_desktops WHERE desktop_id = desktops.id)) OR ephemeral != 0) AND kind = 'desktop'";
@@ -632,8 +626,7 @@ impl Store {
         let (kind, id) = (kind.to_string(), id.to_string());
         let read = move |at: &Arranging| {
             let item = load_launch_item(at.tx, &kind, &id)?;
-            let desktops = profile_desktops(at.tx, &item.profile_id)?;
-            let mut desktops = at.store.listed_desktops(desktops);
+            let mut desktops = profile_desktops(at.tx, &item.profile_id)?;
             mark_ephemeral_desktops(at.tx, &item.profile_id, &mut desktops)?;
             Ok((item, desktops))
         };

@@ -64,7 +64,6 @@ fn runs_of(script: &str) -> ModuleSourceEvent {
 
 fn with_the_runs_sidebar(mut message: InitialStateMessage) -> InitialStateMessage {
     let settings = message.settings.get_or_insert_with(BTreeMap::new);
-    settings.insert("modules_enabled".into(), "true".into());
     settings.insert("sidebar.screen".into(), "runs/runs".into());
     message
 }

@@ -65,9 +65,7 @@ fn open_tasks(world: &World) -> Vec<String> {
 #[test]
 fn a_task_typed_into_the_field_and_one_completed_by_a_press_go_to_the_home_and_show_from_its_data()
 {
-    let mut initial = one_desktop(vec![session("a1", "working")]);
-    (initial.settings.get_or_insert_with(BTreeMap::new))
-        .insert("modules_enabled".into(), "true".into());
+    let initial = one_desktop(vec![session("a1", "working")]);
     let desktop = initial
         .desktops
         .as_ref()
@@ -290,7 +288,6 @@ fn a_reply_the_home_refuses_is_kept_in_the_modules_saved_data_by_the_same_press_
  {
     let mut initial = one_desktop(vec![session("a1", "working")]);
     let settings = initial.settings.get_or_insert_with(BTreeMap::new);
-    settings.insert("modules_enabled".into(), "true".into());
     settings.insert("sidebar.screen".into(), "inbox/inbox".into());
     settings.insert("queue_mode_enabled".into(), "true".into());
     let mut world = World::start(Daemon::scripted().state(initial));
@@ -385,7 +382,6 @@ return {
 "#;
     let mut initial = one_desktop(vec![session("a1", "working")]);
     let settings = initial.settings.get_or_insert_with(BTreeMap::new);
-    settings.insert("modules_enabled".into(), "true".into());
     settings.insert("sidebar.screen".into(), "inbox/inbox".into());
     settings.insert("queue_mode_enabled".into(), "true".into());
     let mut world = World::start(Daemon::scripted().state(initial));

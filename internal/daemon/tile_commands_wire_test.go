@@ -3,7 +3,6 @@ package daemon_test
 import (
 	"bytes"
 	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"image"
 	"image/png"
@@ -155,7 +154,6 @@ func TestABrowserCommandActsOnTheTileItNamesAndOnTheSessionsOwnWithoutOne(t *tes
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "modules_enabled", "true")
 	here, _ := placedPane(t, w, "s1")
 	elsewhere := createDesktop(app, app.SelectedProfile())
 	dockTile(t, app, here, browserTile, "browser", "https://example.com/first")
@@ -260,57 +258,8 @@ func TestATileIsPicturedPressedAndClosedByItsName(t *testing.T) {
 	}
 }
 
-func TestWithModulesOffNoAgentHearsOfTilesAndBrowserCommandsKeepTheirText(t *testing.T) {
-	s := newSessionTools(t)
-	probe := `return JSON.stringify({
-		functions: ["tile_ls", "tile_show", "tile_call", "tile_shot", "tile_press", "tile_close"].filter(name => name in globalThis),
-		found: search({query: "tile call methods", limit: 20}).items.map(item => item.name).filter(name => name.startsWith("tile_")),
-	})`
-	type offered struct{ Functions, Found []string }
-	hears := func() (offered, string) {
-		t.Helper()
-		text, failed := s.agent.script(t, "attn_record", probe)
-		said, _ := scriptAnswer(t, text)
-		var got offered
-		if err := json.Unmarshal([]byte(said), &got); failed || err != nil {
-			t.Fatalf("the probe answered %s (%v)", text, err)
-		}
-		rules, err := s.agent.tool(t, "skill", map[string]any{"command": "browser_click"}, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		session, err := s.agent.connect(t)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return got, session.InitializeResult().Instructions + resultText(rules)
-	}
-
-	off, text := hears()
-	if len(off.Functions) != 0 || len(off.Found) != 0 || strings.Contains(text, "tile_") || strings.Contains(text, "tile?") {
-		t.Errorf("with the setting off an agent is offered %+v and reads:\n%s", off, text)
-	}
-	for _, name := range []string{"tile_ls", "browser_click"} {
-		if text, failed := s.agent.script(t, "attn_do", fmt.Sprintf("%s({selector: '#a', tile: 'tile-browser'})", name)); !failed {
-			t.Errorf("with the setting off %s with a tile answered %s, want it refused", name, text)
-		}
-	}
-	for name, args := range map[string]any{"tile ls": command.TileLsArgs{}, "browser snapshot": command.BrowserSnapshotArgs{Tile: "tile-browser"}} {
-		err := s.w.Client().RunCommand(name, protocol.SessionID(s.session), args, &map[string]any{})
-		if _, message := docRefusal(err); !strings.Contains(message, "modules_enabled") {
-			t.Errorf("%s with the setting off: %v, want it to name the setting", name, err)
-		}
-	}
-
-	setSetting(t, s.app, "modules_enabled", "true")
-	on, text := hears()
-	if len(on.Functions) != 6 || !slices.Contains(on.Found, "tile_call") || !strings.Contains(text, "tile_ls") || !strings.Contains(text, "tile?") {
-		t.Errorf("with the setting on an agent is offered %+v and reads:\n%s", on, text)
-	}
-}
-
 func TestATerminalTileRunsTerminalMethodsAndEndsItsShellWhenClosed(t *testing.T) {
-	s := newSessionTools(t, "modules_enabled")
+	s := newSessionTools(t)
 	_, desktop, pane := s.w.RequestSpawn(s.app, shellHarness, s.w.Path("shop"))
 	for _, script := range []string{
 		fmt.Sprintf("return 'read ' + typeof tile_call({tile: %q, method: 'read'}).text", pane),

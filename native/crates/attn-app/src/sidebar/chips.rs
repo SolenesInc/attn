@@ -17,7 +17,6 @@ use super::queue::{Bands, Place};
 use crate::State;
 
 use super::crowding::{DesktopWidths, Middle};
-use crate::shell::View;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Chip {
@@ -26,7 +25,6 @@ pub struct Chip {
     pub number: i64,
     pub title: String,
     pub current: bool,
-    pub selected: bool,
     pub empty: bool,
     pub keys: Option<String>,
     pub waiting: usize,
@@ -43,7 +41,6 @@ pub struct Extras {
 pub fn chips<'a>(state: &'a State, waiting_on: impl IntoIterator<Item = &'a str>) -> Vec<Chip> {
     let facts = &state.facts;
     let selected = facts.current_desktop().map(|d| d.id.clone());
-    let home = state.window.view != View::Desktop;
     let mut waiting: HashMap<&str, usize> = HashMap::new();
     for desktop in waiting_on {
         *waiting.entry(desktop).or_default() += 1;
@@ -59,8 +56,7 @@ pub fn chips<'a>(state: &'a State, waiting_on: impl IntoIterator<Item = &'a str>
                 slot,
                 number: desktop_number(d, &facts.desktops),
                 title: desktop_title(d, &facts.desktops),
-                current: is_selected && !home,
-                selected: is_selected,
+                current: is_selected,
                 empty: crate::desktop::holds_nothing(d),
                 keys: slot
                     .and_then(crate::Action::desktop_select)
@@ -97,12 +93,12 @@ fn visible_user_chips<'a>(
 fn slotted(chips: &[Chip], crowded: bool) -> (Vec<&Chip>, Extras) {
     let (mut slotted, rest): (Vec<&Chip>, Vec<&Chip>) = chips
         .iter()
-        .partition(|c| c.slot.is_some() && (!crowded || c.selected));
+        .partition(|c| c.slot.is_some() && (!crowded || c.current));
     slotted.sort_by_key(|c| c.slot);
     let extras = Extras {
         count: rest.len(),
         waiting: rest.iter().map(|c| c.waiting).sum(),
-        selected: rest.iter().any(|c| c.selected),
+        selected: rest.iter().any(|c| c.current),
         crowded,
     };
     (slotted, extras)
@@ -124,8 +120,8 @@ fn desktop_chip(chip: &Chip, bar: bool, drop: Option<DesktopMark>, t: &Tokens) -
         key: format!("{strip}.desktop.{slot}"),
         name: &chip.title,
         slot,
-        current: chip.selected,
-        home: chip.selected && !chip.current,
+        current: chip.current,
+        home: false,
         empty: chip.empty,
         waiting: chip.waiting,
         asks: chip.asks,
@@ -279,7 +275,6 @@ fn rail_automations_chip(
     t: &Tokens,
 ) -> Option<El> {
     let facts = &state.facts;
-    let home = state.window.view == View::Home;
     let current_id = facts.current_desktop().map(|d| d.id.as_str());
     let mut runs = 0usize;
     let mut needing = 0usize;
@@ -289,7 +284,7 @@ fn rail_automations_chip(
         if !super::model::is_automation_desktop(desktop, by_id) {
             continue;
         }
-        if !home && current_id == Some(desktop.id.as_str()) {
+        if current_id == Some(desktop.id.as_str()) {
             current = true;
         }
         for pane in &desktop.panes {

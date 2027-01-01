@@ -73,7 +73,7 @@ fn a_press_on_any_form_of_an_id_copies_the_short_one_and_the_program_hears_nothi
     };
     let unmarked = agent(MAPPER, "Map where uploads retry");
     let mut world = start(vec![builder(), unmarked], vec![seed.clone()], vec![]);
-    looks_up(&world, vec![seed]);
+    looks_up(&world.daemon, vec![seed]);
     let rows = [
         (MAPPER_SHORT, MAPPER_SHORT),
         (SEED, SEED),

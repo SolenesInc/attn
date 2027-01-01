@@ -21,7 +21,8 @@ use super::asks::{ask, prose};
 use super::module_kept_data::{data_changed, every_module_of, keep_data};
 use super::modules::the_sessions_module;
 use super::queue::{
-    ago, changes, crew, daemon_shows, one_desktop, plain, queue, slotted, snoozed, tending, turn,
+    ago, answer_desktop_switches, changes, crew, daemon_shows, from_home, one_desktop, plain,
+    queue, showing, slotted, snoozed, tending, turn,
 };
 use super::sidebar::{chord, desktop, pane, session, state};
 use super::terminal_ids::slugged;
@@ -50,7 +51,6 @@ pub(super) fn started_sized(
     size: (f32, f32),
 ) -> World {
     let settings = initial.settings.get_or_insert_with(Default::default);
-    settings.insert("modules_enabled".into(), "true".into());
     settings.insert("queue_mode_enabled".into(), "true".into());
     settings.insert("sidebar.screen".into(), screen.into());
     let world = World::start_sized(Daemon::scripted().state(initial), size);
@@ -683,7 +683,7 @@ const ACTS: &[Act] = &[
             daemon_shows(w, &agents.iter().collect::<Vec<_>>(), "a");
         },
         press: |w| click(w, "sidebar.home"),
-        seen: |w| json!(has(w, "home")),
+        seen: |w| sent(w, "desktop_set_current", &["desktop_id"]),
         home: None,
     },
     Act {
@@ -692,7 +692,10 @@ const ACTS: &[Act] = &[
         prepare: |w| {
             open_row(w, "a");
             let agents = the_queue_agents();
-            daemon_shows(w, &agents.iter().collect::<Vec<_>>(), "a");
+            let agents: Vec<_> = agents.iter().collect();
+            daemon_shows(w, &agents, "a");
+            let shown = showing(&agents, "a");
+            answer_desktop_switches(&w.daemon, shown.profile, shown.desktops);
         },
         press: |w| click(w, "sidebar.home"),
         seen: |w| {
@@ -960,7 +963,6 @@ fn held(world: &World) -> Value {
 fn sidebar_screen(world: &mut World, screen: &str) {
     world.daemon.emit(SettingsUpdatedMessage {
         settings: Some(BTreeMap::from([
-            ("modules_enabled".to_owned(), "true".to_owned()),
             ("queue_mode_enabled".to_owned(), "true".to_owned()),
             ("sidebar.screen".to_owned(), screen.to_owned()),
         ])),
@@ -1198,7 +1200,7 @@ fn row_parts(world: &mut World) -> BTreeMap<String, Value> {
 fn every_agent_s_row_shows_the_marks_and_buttons_of_attn_s_sidebar_with_harness_logos_on_and_off() {
     for logos in ["true", "false"] {
         let shown = |screen| {
-            let mut initial = an_agent_in_every_state();
+            let mut initial = from_home(an_agent_in_every_state());
             let settings = initial.settings.get_or_insert_with(Default::default);
             settings.insert("sidebar_harness_logos_enabled".into(), logos.into());
             let settling = Session {
@@ -2100,10 +2102,7 @@ fn with_screens_and_tile_in(window: Option<Value>, sidebar: &str, tile: &str) ->
     initial
         .settings
         .get_or_insert_with(Default::default)
-        .extend([
-            ("modules_enabled".to_owned(), "true".to_owned()),
-            ("sidebar.screen".to_owned(), "mine/side".to_owned()),
-        ]);
+        .extend([("sidebar.screen".to_owned(), "mine/side".to_owned())]);
     let desktop = &mut initial.desktops.as_mut().expect("desktops")[0];
     let mut shown = json!({
         "type": "tile",
@@ -2263,7 +2262,6 @@ fn the_agent_list_keys_open_the_agents_palette_where_no_shown_sidebar_screen_tak
     let flow = |world: &World, queue: bool| {
         world.daemon.emit(SettingsUpdatedMessage {
             settings: Some(BTreeMap::from([
-                ("modules_enabled".to_owned(), "true".to_owned()),
                 ("queue_mode_enabled".to_owned(), queue.to_string()),
                 ("sidebar.screen".to_owned(), "mine/side".to_owned()),
             ])),

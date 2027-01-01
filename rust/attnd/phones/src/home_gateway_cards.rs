@@ -5,7 +5,6 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use attn_foundation::command::{Caller, HandlerError};
-use attn_foundation::setting::MODULES_ENABLED;
 use attn_links::homegateway::*;
 use attn_modules::modules::{Manifest, Place, RESERVED_NAME, Source, decode_value, wire_files};
 use attn_rt::gojson::Decoded;
@@ -315,9 +314,6 @@ impl Daemon {
             gone: true,
             ..HeldCard::default()
         };
-        if !self.on(&MODULES_ENABLED) {
-            return gone;
-        }
         if module == RESERVED_NAME {
             let subjects = conn.cards.subjects_shown();
             return HeldCard {

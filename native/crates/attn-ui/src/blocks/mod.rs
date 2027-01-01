@@ -7,7 +7,6 @@ mod banner;
 mod bar;
 mod bar_parts;
 mod block;
-mod board;
 mod bot_face;
 mod bot_row;
 mod byline;
@@ -87,8 +86,8 @@ mod window;
 pub use actions::Actions;
 pub use agent::{AgentFace, AgentLead, AgentState, SESSION_EMOJIS, agent_title};
 pub use agent_row::{
-    AgentRow, agent_identity, agent_tint, asks_button, asks_marker, bot_asks_button,
-    bot_asks_marker, chain_mark, priority_flag, row_control, run_mark,
+    AgentRow, agent_tint, asks_button, asks_marker, bot_asks_button, bot_asks_marker, chain_mark,
+    priority_flag, row_control, run_mark,
 };
 pub use arming::{Armed, Arming};
 pub use ask_track::{AskTrack, SettleButton, TrackMark, TrackNode};
@@ -96,7 +95,6 @@ pub use banner::{Banner, BannerTone};
 pub use bar::Bar;
 pub use bar_parts::{CriticalNotice, RunsChip, WaitingPill, owed_words};
 pub use block::Block;
-pub use board::{Board, BoardCard};
 use bot_face::in_room;
 pub use bot_face::{BotCalls, BotFace, BotSigns};
 pub use bot_row::BotRow;

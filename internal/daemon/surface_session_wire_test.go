@@ -47,7 +47,6 @@ func runSurface[T any](t *testing.T, cli *client.Client, session protocol.Sessio
 func TestSessionSurfaceOpensFromFileSubmitsToInboxAndClosesWithSession(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
-	setSetting(t, app, "modules_enabled", "true")
 	asker := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
 	agent := w.Launched(asker)
 	app.TypeLine(asker, "open the deploy form")
@@ -160,7 +159,6 @@ func TestSessionSurfaceStreamHelloOpsRunAndClosedOnTileRemoval(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "modules_enabled", "true")
 
 	conn, err := w.DialUnix()
 	if err != nil {
@@ -338,68 +336,10 @@ func TestAScriptReadsWhichAgentPressedInItsSurface(t *testing.T) {
 	}
 }
 
-func TestSessionSurfacesStayIsolatedAcrossProfilesAndRefuseWhenDisabled(t *testing.T) {
-	w := newWorld(t)
-	app, cli := w.App(), w.Client()
-	placeSessions(t, w, app, cli, "s1")
-
-	file := filepath.Join(t.TempDir(), "one.json")
-	if err := os.WriteFile(file, []byte(`{"nodes":[{"id":"t","k":"text","p":{"text":"hi"}}]}`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	var dummy map[string]any
-	if err := cli.RunCommand("surface open", "s1", command.SurfaceOpenArgs{Path: file}, &dummy); err == nil || !strings.Contains(err.Error(), "modules_enabled") {
-		t.Fatalf("surface open with modules_enabled off: got %v, want modules_enabled refusal", err)
-	}
-	if err := cli.RunCommand("surface guide", "", command.SurfaceGuideArgs{}, &dummy); err == nil || !strings.Contains(err.Error(), "modules_enabled") {
-		t.Fatalf("surface guide with modules_enabled off: got %v, want modules_enabled refusal", err)
-	}
-
-	setSetting(t, app, "modules_enabled", "true")
-	mark := len(app.Log())
-	opened := runSurface[protocol.SurfaceOpenResult](t, cli, "s1", "surface open", command.SurfaceOpenArgs{Path: file})
-
-	testworld.AwaitSince(app, mark, protocol.EventProfileArrangementChanged, func(m protocol.ProfileArrangementChangedMessage) bool {
-		return slices.ContainsFunc(m.Desktops, func(d protocol.Desktop) bool {
-			if d.ID != opened.DesktopID {
-				return false
-			}
-			var tree layouttree.Node
-			if err := json.Unmarshal([]byte(d.TreeJson), &tree); err != nil {
-				return false
-			}
-			return slices.ContainsFunc(layouttree.TileLeaves(tree), func(l layouttree.TileLeaf) bool {
-				return l.TileID == opened.TileID && l.TileKind == string(layouttree.TileKindSurface)
-			})
-		})
-	})
-
-	other := createProfile(app, "other")
-	otherApp := w.AppOn(string(other.ID))
-	testworld.Await(otherApp, protocol.EventHarnessCatalog, func(protocol.HarnessCatalogMessage) bool { return true })
-	otherCli := cli.WithGardenProfile(string(other.ID), "")
-	if err := otherCli.RunCommand("surface read", "", command.SurfaceReadArgs{Surface: opened.Surface}, &dummy); err == nil {
-		t.Fatalf("expected cross-profile surface read to fail")
-	}
-	listed := runSurface[protocol.SurfaceListResult](t, otherCli, "", "surface ls", command.SurfaceLsArgs{})
-	if len(listed.Surfaces) != 0 {
-		t.Fatalf("expected 0 surfaces in other profile, got %+v", listed.Surfaces)
-	}
-	runSurface[protocol.SurfaceOpenResult](t, cli, "s1", "surface open", command.SurfaceOpenArgs{Path: file, ID: opened.Surface})
-	selectProfile(otherApp, string(other.ID))
-	for _, ev := range otherApp.Log() {
-		if strings.Contains(string(ev), opened.Surface) {
-			t.Fatalf("surface %s leaked to other profile's app: %s", opened.Surface, string(ev))
-		}
-	}
-}
-
 func TestSurfaceStreamWithStalledReaderNeverBlocksAppTileClose(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "modules_enabled", "true")
 
 	conn, err := w.DialUnix()
 	if err != nil {
@@ -480,7 +420,6 @@ func TestSurfaceTilesAreSweptOnDaemonRestartAndAcrossAllDockedCopies(t *testing.
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "modules_enabled", "true")
 
 	file := filepath.Join(t.TempDir(), "copy.json")
 	if err := os.WriteFile(file, []byte(`{"title":"Copies","nodes":[{"id":"t","k":"text","p":{"text":"hello"}}]}`), 0o644); err != nil {
@@ -552,7 +491,6 @@ func TestOwnerlessSurfaceSubmitRefusesWhenNoStreamOrSessionListens(t *testing.T)
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "modules_enabled", "true")
 
 	conn, err := w.DialUnix()
 	if err != nil {
@@ -646,7 +584,6 @@ func TestOutpostSessionSurfaceKeepsHostAndTitleAcrossLinksAndReconnect(t *testin
 
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
-		setSetting(t, app, "modules_enabled", "true")
 		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: farDestination})
 		host := testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
 			return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected

@@ -76,8 +76,6 @@ fn says(world: &World, key: &str) -> Option<String> {
 #[test]
 fn a_tile_reads_its_rows_and_runs_commands_as_the_person_scrolls() {
     let mut initial = one_desktop(vec![session("a1", "working")]);
-    (initial.settings.get_or_insert_with(BTreeMap::new))
-        .insert("modules_enabled".into(), "true".into());
     let desktop = (initial.desktops.as_mut().and_then(|d| d.first_mut())).expect("one desktop");
     let named = json!({"module": "files", "screen": "table", "subject": {"attn": "file", "machine": attn_testkit::HOME_MACHINE_ID, "path": "/data/cities.csv"}});
     let tile = json!({"type": "tile", "tile_id": "table-tile", "tile_kind": "module", "tile_params": named.to_string()});

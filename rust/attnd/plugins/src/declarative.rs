@@ -211,9 +211,6 @@ impl Daemon {
             Err(err) => self.logf(&format!("list profiles to reconcile plugin modules: {err}")),
         }
         self.every_card_module_changed();
-        if !self.on(&setting::MODULES_ENABLED) {
-            return;
-        }
         self.hub
             .for_each_shown_profile(|_, clients| async move {
                 for client in clients {

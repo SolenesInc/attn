@@ -38,6 +38,7 @@ mod migration_1797985168201440_drop_stored_views;
 mod migration_1798072600544583_drafts_hold_ask_answers_and_annotations;
 mod migration_1798473130733771_exact_model_names;
 mod migration_1798680000262946_session_runtime_standing_verdict_and_proposal;
+mod migration_1798760292110343_retire_modules_enabled_setting;
 mod timestamped;
 
 pub(crate) use legacy::new_profile_entity_id;

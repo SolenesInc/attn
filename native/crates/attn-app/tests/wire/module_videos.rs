@@ -90,10 +90,10 @@ fn a_screen_whose_video_attn_does_not_play_says_so_and_opens_it_in_the_persons_p
     );
     let openers = serde_json::json!({"mp4": {"opener": "clips/player", "default": "system", "options": ["clips/player"]}});
     world.daemon.emit(SettingsUpdatedMessage {
-        settings: Some(BTreeMap::from([
-            ("modules_enabled".into(), "true".into()),
-            ("file_openers.effective".into(), openers.to_string()),
-        ])),
+        settings: Some(BTreeMap::from([(
+            "file_openers.effective".into(),
+            openers.to_string(),
+        )])),
         ..SettingsUpdatedMessage::new()
     });
     world.settle();
@@ -172,14 +172,10 @@ fn only_a_video_of_a_screen_reaches_the_systems_app_whoever_presses() {
 }
 
 fn started(size: (f32, f32)) -> World {
-    let mut world = beside_an_agent(&[("modules_enabled", "false")], size);
+    let mut world = beside_an_agent(&[], size);
     world
         .daemon
         .on_file_open(|_| Ok(include_bytes!("../fixtures/twenty-seconds.mp4").to_vec()));
-    world.daemon.emit(SettingsUpdatedMessage {
-        settings: Some(BTreeMap::from([("modules_enabled".into(), "true".into())])),
-        ..SettingsUpdatedMessage::new()
-    });
     world.settle();
     world
 }
@@ -426,10 +422,10 @@ mod on_the_mac {
             let mut world = start_on(state, vec![asked], &[]);
             open_sheet(&mut world);
             world.daemon.emit(SettingsUpdatedMessage {
-                settings: Some(BTreeMap::from([
-                    ("modules_enabled".into(), "true".into()),
-                    ("file_openers.effective".into(), openers.to_string()),
-                ])),
+                settings: Some(BTreeMap::from([(
+                    "file_openers.effective".into(),
+                    openers.to_string(),
+                )])),
                 ..SettingsUpdatedMessage::new()
             });
             world.daemon.emit(clips(1));

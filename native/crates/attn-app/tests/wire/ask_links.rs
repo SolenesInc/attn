@@ -22,7 +22,7 @@ fn daemon() -> Daemon {
     );
     let parts = vec![prose(&words), question("q1", "text", "Ready?", &[])];
     let mut state = initial_state(attn_testkit::tree::pane("a"), &[]);
-    (state.settings.get_or_insert_default()).extend(super::video_player::modules_on());
+    (state.settings.get_or_insert_default()).extend(super::video_player::video_openers());
     let mut asked = ask("a-1", "s-a", "First", 5, parts);
     asked.base_dir = "/far".into();
     state.asks = Some(vec![asked]);
@@ -150,7 +150,7 @@ fn a_surface_an_ask_links_takes_the_keyboard_and_escape_gives_it_back_to_the_que
 fn an_answer_typed_after_a_surface_opened_stays_in_the_answer_when_the_daemon_reports_something() {
     let mut world = with_a_drawn_surface();
     world.gesture(|app| app.click(Target::key(ANSWER)));
-    let settings = [("modules_enabled", "true"), ("theme", "dark")];
+    let settings = [("theme", "dark")];
     world.daemon.emit(SettingsUpdatedMessage {
         settings: Some(settings.map(|(k, v)| (k.to_owned(), v.to_owned())).into()),
         ..SettingsUpdatedMessage::new()
@@ -233,7 +233,6 @@ fn a_link_in_an_ask_that_a_tile_draws_opens_beside_that_tile_while_the_asks_are_
     drawn.parts = vec![prose(&format!("[the layouts]({ARTIFACT})"))];
     let mut state = super::ask_terminals::drawing_state(None);
     state.asks = Some(vec![drawn]);
-    state.settings = Some([("modules_enabled".into(), "true".into())].into());
     let daemon = daemon_of(state);
     daemon.name_artifact("art-m0qake", "layouts");
     daemon.publish_artifact("art-m0qake", 1);

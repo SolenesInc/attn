@@ -32,7 +32,7 @@ local BUTTONS = {
 	{ "Stranger", function() send({ id = "zz" }) end },
 	{ "Empty", function() send({ text = " " }) end },
 	{ "Leave", function()
-		task.spawn(attn.run, "session.goToDashboard", {})
+		task.spawn(attn.run, "ui.openSettings", {})
 		send()
 	end },
 }
@@ -215,7 +215,7 @@ fn a_screen_the_person_does_not_see_sends_nothing() {
     let mut world = the_board();
     click(&mut world, "Leave");
     assert_eq!(says(&world, "board.said"), None);
-    world.open_desktop();
+    world.gesture(|app| app.press("escape"));
     assert_refused(&mut world, "does not see this screen");
 }
 

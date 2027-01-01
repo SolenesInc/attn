@@ -278,7 +278,7 @@ pub fn agent_tint(picked: bool, offline: bool, t: &Tokens) -> Option<Color> {
 }
 
 /// The start of an agent's name in the row `row_key`: its flag, when it has `priority`.
-pub fn agent_identity(row_key: &str, priority: bool, t: &Tokens) -> El {
+fn agent_identity(row_key: &str, priority: bool, t: &Tokens) -> El {
     Inline::joined()
         .key(format!("{row_key}.identity"))
         .children(priority.then(|| priority_flag(row_key, t)))

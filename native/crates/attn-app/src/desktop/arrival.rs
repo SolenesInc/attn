@@ -3,7 +3,6 @@ use attn_ui::Tokens;
 use rune::{Beat, Easing, El, Sequence, Tx, el};
 
 use crate::State;
-use crate::shell::View;
 
 /// How long a ring fades.
 const RING_SECONDS: f64 = 0.55;
@@ -77,9 +76,6 @@ pub(crate) fn forget(state: &mut State, shown: &Shown) {
 }
 
 pub(crate) fn on_screen(state: &State) -> Option<OnScreen> {
-    if state.window.view != View::Desktop {
-        return None;
-    }
     let desktop = state.facts.current_desktop()?;
     Some(OnScreen {
         desktop: desktop.id.clone(),
@@ -132,17 +128,16 @@ fn land(state: &mut State, tx: &mut Tx) {
         }
         return;
     }
-    let landed = state.window.view == View::Desktop
-        && match &awaited.shown {
-            Shown::Session(session) => desktop
-                .panes
-                .iter()
-                .any(|p| p.pane_id == leaf && p.session_id == *session),
-            Shown::Leaf {
-                desktop: d,
-                leaf: l,
-            } => *d == desktop.id && *l == leaf,
-        };
+    let landed = match &awaited.shown {
+        Shown::Session(session) => desktop
+            .panes
+            .iter()
+            .any(|p| p.pane_id == leaf && p.session_id == *session),
+        Shown::Leaf {
+            desktop: d,
+            leaf: l,
+        } => *d == desktop.id && *l == leaf,
+    };
     if !landed {
         return;
     }

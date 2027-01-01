@@ -157,7 +157,6 @@ func TestAnAppThatConnectsWhileAProgramStartsGetsWhatTheProgramPuts(t *testing.T
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "modules_enabled", "true")
 	folder, _ := newFeedFolder(t, w, cli)
 
 	launched := w.PauseAt(pausepoint.ModuleProgramLaunched)
@@ -178,7 +177,6 @@ func TestAModuleProgramRunsWithNoScreenIsRestartedParkedAndStaysStoppedAcrossRes
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "modules_enabled", "true")
 	mark := len(app.Log())
 	ctl := newFeedModule(t, w, cli)
 	first := awaitAdapterPID(app, mark)
@@ -269,7 +267,6 @@ func TestAQuietProgramKeepsRunningPastTheStartDeadline(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "modules_enabled", "true")
 	folder, ctl := newFeedFolder(t, w, cli)
 	writeModuleFiles(t, folder, map[string]string{"adapter": fmt.Sprintf("#!/bin/sh\necho $$ >> %q/pids\ncat >/dev/null\n", ctl)})
 	runFolder(t, cli, "feed")
@@ -285,7 +282,6 @@ func TestAProgramThatRunsEverySoOftenRunsAgainAfterItsInterval(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "modules_enabled", "true")
 	folder, ctl := newFeedFolder(t, w, cli)
 	writeModuleFiles(t, folder, map[string]string{
 		"module.toml": strings.Replace(feedManifest, `when = "always"`, `every = "1m"`, 1),
@@ -315,7 +311,6 @@ func TestAProgramThatWritesALineOverTheCapIsEndedAndItsLogSaysWhy(t *testing.T) 
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "modules_enabled", "true")
 	folder, ctl := newFeedFolder(t, w, cli)
 	writeModuleFiles(t, folder, map[string]string{"adapter": fmt.Sprintf(`#!/bin/sh
 echo $$ >> %q/pids
@@ -347,7 +342,6 @@ func TestWhatAProgramPutsAfterItIsStoppedCountsUntilItExits(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "modules_enabled", "true")
 	mark := len(app.Log())
 	ctl := newFeedModule(t, w, cli)
 	if err := os.WriteFile(filepath.Join(ctl, "farewell"), nil, 0o644); err != nil {
@@ -388,7 +382,6 @@ func TestModuleDataReadWhileAProgramPutsIntoItIsWhole(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "modules_enabled", "true")
 	folder, ctl := newFeedFolder(t, w, cli)
 	writeModuleFiles(t, folder, map[string]string{"adapter": fmt.Sprintf(`#!/bin/sh
 echo $$ >> %q/pids
@@ -494,7 +487,6 @@ func TestAChangedProgramStartsOnceItsStubbornProcessIsKilledAndHoldsUpNoOtherPro
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "modules_enabled", "true")
 	folder := newModuleFolder(t, cli, "feed")
 	if err := os.Remove(filepath.Join(folder, "feed.luau")); err != nil {
 		t.Fatal(err)
@@ -556,7 +548,6 @@ func TestModulesLeaveProgramsRunningWhenAScreenChangesAndRestartOnlyTheProgramWh
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "modules_enabled", "true")
 	folder := newPairModule(t, app, cli)
 	pids := map[string]int{}
 	for name, program := range pairPrograms(t, cli) {
@@ -660,7 +651,6 @@ func TestModulesLetAnAgentStartAndStopEveryProgramOfAModuleAtOnce(t *testing.T) 
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "modules_enabled", "true")
 	newPairModule(t, app, cli)
 	mark := len(app.Log())
 	runModule[protocol.ModuleProgramsResult](t, cli, "module stop", command.ModuleStopArgs{Module: "feed"})

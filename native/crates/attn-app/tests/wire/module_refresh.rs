@@ -4,7 +4,7 @@ use std::time::Duration;
 use attn_app::Action;
 use attn_protocol::{
     InitialStateMessage, ModuleOrigin, ModuleRefreshResultEvent, ModuleScreen, ModuleSourceEvent,
-    ProfileID, SettingsUpdatedMessage,
+    ProfileID,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Request, Target, World, message};
@@ -60,7 +60,6 @@ fn git_origin(url: &str, git_ref: Option<&str>) -> ModuleOrigin {
 fn showing(tiles: &[(&str, &str)], active: &str) -> InitialStateMessage {
     let mut state = super::terminal::showing(vec![super::terminal::pane("t1", "r1")], "daemon-1");
     state.home_name = Some("macbook".into());
-    state.settings = Some(BTreeMap::from([("modules_enabled".into(), "true".into())]));
     let desktop = (state.desktops.as_mut().and_then(|d| d.first_mut())).expect("one desktop");
     let screens = tiles.iter().map(|(tile_id, module)| {
         json!({"type": "tile", "tile_id": tile_id, "tile_kind": "module",
@@ -211,16 +210,6 @@ fn palette_offers_reload_for_folder_and_update_for_git_and_pins_on_active_tile()
     );
 
     palette::press(&mut world, Key::Escape);
-    world.daemon.emit(SettingsUpdatedMessage {
-        profile_id: Some(ProfileID::new("work")),
-        settings: Some(BTreeMap::from([("modules_enabled".into(), "false".into())])),
-        ..SettingsUpdatedMessage::new()
-    });
-    world.settle();
-    open_command_palette(&mut world);
-    let keys_off = row_keys(&world);
-    assert!(!keys_off.contains(&"palette.row.command:module-reload-demo".to_owned()));
-    assert!(!keys_off.contains(&"palette.row.command:module-update-upkeep".to_owned()));
 
     let mut demo_active = start_world("m-demo");
     open_command_palette(&mut demo_active);

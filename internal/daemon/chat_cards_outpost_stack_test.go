@@ -21,7 +21,6 @@ func TestModulesCardPlacedFromAChatOnAnOutpostByCommandAndByToolIsInThatChatWith
 	app, cli := pair.App, home.Client()
 	awaitOutpostInSync(app, pair.Host)
 	there := outpost.App()
-	setSetting(t, app, "modules_enabled", "true")
 	setSetting(t, app, "chat_agents_enabled", "true")
 	testworld.Await(there, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
 		return m.Settings["chat_agents_enabled"] == "true"

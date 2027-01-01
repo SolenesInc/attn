@@ -46,7 +46,7 @@ function tileOf(sessionId) {
 const sessionIn = (runtime) => observer.desktops.flatMap((d) => d.panes).find((p) => p.runtime_id === runtime)?.session_id;
 
 async function rowOf(id) {
-  const keys = ['queue-turn', 'queue-settled', 'queue-snoozed', 'sidebar.session', 'home.session'].map((band) => `${band}.${id}`);
+  const keys = ['queue-turn', 'queue-settled', 'queue-snoozed', 'sidebar.session'].map((band) => `${band}.${id}`);
   const found = [];
   const walk = (n) => { if (!n) return; if (keys.includes(n.key)) found.push(n.key); for (const c of n.children ?? []) walk(c); };
   walk(await driver.tree());

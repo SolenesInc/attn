@@ -881,7 +881,6 @@
   "brout.typesafe_key": "none 1",
   "claude_terminal_executable": "claude_terminal_executable 2 false false value  ",
   "default_terminal_context_window_cap_claude": "default_terminal_context_window_cap_<harness> 1 true false value  ",
-  "modules_enabled": "modules_enabled 1 false false value  ",
   "nothing.known": "none 1",
   "session_cost.billed_as.x": "session_cost.billed_as.<model> 1 true false value  ",
   "session_cost.price.": "none 1",
@@ -901,8 +900,7 @@
  },
  "setting.refusal": {
   "asks_enabled": "Asks is off. Turn it on in Settings → Agents and models → Session defaults → Asks (asks_enabled)|Starts with the next agent you open.",
-  "attn_stack_enabled": "Attn Stack is off. Turn it on in Settings → Skills → Attn Stack (attn_stack_enabled)|",
-  "modules_enabled": "Modules is off. Turn it on in Settings → Experimental → Modules (modules_enabled)|"
+  "attn_stack_enabled": "Attn Stack is off. Turn it on in Settings → Skills → Attn Stack (attn_stack_enabled)|"
  },
  "statemarker.parse": {
   "": "",

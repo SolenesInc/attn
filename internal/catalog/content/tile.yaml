@@ -3,7 +3,6 @@ groups:
   - name: tile
     usage: "<command>"
     summary: "list, show, call, wait for, picture, press, or close a tile"
-    setting: modules_enabled
     map:
       rows:
         - {need: "List, call or picture any tile", tools: [tile_ls, tile_show, tile_call], cli_note: "A terminal, a browser page and a module's screen are tiles too."}

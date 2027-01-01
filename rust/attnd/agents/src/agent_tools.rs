@@ -357,8 +357,7 @@ impl Daemon {
             true => Listed::WithheldFromMost(BOT_TOOLS.clone()),
             false => Listed::ForCaller(self.launch_tools(&session).await),
         };
-        let include_chat_place = is_chat && self.on(&setting::MODULES_ENABLED);
-        let server = self.agent_tool_server(listed, include_chat_place);
+        let server = self.agent_tool_server(listed, is_chat);
         let started = attn_rt::realtime::stopwatch();
         let mut after = Vec::new();
         let instructions = || match carries_map {

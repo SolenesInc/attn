@@ -3,13 +3,13 @@ use std::time::Duration;
 use attn_testkit::{Daemon, World};
 use serde_json::{Value, json};
 
-use super::queue::one_desktop;
+use super::queue::{from_home, one_desktop};
 use super::sidebar::session;
 
 const HEARTBEAT: Duration = Duration::from_secs(30);
 
 fn launch() -> World {
-    World::start(Daemon::scripted().state(one_desktop(vec![session("s1", "working")])))
+    World::start(Daemon::scripted().state(from_home(one_desktop(vec![session("s1", "working")]))))
 }
 
 fn reports(world: &World) -> Vec<Value> {

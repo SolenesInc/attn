@@ -1,14 +1,14 @@
-# Home screen
+# Home
 
-Home shows what needs the user's attention across all agents in a profile: agents that wait for an answer, open asks, pull requests, and agents that are running or snoozed. attn's own notifications, notices, and What's new belong here too. Home has two forms: the usual home screen, and the Home desktop that replaces it when the experimental setting `modules_enabled` is on. The Home desktop is a desktop with the id `<profile>/home`, where three modules draw the same content in tiles.
+Home shows what needs the user's attention across all agents in a profile: agents that wait for an answer, open asks, pull requests, and agents that are running or snoozed. attn's own notifications, notices, and What's new belong here too. Home is a desktop with the id `<profile>/home`, where three built-in modules draw its tiles (`about`, `sessions`, and `pull-requests`).
 
 - **People:**
   - To open Home, people use `session.goToDashboard`, "Home" in the palette or in the sidebar, or the house button in the rail. The app also opens Home by itself when the user settles or snoozes the last owed attention turn.
   - On Home, each row opens its agent, ask, or pull request. "New" opens the launcher ([agent-launch.md](agent-launch.md)), and the gear button opens Settings.
   - Notifications open from the bell in the title bar, from "Show notifications" in the palette, or from the strip that a critical notification puts in the sidebar. While the attention queue sidebar is collapsed, the strip is in the queue bar. The collapsed sidebar of desktop flow has no strip.
-  - What's new opens from "What's new" in the palette and from the button on Home's banner, which reads "Show me" on the home screen and "What's new" on the Home desktop.
-  - People can open Home's modules on other desktops from the palette. "Open Sessions: Home", "Open attn" and "Open Pull requests" need `modules_enabled`. "Open Sessions" opens a different screen: the Sessions module's sidebar.
-  - For the Home desktop, the palette offers "Put Home back to its default".
+  - What's new opens from "What's new" in the palette and from the "What's new" button on Home's attn tile.
+  - People can open Home's modules on other desktops from the palette: "Open Sessions: Home", "Open attn" and "Open Pull requests". "Open Sessions" opens a different screen: the Sessions module's sidebar.
+  - The palette offers "Put Home back to its default".
 - **Agents:** agents reach Home through what they do.
   - `attn ask` adds a row to Home ([asks.md](asks.md)), `attn turn open` puts the agent under "Your turn" ([queue-flow.md](queue-flow.md)), and `attn seed wait` adds a seed to the waiting list.
   - `attn module open` with `--desktop <profile>/home` puts a screen on the Home desktop, and `attn module install`, `reload`, `update`, `undo`, and `restore` change the modules on the Home desktop ([modules.md](modules.md)).
@@ -21,29 +21,27 @@ Home shows what needs the user's attention across all agents in a profile: agent
 ## Differs
 
 - **Flow:** in desktop flow, Home groups agents by state. In attention queue flow, "Your turn" comes first and settled agents follow by state. Snoozed agents have their own group in both flows.
-- **At the start:** the app starts on the home screen. When the Home desktop replaces it, the app starts on a desktop.
+- **At the start:** the app starts on the last current desktop, including Home (a new profile starts on Home).
 - **Who is listed:** Home lists agents that have a tile on a desktop. In attention queue flow, Home also lists hidden agents while `queue_show_hidden_sessions` is on. A crew member can be owed an attention turn only while `queue_crew_enabled` is on.
-- **"Take me to the next agent that needs you":** attn checks this box only when settling or snoozing the last owed attention turn opens Home. The user can also check or clear the box, on the Home desktop with the Sessions tile's O key too. Going Home in any other way or opening an agent clears the box, and its state is not kept across a restart. On the Home desktop, this option works while the Sessions tile is on the desktop shown.
-- **Activity line:** on the home screen, an agent's activity line dims once it is older than three refresh intervals, and its label for screen readers says "as of" with a time. The Home desktop shows an old line like a new one.
-- **`waiting-section`:** the Sessions module's `home` screen lists waiting seeds with the soonest deadline first. The home screen has no waiting list.
-- **What's new:** on this machine, the app records which release of What's new it has shown and whether the home screen's banner was dismissed. The banner in the Home desktop's attn tile tracks its dismissal separately as a home setting, so dismissing one banner does not dismiss the other.
+- **"Take me to the next agent that needs you":** attn checks this box only when settling or snoozing the last owed attention turn opens Home. The user can also check or clear the box, or press the Sessions tile's O key. Going Home in any other way or opening an agent clears the box, and its state is not kept across a restart. This option works while the Sessions tile is on the desktop shown.
+- **`waiting-section`:** the Sessions module's `home` screen lists waiting seeds with the soonest deadline first.
+- **What's new:** on this machine, the app records which release of What's new it has shown. The banner in the Home desktop's attn tile tracks its dismissal as a home setting (`whats_new.dismissed`).
 - **Notices:** a notice disappears after 6 seconds, or after 10 seconds when it offers to bring back a session that the attention supervisor closed or text that attn could not keep. Resting the pointer on a notice keeps it on screen only when the notice offers something, and the timer starts over when the pointer leaves.
 - **Profiles:** Home shows the selected profile's agents, asks, and pull requests. A notification about one profile's agent, seed, or Notebook appears only in that profile, while a notification about attn itself appears in all profiles. The bell's count includes only notifications shown in the selected profile.
-- **Outposts:** while an outpost is offline, an agent on that outpost stays last under "Your turn" and the home screen counts it separately as unreachable. A snoozed agent on an offline outpost has no unsnooze button.
+- **Outposts:** while an outpost is offline, an agent on that outpost stays last under "Your turn". A snoozed agent on an offline outpost has no unsnooze button.
 - **The Home desktop:** the Home desktop has no number, stays when empty, and cannot be closed or renamed. Its own three tiles cannot pop out. In every other way, the Home desktop works like any other desktop ([desktops.md](desktops.md)).
-- **Island tiles:** the Home desktop always uses island tiles. While `modules_enabled` is on, people can choose island tiles for other desktops with "Tile look" in **Settings → Appearance** or in the palette.
+- **Island tiles:** the Home desktop always uses island tiles. People can choose island tiles for other desktops with "Tile look" in **Settings → Appearance** or in the palette.
 - **Sidebar:** in the desktop sidebar, the Home desktop's row replaces the Home button. The attention queue sidebar keeps its Home button.
-- **Idle cost:** for an attention turn's age or a deadline, the app wakes only when the displayed text changes. While the notice about GitHub's rate limit is showing, that notice wakes the app every second.
+- **Idle cost:** for an attention turn's age, a deadline, or GitHub's rate-limit notice, the app wakes only when the displayed state changes.
 
 ## Traps
 
-- Once an instance has shown this release's What's new, the instance does not open What's new by itself again, even after `make install` or a cleaned data folder. The app stores that state in its `prefs.json`, and the first check removes the two What's new entries.
+- Once an instance has shown this release's What's new, the instance does not open What's new by itself again, even after `make install` or a cleaned data folder. The app stores that state in its `prefs.json`. The first check removes the entry and clears `whats_new.dismissed`, which hides the banner.
 - After a first start, What's new covers the app, so pressing anything on Home does nothing until you press Escape. The word `app` closes What's new.
 - The bell's count is the `value` of `titlebar.notifications`. `bridge tree` shows values and states, but `bridge find` does not. While the notifications panel is open, the bell is not in the tree.
-- With `modules_enabled` on, `state window` reads `view == "Desktop"` on Home, and each element's key starts with its tile key, such as `tile.tile-module-sessions-home:follow`.
+- On Home, `state window` reads `view == "Home"` and `current_desktop == "<profile>/home"`, and each element's key starts with its tile key, such as `tile.tile-module-sessions-home:follow`.
 - On the Home desktop, the Sessions tile's own keys, such as N and O, work only while the Sessions tile is active. On a Home desktop that has never been used, no tile is active, so press the Sessions tile first. The attn tile has keys of its own in the same way: W or Enter opens What's new, D dismisses its banner, and T opens Settings.
 - In a narrow window, the Home desktop's last tiles sit off screen, so pressing them fails. Widen the window, or press the tile's row in the sidebar.
-- The callout anchor `settings-button` exists only on the home screen, because the Home desktop's gear button belongs to a module.
 - A seed's notification says that its tender could not be resumed, but does not give the reason. Run `attn seed show` to find the reason.
 - Known fault: an agent that was quiet for more than a minute can show as idle for an instant when it receives a prompt. That brief idle state opens an attention turn, so the agent appears under "Your turn" while it works, and its answer opens another attention turn after a settle. Wait for `working`, and then wait until the agent stops working, before a step that settles the agent.
 
@@ -53,5 +51,5 @@ Home shows what needs the user's attention across all agents in a profile: agent
 - **"Retry" and "Open session" on a failed activity summary, and "Resume" on an attention supervisor close:** each action needs a real model call or a real close by the attention supervisor ([model-calls.md](model-calls.md), [ledger.md](ledger.md)). "Retry" reads "Retrying…" while it runs, and the other two close the panel and open the session.
 - **"Update" on a newer release:** pressing "Update" installs over the instance, so press this button only on a machine made for that ([instances.md](instances.md)).
 - **"Resume here" on a wait:** this action needs a tender whose conversation can be resumed on this machine. The agent comes back in a tile, and the wait stays on its seed.
-- **Offline outpost:** connect an outpost, open an attention turn for an agent on that outpost, and take the outpost offline as [outposts.md](outposts.md#by-hand) says. The agent's row moves to the end, and on the home screen "unreachable" shows in the group's heading.
+- **Offline outpost:** connect an outpost, open an attention turn for an agent on that outpost, and take the outpost offline as [outposts.md](outposts.md#by-hand) says. The agent's row moves to the end of "Your turn", and a snoozed agent on that outpost has no unsnooze button.
 - **GitHub's rate limit:** the mock GitHub has no rate-limit mode, so the rate-limit notice needs a real GitHub rate limit.

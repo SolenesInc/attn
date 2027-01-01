@@ -56,7 +56,6 @@ fn an_agent_on_an_outpost_waits_for_an_event_of_a_home_tile_until_its_limit_or_t
     );
 
     for args in [
-        &["settings", "set", "modules_enabled", "true"][..],
         &["module", "install", folder.to_str().unwrap()][..],
         &["module", "start", "files"][..],
     ] {

@@ -76,7 +76,6 @@ func TestAProgramThatStartsOnACallRunsOneProcessOnlyWhileACallIsOpen(t *testing.
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "modules_enabled", "true")
 	ctl := w.Path("call-control")
 	if err := os.MkdirAll(ctl, 0o755); err != nil {
 		t.Fatal(err)

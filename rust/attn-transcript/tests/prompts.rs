@@ -137,7 +137,6 @@ fn each_part_of_a_launch_changes_what_its_agent_is_told() {
             profile_instructions("Answer in Swedish.", false),
             profile_instructions("Answer in Swedish.", true),
         ),
-        ("modules", plain(), with("modules_enabled")),
         ("artifacts", plain(), with("artifacts_enabled")),
         (
             "bot",
@@ -334,7 +333,7 @@ fn chat_presentation_and_chat_place_stay_scoped_to_chats() {
     };
     assert!(
         chat_cli.shell_hints().contains("`attn chat place`"),
-        "chat CLI shell hints with modules_enabled on omit attn chat place:\n{}",
+        "chat CLI shell hints omit attn chat place:\n{}",
         chat_cli.shell_hints()
     );
     let chat_cli_told = chat_cli.instructions();
@@ -342,15 +341,9 @@ fn chat_presentation_and_chat_place_stay_scoped_to_chats() {
         chat_cli_told.contains(presentation) && chat_cli_told.contains(open_tell_cli),
         "chat CLI launch omits presentation or CLI open/tell spellings:\n{chat_cli_told}"
     );
-    let chat_cli_no_settings = Launch {
-        settings: Vec::new(),
-        ..chat_cli.clone()
-    };
     assert!(
-        !chat_cli_no_settings
-            .shell_hints()
-            .contains("attn chat place"),
-        "chat CLI shell hints without modules_enabled include attn chat place"
+        !terminal_cli.shell_hints().contains("attn chat place"),
+        "terminal CLI shell hints include attn chat place"
     );
 
     let chat_no_asks = Launch {
@@ -360,15 +353,14 @@ fn chat_presentation_and_chat_place_stay_scoped_to_chats() {
     };
     let no_asks_told = chat_no_asks.instructions();
     assert!(no_asks_told.contains(presentation));
-    for omitted in [
-        ask_rules,
-        ask_visuals_chat,
-        presentation_artifact,
-        presentation_surface,
-    ] {
+    assert!(
+        no_asks_told.contains(presentation_surface),
+        "chat launch with asks and artifacts off omits presentation_surface"
+    );
+    for omitted in [ask_rules, ask_visuals_chat, presentation_artifact] {
         assert!(
             !no_asks_told.contains(omitted),
-            "chat launch with asks, artifacts, and modules off includes {omitted:?}"
+            "chat launch with asks and artifacts off includes {omitted:?}"
         );
     }
 

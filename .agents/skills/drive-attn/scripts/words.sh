@@ -95,6 +95,7 @@ _peek_has() { _peek "$1" && _has "$2"; }
 _settled() { _peek "$1" && _has "state:" && ! _has "state: working" && ! _has "state: launching"; }
 _start() {
   local id
+  [ -z "$APP" ] || leave_home > /dev/null
   OUT=$(wsctl add-session --label "$1" --cwd "$2" --agent "$3" 2>&1) || _fail "$1 did not start" "$OUT"
   id=$(id_in '[0-9a-f]{8}-[0-9a-f-]{27}') || exit 1
   closes "$id"
@@ -156,6 +157,11 @@ _put_order_back() {
 keep_order() {
   ORDER=$(wsctl list 2> /dev/null | jq -r '.desktops | sort_by(.order_key)[].id')
   trap _put_order_back EXIT
+}
+leave_home() {
+  _state_is window '.current_desktop | endswith("/home")' || return 0
+  key desktop.select1
+  state window '.current_desktop | endswith("/home") | not'
 }
 relaunch() {
   _bridge --fresh-launch --wait-ready ping || _fail "the app did not come back" "$OUT"

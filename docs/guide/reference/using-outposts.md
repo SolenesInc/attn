@@ -351,14 +351,14 @@ opens in Attn's gallery. Text and code open in an editor tile, at the line the
 link names, such as `main.go:42`. The tile's header names the machine and the
 folder, and your edits save to the file on that machine. If the file changed
 there since you opened it, Attn doesn't save over it: choose **Reload from
-disk** or **Overwrite anyway**. Attn copies any other file to the Mac first,
-read-only: a PDF or a video opens in its app, and a file Attn knows no app for
-is shown in its folder. With **Modules** on in **Settings → Experimental**, a
-[recording](desktops.md#recordings) plays in Attn from the outpost with no copy
-first, and a module can open a file on an outpost the same way. The module's
-program runs there, next to the file. **Open in editor** on an outpost's folder
-still fails and names the outpost. With an outpost shell in front, the editor
-tile and the palette (Cmd+P) start at your notebook root.
+disk** or **Overwrite anyway**. On the Mac, an MP4, MOV, or M4V [recording](desktops.md#recordings) plays in
+Attn from the outpost with no copy first. A [module](modules.md) opens a file on
+an outpost the same way, running its program there next to the file. Attn copies
+any other file to your computer first, read-only: a PDF, a `.webm` video, or a
+video on Linux opens in the system app, and a file Attn knows no app for is
+shown in its folder. **Open in editor** on an outpost's folder still fails and
+names the outpost. With an outpost shell in front, the editor tile and the
+palette (Cmd+P) start at your notebook root.
 
 Attn keeps a copy at the home of each file that an ask links, and of each file
 that an agent links in a chat, up to 256 MiB a file. While the outpost can't be
@@ -634,8 +634,8 @@ hidden in a local shell. `ssh_only = true` does not detect `ATTN_HOST`.
 ## Work while an outpost is offline
 
 A terminal is offline when its outpost's connection is lost or refused. Each
-offline terminal stays in place. Its state dot becomes
-hollow and crossed, and its sidebar and home screen rows have a faint red tint.
+offline terminal stays in place. In the sidebar, its state dot becomes
+hollow and crossed, and its row has a faint red tint.
 A strip over the terminal shows "<name> unreachable · typing is not sent" without
 changing the terminal's size. Attn does not send typing or resizes, and refuses
 immediately to close, split, kill or reload a live terminal, naming the outpost.
@@ -655,7 +655,7 @@ While the home is connecting to an outpost, each tile shows
 "Connecting to <name> · typing is not sent". The tiles show this message after the home
 starts, when you add or re-pair an outpost, and while an outpost answers that
 attn is still starting. The
-terminal's sidebar, queue and home screen rows keep their usual appearance.
+terminal's sidebar, queue, and Home rows keep their usual appearance.
 
 A stalled outpost's tiles show "<name> not responding". The connection stays open and still sends typing, without waiting for earlier keys to be answered. If the connection ends before a key's answer arrives, Attn cannot tell whether that key ran, and the tile does not flash for it. Attn may have handed that key to the bridge, so the key can still reach the outpost when the outpost comes back. Look at the shell before you retype.
 

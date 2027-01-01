@@ -179,7 +179,6 @@ func startOldPhoneConversation(t *testing.T) *oldPhoneConversation {
 	setCrew(t, cli, "chief", protocol.CrewSetMessage{Agent: protocol.Ptr("claude")})
 	setSetting(t, app, "phone_access_enabled", "true")
 	setSetting(t, app, "asks_enabled", "true")
-	setSetting(t, app, "modules_enabled", "true")
 	session := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
 	w.Launched(session)
 	awaitClaudeAtItsPrompt(app, session)

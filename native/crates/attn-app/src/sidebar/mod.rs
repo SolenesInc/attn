@@ -40,7 +40,6 @@ use model::{DesktopHeader, TabRow, TabsUnder, TileRow};
 use crate::State;
 use crate::action::Action;
 use crate::desktop::header_pop::{Marked, Shown};
-use crate::shell::View;
 
 pub(crate) const HARNESS_LOGOS: &str = "sidebar_harness_logos_enabled";
 
@@ -266,14 +265,12 @@ pub(crate) fn draws_row(state: &State, key: &str) -> bool {
 }
 
 pub(crate) fn lines(state: &State) -> Vec<Line> {
-    let home = state.window.view == View::Home;
     let on_screen = crate::desktop::on_screen_sessions(state);
     model::desktop_lines(
         &state.facts,
         Some(&state.window.profile.garden),
         Some(&state.notebook),
         Some(&state.shared),
-        home,
         &on_screen,
         &crew::desktop_entries(state),
         &tab_folds::of(state),
@@ -281,14 +278,12 @@ pub(crate) fn lines(state: &State) -> Vec<Line> {
 }
 
 pub(crate) fn automations(state: &State) -> model::AutomationSection {
-    let home = state.window.view == View::Home;
     let on_screen = crate::desktop::on_screen_sessions(state);
-    model::desktop_automations(&state.facts, home, &on_screen, state.window.now_ms)
+    model::desktop_automations(&state.facts, &on_screen, state.window.now_ms)
 }
 
 fn desktop_sidebar(state: &State, t: &Tokens) -> El {
     let facts = &state.facts;
-    let home = state.window.view == View::Home;
     let on_screen = crate::desktop::on_screen_sessions(state);
     let drag_marks = state
         .window
@@ -303,7 +298,6 @@ fn desktop_sidebar(state: &State, t: &Tokens) -> El {
         .as_ref()
         .and_then(|d| d.new_desktop());
     let dock = dock::of(state);
-    let home_keys = crate::palette::label_of(state, &Action::SessionGoToDashboard);
     let overview_keys = crate::palette::label_of(state, &Action::DesktopOverview);
     let next_run_keys = crate::palette::label_of(state, &Action::SessionNextRun);
     let snoozed_automations = facts
@@ -355,7 +349,6 @@ fn desktop_sidebar(state: &State, t: &Tokens) -> El {
             state.logos.revision(),
         ),
         (
-            home,
             marked.clone(),
             countdowns,
             state.window.automations_finished_open,
@@ -367,12 +360,7 @@ fn desktop_sidebar(state: &State, t: &Tokens) -> El {
             state.window.reorder.clone(),
             drag_marks,
             new_desktop,
-            (
-                dock.clone(),
-                home_keys.clone(),
-                overview_keys.clone(),
-                next_run_keys.clone(),
-            ),
+            (dock.clone(), overview_keys.clone(), next_run_keys.clone()),
             (chief, state.window.crew_rows.armed()),
         ),
         (
@@ -405,12 +393,11 @@ fn desktop_sidebar(state: &State, t: &Tokens) -> El {
             Some(&state.window.profile.garden),
             Some(&state.notebook),
             Some(&state.shared),
-            home,
             &on_screen,
             &crew_entries,
             &folds,
         );
-        let automations = model::desktop_automations(facts, home, &on_screen, state.window.now_ms);
+        let automations = model::desktop_automations(facts, &on_screen, state.window.now_ms);
         let has_automations = !automations.active.is_empty() || !automations.finished.is_empty();
         let t = *t;
         col()
@@ -425,12 +412,6 @@ fn desktop_sidebar(state: &State, t: &Tokens) -> El {
                 &facts.notifications,
                 &t,
             ))
-            .children(
-                facts
-                    .home_desktop()
-                    .is_none()
-                    .then(|| home_row(home, home_keys.clone(), &t)),
-            )
             .child(
                 ListRow::column()
                     .key("sidebar.scroll")
@@ -1583,7 +1564,6 @@ fn show_agent_beside(
     {
         tx.instant();
     }
-    let from_home = state.window.view == View::Home;
     state.window.shows_asked += 1;
     let this_show = state.window.shows_asked;
     crate::shell::show_desktop(state, tx);
@@ -1622,9 +1602,6 @@ fn show_agent_beside(
             state.window.notify(text, tx);
             if !latest {
                 return;
-            }
-            if from_home && state.window.view == View::Desktop {
-                state.window.go_home();
             }
             let keyboard_went_there = shown.is_some_and(|(desktop, pane)| {
                 state

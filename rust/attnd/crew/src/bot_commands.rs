@@ -5,7 +5,7 @@ use attn_foundation::command::{
     HandlerError, Then,
 };
 use attn_foundation::protocol::cli_text;
-use attn_foundation::setting::{BOTS_ENABLED, CHAT_AGENTS_ENABLED, MODULES_ENABLED};
+use attn_foundation::setting::{BOTS_ENABLED, CHAT_AGENTS_ENABLED};
 use attn_protocol::{
     BotExchangesGetMessage, BotExchangesMessage, BotListResult, BotNewMessage, BotRemoveMessage,
     BotRemoveResult, BotRevertMessage, BotSetMessage, BotVersionsGetMessage, BotVersionsMessage,
@@ -118,7 +118,7 @@ pub fn register(f: &mut Features) {
         d.project_snapshot(BOTS_UPDATED).await;
     });
     f.projections.on([SETTING_CHANGED], |d, event| async move {
-        let shapes_bots = [&BOTS_ENABLED, &CHAT_AGENTS_ENABLED, &MODULES_ENABLED];
+        let shapes_bots = [&BOTS_ENABLED, &CHAT_AGENTS_ENABLED];
         if shapes_bots
             .iter()
             .any(|setting| setting.key == event.subject)

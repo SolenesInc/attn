@@ -1632,10 +1632,15 @@ fn a_screen_reader_hears_the_rows_new_output_wrote_once_it_pauses_and_not_what_i
 
 #[test]
 fn a_screen_reader_does_not_hear_the_screen_a_terminal_comes_back_with() {
-    let mut world =
-        World::start(Daemon::scripted().state(showing(vec![pane("t1", "r1")], "daemon-1")));
+    let state = super::queue::from_home(showing(vec![pane("t1", "r1")], "daemon-1"));
+    let mut world = World::start(super::queue::with_home_switching(Daemon::scripted(), state));
     world.listen_as_screen_reader();
-    world.open_desktop();
+    let desktop = desktop(vec![]).id;
+    world.gesture(|app| {
+        app.click(attn_testkit::Target::key(format!(
+            "sidebar.desktop.{desktop}"
+        )))
+    });
     output(&world, 1, b"$ make\r\nbuilt\r\n$ ");
     world.settle();
     world.advance(Duration::from_secs(1));
@@ -1734,9 +1739,32 @@ fn a_screen_reader_hears_the_question_a_program_waits_on_and_not_the_command_or_
 #[test]
 fn a_screen_reader_does_not_hear_a_terminal_behind_another_window_or_hidden_by_home_or_the_garden()
 {
-    let mut world = World::start(Daemon::scripted().state(InitialStateMessage {
-        ..showing(vec![pane("t1", "r1")], "daemon-1")
-    }));
+    let mut initial = showing(vec![pane("t1", "r1")], "daemon-1");
+    let home = Desktop {
+        id: "work/home".into(),
+        profile_id: ProfileID::new("work"),
+        kind: attn_protocol::DesktopKind::Home,
+        order_key: "a".into(),
+        revision: 1,
+        ..Desktop::default()
+    };
+    initial.desktops.as_mut().unwrap().insert(0, home.clone());
+    let desktops_both = initial.desktops.clone().unwrap();
+    let mut world = World::start(Daemon::scripted().state(initial));
+    let switch_to = |world: &mut World, current: &str, rev: i64| {
+        world.daemon.emit(ProfileArrangementChangedMessage {
+            profile: Profile {
+                id: ProfileID::new("work"),
+                name: "Work".into(),
+                current_desktop_id: current.into(),
+                revision: rev,
+                ..Profile::default()
+            },
+            desktops: desktops_both.clone(),
+            ..ProfileArrangementChangedMessage::new()
+        });
+        world.settle();
+    };
     world.gesture(|app| app.runtime.window_focus(true));
     world.open_desktop();
     output(&world, 1, b"$ ");
@@ -1757,7 +1785,7 @@ fn a_screen_reader_does_not_hear_a_terminal_behind_another_window_or_hidden_by_h
     world.advance(Duration::from_secs(1));
     assert_eq!(said(&world).as_deref(), Some("in-front-output"));
 
-    world.gesture(|app| app.click(attn_testkit::Target::key("sidebar.home")));
+    switch_to(&mut world, "work/home", 2);
     assert!(
         world
             .screen()
@@ -1769,7 +1797,7 @@ fn a_screen_reader_does_not_hear_a_terminal_behind_another_window_or_hidden_by_h
     world.advance(Duration::from_secs(1));
     assert_eq!(said(&world).as_deref(), Some("in-front-output"));
 
-    world.open_desktop();
+    switch_to(&mut world, "d1", 3);
     world.advance(Duration::from_secs(1));
     assert_eq!(
         said(&world).as_deref(),
@@ -1800,13 +1828,39 @@ fn a_screen_reader_does_not_hear_a_terminal_behind_another_window_or_hidden_by_h
 
 #[test]
 fn hidden_home_and_covered_window_terminals_do_not_stream_and_reattach_when_shown() {
-    let mut world = World::start(one_terminal());
+    let mut initial = showing(vec![pane("t1", "r1")], "daemon-1");
+    let home = Desktop {
+        id: "work/home".into(),
+        profile_id: ProfileID::new("work"),
+        kind: attn_protocol::DesktopKind::Home,
+        order_key: "a".into(),
+        revision: 1,
+        ..Desktop::default()
+    };
+    initial.desktops.as_mut().unwrap().insert(0, home);
+    initial.profiles.as_mut().unwrap()[0].current_desktop_id = "work/home".into();
+    let desktops_both = initial.desktops.clone().unwrap();
+    let mut world = World::start(Daemon::scripted().state(initial));
+    let switch_to = |world: &mut World, current: &str, rev: i64| {
+        world.daemon.emit(ProfileArrangementChangedMessage {
+            profile: Profile {
+                id: ProfileID::new("work"),
+                name: "Work".into(),
+                current_desktop_id: current.into(),
+                revision: rev,
+                ..Profile::default()
+            },
+            desktops: desktops_both.clone(),
+            ..ProfileArrangementChangedMessage::new()
+        });
+        world.settle();
+    };
     assert!(
         world.daemon.sent_of("attach_session").is_empty(),
-        "View::Home must not attach hidden desktop terminals"
+        "Home desktop must not attach hidden desktop terminals"
     );
 
-    world.open_desktop();
+    switch_to(&mut world, "d1", 2);
     assert_eq!(world.daemon.sent_of("attach_session").len(), 1);
     output(&world, 1, b"visible-before");
     world.settle();
@@ -1829,7 +1883,7 @@ fn hidden_home_and_covered_window_terminals_do_not_stream_and_reattach_when_show
     world.settle();
     assert_eq!(row(&mut world, 0), "visible-before visible-after");
 
-    world.gesture(|app| app.click(attn_testkit::Target::key("sidebar.home")));
+    switch_to(&mut world, "work/home", 3);
     assert_eq!(
         world.daemon.sent_of("detach_session").len(),
         2,

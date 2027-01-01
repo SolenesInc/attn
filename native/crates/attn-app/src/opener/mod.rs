@@ -180,9 +180,6 @@ pub(crate) fn open(state: &mut State, tx: &mut Tx) {
 }
 
 pub(crate) fn behind_screen(state: &State) -> Option<&attn_protocol::Session> {
-    if state.window.view != crate::shell::View::Desktop {
-        return None;
-    }
     let (desktop, leaf) = state.window.acting(&state.facts)?;
     let session = crate::desktop::session_of_leaf(desktop, &leaf)?;
     state

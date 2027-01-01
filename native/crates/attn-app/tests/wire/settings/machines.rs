@@ -634,17 +634,28 @@ fn a_connection_terminal_stays_out_of_the_queue_and_home_in_either_flow() {
         let mut state =
             crate::wire::queue::one_desktop(vec![connection, crate::wire::queue::turn("agent", 5)]);
         state.settings = Some([("queue_mode_enabled".into(), queue.into())].into());
-        let world = World::start(Daemon::scripted().state(state));
+        let mut home = crate::wire::queue::home_desktop();
+        home.tree_json = json!({
+            "type": "tile",
+            "tile_id": "tile-module-sessions-home",
+            "tile_kind": "module",
+            "tile_params": json!({"module": "sessions", "screen": "home"}).to_string(),
+        })
+        .to_string();
+        state.desktops.as_mut().unwrap().insert(0, home);
+        state.profiles.as_mut().unwrap()[0].current_desktop_id = "work/home".into();
+        let mut world = World::start(Daemon::scripted().state(state));
+        world
+            .daemon
+            .emit(crate::wire::module_sessions_home::the_home_screen());
+        world.settle();
         let shows = |key: &str| world.screen().find(Target::key(key)).is_some();
-        assert!(
-            shows("home.session.agent"),
-            "queue {queue}: home lost the agent"
-        );
+        assert!(shows("agent.agent"), "queue {queue}: home lost the agent");
         if queue == "true" {
             assert!(shows("queue-turn.agent"), "the agent's turn is missing");
         }
         for hidden in [
-            "home.session.connection",
+            "agent.connection",
             "queue-turn.connection",
             "queue-settled.connection",
         ] {

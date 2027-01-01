@@ -121,9 +121,7 @@ mod wire {
     mod file_links;
     mod file_openers;
     mod garden;
-    mod home;
     mod home_desktop;
-    mod home_pull_requests;
     mod keys;
     mod launch_tile;
     mod launcher;

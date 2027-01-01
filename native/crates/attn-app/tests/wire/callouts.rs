@@ -7,7 +7,7 @@ use attn_testkit::{Target, World};
 use rune::Key;
 use serde_json::{Value, json};
 
-use super::queue::{one_desktop, plain};
+use super::queue::{from_home, one_desktop, plain};
 use super::sidebar::{chord, desktop, pane, session, state};
 use super::terminal::{inputs, typed};
 
@@ -176,7 +176,7 @@ fn a_callout_that_arrives_while_you_type_leaves_the_keys_with_the_terminal() {
 
 #[test]
 fn a_request_for_another_profile_is_refused_without_naming_anchors_or_replacing_the_card() {
-    let mut world = start(two());
+    let mut world = start(from_home(two()));
     let stale = vec![
         step("garden", "Private text"),
         agent("stranger", "Private agent"),

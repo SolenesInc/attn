@@ -50,7 +50,7 @@ pub(super) fn app(facts: &Facts, home_open: bool) -> BTreeMap<String, Data> {
     ])
 }
 
-fn active_prs(facts: &Facts) -> Vec<&PR> {
+fn active_prs<'a>(facts: &'a Facts, merged: &HashSet<String>) -> Vec<&'a PR> {
     if facts.github.polling_off_reason.is_some() {
         return Vec::new();
     }
@@ -58,7 +58,7 @@ fn active_prs(facts: &Facts) -> Vec<&PR> {
     pulls
         .prs
         .iter()
-        .filter(|p| !p.muted)
+        .filter(|p| !p.muted && !merged.contains(&p.id))
         .filter(|p| !pulls.repos.iter().any(|r| r.repo == p.repo && r.muted))
         .filter(|p| {
             !pulls
@@ -69,8 +69,8 @@ fn active_prs(facts: &Facts) -> Vec<&PR> {
         .collect()
 }
 
-pub(super) fn pull_requests(facts: &Facts) -> BTreeMap<String, Data> {
-    let active = active_prs(facts);
+pub(super) fn pull_requests(facts: &Facts, merged: &HashSet<String>) -> BTreeMap<String, Data> {
+    let active = active_prs(facts, merged);
     let mut hosts: HashMap<&str, HashSet<&str>> = HashMap::new();
     for pr in active.iter().filter(|p| !p.host.is_empty()) {
         hosts.entry(&pr.repo).or_default().insert(&pr.host);

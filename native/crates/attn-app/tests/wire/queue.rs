@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use attn_app::{Action, Keymap};
@@ -45,6 +45,122 @@ pub(super) fn turn(id: &str, opened_minutes_ago: i64) -> Session {
         turn_opened_at: Some(ago(opened_minutes_ago)),
         ..session(id, "waiting_input")
     }
+}
+
+pub(super) fn home_desktop() -> Desktop {
+    Desktop {
+        id: "work/home".into(),
+        profile_id: ProfileID::new("work"),
+        kind: attn_protocol::DesktopKind::Home,
+        order_key: "0".into(),
+        tree_json: serde_json::json!({
+            "type": "tile",
+            "tile_id": "tile-module-sessions-home",
+            "tile_kind": "module",
+            "tile_params": r#"{"module":"sessions","screen":"home"}"#,
+        })
+        .to_string(),
+        active_pane_id: "tile-module-sessions-home".into(),
+        revision: 1,
+        ..Desktop::default()
+    }
+}
+
+pub(super) fn from_home(mut message: InitialStateMessage) -> InitialStateMessage {
+    (message.desktops.get_or_insert_default()).insert(0, home_desktop());
+    message.profiles.as_mut().expect("a profile")[0].current_desktop_id = home_desktop().id;
+    message
+}
+
+pub(super) fn answer_desktop_switches(daemon: &Daemon, shown: Profile, desktops: Vec<Desktop>) {
+    answer_arrangements(daemon, &["desktop_set_current"], shown, desktops);
+}
+
+/// As [`answer_desktop_switches`], and the show of an agent or a tile makes it the active one.
+pub(super) fn answer_shows(daemon: &Daemon, shown: Profile, desktops: Vec<Desktop>) {
+    let commands = [
+        "desktop_set_current",
+        "desktop_show_session",
+        "desktop_show_leaf",
+    ];
+    answer_arrangements(daemon, &commands, shown, desktops);
+}
+
+fn answer_arrangements(
+    daemon: &Daemon,
+    commands: &[&'static str],
+    shown: Profile,
+    desktops: Vec<Desktop>,
+) {
+    let held = Arc::new(Mutex::new((shown, desktops)));
+    for &command in commands {
+        let held = held.clone();
+        daemon.on(command, move |r| {
+            let (profile, desktops) = &mut *held.lock().unwrap();
+            let asked = |field: &str| r[field].as_str().unwrap_or_default();
+            for desktop in desktops.iter_mut() {
+                let of_session = (desktop.panes.iter())
+                    .find(|pane| pane.session_id.as_str() == asked("session_id"))
+                    .map(|pane| pane.pane_id.clone());
+                let (shows, leaf) = match command {
+                    "desktop_show_session" => (of_session.is_some(), of_session),
+                    "desktop_show_leaf" => (
+                        desktop.id == asked("desktop_id"),
+                        Some(asked("leaf_id").to_owned()),
+                    ),
+                    _ => (desktop.id == asked("desktop_id"), None),
+                };
+                if !shows {
+                    continue;
+                }
+                profile.current_desktop_id = desktop.id.clone();
+                if let Some(leaf) = leaf {
+                    desktop.active_pane_id = leaf;
+                    desktop.revision += 1;
+                }
+            }
+            let result = match command {
+                "desktop_show_leaf" => "desktop_show_leaf_result",
+                _ => "profile_action_result",
+            };
+            vec![
+                attn_testkit::message(ProfileArrangementChangedMessage {
+                    profile: profile.clone(),
+                    desktops: desktops.clone(),
+                    ..ProfileArrangementChangedMessage::new()
+                }),
+                serde_json::json!({
+                    "event": result,
+                    "request_id": r["request_id"],
+                    "action": command,
+                    "success": true,
+                }),
+            ]
+        });
+    }
+}
+
+pub(super) fn with_home_switching(daemon: Daemon, mut message: InitialStateMessage) -> Daemon {
+    let desktops = message.desktops.get_or_insert_with(Vec::new);
+    if !desktops
+        .iter()
+        .any(|d| d.kind == attn_protocol::DesktopKind::Home)
+    {
+        desktops.insert(0, home_desktop());
+    }
+    let desktops_saved = desktops.clone();
+    let profile_saved = message
+        .profiles
+        .as_ref()
+        .and_then(|p| p.first())
+        .cloned()
+        .unwrap_or_else(|| Profile {
+            id: ProfileID::new("work"),
+            name: "Work".into(),
+            ..Profile::default()
+        });
+    answer_desktop_switches(&daemon, profile_saved, desktops_saved);
+    daemon.state(message)
 }
 
 pub(super) fn queue(mut message: InitialStateMessage) -> InitialStateMessage {
@@ -603,7 +719,7 @@ fn collapsing_the_desktop_sidebar_leaves_the_rail_with_home_and_every_desktop_by
         slotted(desktop("d2", "b", "Review", vec![]), 2),
         desktop("d3", "c", "Loose", vec![]),
     ]);
-    let mut world = World::start(Daemon::scripted().state(message));
+    let mut world = World::start(with_home_switching(Daemon::scripted(), from_home(message)));
 
     world.gesture(|app| app.click(Target::role("button").name("Collapse sidebar")));
     let screen = world.screen();
@@ -649,12 +765,6 @@ fn collapsing_the_desktop_sidebar_leaves_the_rail_with_home_and_every_desktop_by
             .value
             .as_deref(),
         Some("current")
-    );
-    assert!(
-        world
-            .screen()
-            .find(Target::role("main").name("Home"))
-            .is_some()
     );
 
     world.gesture(|app| app.click(Target::role("button").name("Show sidebar")));
@@ -738,7 +848,7 @@ pub(super) fn daemon_shows(world: &mut World, sessions: &[&Session], session: &s
     world.settle();
 }
 
-fn showing(sessions: &[&Session], session: &str) -> ProfileArrangementChangedMessage {
+pub(super) fn showing(sessions: &[&Session], session: &str) -> ProfileArrangementChangedMessage {
     let panes: Vec<_> = sessions
         .iter()
         .enumerate()
@@ -759,7 +869,7 @@ fn showing(sessions: &[&Session], session: &str) -> ProfileArrangementChangedMes
             current_desktop_id: "d1".into(),
             ..Profile::default()
         },
-        desktops: vec![d1],
+        desktops: vec![home_desktop(), d1],
         ..ProfileArrangementChangedMessage::new()
     }
 }
@@ -828,8 +938,10 @@ fn a_row_settles_its_turn_and_unsnoozes_its_agent_without_opening_it() {
 #[test]
 fn when_the_turn_on_screen_closes_the_window_moves_to_the_next_turn_then_home_to_follow_the_next() {
     let (a, b) = (turn("a", 30), turn("b", 20));
-    let mut world =
-        World::start(Daemon::scripted().state(queue(one_desktop(vec![a.clone(), b.clone()]))));
+    let mut world = World::start(with_home_switching(
+        Daemon::scripted(),
+        queue(one_desktop(vec![a.clone(), b.clone()])),
+    ));
     world.gesture(|app| app.click(Target::key("queue-turn.a")));
     assert_eq!(shown(&world), ["a"]);
 
@@ -859,8 +971,10 @@ fn when_the_turn_on_screen_closes_the_window_moves_to_the_next_turn_then_home_to
 #[test]
 fn a_tile_that_still_slides_away_when_the_last_turn_closes_leaves_nothing_over_home() {
     let (a, b) = (turn("a", 30), turn("b", 20));
-    let mut world =
-        World::start(Daemon::scripted().state(queue(one_desktop(vec![a.clone(), b.clone()]))));
+    let mut world = World::start(with_home_switching(
+        Daemon::scripted(),
+        queue(one_desktop(vec![a.clone(), b.clone()])),
+    ));
     world.gesture(|app| app.click(Target::key("queue-turn.a")));
     changes(&mut world, settled("a"));
     let left = |world: &World| {
@@ -880,8 +994,14 @@ fn a_tile_that_still_slides_away_when_the_last_turn_closes_leaves_nothing_over_h
     );
     world.deliver_one_frame(changed(settled("b")));
     world.play(Duration::from_secs(1));
+    world.settle();
 
-    assert!(world.runtime().presented("home.area").is_some());
+    assert_eq!(
+        world
+            .automate("state", serde_json::json!({"of": "window"}))
+            .unwrap()["view"],
+        "Home"
+    );
     assert_eq!(left(&world), None, "the tile of a is gone");
 }
 
@@ -1099,8 +1219,10 @@ fn settling(id: &str, minutes_ahead: i64) -> Session {
 #[test]
 fn the_cancel_countdown_key_stops_the_countdowns_on_screen_or_keeps_the_next_turn_of_the_agent_shown()
  {
-    let mut world =
-        World::start(Daemon::scripted().state(one_desktop(vec![settling("a", 1), turn("b", 5)])));
+    let mut world = World::start(with_home_switching(
+        Daemon::scripted(),
+        from_home(one_desktop(vec![settling("a", 1), turn("b", 5)])),
+    ));
     world.gesture(|app| app.key(chord(Action::SessionCancelCountdown)));
     assert!(
         sent_ids(&world, "cancel_countdown").is_empty(),
@@ -1108,7 +1230,7 @@ fn the_cancel_countdown_key_stops_the_countdowns_on_screen_or_keeps_the_next_tur
     );
 
     changes(&mut world, turn("a", 5));
-    world.open_desktop();
+    world.gesture(|app| app.click(Target::key("sidebar.desktop.d1")));
     changes(&mut world, settling("a", 1));
     world.gesture(|app| app.key(chord(Action::SessionCancelCountdown)));
     assert_eq!(sent_ids(&world, "cancel_countdown"), ["a"]);
@@ -1635,20 +1757,40 @@ fn a_show_the_daemon_refuses_says_why_and_leaves_the_window_where_it_was() {
             pane.runtime_id = attn_protocol::TerminalID::new(format!("r-{}", pane.session_id));
         }
         desktops[0].active_pane_id = active.into();
+        desktops.insert(0, home_desktop());
+        message.profiles.as_mut().unwrap()[0].current_desktop_id = "work/home".into();
         message
     };
-    let mut world = World::start(Daemon::scripted().state(with_terminals("p0")));
-    let answer = |r: &serde_json::Value, refused: bool| {
-        serde_json::json!({
+    let initial = with_terminals("p0");
+    let desktops_saved = initial.desktops.clone().unwrap();
+    let profile_saved = initial.profiles.clone().unwrap()[0].clone();
+    let mut world = World::start(with_home_switching(Daemon::scripted(), initial));
+    let answer = move |r: &serde_json::Value, refused: bool| {
+        let result = serde_json::json!({
             "event": "profile_action_result",
             "request_id": r["request_id"],
             "action": "desktop_show_session",
             "success": !refused,
             "error": if refused { "the daemon is shutting down" } else { "" },
-        })
+        });
+        if refused {
+            vec![result]
+        } else {
+            let mut profile = profile_saved.clone();
+            profile.current_desktop_id = "d1".into();
+            vec![
+                attn_testkit::message(ProfileArrangementChangedMessage {
+                    profile,
+                    desktops: desktops_saved.clone(),
+                    ..ProfileArrangementChangedMessage::new()
+                }),
+                result,
+            ]
+        }
     };
+    let answer_for_on = answer.clone();
     world.daemon.on("desktop_show_session", move |r| {
-        answer(r, r["session_id"] == "b")
+        answer_for_on(r, r["session_id"] == "b")
     });
     let notice = |world: &World| {
         world
@@ -1656,8 +1798,13 @@ fn a_show_the_daemon_refuses_says_why_and_leaves_the_window_where_it_was() {
             .find(Target::key("notice.text"))
             .and_then(|n| n.name)
     };
-    let home = |world: &World| world.screen().find(Target::key("home")).is_some();
-    assert!(home(&world));
+    let home = |world: &mut World| {
+        world
+            .automate("state", serde_json::json!({"of": "window"}))
+            .unwrap()["view"]
+            == "Home"
+    };
+    assert!(home(&mut world));
 
     world.gesture(|app| app.click(Target::key("queue-turn.b")));
     world.settle();
@@ -1665,13 +1812,13 @@ fn a_show_the_daemon_refuses_says_why_and_leaves_the_window_where_it_was() {
         notice(&world).as_deref(),
         Some("Could not show that agent: the daemon is shutting down")
     );
-    assert!(home(&world), "a show refused from home goes back home");
+    assert!(home(&mut world), "a show refused from home goes back home");
 
     world.gesture(|app| app.click(Target::key("queue-turn.a")));
     world.settle();
     world.gesture(|app| app.click(Target::key("queue-turn.b")));
     world.settle();
-    assert!(!home(&world));
+    assert!(!home(&mut world));
     world.gesture(|app| app.type_text("x"));
     let typed: Vec<String> = world
         .daemon
@@ -1686,7 +1833,7 @@ fn a_show_the_daemon_refuses_says_why_and_leaves_the_window_where_it_was() {
     );
 
     world.gesture(|app| app.key(chord(Action::SessionGoToDashboard)));
-    assert!(home(&world));
+    assert!(home(&mut world));
     world.daemon.answer_in_turn(
         "desktop_show_session",
         [attn_testkit::Answer::Hold, attn_testkit::Answer::Hold],
@@ -1695,11 +1842,15 @@ fn a_show_the_daemon_refuses_says_why_and_leaves_the_window_where_it_was() {
     world.gesture(|app| app.click(Target::key("queue-turn.a")));
     let asked = world.daemon.sent_of("desktop_show_session");
     let (b, a) = (&asked[asked.len() - 2], &asked[asked.len() - 1]);
-    world.daemon.reply_to(a, answer(a, false));
-    world.daemon.reply_to(b, answer(b, true));
+    for msg in answer(a, false) {
+        world.daemon.reply_to(a, msg);
+    }
+    for msg in answer(b, true) {
+        world.daemon.reply_to(b, msg);
+    }
     world.settle();
     assert!(
-        !home(&world),
+        !home(&mut world),
         "a refusal that arrives after a later show leaves that show alone"
     );
 }
@@ -1839,7 +1990,7 @@ fn a_hidden_agent_chosen_from_the_queue_takes_the_keyboard_once_its_tile_lands()
             current_desktop_id: "d1".into(),
             ..Profile::default()
         },
-        desktops: vec![d1],
+        desktops: vec![home_desktop(), d1],
         ..ProfileArrangementChangedMessage::new()
     });
     world.settle();
@@ -2066,7 +2217,7 @@ fn a_vanished_role_filter_is_pruned_and_does_not_resurrect_when_that_role_return
             current_desktop_id: "d1".into(),
             ..Profile::default()
         },
-        desktops: vec![d1],
+        desktops: vec![home_desktop(), d1],
         ..ProfileArrangementChangedMessage::new()
     });
     world.settle();

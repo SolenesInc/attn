@@ -57,14 +57,23 @@ impl Callout {
 }
 
 fn fixed_keys(state: &State, anchor: &CalloutAnchor) -> Vec<String> {
-    let home = state
-        .facts
-        .home_desktop()
-        .map(|home| format!("sidebar.desktop.{}", home.id));
-    home.filter(|_| *anchor == CalloutAnchor::Home)
-        .into_iter()
-        .chain(static_keys(anchor).iter().map(|k| (*k).to_owned()))
-        .collect()
+    let mut keys = Vec::new();
+    if *anchor == CalloutAnchor::Home
+        && let Some(home) = state.facts.home_desktop()
+    {
+        keys.push(format!("sidebar.desktop.{}", home.id));
+    }
+    if *anchor == CalloutAnchor::SettingsButton
+        && let Some(desktop) = state.facts.current_desktop()
+    {
+        for leaf in desktop.leaves() {
+            if crate::home::is_about_module(leaf) {
+                keys.push(attn_tile::part_key(&leaf.id, "settings"));
+            }
+        }
+    }
+    keys.extend(static_keys(anchor).iter().map(|k| (*k).to_owned()));
+    keys
 }
 
 fn static_keys(anchor: &CalloutAnchor) -> &'static [&'static str] {
@@ -81,7 +90,6 @@ fn static_keys(anchor: &CalloutAnchor) -> &'static [&'static str] {
             "queue-bar.desktops",
         ],
         CalloutAnchor::Queue => &["sidebar.queue", "queue-bar.pill"],
-        CalloutAnchor::SettingsButton => &["home.settings"],
         _ => &[],
     }
 }

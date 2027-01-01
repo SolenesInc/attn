@@ -14,8 +14,10 @@ use attn_protocol::{
     SpawnSessionMessage,
 };
 use attn_test_programs::write_program;
+use hkdf::hmac::{Hmac, KeyInit, Mac};
 use jiff::Timestamp;
 use serde_json::{Value, json};
+use sha2::Sha256;
 use tempfile::TempDir;
 use uuid::Uuid;
 
@@ -489,6 +491,29 @@ impl World {
         app.close();
     }
 
+    /// An app that shows the profile from the moment it connects.
+    pub fn app_on(&mut self, profile: &str) -> App {
+        let app = self.connect(Some(profile.into()), None);
+        self.apps.push(app.clone());
+        app
+    }
+
+    /// The credential with which the agent in the terminal calls attn's tools.
+    pub fn terminal_credential(&self, terminal: &str) -> String {
+        let key = fs::read_to_string(self.data().join("agent-key")).unwrap();
+        let key = key.trim().as_bytes();
+        let secret = key.chunks(2).map(|pair| {
+            let pair = std::str::from_utf8(pair).unwrap();
+            u8::from_str_radix(pair, 16).unwrap()
+        });
+        let mut mac = Hmac::<Sha256>::new_from_slice(&secret.collect::<Vec<_>>()).unwrap();
+        let subject = format!("t.{terminal}");
+        mac.update(subject.as_bytes());
+        let signature = mac.finalize().into_bytes();
+        let hex: String = signature.iter().map(|byte| format!("{byte:02x}")).collect();
+        format!("Bearer {subject}.{hex}")
+    }
+
     pub fn trusted_app(&mut self) -> App {
         let token = Uuid::new_v4().to_string();
         fs::write(self.data().join("browser-host-token"), &token).unwrap();
@@ -648,6 +673,11 @@ impl World {
 
     pub fn codex_server(&self) -> Run {
         self.agents.codex_server()
+    }
+
+    /// The shared Codex app-server that started last: `known`, unless another has started since.
+    pub fn latest_codex_server(&self, known: Run) -> Run {
+        self.agents.latest_codex_server(known)
     }
 
     pub fn set_codex_folder_trust(&self, dir: &Path, level: &str) {

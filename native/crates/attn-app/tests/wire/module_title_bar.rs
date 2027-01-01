@@ -94,13 +94,9 @@ const RUNS: &str = "queue-bar.runs-peek";
 const SCREEN: &str = "module.title-bar.top/top";
 
 fn settings(mode: &str) -> BTreeMap<String, String> {
-    [
-        ("modules_enabled", "true"),
-        ("queue_mode_enabled", "true"),
-        ("top.mode", mode),
-    ]
-    .map(|(name, value)| (name.to_owned(), value.to_owned()))
-    .into()
+    [("queue_mode_enabled", "true"), ("top.mode", mode)]
+        .map(|(name, value)| (name.to_owned(), value.to_owned()))
+        .into()
 }
 
 fn started() -> World {

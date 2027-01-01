@@ -41,7 +41,6 @@ pub const CIRCLE_DOT: &str = "\u{f192}";
 pub const COMMENT: &str = "\u{f075}";
 pub const GRABBER: &str = "\u{f4a6}";
 pub const COPY: &str = "\u{f0c5}";
-pub const MERGE: &str = "\u{f419}";
 pub const BELL_SLASH: &str = "\u{f1f6}";
 pub const SITEMAP: &str = "\u{f0e8}";
 pub const BAN: &str = "\u{f05e}";

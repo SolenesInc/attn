@@ -29,12 +29,11 @@ pub(crate) fn rows(state: &State, query: &str, each_tab: bool) -> Vec<Row> {
         Some(&state.window.profile.garden),
         Some(&state.notebook),
         Some(&state.shared),
-        false,
         &[],
         &crate::sidebar::crew::desktop_entries(state),
         &TabFolds::default(),
     );
-    let automations = model::desktop_automations(facts, false, &[], now_ms);
+    let automations = model::desktop_automations(facts, &[], now_ms);
     let mut list = List {
         state,
         terms: &terms,

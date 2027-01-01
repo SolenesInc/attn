@@ -325,16 +325,16 @@ time.
   relative `path` to a folder with `module.toml`, checked when the plugin loads.
   The folder cannot contain symlinked directories, and its files cannot exceed
   4 MiB. A built-in module takes precedence over a plugin module of the same
-  name. Enabled plugin modules run while **Modules** is on in **Settings →
-  Experimental** (any declared programs stay stopped until started with
-  `attn module start`, and stop in `changed` if a plugin update modifies them).
-  `attn module ls` lists them, and `attn module open` opens a tile screen. A
-  plugin module follows plugin updates as version `0` until you install a
-  profile copy: copy its files with `attn module fork <name>`, edit the copy,
-  and run `attn module install <folder>` (then `attn module reload <name>` for
-  later edits). `attn module restore <name>` switches back to the plugin's
-  version `0`. Disabling or uninstalling the plugin removes any unmodified
-  plugin module.
+  name. Enabled plugin modules run in every profile, while any declared programs
+  stay stopped until started with `attn module start` (and stop in `changed` if
+  a plugin update modifies them). `attn module ls` lists them, and
+  `attn module open` opens a tile screen. A plugin module follows plugin updates
+  as version `0` until you install a profile copy: copy its files with
+  `attn module fork <name>`, edit the copy, and run
+  `attn module install <folder>` (then `attn module reload <name>` for later
+  edits). `attn module restore <name>` switches back to the plugin's version
+  `0`. Disabling or uninstalling the plugin removes any unmodified plugin
+  module. See [Modules](modules.md).
 - **Skills (`skills`)**: a list of relative directories inside the plugin, each
   holding `<skill>/SKILL.md` subdirectories without symlinks (they cannot shadow
   `attn` or Attn's bundled workflow skills). Attn syncs enabled plugin skills

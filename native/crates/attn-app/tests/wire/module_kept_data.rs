@@ -129,8 +129,6 @@ fn pressed_module(name: &str, version: i64) -> ModuleSourceEvent {
 /// An agent beside a tile for the screen of each of `modules`, on the app settings at `prefs`.
 fn tiled(modules: &[&str], prefs: &Path) -> World {
     let mut message = one_desktop(vec![session("a1", "working")]);
-    (message.settings.get_or_insert_with(BTreeMap::new))
-        .insert("modules_enabled".into(), "true".into());
     let desktop = (message.desktops.as_mut().and_then(|d| d.first_mut())).expect("one desktop");
     let tiles = modules.iter().map(|module| {
         json!({"type": "tile", "tile_id": format!("tile-{module}"), "tile_kind": "module",

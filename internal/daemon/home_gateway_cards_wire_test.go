@@ -241,7 +241,6 @@ func TestModulesSendAPhoneTheirTileScreensFromHomeGatewayAPI53On(t *testing.T) {
 func TestModulesTellAPhoneTheModelOfTheBotWhosePageItShows(t *testing.T) {
 	b := newWorkerWorld(t)
 	setSetting(t, b.app, "phone_access_enabled", "true")
-	setSetting(t, b.app, "modules_enabled", "true")
 	session := string(b.bot.SessionID)
 	requireTalked(t, "pick opus at high", pickModel(t, b.app, session, "model-1", "claude-opus-fake", "high"))
 
@@ -255,7 +254,6 @@ func TestModulesTellAPhoneTheModelOfTheBotWhosePageItShows(t *testing.T) {
 func TestModulesTellAPhoneTheSkillsOfTheBotWhosePageItShows(t *testing.T) {
 	b := newWorkerWorld(t)
 	setSetting(t, b.app, "phone_access_enabled", "true")
-	setSetting(t, b.app, "modules_enabled", "true")
 	folder := filepath.Join(b.bot.Folder, "skills", "pay-a-bill")
 	if err := os.MkdirAll(folder, 0o755); err != nil {
 		t.Fatal(err)
@@ -311,11 +309,6 @@ func TestModulesCardOnAPhoneWritesAndRunsItsOwnCommandsAsThePerson(t *testing.T)
 	if n := callsOf(t, c.calls, "r-stranger"); n != 0 {
 		t.Fatalf("a phone of another profile ran desk's program %d times", n)
 	}
-
-	setSetting(t, c.app, "modules_enabled", "false")
-	for gone := phone.told("desk"); !protocol.Deref(gone.Gone); gone = phone.told("desk") {
-	}
-	phone.ended(reply("too late"), homegateway.HomeGatewayActionOutcomeRefused, "modules_enabled")
 }
 
 func TestModulesLetAPhoneReadOnlyTheFilesTheirSurfaceShows(t *testing.T) {

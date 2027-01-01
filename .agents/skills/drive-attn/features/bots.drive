@@ -80,7 +80,6 @@ J
 chmod +x "$W/bot-agent"
 WITHIN=20
 setting chat_agents_enabled true
-setting modules_enabled true
 setting bots_enabled true
 setting your_name Ada
 setting new_chat_harness claude
@@ -120,11 +119,6 @@ owns() {
   CHAT=$(bot_is "$BOT" .session_id)
   FOLDER=$(bot_is "$BOT" .folder)
   ROW=sidebar.bot.$BOT
-}
-leave_home() {
-  _state_is window '.current_desktop | endswith("/home")' || return 0
-  key desktop.select1
-  state window '.current_desktop | endswith("/home") | not'
 }
 bot() {
   leave_home
@@ -270,10 +264,10 @@ drive "attn bot makes, lists, shows and removes a bot, and its folder stays"
   there "$FOLDER"
   rm -r "$FOLDER"
 
-drive "Turning off any of the three settings hides the bots, and attn bot names that setting"
+drive "Turning off either setting hides the bots, and attn bot names that setting"
   bot "Sets $N"
   shows "$ROW"
-  for name in bots_enabled chat_agents_enabled modules_enabled; do
+  for name in bots_enabled chat_agents_enabled; do
     setting "$name" false
     hides sidebar.bots.add
     attn bot ls

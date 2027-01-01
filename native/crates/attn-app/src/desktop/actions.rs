@@ -134,9 +134,6 @@ fn show_dispatcher(state: &mut State, tx: &mut Tx) {
 }
 
 fn focus_active(state: &mut State, tx: &mut Tx) {
-    if state.window.view != crate::shell::View::Desktop {
-        return;
-    }
     let Some(desktop) = state.facts.current_desktop() else {
         return;
     };
@@ -246,24 +243,6 @@ fn goes_to_a_desktop(action: &Action) -> bool {
             | SessionHistoryBack
             | SessionHistoryForward
     )
-}
-
-pub(crate) fn goes_to_another(state: &State) -> bool {
-    let facts = &state.facts;
-    let Some(current) = facts.current_desktop() else {
-        return false;
-    };
-    state
-        .requests
-        .waits_for(|command| match command["cmd"].as_str() {
-            Some("desktop_create" | "desktop_move_leaf") => true,
-            Some("desktop_set_current" | "desktop_show_leaf") => {
-                command["desktop_id"] != current.id.as_str()
-            }
-            Some("desktop_show_session") => !(current.panes.iter())
-                .any(|pane| command["session_id"] == pane.session_id.as_str()),
-            _ => false,
-        })
 }
 
 fn slot_of(action: &Action) -> u32 {

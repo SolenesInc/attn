@@ -293,7 +293,7 @@ pub(super) fn arrange(world: &mut World, tree: &Value, active: &str) {
             current_desktop_id: desktop.id.clone(),
             ..Profile::default()
         },
-        desktops: vec![desktop],
+        desktops: vec![super::queue::home_desktop(), desktop],
         ..ProfileArrangementChangedMessage::new()
     });
     world.settle();

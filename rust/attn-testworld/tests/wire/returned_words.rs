@@ -280,12 +280,12 @@ pub(super) fn pictures(draft: &Draft) -> Vec<&str> {
     held.map(|held| &held.picture.id[..]).collect()
 }
 
-fn failed_end(app: &App, chat: &str) -> Value {
+pub fn failed_end(app: &App, chat: &str) -> Value {
     let failed = |row: &Value| row["_tag"] == "end" && row["outcome"] == "failed";
     app.watch_chat(chat).await_row(failed)
 }
 
-fn details(end: &Value) -> &str {
+pub fn details(end: &Value) -> &str {
     end["failure"]["details"].as_str().unwrap_or_default()
 }
 

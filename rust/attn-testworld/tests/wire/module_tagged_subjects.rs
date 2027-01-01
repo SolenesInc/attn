@@ -15,8 +15,6 @@ use attn_testworld::{App, CLAUDE, World};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-const MODULES: &str = "modules_enabled";
-
 const BROWSER_MANIFEST: &str = r#"name  = "browse"
 title = "Browse"
 
@@ -222,7 +220,6 @@ fn open_and_module_open_subject_write_tagged_subjects_and_route_home_and_outpost
         .clone()
         .expect("home_machine_id");
     assert!(!home_id.is_empty() && home_id != paired.id);
-    app.set(MODULES, "true");
 
     let home_shop = home.write_folder("shop", &[("cities.csv", "city\nLund\n"), ("a.mp4", "a")]);
     let home_sub = home_shop.join("sub");
@@ -239,6 +236,7 @@ fn open_and_module_open_subject_write_tagged_subjects_and_route_home_and_outpost
         &[("module.toml", BROWSER_MANIFEST), ("worker.py", WORKER)],
     );
 
+    app.leave_home();
     let home_session = home.spawn(&app, CLAUDE, &home_shop, |_| {});
     let cli = home.client();
 
@@ -593,10 +591,10 @@ fn modules_open_the_file_types_their_screens_declare() {
         .home_machine_id
         .clone()
         .expect("home_machine_id");
-    app.set(MODULES, "true");
 
     let shop = home.write_folder("shop", &[("cities.csv", "city,people\n")]);
     let cities = shop.join("cities.csv");
+    app.leave_home();
     let session = home.spawn(&app, CLAUDE, &shop, |_| {});
     let cli = home.client();
 

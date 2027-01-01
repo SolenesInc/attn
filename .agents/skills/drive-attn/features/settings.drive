@@ -85,12 +85,12 @@ drive "attn settings list prints each key with its scope, value and description,
   id_in '^update_install_kind +this machine, read-only +named_instance'
 
 drive "attn settings list --features prints each feature and whether it is on, and takes no other flag"
-  setting modules_enabled true
+  setting bots_enabled true
   attn settings list --features
-  id_in '^modules_enabled +on +experimental '
-  setting modules_enabled ""
+  id_in '^bots_enabled +on +experimental '
+  setting bots_enabled ""
   attn settings list --features
-  id_in '^modules_enabled +off +experimental '
+  id_in '^bots_enabled +off +experimental '
   attn settings list --features --json
   exits 2
 
@@ -261,20 +261,20 @@ drive "GitHub hosts lists the hosts that attn found"
   close_settings
 
 drive "Experimental counts how many features are on, and its switch turns a feature on, and the palette turns it off"
-  setting modules_enabled false
+  setting bots_enabled false
   page experimental
   on() { bridge tree | jq -r '.. | objects | select(.key? == "settings.feature-group.Interface") | [.. | objects | .name // empty | capture("^(?<on>[0-9]+) of [0-9]+ on$").on][0]'; }
   BEFORE=$(on)
-  is settings.feature.modules_enabled unchecked
-  press settings.feature.modules_enabled
-  is settings.feature.modules_enabled checked
-  kept modules_enabled true
+  is settings.feature.bots_enabled unchecked
+  press settings.feature.bots_enabled
+  is settings.feature.bots_enabled checked
+  kept bots_enabled true
   becomes "$((BEFORE + 1))" on
   close_settings
-  pick "modules" feature-modules_enabled
-  kept modules_enabled false
+  pick "bots" feature-bots_enabled
+  kept bots_enabled false
   page experimental
-  is settings.feature.modules_enabled unchecked
+  is settings.feature.bots_enabled unchecked
   becomes "$BEFORE" on
   close_settings
 
@@ -407,8 +407,10 @@ drive "The width of wide blocks in documents, id labels, the overview hold, and 
   hides settings.refusal.document_block_width
   close_settings
 
-drive "With modules on, Tile look sets tiles apart or edge to edge"
-  setting modules_enabled true
+drive "Tile look sets tiles apart or edge to edge"
+  DESKTOP=$(bridge state '{"of": "desktops"}' | jq -r 'first(.[] | select(.kind != "home")).id')
+  press "sidebar.desktop.$DESKTOP"
+  state window ".current_desktop == \"$DESKTOP\""
   S=$(shell set-look "$W")
   press "sidebar.session.$S"
   onscreen "$S"
@@ -423,10 +425,6 @@ drive "With modules on, Tile look sets tiles apart or edge to edge"
   choose Flush
   close_settings
   becomes "apart: 0" apart
-  attn settings set modules_enabled false
-  page general
-  hides settings.row.tile-look
-  close_settings
 
 drive "A text field saves on Enter, when focus leaves the field, and when the dialog closes, and the dialog shows Saved"
   setting projects_directory "$W"

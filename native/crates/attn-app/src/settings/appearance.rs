@@ -294,22 +294,20 @@ fn choose_tile_look(state: &mut State, name: &'static str, tx: &mut Tx) {
     }
 }
 
-fn tile_look(state: &State, t: &Tokens) -> Option<SettingItem> {
-    crate::home::desktop_enabled(&state.facts.settings).then(|| {
-        SettingItem::new(
-            "settings.row.tile-look",
+fn tile_look(t: &Tokens) -> SettingItem {
+    SettingItem::new(
+        "settings.row.tile-look",
+        "Tile look",
+        segmented(
+            "tile-look",
             "Tile look",
-            segmented(
-                "tile-look",
-                "Tile look",
-                TILE_LOOKS,
-                TileLook::chosen().name(),
-                t,
-                choose_tile_look,
-            ),
-        )
-        .copy("Home always uses islands.")
-    })
+            TILE_LOOKS,
+            TileLook::chosen().name(),
+            t,
+            choose_tile_look,
+        ),
+    )
+    .copy("Home always uses islands.")
 }
 
 fn layout(state: &State, t: &Tokens) -> Block {
@@ -328,7 +326,7 @@ fn layout(state: &State, t: &Tokens) -> Block {
         )
     });
     SettingGroup::new("settings.block.layout", "Layout")
-        .rows(tile_look(state, t))
+        .row(tile_look(t))
         .row(
             NumberRow::new(NARROWEST_TILE_COLS, "Narrowest tile", 1.0)
                 .unit("cols")

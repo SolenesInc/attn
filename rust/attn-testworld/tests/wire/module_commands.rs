@@ -59,7 +59,6 @@ done
 fn a_module_command_answers_ok_refused_or_unknown_and_never_runs_a_run_twice() {
     let mut w = World::new(&[]);
     let (app, cli) = (w.app(), w.client());
-    app.set("modules_enabled", "true");
     push_desk(&w, &[REPLY]);
 
     let on_my_way = || reply(&app, "r-ok", "on my way");
@@ -101,7 +100,6 @@ fn a_module_command_answers_ok_refused_or_unknown_and_never_runs_a_run_twice() {
 fn an_agent_and_the_person_each_run_every_command() {
     let mut w = World::new(&[]);
     let (app, cli) = (w.app(), w.client());
-    app.set("modules_enabled", "true");
     register_sessions(&w, &cli, &[AGENT]);
     push_desk(&w, &[REPLY, LOOK]);
 
@@ -123,7 +121,6 @@ fn an_agent_and_the_person_each_run_every_command() {
 fn a_version_that_changes_only_commands_restarts_no_program() {
     let mut w = World::new(&[]);
     let (app, cli) = (w.app(), w.client());
-    app.set("modules_enabled", "true");
     register_sessions(&w, &cli, &[AGENT]);
     push_desk(&w, &[REPLY]);
     await_put(&app, "pid", |_| true);
@@ -146,7 +143,6 @@ fn a_version_that_changes_only_commands_restarts_no_program() {
 fn the_app_is_offered_the_titled_commands_that_run_without_arguments() {
     let mut w = World::new(&[]);
     let app = w.app();
-    app.set("modules_enabled", "true");
     push_desk(
         &w,
         &[
@@ -214,7 +210,6 @@ fn install_notes(w: &World) {
 fn the_app_is_offered_what_each_command_asks_and_what_carries_it_out() {
     let mut w = World::new(&[]);
     let app = w.app();
-    app.set("modules_enabled", "true");
     install_notes(&w);
     let pushed = app.await_event("module_source", |event: &ModuleSourceEvent| {
         event.module == "notes" && event.version == 1
@@ -242,7 +237,6 @@ fn the_app_is_offered_what_each_command_asks_and_what_carries_it_out() {
 fn a_command_that_saves_adds_one_item_for_each_run_id() {
     let mut w = World::new(&[]);
     let (app, cli) = (w.app(), w.client());
-    app.set("modules_enabled", "true");
     install_notes(&w);
     let written = |cli: &Client| -> Value {
         let asked = json!({"module": "notes", "path": ["notes"]});
@@ -290,9 +284,8 @@ fn a_command_that_saves_adds_one_item_for_each_run_id() {
 
 #[test]
 fn a_command_that_saves_leaves_data_that_holds_no_items_as_it_was() {
-    let mut w = World::new(&[]);
-    let (app, cli) = (w.app(), w.client());
-    app.set("modules_enabled", "true");
+    let w = World::new(&[]);
+    let cli = w.client();
     install_notes(&w);
     let put = |value: &str| {
         let change = json!({"module": "notes", "path": ["notes"], "value": value});
@@ -327,9 +320,8 @@ fn a_command_that_saves_leaves_data_that_holds_no_items_as_it_was() {
 
 #[test]
 fn a_command_that_opens_a_screen_is_refused_outside_the_app() {
-    let mut w = World::new(&[]);
-    let (app, cli) = (w.app(), w.client());
-    app.set("modules_enabled", "true");
+    let w = World::new(&[]);
+    let cli = w.client();
     install_notes(&w);
     let refused = cli.refusal("module run", json!({"module": "notes", "command": "open"}));
     assert_eq!(refused.code, "not_allowed");

@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 fn a_search_for_the_workers_of_a_bot_or_a_session_leaves_out_the_steps_of_their_own_work() {
     let mut w = World::new(&[CODEX]);
     let (app, cli) = (w.app(), w.client());
-    for setting in ["chat_agents_enabled", "modules_enabled", "bots_enabled"] {
+    for setting in ["chat_agents_enabled", "bots_enabled"] {
         app.set(setting, "true");
     }
     app.set("new_chat_harness", CODEX);

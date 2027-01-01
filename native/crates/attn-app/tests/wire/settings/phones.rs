@@ -127,6 +127,7 @@ fn shows_the_link_a_pairing_code_for_the_profile_then_the_paired_phone_and_revok
     });
     let mut world = World::start(daemon);
     on_phones(&mut world);
+    let asked = world.daemon.sent_of("phones_get").len();
     assert_eq!(
         named(&world, "settings.phones.link").as_deref(),
         Some("Connected to Attn Cloud at https://cloud.attn.codes")
@@ -171,7 +172,7 @@ fn shows_the_link_a_pairing_code_for_the_profile_then_the_paired_phone_and_revok
         .collect();
     assert_eq!(revoked, [("device-1".into(), "work".into())]);
     assert!(!shows(&world, row));
-    assert_eq!(world.daemon.sent_of("phones_get").len(), 1);
+    assert_eq!(world.daemon.sent_of("phones_get").len(), asked);
     world.advance(Duration::from_secs(10 * 60));
     assert!(world.runtime_is_at_rest());
 }
@@ -286,6 +287,7 @@ fn reads_the_phones_again_after_the_connection_comes_back() {
     let mut world = World::start(daemon);
     on_phones(&mut world);
     assert!(shows(&world, CODE));
+    let asked = world.daemon.sent_of("phones_get").len();
 
     *listed.lock().unwrap() = phones(vec![], vec![phone(false)]);
     world.reconnect();
@@ -296,7 +298,7 @@ fn reads_the_phones_again_after_the_connection_comes_back() {
             .unwrap()
             .starts_with("Last seen ")
     );
-    assert_eq!(world.daemon.sent_of("phones_get").len(), 2);
+    assert_eq!(world.daemon.sent_of("phones_get").len(), asked + 1);
 }
 
 #[test]

@@ -203,10 +203,7 @@ fn with_settings(mut message: InitialStateMessage, on: &[(&str, &str)]) -> Initi
 fn the_sessions_module_lists_the_same_queue_in_the_sidebar_and_counts_it_in_the_title_bar() {
     let state = with_settings(
         three_places(true),
-        &[
-            ("modules_enabled", "true"),
-            ("sidebar.screen", "sessions/sessions"),
-        ],
+        &[("sidebar.screen", "sessions/sessions")],
     );
     let mut world = World::start(Daemon::scripted().state(state));
     super::module_kept_data::keep_data(&world, "sessions");
@@ -239,10 +236,7 @@ fn an_agent_whose_snooze_runs_out_comes_back_to_the_module_list() {
     let agents = vec![snoozed("resting", 5), session("busy", "working")];
     let state = with_settings(
         with_queue_v2(queue(one_desktop(agents)), vec![], true),
-        &[
-            ("modules_enabled", "true"),
-            ("sidebar.screen", "sessions/sessions"),
-        ],
+        &[("sidebar.screen", "sessions/sessions")],
     );
     let mut world = World::start(Daemon::scripted().state(state));
     super::module_kept_data::keep_data(&world, "sessions");
@@ -259,7 +253,7 @@ fn an_agent_whose_snooze_runs_out_comes_back_to_the_module_list() {
 
 #[test]
 fn homes_sessions_screen_has_one_list_of_what_waits_for_the_user() {
-    let state = with_settings(three_places(true), &[]);
+    let state = three_places(true);
     let world = super::module_sessions_home::opened_with(state, vec![]);
     super::module_sessions_home::says_in_order(
         &world,

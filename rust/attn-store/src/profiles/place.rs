@@ -177,10 +177,6 @@ fn place_launched(
         request.focus = false;
     };
     let mut found = load_launch_desktop(at.tx, &profile, &request.desktop_id);
-    if matches!(&found, Ok(desktop) if at.store.unlisted_home(desktop)) {
-        elsewhere(request);
-        found = load_launch_desktop(at.tx, &profile, "");
-    }
     let anchor = &request.anchor_pane_id;
     if matches!(&found, Ok(desktop) if !anchor.is_empty() && !layouttree::has_leaf(&desktop.tree, anchor))
     {
@@ -409,11 +405,7 @@ impl Store {
         let (profile_id, desktop_id) = (profile_id.to_string(), desktop_id.to_string());
         let find = move |at: &Arranging| {
             let profile = load_live_profile(at.tx, &profile_id)?;
-            let desktop = load_launch_desktop(at.tx, &profile, &desktop_id)?;
-            match at.store.unlisted_home(&desktop) {
-                true => load_launch_desktop(at.tx, &profile, ""),
-                false => Ok(desktop),
-            }
+            load_launch_desktop(at.tx, &profile, &desktop_id)
         };
         self.0.profiles_read(find).await
     }

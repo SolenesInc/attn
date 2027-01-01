@@ -64,7 +64,7 @@ const twoNewFamilies = `groups:
     usage: "<command>"
     summary: cranes
     map:
-      setting: modules_enabled
+      setting: artifacts_enabled
       rows:
         - {need: Lift a crate, tools: [crane_lift]}
 commands:
@@ -133,8 +133,8 @@ func TestANewFamilyReachesTheToolsTheShellAndTheHelpInOneGeneration(t *testing.T
 		want   string
 	}{
 		{"a shell launch", prompts.Launch{}, shell + "\n" + shellOnly},
-		{"a shell launch with the setting on", prompts.Launch{Settings: []string{"modules_enabled"}}, gated + "\n" + shell + "\n" + shellOnly},
-		{"a launch that carries attn's tools", prompts.Launch{AgentTools: true, Settings: []string{"modules_enabled"}}, shellOnly},
+		{"a shell launch with the setting on", prompts.Launch{Settings: []string{"artifacts_enabled"}}, gated + "\n" + shell + "\n" + shellOnly},
+		{"a launch that carries attn's tools", prompts.Launch{AgentTools: true, Settings: []string{"artifacts_enabled"}}, shellOnly},
 	} {
 		if got := hintsOf(c).ForLaunch(tc.launch); got != tc.want {
 			t.Errorf("%s lists\n%s\nwant\n%s", tc.name, got, tc.want)

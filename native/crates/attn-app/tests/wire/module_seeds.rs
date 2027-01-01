@@ -93,7 +93,6 @@ struct Reading {
 impl Reading {
     fn open() -> Reading {
         let mut state = one_desktop(vec![session("a1", "working")]);
-        (state.settings.get_or_insert_default()).insert("modules_enabled".into(), "true".into());
         let desktop = &mut state.desktops.as_mut().expect("one desktop")[0];
         let tile = json!({"type": "tile", "tile_id": "t", "tile_kind": "module",
             "tile_params": json!({"module": "finds", "screen": "panel"}).to_string()});

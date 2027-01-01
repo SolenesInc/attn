@@ -29,18 +29,18 @@ use attn_protocol::{
     MachineVitals, MachinesReadResultMessage, ModuleAsk, ModuleItemList, ModulePersonCommand,
     ModuleScreen, ModuleSourceEvent, Notification, NotificationListResultMessage, OutpostInfo,
     OutpostUpdate, PR, PartyView, PhoneLink, PhonesUpdatedMessage, Profile, ProfileID,
-    RateLimitedMessage, RecentFilesResultMessage, RecentLocation, RecentLocationsResultMessage,
-    RecordCommandUsageResultMessage, RefreshPRsResultMessage, RepoInfo,
-    RepositoriesReadResultMessage, Repository, RepositoryCheckout, RepositoryPlace,
-    ResolveSessionsResultMessage, ResolvedSession, ReviewBundle, ReviewFile, ReviewFlow,
-    ReviewFlowGroup, ReviewFlowMessage, ReviewFlowParticipant, ReviewNotShown, ReviewNote,
-    ReviewRow, ReviewStop, Seed, SeedAnswer, SeedCheck, SeedContinuation, SeedDocument,
-    SeedDocumentGetResultMessage, SeedEdge, SeedNote, SeedPlotProgress, SeedResult, Session,
-    SessionLaunch, SessionLedgerEntry, SessionListResult, SessionListResultMessage, SessionMessage,
-    SessionMessagesGetResultMessage, SessionPullRequest, SessionReopen, SessionReopenResultMessage,
-    SessionUsage, SessionUsageModel, SettingsUpdatedMessage, SharedCodexBlocker, SharedCodexState,
-    TerminalBinding, UpdateChangedMessage, UpdateOutpostProgress, UpdateRun, Worktree,
-    WorktreeListResult, WorktreeListResultEvent,
+    RecentFilesResultMessage, RecentLocation, RecentLocationsResultMessage,
+    RecordCommandUsageResultMessage, RepoInfo, RepositoriesReadResultMessage, Repository,
+    RepositoryCheckout, RepositoryPlace, ResolveSessionsResultMessage, ResolvedSession,
+    ReviewBundle, ReviewFile, ReviewFlow, ReviewFlowGroup, ReviewFlowMessage,
+    ReviewFlowParticipant, ReviewNotShown, ReviewNote, ReviewRow, ReviewStop, Seed, SeedAnswer,
+    SeedCheck, SeedContinuation, SeedDocument, SeedDocumentGetResultMessage, SeedEdge, SeedNote,
+    SeedPlotProgress, SeedResult, Session, SessionLaunch, SessionLedgerEntry, SessionListResult,
+    SessionListResultMessage, SessionMessage, SessionMessagesGetResultMessage, SessionPullRequest,
+    SessionReopen, SessionReopenResultMessage, SessionUsage, SessionUsageModel,
+    SettingsUpdatedMessage, SharedCodexBlocker, SharedCodexState, TerminalBinding,
+    UpdateChangedMessage, UpdateOutpostProgress, UpdateRun, Worktree, WorktreeListResult,
+    WorktreeListResultEvent,
 };
 use attn_term::{FONT_SIZE, Metrics};
 use attn_testkit::tree::{below, pane, row};
@@ -3264,12 +3264,6 @@ fn module_rows(dark: bool) {
     ];
     let open = |query: &str| {
         let mut world = with_document(dark);
-        let mut settings = settings(dark).unwrap_or_default();
-        settings.insert("modules_enabled".into(), "true".into());
-        world.daemon.emit(SettingsUpdatedMessage {
-            settings: Some(settings),
-            ..SettingsUpdatedMessage::new()
-        });
         world
             .daemon
             .emit(json!({"event": "module_sources", "profile_id": PROFILE, "modules": modules}));
@@ -8585,8 +8579,6 @@ fn video_world(dark: bool, clip: Clip, in_ask: bool) -> World {
     let mut state = initial(dark, tile, Vec::new());
     state.desktops.as_mut().expect("desktops")[0].active_pane_id = "m".into();
     if clip != Clip::Off {
-        (state.settings.as_mut().expect("settings"))
-            .insert("modules_enabled".into(), "true".into());
         (state.settings.as_mut().expect("settings")).insert(
             "file_openers.effective".into(),
             json!({"mp4": {"opener": "video/player"}}).to_string(),
@@ -9854,38 +9846,6 @@ fn home_full_state(dark: bool) -> InitialStateMessage {
     state
 }
 
-fn home_full(dark: bool) {
-    let state = home_full_state(dark);
-    let mut world = World::start_sized(scripted().state(state), window());
-    press(&mut world, Action::SessionGoToDashboard);
-    world.gesture(|app| app.click(Target::key("home.group.snoozed.toggle")));
-    world.gesture(|app| app.click(Target::key("home.prs.repo.org/api.fold")));
-    world.gesture(|app| app.move_to((1.0, 1.0)));
-    snap(&mut world, "home-full", dark);
-    let [cx, cy, cw, ch] = world
-        .screen()
-        .bounds(Target::key("home.cards.scroll"))
-        .expect("home's cards are on screen");
-    while world
-        .screen()
-        .bounds(Target::key("home.pr.r4.open"))
-        .is_some_and(|[_, y, _, h]| y + h > cy + ch)
-    {
-        let scrolled = world.screen().scrolled(Target::key("home.cards.scroll"));
-        world.gesture(|app| app.runtime.wheel(cx + cw / 2.0, cy + ch / 2.0, -60.0));
-        world.settle();
-        assert_ne!(
-            world.screen().scrolled(Target::key("home.cards.scroll")),
-            scrolled,
-            "the wheel scrolls home's cards toward the second host's pull request"
-        );
-    }
-    let [x, y, w, h] = world.rect("home.pr.r4.host");
-    world.gesture(|app| app.move_to(((x + w / 2.0) as f32, (y + h / 2.0) as f32)));
-    world.advance(std::time::Duration::from_secs(2));
-    snap(&mut world, "home-full-host-hover", dark);
-}
-
 macro_rules! built_in_files {
     ($module:literal: $($file:literal),+) => {
         BTreeMap::from([$((
@@ -9993,7 +9953,7 @@ fn sidebar_bot_marks(dark: bool, module: bool) {
     shown.session_id = attn_protocol::SessionID::new("chat-atlas");
     shown.kind = attn_protocol::LayoutPaneKind::Chat;
     let settings = state.settings.get_or_insert_default();
-    for on in ["modules_enabled", "chat_agents_enabled", "bots_enabled"] {
+    for on in ["chat_agents_enabled", "bots_enabled"] {
         settings.insert(on.into(), "true".into());
     }
     let mut in_module = settings.clone();
@@ -10175,7 +10135,7 @@ fn bots_outside_their_list(dark: bool, stacked: bool) {
         },
     ]);
     let settings = state.settings.get_or_insert_default();
-    for on in ["modules_enabled", "chat_agents_enabled", "bots_enabled"] {
+    for on in ["chat_agents_enabled", "bots_enabled"] {
         settings.insert(on.into(), "true".into());
     }
     settings.insert("narrowest_tile_cols".into(), "80".into());
@@ -10406,7 +10366,7 @@ impl IrisChat {
             ..DesktopPane::default()
         });
         let settings = state.settings.get_or_insert_default();
-        for on in ["modules_enabled", "chat_agents_enabled", "bots_enabled"] {
+        for on in ["chat_agents_enabled", "bots_enabled"] {
             settings.insert(on.into(), "true".into());
         }
         let size = if self.details { (1500.0, 800.0) } else { size };
@@ -11447,7 +11407,7 @@ impl TwoBots {
             })
             .into();
         let settings = state.settings.get_or_insert_default();
-        for on in ["modules_enabled", "chat_agents_enabled", "bots_enabled"] {
+        for on in ["chat_agents_enabled", "bots_enabled"] {
             settings.insert(on.into(), "true".into());
         }
         let mut world = World::start_sized(scripted().state(state), (1500.0, 640.0));
@@ -11741,7 +11701,7 @@ fn bot_routine_runs(dark: bool) {
             ..Bot::default()
         }]);
         let settings = state.settings.get_or_insert_default();
-        for on in ["modules_enabled", "chat_agents_enabled", "bots_enabled"] {
+        for on in ["chat_agents_enabled", "bots_enabled"] {
             settings.insert(on.into(), "true".into());
         }
         let desktops = state.desktops.get_or_insert_default();
@@ -11813,8 +11773,6 @@ fn home_desktop(dark: bool) {
         current_desktop_id: home,
         ..profile()
     }]);
-    let settings = state.settings.get_or_insert_default();
-    settings.insert("modules_enabled".into(), "true".into());
     let mut prefs = rune::prefs::Prefs::memory();
     prefs
         .set(
@@ -11861,10 +11819,6 @@ fn desktop_islands(dark: bool) {
         .to_string();
         d.panes.push(agent_pane(DESKTOP, "b", "sb"));
         d.active_pane_id = active.into();
-        state
-            .settings
-            .get_or_insert_default()
-            .insert("modules_enabled".into(), "true".into());
         let mut prefs = rune::prefs::Prefs::memory();
         prefs
             .set("attn.workspace.tileLook", &"islands".to_owned())
@@ -11927,7 +11881,6 @@ fn tiles_of_a_lost_machine(dark: bool) {
         shell.agent = "shell".into();
         shell.label = "data".into();
         state.outposts = Some(link("connected", "reachable"));
-        (state.settings.get_or_insert_default()).insert("modules_enabled".into(), "true".into());
         state.desktops.as_mut().expect("desktops")[0].active_pane_id = active.into();
         let mut world = start(scripted().state(state));
         world.open_desktop();
@@ -12474,7 +12427,6 @@ fn queue_v2(dark: bool, module: bool) {
     settings.insert("queue_mode_enabled".into(), "true".into());
     settings.insert("queue_v2_enabled".into(), "true".into());
     if module {
-        settings.insert("modules_enabled".into(), "true".into());
         settings.insert("sidebar.screen".into(), "sessions/sessions".into());
     }
     let asked = |id: &str, session: &str, subject: &str, at: &str| Ask {
@@ -15199,123 +15151,6 @@ fn notifications_empty(dark: bool) {
     snap(&mut world, "notifications-empty", dark);
 }
 
-fn merge_confirmation(dark: bool) {
-    let mut world = popover_world(
-        dark,
-        |state| {
-            state.prs = Some(vec![PR {
-                id: "a1".into(),
-                number: 7,
-                role: attn_protocol::PRRole::Author,
-                title: "Route every key through the keymap".into(),
-                repo: "victorarias/attn".into(),
-                author: "me".into(),
-                reason: "ready_to_merge".into(),
-                url: "https://github.com/victorarias/attn/pull/7".into(),
-                host: "github.com".into(),
-                state: "waiting".into(),
-                ..PR::default()
-            }])
-        },
-        |_| {},
-    );
-    press(&mut world, Action::SessionGoToDashboard);
-    click(&mut world, Target::key("home.pr.a1.merge"));
-    snap(&mut world, "merge-confirmation", dark);
-}
-
-fn home_pull_requests(dark: bool) {
-    let pr =
-        |id: &str, number: i64, role: &str, author: &str, repo: &str, host: &str, title: &str| PR {
-            id: id.into(),
-            number,
-            role: attn_protocol::PRRole::from_wire(role),
-            title: title.into(),
-            repo: repo.into(),
-            author: author.into(),
-            reason: if role == "author" {
-                "ready_to_merge"
-            } else {
-                "review_requested"
-            }
-            .into(),
-            url: format!("https://{host}/{repo}/pull/{number}"),
-            host: host.into(),
-            state: "waiting".into(),
-            ..PR::default()
-        };
-    let mut world = popover_world(
-        dark,
-        |state| {
-            state.prs = Some(vec![
-                pr(
-                    "a1",
-                    7,
-                    "author",
-                    "me",
-                    "victorarias/attn",
-                    "github.com",
-                    "Route every key through the keymap",
-                ),
-                pr(
-                    "r1",
-                    12,
-                    "reviewer",
-                    "someone",
-                    "org/shop",
-                    "github.com",
-                    "Cache the catalog",
-                ),
-                pr(
-                    "r2",
-                    31,
-                    "reviewer",
-                    "renovate-bot",
-                    "org/shop",
-                    "ghe.corp.example",
-                    "Bump serde",
-                ),
-                pr(
-                    "r3",
-                    4,
-                    "reviewer",
-                    "someone",
-                    "org/api",
-                    "github.com",
-                    "Add the orders endpoint",
-                ),
-            ])
-        },
-        |daemon| {
-            daemon.on("refresh_prs", |_| {
-                message(RefreshPRsResultMessage {
-                    success: false,
-                    error: Some("gh is not signed in".into()),
-                    ..RefreshPRsResultMessage::new()
-                })
-            });
-        },
-    );
-    press(&mut world, Action::SessionGoToDashboard);
-    world.daemon.emit(RateLimitedMessage {
-        rate_limit_resource: "core".into(),
-        rate_limit_reset_at: "2026-11-12T09:12:30Z".into(),
-        ..RateLimitedMessage::new()
-    });
-    click(&mut world, Target::key("home.prs.refresh"));
-    world.gesture(|app| app.move_to((1.0, 1.0)));
-    world.advance(std::time::Duration::from_secs(2));
-    snap(&mut world, "home-pull-requests", dark);
-    let [x, y, w, h] = world.rect("home.pr.r1");
-    world.gesture(|app| app.move_to(((x + w / 2.0) as f32, (y + h / 2.0) as f32)));
-    world.advance(std::time::Duration::from_secs(2));
-    snap(&mut world, "home-pull-requests-hover", dark);
-    world.gesture(|app| app.move_to((1.0, 1.0)));
-    world.gesture(|app| app.update(|_, tx| tx.focus("home.pr.r1.open".to_owned(), true)));
-    world.advance(std::time::Duration::from_secs(2));
-    snap(&mut world, "home-pull-requests-selected", dark);
-}
-
 fn shared_codex_restart(dark: bool) {
     let mut world = popover_world(
         dark,
@@ -16367,8 +16202,6 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("chief_setup", || chief_setup(dark));
         scene("home", || home(dark));
         scene("home_empty", || home_empty(dark));
-        scene("home_pull_requests", || home_pull_requests(dark));
-        scene("home_full", || home_full(dark));
         scene("home_whats_new", || home_whats_new(dark));
         scene("home_desktop", || home_desktop(dark));
         scene("desktop_islands", || desktop_islands(dark));
@@ -16605,7 +16438,6 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
                 notebook_failed_save(dark, tile, failure)
             });
         }
-        scene("merge_confirmation", || merge_confirmation(dark));
         scene("desktop_naming", || desktop_naming(dark));
         scene("crew_smallest", || crew_smallest(dark));
         scene("shared_codex_restart", || shared_codex_restart(dark));

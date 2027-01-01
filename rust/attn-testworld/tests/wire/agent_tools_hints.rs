@@ -4,6 +4,8 @@ use attn_protocol::HarnessCatalogMessage;
 use attn_testworld::{App, CLAUDE, CODEX, PLUG, World};
 use serde_json::{Value, json};
 
+use super::mcp::{mcp_endpoint as run_mcp_endpoint, mcp_tool_call, mcp_tool_response};
+
 #[test]
 fn a_launch_without_attns_tools_lists_a_features_commands_only_while_its_setting_is_on() {
     let mut w = World::with_env(
@@ -13,18 +15,7 @@ fn a_launch_without_attns_tools_lists_a_features_commands_only_while_its_setting
     let app = w.app();
     await_terminal_offered(&app, PLUG);
 
-    let features: [(&str, &[&str]); 2] = [
-        ("bots_enabled", &["`attn bot <new|set|remove>`"]),
-        (
-            "modules_enabled",
-            &[
-                "`attn module <guide|install|update|reload|fork|show>`",
-                "`attn tile <ls|show|call>`",
-                "show a surface (`attn surface guide`)",
-                "`attn surface <open|read|guide|shot>`",
-            ],
-        ),
-    ];
+    let features: [(&str, &[&str]); 1] = [("bots_enabled", &["`attn bot <new|set|remove>`"])];
 
     let check = |folder: &str, on: &str| {
         let session = w.spawn(&app, PLUG, &w.path(folder), |_| {});
@@ -73,7 +64,6 @@ fn await_terminal_offered(app: &App, agent: &str) {
 fn mcp_initialize_and_launch_scope_chat_place_to_chats() {
     let mut w = World::new(&[CLAUDE, CODEX]);
     let app = w.app();
-    app.set("modules_enabled", "true");
 
     let terminal_session = w.spawn(&app, CLAUDE, &w.path("term"), |_| {});
     let terminal_run = w.launched(&terminal_session);
@@ -108,7 +98,7 @@ fn mcp_initialize_and_launch_scope_chat_place_to_chats() {
     let term_init = mcp_initialize(&term_addr, "/mcp", &term_auth);
     assert!(
         term_init.contains("surface_open") && !term_init.contains("chat_place"),
-        "terminal /mcp initialize with modules on leaked chat_place:\n{term_init}"
+        "terminal /mcp initialize leaked chat_place:\n{term_init}"
     );
     assert_eq!(
         mcp_initialize(&term_addr, "/mcp?map=launch", &term_auth),
@@ -126,7 +116,7 @@ fn mcp_initialize_and_launch_scope_chat_place_to_chats() {
     let chat_init = mcp_initialize(&chat_addr, "/mcp", &chat_auth);
     assert!(
         chat_init.contains("surface_open") && chat_init.contains("chat_place"),
-        "chat /mcp initialize with modules on omitted chat_place:\n{chat_init}"
+        "chat /mcp initialize omitted chat_place:\n{chat_init}"
     );
     assert_eq!(
         mcp_initialize(&chat_addr, "/mcp?map=launch", &chat_auth),
@@ -135,25 +125,7 @@ fn mcp_initialize_and_launch_scope_chat_place_to_chats() {
     let chat_record = mcp_record_description(&chat_addr, &chat_auth);
     assert!(
         chat_record.contains("chat_place"),
-        "chat tools/list attn_record with modules on omitted chat_place:\n{chat_record}"
-    );
-
-    app.set("modules_enabled", "false");
-    let term_off = mcp_initialize(&term_addr, "/mcp", &term_auth);
-    let chat_off = mcp_initialize(&chat_addr, "/mcp", &chat_auth);
-    assert!(!term_off.contains("chat_place") && !term_off.contains("surface_open"));
-    assert!(!chat_off.contains("chat_place") && !chat_off.contains("surface_open"));
-    let term_record_off = mcp_record_description(&term_addr, &term_auth);
-    let chat_record_off = mcp_record_description(&chat_addr, &chat_auth);
-    assert!(
-        !term_record_off.contains("chat_place")
-            && !term_record_off.lines().next().unwrap_or("").contains(", ,")
-            && !term_record_off.lines().next().unwrap_or("").contains("  ")
-    );
-    assert!(
-        !chat_record_off.contains("chat_place")
-            && !chat_record_off.lines().next().unwrap_or("").contains(", ,")
-            && !chat_record_off.lines().next().unwrap_or("").contains("  ")
+        "chat tools/list attn_record omitted chat_place:\n{chat_record}"
     );
 }
 
@@ -264,4 +236,108 @@ fn mcp_record_description(addr: &str, authorization: &str) -> String {
         .as_str()
         .expect("attn_record description")
         .to_string()
+}
+
+const ONLY_IN_A_CHAT: &str = "Put a card in your chat";
+
+#[test]
+fn the_intent_map_names_every_reference_the_cli_map_names() {
+    let mut w = World::with_env(
+        &[CLAUDE, PLUG],
+        &[("ATTN_FAKE_PLUG_CAPABILITIES", "launch_instructions")],
+    );
+    let app = w.app();
+    await_terminal_offered(&app, PLUG);
+    let claude = w.spawn(&app, CLAUDE, &w.path("shop"), |_| {});
+    let (addr, auth) = run_mcp_endpoint(&w.launched(&claude));
+    let tool = |name: &str, args: Value| mcp_tool_call(&addr, "/mcp", &auth, name, args);
+    let bundled = tool("skill", json!({"list": true}));
+    let bundled: Vec<&str> = bundled.split_whitespace().collect();
+
+    let plug = w.spawn(&app, PLUG, &w.path("shell"), |_| {});
+    let shell_launch = w.launched(&plug).instructions();
+    let instructions = mcp_initialize(&addr, "/mcp", &auth);
+    let intent_map = references(&instructions);
+    assert!(!intent_map.is_empty(), "no reference in:\n{instructions}");
+    let cli_map = references(&shell_launch);
+    for name in &intent_map {
+        assert!(
+            cli_map.contains(name),
+            "the intent map names {name:?} and a launch without attn's tools does not: {cli_map:?}"
+        );
+    }
+    for name in &cli_map {
+        match name.strip_prefix("guide ") {
+            Some(topic) => {
+                let page =
+                    mcp_tool_response(&addr, "/mcp", &auth, "guide", json!({"topic": topic}));
+                assert_ne!(page["result"]["isError"], true, "guide {topic:?}: {page}");
+            }
+            None => assert!(
+                bundled.contains(&name.as_str()),
+                "the map names reference {name:?}, which attn does not bundle: {bundled:?}"
+            ),
+        }
+    }
+
+    app.set("artifacts_enabled", "false");
+    let want = needs(&mcp_initialize(&addr, "/mcp", &auth));
+    assert!(!want.is_empty());
+    let through_tools = "seed_ready, seed_show, seed_tend (garden)";
+    let in_a_shell = "`attn seed <ready|show|tend>` (garden)";
+    for (by, text, spelling, other) in [
+        (
+            "skill()",
+            tool("skill", json!({})),
+            through_tools,
+            in_a_shell,
+        ),
+        (
+            "attn skill",
+            w.attn(&["skill"], "").stdout,
+            in_a_shell,
+            through_tools,
+        ),
+    ] {
+        let mut got = needs(&text);
+        got.retain(|need| need != ONLY_IN_A_CHAT);
+        assert_eq!(got, want, "{by} lists other needs than the intent map");
+        assert!(
+            text.contains(spelling) && !text.contains(other),
+            "{by} does not spell its commands as {spelling:?}:\n{text}"
+        );
+    }
+}
+
+fn references(map: &str) -> Vec<String> {
+    let rows = map.lines().filter_map(|line| line.strip_prefix("- "));
+    let named = rows.filter_map(|row| {
+        let mut closed = row.rmatch_indices(')').filter_map(|(end, _)| {
+            let rest = &row[end + 1..];
+            if !(rest.is_empty() || rest.starts_with(". ")) {
+                return None;
+            }
+            let (_, inside) = row[..end].rsplit_once('(')?;
+            let names = inside
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || ", -".contains(c));
+            (names && !inside.is_empty()).then_some(inside)
+        });
+        closed.next()
+    });
+    named
+        .flat_map(|names| names.split(", "))
+        .map(str::to_owned)
+        .collect()
+}
+
+fn needs(map: &str) -> Vec<String> {
+    let paragraphs = map.split("\n\n").filter(|p| p.contains("(garden)"));
+    let rows = paragraphs.flat_map(str::lines);
+    rows.filter_map(|line| {
+        let (need, _) = line.strip_prefix("- ")?.split_once(": ")?;
+        need.starts_with(|c: char| c.is_ascii_uppercase())
+            .then(|| need.to_owned())
+    })
+    .collect()
 }

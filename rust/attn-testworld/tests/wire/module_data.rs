@@ -79,7 +79,6 @@ saved = true
 fn a_programs_changes_to_several_saved_names_are_all_kept_or_none() {
     let mut w = World::new(&[]);
     let (app, cli) = (w.app(), w.client());
-    app.set("modules_enabled", "true");
     w.install_module("ledger", &[("module.toml", LEDGER), ("writer", WRITER)]);
     await_change(&app, "ran", |_| true);
     let _: ModuleProgramsResult = cli.run("module stop", writer());
@@ -147,7 +146,6 @@ fn value(cli: &Client, name: &str) -> Option<Value> {
 fn a_put_reaches_the_app_as_one_change_and_saved_data_survives_a_restart() {
     let mut w = World::new(&[]);
     let (app, cli) = (w.app(), w.client());
-    app.set("modules_enabled", "true");
     register_sessions(&w, &cli, &[AGENT]);
     push_feed(&w, NOTES);
     await_changed(&app, "feed", &["inbox", "pid"], |value| value.is_some());
@@ -203,7 +201,6 @@ fn a_put_reaches_the_app_as_one_change_and_saved_data_survives_a_restart() {
 fn a_screen_and_an_agent_change_all_data_that_the_module_declares() {
     let mut w = World::new(&[]);
     let (app, cli) = (w.app(), w.client());
-    app.set("modules_enabled", "true");
     register_sessions(&w, &cli, &[AGENT]);
     w.install_module("tasks", &[("module.toml", TASKS)]);
     let profile = app.selected_profile();
@@ -281,7 +278,6 @@ fn a_screen_and_an_agent_change_all_data_that_the_module_declares() {
 fn a_module_program_reads_its_own_profiles_garden_with_attn_when_several_profiles_exist() {
     let mut w = World::new(&[CLAUDE]);
     let (app, cli) = (w.app(), w.client());
-    app.set("modules_enabled", "true");
     let first_id = app.initial.profiles.as_ref().unwrap()[0].id.clone();
 
     let second = ProfileCreateMessage {
@@ -400,8 +396,7 @@ fn a_module_value_is_kept_when_a_version_starts_saving_its_name() {
     let journal_saving_drafts = format!("{journal_manifest}saved = true\n");
 
     let mut w = World::new(&[]);
-    let (app, cli) = (w.app(), w.client());
-    app.set("modules_enabled", "true");
+    let (_app, cli) = (w.app(), w.client());
     w.install_module("journal-v1", &[("module.toml", journal_manifest)]);
     put(&cli, None, "journal", &["permanent"], &json!(7));
     put(&cli, None, "journal", &["draft"], &json!(11));

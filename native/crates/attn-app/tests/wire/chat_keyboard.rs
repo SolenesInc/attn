@@ -126,10 +126,6 @@ fn a_chat_takes_typing_as_it_is_shown_and_once_what_covered_it_closes_with_vim_k
     press(&mut world, Key::Escape);
     types_into(&mut world, COMPOSER, "Settings closed");
 
-    click(&mut world, "sidebar.home");
-    world.open_desktop();
-    types_into(&mut world, COMPOSER, "Home left");
-
     click(&mut world, "settings.route.chat.sess-chat");
     assert_eq!(
         focused(&world).as_deref(),

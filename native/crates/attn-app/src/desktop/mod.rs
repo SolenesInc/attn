@@ -49,9 +49,9 @@ use crate::State;
 
 pub(crate) use actions::{
     Docked, activate, activate_pressed, activate_started, drop_left_behind, escape,
-    find as find_in_tile, give_keyboard, goes_to_another, keep_away_active, lost_while_switching,
-    move_to_desktop, remove_tile, reveal_leaf, run, show_here, show_leaf, show_or_dock,
-    show_unseen, take_back_ahead,
+    find as find_in_tile, give_keyboard, keep_away_active, lost_while_switching, move_to_desktop,
+    remove_tile, reveal_leaf, run, show_here, show_leaf, show_or_dock, show_unseen,
+    take_back_ahead,
 };
 pub(crate) use close::{Closing, view as close_confirmation};
 pub(crate) use drag::overlay as drag_overlay;
@@ -494,21 +494,14 @@ pub(crate) fn holds_nothing(desktop: &Desktop) -> bool {
     desktop.panes.is_empty() && leaf_ids(desktop).is_empty()
 }
 
-fn lays_out_islands(
-    desktop: &Desktop,
-    settings: &std::collections::BTreeMap<String, String>,
-) -> bool {
-    TileLook::on(desktop, settings) == TileLook::Islands
+fn lays_out_islands(desktop: &Desktop) -> bool {
+    TileLook::on(desktop) == TileLook::Islands
         && desktop.leaves().iter().any(|leaf| leaf.window.is_none())
 }
 
 pub(crate) fn shows_islands(state: &State) -> bool {
-    state.window.view == crate::shell::View::Desktop
-        && !crate::visibility::window_held(state)
-        && state
-            .facts
-            .current_desktop()
-            .is_some_and(|d| lays_out_islands(d, &state.facts.settings))
+    !crate::visibility::window_held(state)
+        && state.facts.current_desktop().is_some_and(lays_out_islands)
 }
 
 pub(crate) fn leaf_ids(desktop: &Desktop) -> Vec<String> {
@@ -630,11 +623,10 @@ pub(crate) fn shows_an_agent_alone(state: &State) -> bool {
     let Some((desktop, leaf)) = state.facts.current_desktop().zip(shown_alone(state)) else {
         return false;
     };
-    state.window.view == crate::shell::View::Desktop
-        && desktop
-            .panes
-            .iter()
-            .any(|p| p.pane_id == leaf && !p.session_id.is_empty())
+    desktop
+        .panes
+        .iter()
+        .any(|p| p.pane_id == leaf && !p.session_id.is_empty())
 }
 
 pub(crate) fn moves_tiles(state: &State, next: &Facts) -> bool {
@@ -644,7 +636,6 @@ pub(crate) fn moves_tiles(state: &State, next: &Facts) -> bool {
     let desk = &state.window.desk;
     was.id == is.id
         && (was.tree_json != is.tree_json || was.active_pane_id != is.active_pane_id)
-        && state.window.view == crate::shell::View::Desktop
         && !matches!(desk.row(&is.id).view, View::Focused(_))
         && desk.column_drag.is_none()
         && desk.ratio_drag.is_none()

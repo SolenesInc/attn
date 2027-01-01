@@ -41,7 +41,7 @@ fn the_app_says_hello_with_its_token_and_shows_the_daemon_state() {
             "set_client_presence",
             "machines_read"
         ],
-        "the app says hello, then asks which program waits to pair, counts its notifications, lists the home's paths that don't work on its machine, reads the last home move, gives the daemon its terminal colors, says the user is at Home and asks how the machines are once the handshake completes"
+        "the app says hello, then asks which program waits to pair, counts its notifications, lists the home's paths that don't work on its machine, reads the last home move, gives the daemon its terminal colors, says what the user sees and asks how the machines are once the handshake completes"
     );
     let hello = &hello[0];
     assert_eq!(hello["client_kind"], "native-app");
@@ -58,7 +58,7 @@ fn the_app_says_hello_with_its_token_and_shows_the_daemon_state() {
             .is_none(),
         "no connection status once connected:\n{screen}"
     );
-    assert!(screen.find(Target::role("main").name("Home")).is_some());
+    assert!(screen.find(Target::role("main")).is_some());
     assert!(world.runtime_is_at_rest());
 }
 
@@ -79,10 +79,7 @@ fn a_lost_daemon_is_retried_from_one_second_up_to_five_and_from_one_again_after_
         world.screen()
     );
     assert!(
-        world
-            .screen()
-            .find(Target::role("main").name("Home"))
-            .is_some(),
+        world.screen().find(Target::role("main")).is_some(),
         "the last facts stay on screen while reconnecting"
     );
     for gap in [1000, 1500, 2250, 3375, 5000, 5000] {
@@ -363,10 +360,7 @@ fn a_home_the_daemon_cannot_reach_is_named_with_its_reason_until_it_answers() {
         "{alert}"
     );
     assert!(
-        world
-            .screen()
-            .find(Target::role("main").name("Home"))
-            .is_none(),
+        world.screen().find(Target::role("main")).is_none(),
         "no shell while the home is unreachable:\n{}",
         world.screen()
     );
@@ -408,10 +402,7 @@ fn a_home_the_daemon_cannot_reach_is_named_with_its_reason_until_it_answers() {
     world.advance(ms(1000));
     assert_eq!(home_unreachable(&world), None, "{}", world.screen());
     assert!(
-        world
-            .screen()
-            .find(Target::role("main").name("Home"))
-            .is_some(),
+        world.screen().find(Target::role("main")).is_some(),
         "{}",
         world.screen()
     );

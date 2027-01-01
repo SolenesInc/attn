@@ -85,8 +85,11 @@ impl Desktop {
         self.tree().map(Node::leaves).unwrap_or_default()
     }
 
-    /// Whether this is its profile's Home desktop, which the daemon lists only while
-    /// surfaces and modules are both on.
+    pub fn has_tile_of(&self, kind: &str) -> bool {
+        self.tree().is_some_and(|tree| tree.has_tile_of(kind))
+    }
+
+    /// Whether this is its profile's Home desktop.
     pub fn is_home(&self) -> bool {
         self.sent.kind == attn_protocol::DesktopKind::Home
     }

@@ -75,7 +75,6 @@ impl ProfileScope {
 #[derive(Default)]
 pub struct Window {
     pub(crate) profile: Box<ProfileScope>,
-    pub view: View,
     pub(crate) told_closes: u64,
     pub(crate) copied: crate::references::Copied,
     pub sidebar_hidden: bool,
@@ -109,7 +108,6 @@ pub struct Window {
     pub follow_next_turn: bool,
     pub(crate) away: Option<Away>,
     pub(crate) shows_asked: u64,
-    pub home_snoozed_open: bool,
     pub(crate) countdowns:
         std::collections::HashMap<attn_protocol::SessionID, attn_ui::blocks::Countdown>,
     pub(crate) bar_peek: crate::sidebar::bar_peek::Hover,
@@ -145,13 +143,6 @@ pub struct Window {
     pub(crate) shortcut_editor: crate::shortcut_editor::Editor,
     pub(crate) profile_switcher: crate::profile_switcher::Switcher,
     pub(crate) migration_details_copied: bool,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum View {
-    #[default]
-    Home,
-    Desktop,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -346,17 +337,6 @@ impl Window {
         self.leave_overlay(crate::focus::Overlay::Callout);
     }
 
-    pub(crate) fn go_home(&mut self) {
-        self.close_overview();
-        self.view = View::Home;
-        self.leave_for_home(false);
-    }
-
-    pub(crate) fn go_home_following(&mut self) {
-        self.view = View::Home;
-        self.leave_for_home(true);
-    }
-
     pub(crate) fn leave_for_home(&mut self, following: bool) {
         crate::desktop::arrange::end(self);
         self.desk.header_pop = Default::default();
@@ -382,14 +362,10 @@ impl Window {
         if self.close_overview() {
             tx.blur();
         }
-        if self.view != View::Desktop {
-            tx.instant();
-        }
-        self.view = View::Desktop;
     }
 
     pub(crate) fn tiles_in_front(&self) -> bool {
-        self.tile.is_some() || (self.view == View::Desktop && self.layer().is_none())
+        self.tile.is_some() || self.layer().is_none()
     }
 
     pub(crate) fn typing_terminal(&self, facts: &Facts) -> Option<String> {
@@ -414,9 +390,6 @@ impl Window {
     }
 
     pub(crate) fn on_screen(&self, facts: &Facts) -> Option<attn_protocol::SessionID> {
-        if self.view != View::Desktop && self.acting_for().is_none() {
-            return None;
-        }
         let (desktop, leaf) = self.acting(facts)?;
         desktop
             .panes
@@ -945,15 +918,7 @@ fn main_area(state: &State, t: &Tokens, (scale, reduced): (f32, bool)) -> Vec<El
     if crate::crew::is_open(state) {
         return vec![crate::crew::page(state, t)];
     }
-    let shown = match state.window.view {
-        View::Home => row()
-            .key("home.area")
-            .grow(1.0)
-            .min_w(0.0)
-            .h_full()
-            .child(crate::home::view(state, t)),
-        View::Desktop => crate::desktop::area(state, t, scale, reduced),
-    };
+    let shown = crate::desktop::area(state, t, scale, reduced);
     let main = shown
         .on_layout_tx(|state: &mut State, [_, _, w, h], tx: &mut Tx| {
             if state.window.main_size == (w, h) {

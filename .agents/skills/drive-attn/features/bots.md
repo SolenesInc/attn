@@ -1,6 +1,6 @@
 # Bots
 
-A bot is a permanent agent you can message at any time. Each bot has its own instructions, one bot chat, a bot folder in the Notebook, skills (recipes for recurring tasks), a memory of what the user told it, and routines (prompts it runs on a schedule or once at a set time). A bot can start other agents as workers and answer their questions before you have to. Bots are experimental and need `bots_enabled`, `chat_agents_enabled`, and `modules_enabled`. When any of the three is off, the sidebar has no Bots section and `attn bot` names the setting that is off.
+A bot is a permanent agent you can message at any time. Each bot has its own instructions, one bot chat, a bot folder in the Notebook, skills (recipes for recurring tasks), a memory of what the user told it, and routines (prompts it runs on a schedule or once at a set time). A bot can start other agents as workers and answer their questions before you have to. Bots are experimental and need `bots_enabled` and `chat_agents_enabled`. When either is off, the sidebar has no Bots section and `attn bot` names the setting that is off.
 
 - **People:**
   - The sidebar's Bots section has one row for each bot and a button to create a new bot. Each row shows the first line of the last message and marks the bot's status: dots over the picture while the bot itself is busy, a glow around the picture while a worker or routine works for it, a number for unread messages, a "?" while a question waits, and a dot in the failed color after a failure.
@@ -57,7 +57,7 @@ A bot is a permanent agent you can message at any time. Each bot has its own ins
 - Card keys contain ids that change with each run, so match them by ending, such as `change.revert`, `run.open`, or `line.head`. A row on the Workers tab uses `worker.<seed>`, without the name of its tile.
 - The fields for instructions, skill steps, and skill files are editors whose keys contain a control character, so find them by role `multiline-text-input` and name, such as "Instructions".
 - Setting `ATTN_AUTOMATION_SCHEDULE_INTERVAL=1s` in the daemon's environment makes it check for due routines every second, though schedules still use whole minutes.
-- Because `modules_enabled` is on whenever bots are on, Home is the Home desktop, where a question's row has a key ending in `ask.<id>`.
+- On the Home desktop, a question's row has a key ending in `ask.<id>`.
 - The title bar names a desktop's tiles only when that desktop has more than one, so put a second tile beside the bot chat to see the bot in the title bar.
 - attn puts a new bot's chat on whichever desktop is on screen. If that is the Home desktop, the chat stays on screen when you go Home, so its messages never count as unread.
 - Known fault: pressing a question on Home that arrived while Home was on screen opens the asks view over the bot chat. This happens in a chat short enough that the app had read it whole. The app closed the chat when Home opened, and takes the messages it kept for the whole chat. If you show the bot chat once after the question arrives, pressing the question goes to the card.

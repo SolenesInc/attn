@@ -49,7 +49,6 @@ fn tables(profile: &str, title: &str) -> ModuleSourceEvent {
 /// is the active pane or tile.
 fn showing(tiles: &[&str], active: &str) -> InitialStateMessage {
     let mut state = super::terminal::showing(vec![super::terminal::pane("t1", "r1")], "daemon-1");
-    state.settings = Some(BTreeMap::from([("modules_enabled".into(), "true".into())]));
     let desktop = (state.desktops.as_mut().and_then(|d| d.first_mut())).expect("one desktop");
     let screens = tiles.iter().map(|tile| {
         json!({"type": "tile", "tile_id": tile, "tile_kind": "module",
@@ -178,7 +177,7 @@ fn a_key_the_person_sets_runs_the_command_once_however_long_it_is_held() {
     let mut state = showing(&["g1"], "g1");
     let key = |key: &str| json!({"key": key, "meta": true, "alt": true});
     let of_a_removed_module = json!({"gone/export": key("y"), "gone/sync": key("u")});
-    let settings = state.settings.as_mut().unwrap();
+    let settings = state.settings.get_or_insert_default();
     settings.insert("module.keys".into(), of_a_removed_module.to_string());
     let mut world = started(keeping_in(state));
     world
@@ -231,7 +230,7 @@ fn a_commands_key_wins_over_a_default_but_not_over_one_attn_requires_or_the_pers
         key["alt"] = json!(chord.has(rune::ChordMod::Alt));
         key["shift"] = json!(chord.has(rune::ChordMod::Shift));
         let mut state = showing(&["g1"], "g1");
-        let settings = state.settings.as_mut().unwrap();
+        let settings = state.settings.get_or_insert_default();
         if set_by_person {
             let rebound = json!({"version": 1, "overrides": {held.id(): key}});
             settings.insert("keybindings_config".into(), rebound.to_string());
@@ -264,7 +263,7 @@ fn letter(chord: &Chord) -> String {
 fn a_command_and_its_key_stay_in_their_profile_even_with_the_palette_open() {
     let mut state = showing(&["g1"], "g1");
     let keys = |key: &str| json!({"tables/count": {"key": key, "meta": true, "alt": true}});
-    let mut settings = state.settings.clone().unwrap();
+    let mut settings = state.settings.clone().unwrap_or_default();
     settings.insert("module.keys".into(), keys("y").to_string());
     state.settings = Some(settings.clone());
     let mut world = started(palette::daemon(state, vec![]));
@@ -294,22 +293,4 @@ fn a_command_and_its_key_stay_in_their_profile_even_with_the_palette_open() {
     press(&mut world, "mod+alt+p");
     assert_eq!(runs(&world).len(), before + 1);
     assert_eq!(runs(&world)[before]["profile_id"], "home");
-}
-
-#[test]
-fn no_command_of_a_module_is_offered_while_modules_are_off() {
-    let mut state = showing(&["g1"], "g1");
-    let settings = state.settings.as_mut().unwrap();
-    settings.insert("modules_enabled".into(), "false".into());
-    settings.insert(
-        "module.keys".into(),
-        json!({"tables/count": {"key": "y", "meta": true, "alt": true}}).to_string(),
-    );
-    let mut world = started(palette::daemon(state, vec![]));
-    press(&mut world, "mod+alt+y");
-    world.gesture(|app| app.key(palette::chord(attn_app::Action::UiCommandPalette)));
-    world.gesture(|app| app.type_text("Count the"));
-    world.settle();
-    assert!(!palette::titles(&world).contains(&"Count the rows".to_owned()));
-    assert!(runs(&world).is_empty());
 }

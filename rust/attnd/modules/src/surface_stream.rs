@@ -3,7 +3,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use attn_foundation::setting::MODULES_ENABLED;
 use attn_garden::layouttree::TILE_KIND_SURFACE;
 use attn_modules::surface;
 use attn_modules::surface::{Refusal, catalog};
@@ -406,9 +405,6 @@ impl Daemon {
         msg: &SurfaceStreamMessage,
     ) -> Result<Opening, String> {
         let said = |text: &Option<String>| text.as_deref().unwrap_or_default().trim().to_owned();
-        if !self.on(&MODULES_ENABLED) {
-            return Err(MODULES_ENABLED.refusal().to_string());
-        }
         let session = msg
             .session_id
             .as_ref()

@@ -18,7 +18,6 @@ var (
 	asksEnabled            = FlagField("asks_enabled", "Include ask guidance when the session launched with asks.")
 	ventEnabled            = FlagField("vent_enabled", "Include vent guidance when the session launched with usage analytics on.")
 	toolVentsEnabled       = FlagField("tool_vents_enabled", "Offer tool vents when the session launched with analytics.tool_vents on.")
-	modulesEnabled         = FlagField("modules_enabled", "Offer module screens and surfaces in chat presentation and ask guidance when the session launched with modules_enabled on.")
 	artifactsEnabled       = FlagField("artifacts_enabled", "Offer artifacts in chat presentation and ask guidance when the session launched with artifacts_enabled on.")
 	botName                = Trimmed(TextField("bot_name", "The bot whose bot chat this session is, by its name."))
 	botID                  = Trimmed(TextField("bot_id", "That bot's id, which stays through a rename."))
@@ -108,7 +107,7 @@ var (
 	chatPresentation = Use("session.chat-presentation", "content/agents/chat/presentation.md",
 		Bind("open_tell", forSurface("session.chat-open-tell", "content/agents/chat/open-tell")),
 		Bind("artifact", When(Enabled(artifactsEnabled), Use("session.chat-presentation-artifact", "content/agents/chat/presentation-artifact.md"))),
-		Bind("surface", When(Enabled(modulesEnabled), Use("session.chat-presentation-surface", "content/agents/chat/presentation-surface.md"))))
+		Bind("surface", Use("session.chat-presentation-surface", "content/agents/chat/presentation-surface.md")))
 	quickCaptureGuidance = Use("session.quick-capture-guidance", "content/crew/quick-capture.md")
 	crewCleared          = toolsOr(Use("crew.cleared-tools", "content/crew/cleared-tools.md"), Use("crew.cleared", "content/crew/cleared.md"))
 	gardenRules          = gardenRulesWith(forSurface, Join(" ", namingAgents, Choose(Enabled(chatSession), linkRule, terminalMention)))
@@ -236,7 +235,6 @@ func (l Launch) Values() Values {
 		asksEnabled.Name:            strconv.FormatBool(l.Asks),
 		ventEnabled.Name:            strconv.FormatBool(l.Vent),
 		toolVentsEnabled.Name:       strconv.FormatBool(l.ToolVents),
-		modulesEnabled.Name:         strconv.FormatBool(l.on(modulesEnabled.Name)),
 		artifactsEnabled.Name:       strconv.FormatBool(l.on(artifactsEnabled.Name)),
 		shellHints.Name:             l.ShellHints(),
 		chatSession.Name:            strconv.FormatBool(l.Chat),

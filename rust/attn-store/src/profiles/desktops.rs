@@ -15,7 +15,7 @@ use super::{
     write_profile,
 };
 use crate::error::Result;
-use crate::home_desktop::{HOME_UNLISTED, refuse_home_desktop};
+use crate::home_desktop::refuse_home_desktop;
 use crate::launch_desktops::{
     append_launch_desktop_facts, load_desktop_ephemeral, mark_ephemeral_desktops,
 };
@@ -130,8 +130,7 @@ pub(crate) fn order_desktops(
     ids: &[String],
 ) -> Result<Vec<Desktop>> {
     load_live_profile(at.tx, profile_id)?;
-    let desktops = profile_desktops(at.tx, profile_id)?;
-    let mut desktops = at.store.listed_desktops(desktops);
+    let mut desktops = profile_desktops(at.tx, profile_id)?;
     mark_ephemeral_desktops(at.tx, profile_id, &mut desktops)?;
     let mut ordered = in_order(profile_id, desktops, ids)?;
     let keys = rankkey::seed(ordered.len());
@@ -238,7 +237,6 @@ impl Store {
             refuse_home_desktop(&desktop, "Home cannot be closed; close its tiles instead")?;
             let mut profile = load_live_profile(at.tx, desktop.profile_id.as_str())?;
             let desktops = profile_desktops(at.tx, profile.id.as_str())?;
-            let desktops = at.store.listed_desktops(desktops);
             if desktops.len() == 1 {
                 let reason = format!("Cannot close the only desktop in profile {}", profile.name);
                 return Err(refused(ProfileErrorCode::LastDesktop, reason));
@@ -274,9 +272,6 @@ impl Store {
                     desktop.profile_id
                 );
                 return Err(refused(ProfileErrorCode::CrossProfile, reason));
-            }
-            if at.store.unlisted_home(&desktop) {
-                return Err(refused(ProfileErrorCode::Invalid, HOME_UNLISTED));
             }
             make_current(at, &mut profile, &desktop_id)?;
             Ok(profile)
@@ -319,9 +314,6 @@ impl Store {
                 ));
             }
             let desktop = load_desktop(at.tx, &desktop_id)?;
-            if at.store.unlisted_home(&desktop) {
-                return Err(refused(ProfileErrorCode::Invalid, HOME_UNLISTED));
-            }
             let profile = load_live_profile(at.tx, desktop.profile_id.as_str())?;
             let (profile, desktop) = show_leaf(at, profile, desktop, &leaf_id)?;
             Ok((profile, desktop, leaf_id))

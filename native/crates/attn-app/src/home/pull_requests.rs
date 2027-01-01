@@ -1,48 +1,17 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
-use attn_client::{Facts, REFRESH_PRS_ID, pr_action_id};
+use attn_client::{REFRESH_PRS_ID, pr_action_id};
 use attn_protocol::{
-    ApprovePRMessage, MergePRMessage, MuteAuthorMessage, MutePRMessage, MuteRepoMessage, PR,
-    PRVisitedMessage, RefreshPRsMessage,
+    MergePRMessage, MuteAuthorMessage, MutePRMessage, MuteRepoMessage, PR, PRVisitedMessage,
+    RefreshPRsMessage,
 };
-use attn_ui::blocks::{Actions, Block, BoardCard, Inline, Notice, Prose, Stack};
-use attn_ui::system::{
-    self, DotShape, DotSize, GroupHead, IconSize, ListRow, Look, Size, Spot, Tone, Type,
-    count_chip, icon_button, tag, words,
-};
-use attn_ui::{Dialog, Tokens, glyph, icon};
-use rune::{El, Key, KeyEvent, Tx, memo};
-use rune_kit::Placement;
+use attn_ui::blocks::Actions;
+use attn_ui::system::{Look, Spot};
+use attn_ui::{Dialog, Tokens};
+use rune::{El, Tx};
 
 use crate::State;
 use crate::requests::Answer;
-const DONE_SHOWS_SECONDS: f64 = 1.5;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-enum Act {
-    Approve,
-    Merge,
-}
-
-impl Act {
-    fn wire(self) -> &'static str {
-        match self {
-            Act::Approve => "approve",
-            Act::Merge => "merge",
-        }
-    }
-
-    fn shown(self, phase: Option<Phase>) -> (&'static str, &'static str) {
-        match (self, phase) {
-            (Act::Approve, None) => (glyph::CHECK, "Approve"),
-            (Act::Approve, Some(Phase::Busy)) => ("…", "Approving"),
-            (Act::Approve, Some(Phase::Done(_))) => (glyph::CHECK, "Approved"),
-            (Act::Merge, None) => (glyph::MERGE, "Merge"),
-            (Act::Merge, Some(Phase::Busy)) => ("…", "Merging"),
-            (Act::Merge, Some(Phase::Done(_))) => (glyph::CHECK, "Merged"),
-        }
-    }
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
@@ -81,20 +50,6 @@ impl Role {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
-enum Refresh {
-    #[default]
-    Idle,
-    Running,
-    Failed(String),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Phase {
-    Busy,
-    Done(f64),
-}
-
 pub(crate) struct Merging {
     pr: String,
     number: i64,
@@ -102,136 +57,56 @@ pub(crate) struct Merging {
 
 #[derive(Default)]
 pub(crate) struct PullRequests {
-    acts: HashMap<(Act, String), Phase>,
-    muting: HashSet<String>,
-    merged: HashSet<String>,
-    folded_repos: HashSet<String>,
-    refresh: Refresh,
-}
-
-impl PullRequests {
-    pub(crate) fn has_active_work(&self) -> bool {
-        !self.acts.is_empty() || !self.muting.is_empty() || !self.merged.is_empty()
-    }
-}
-
-fn active<'a>(facts: &'a Facts, tracked: &PullRequests) -> Vec<&'a PR> {
-    let pulls = &facts.pull_requests;
-    pulls
-        .prs
-        .iter()
-        .filter(|p| !p.muted && !tracked.muting.contains(&p.id))
-        .filter(|p| !tracked.merged.contains(&p.id))
-        .filter(|p| !pulls.repos.iter().any(|r| r.repo == p.repo && r.muted))
-        .filter(|p| {
-            !pulls
-                .authors
-                .iter()
-                .any(|a| a.author == p.author && a.muted)
-        })
-        .collect()
-}
-
-fn needs_the_user(pr: &PR) -> bool {
-    !pr.approved_by_me || pr.has_new_changes
+    merges: HashSet<String>,
+    /// The merged ones, which GitHub may still list as open for a while.
+    pub(crate) merged: HashSet<String>,
+    refreshing: bool,
 }
 
 pub(crate) fn refresh(state: &mut State, tx: &mut Tx) {
-    if state.window.pull_requests.refresh == Refresh::Running {
+    if state.window.pull_requests.refreshing {
         return;
     }
-    state.window.pull_requests.refresh = Refresh::Running;
+    state.window.pull_requests.refreshing = true;
     state.ask_as(
         REFRESH_PRS_ID.to_owned(),
         &RefreshPRsMessage::new(),
-        |state, answer, _| {
-            state.window.pull_requests.refresh = match answer.outcome() {
-                Ok(_) => Refresh::Idle,
-                Err(why) => Refresh::Failed(why),
-            };
+        |state, answer, tx| {
+            state.window.pull_requests.refreshing = false;
+            if let Err(why) = answer.outcome() {
+                state.window.notify(why, tx);
+            }
         },
         tx,
     );
 }
 
-fn act(state: &mut State, act: Act, pr: &str, tx: &mut Tx) {
-    let key = (act, pr.to_owned());
-    if state.window.pull_requests.acts.contains_key(&key) {
+fn merge(state: &mut State, pr: &str, tx: &mut Tx) {
+    let key = pr.to_owned();
+    if !state.window.pull_requests.merges.insert(key.clone()) {
         return;
     }
-    state
-        .window
-        .pull_requests
-        .acts
-        .insert(key.clone(), Phase::Busy);
-    let id = pr_action_id(act.wire(), pr);
-    let answered = move |state: &mut State, answer: Answer, tx: &mut Tx| match answer.outcome() {
-        Ok(_) => {
-            let until = tx.clock() + DONE_SHOWS_SECONDS;
-            state
-                .window
-                .pull_requests
-                .acts
-                .insert(key, Phase::Done(until));
-            tx.wake_at(until);
-        }
-        Err(reason) => {
-            state.window.pull_requests.acts.remove(&key);
-            state.window.notify(reason, tx);
+    let id = pr_action_id("merge", pr);
+    let answered = move |state: &mut State, answer: Answer, tx: &mut Tx| {
+        state.window.pull_requests.merges.remove(&key);
+        match answer.outcome() {
+            Ok(_) => _ = state.window.pull_requests.merged.insert(key),
+            Err(reason) => state.window.notify(reason, tx),
         }
     };
-    let pr = pr.to_owned();
-    match act {
-        Act::Approve => {
-            state.ask_as(
-                id,
-                &ApprovePRMessage {
-                    id: pr,
-                    ..ApprovePRMessage::new()
-                },
-                answered,
-                tx,
-            );
-        }
-        Act::Merge => {
-            state.ask_as(
-                id,
-                &MergePRMessage {
-                    id: pr,
-                    method: "squash".into(),
-                    ..MergePRMessage::new()
-                },
-                answered,
-                tx,
-            );
-        }
-    }
-}
-
-pub(crate) fn poll(state: &mut State, now: f64) -> bool {
-    let tracked = &mut state.window.pull_requests;
-    let before = tracked.acts.len();
-    let mut merged = Vec::new();
-    tracked.acts.retain(|(act, pr), phase| {
-        let lapsed = matches!(phase, Phase::Done(until) if now >= *until);
-        if lapsed && *act == Act::Merge {
-            merged.push(pr.clone());
-        }
-        !lapsed
-    });
-    tracked.merged.extend(merged);
-    let prs = &state.facts.pull_requests.prs;
-    tracked
-        .muting
-        .retain(|id| prs.iter().any(|p| &p.id == id && !p.muted));
-    tracked.merged.retain(|id| prs.iter().any(|p| &p.id == id));
-    tracked.acts.len() != before
+    state.ask_as(
+        id,
+        &MergePRMessage {
+            id: pr.to_owned(),
+            method: "squash".into(),
+            ..MergePRMessage::new()
+        },
+        answered,
+        tx,
+    );
 }
 
 pub(crate) fn mute(state: &mut State, pr: &str) {
-    if !state.window.pull_requests.muting.insert(pr.to_owned()) {
-        return;
-    }
     let _ = state.daemon.send(&MutePRMessage {
         id: pr.to_owned(),
         ..MutePRMessage::new()
@@ -254,7 +129,7 @@ pub(crate) fn ask_merge(state: &mut State, pr: &str, number: i64, button: String
 
 fn confirm_merge(state: &mut State, tx: &mut Tx) {
     if let Some(pr) = end_merge(state, tx) {
-        act(state, Act::Merge, &pr, tx);
+        merge(state, &pr, tx);
     }
 }
 
@@ -270,216 +145,8 @@ fn cancel_merge(state: &mut State, tx: &mut Tx) {
     end_merge(state, tx);
 }
 
-fn section(key: &str, title: &str, count: usize, parts: Vec<El>, t: &Tokens) -> Block {
-    let head = GroupHead::new(format!("{key}.head"), title)
-        .section(title.to_owned())
-        .aside(
-            words(count.to_string(), Type::Mono, t.text_tertiary)
-                .key(format!("{key}.count"))
-                .label(count.to_string()),
-        )
-        .heading();
-    Block::custom(
-        format!("{key}.slot"),
-        Stack::tight()
-            .key(key.to_owned())
-            .role("group")
-            .label(title)
-            .w_full()
-            .child(head.build(t))
-            .children(parts),
-    )
-}
-
-fn named(pr: &PR) -> String {
-    format!("{} #{}", repo_name(&pr.repo), pr.number)
-}
-
 pub(crate) fn repo_name(repo: &str) -> &str {
     repo.rsplit('/').next().unwrap_or(repo)
-}
-
-struct Heading {
-    said: String,
-    host: Option<String>,
-}
-
-fn pr_row(state: &State, pr: &PR, yours: bool, key: String, heading: Heading, t: &Tokens) -> El {
-    let Heading {
-        said: heading,
-        host,
-    } = heading;
-    let role = Role::of(pr);
-    let url = pr.url.clone();
-    let visited = pr.id.clone();
-    let named = match &host {
-        Some(host) => format!("{heading} on {host}"),
-        None => heading.clone(),
-    };
-    let settled = pr.approved_by_me && !pr.has_new_changes;
-    let quiet = t.text_tertiary;
-    let title_ink = if settled {
-        t.text_secondary
-    } else {
-        t.text_primary
-    };
-    let title = Inline::joined()
-        .w_full()
-        .children(
-            yours.then(|| words(repo_name(&pr.repo).to_owned(), Type::Body, quiet).single_line()),
-        )
-        .child(words(format!("#{}", pr.number), Type::Body, quiet).single_line())
-        .children(host.map(|host| {
-            system::chip_edge(
-                words(host.to_lowercase(), Type::Mono, quiet)
-                    .key(format!("{key}.host"))
-                    .single_line()
-                    .truncate()
-                    .shrink()
-                    .min_w(0.0),
-                t,
-            )
-            .min_w(0.0)
-            .shrink()
-            .shrink_by(attn_ui::system::FIRST_TO_SHRINK)
-        }))
-        .child(
-            words(pr.title.clone(), Type::Body, title_ink)
-                .key(format!("{key}.title"))
-                .single_line()
-                .truncate()
-                .shrink(),
-        );
-    let phase = |act: Act| {
-        state
-            .window
-            .pull_requests
-            .acts
-            .get(&(act, pr.id.clone()))
-            .copied()
-    };
-    let number = pr.number;
-    let action = |chosen: Act| {
-        let (glyph, label) = chosen.shown(phase(chosen));
-        let id = pr.id.clone();
-        let button = format!("{key}.{}", chosen.wire());
-        let asking = button.clone();
-        icon_button(button, label, glyph, IconSize::Regular)
-            .help(label)
-            .on_press(move |state: &mut State, tx: &mut Tx| match chosen {
-                Act::Approve => act(state, Act::Approve, &id, tx),
-                Act::Merge => ask_merge(state, &id, number, asking.clone()),
-            })
-    };
-    let mute_id = pr.id.clone();
-    let new_session = {
-        let (pr, key) = (pr.clone(), key.clone());
-        icon_button(
-            format!("{key}.new"),
-            "New worktree session",
-            glyph::POP_OUT,
-            IconSize::Regular,
-        )
-        .help("New worktree session")
-        .on_press(move |state: &mut State, tx: &mut Tx| new_worktree_session(state, &pr, &key, tx))
-    };
-    let choose_harness = {
-        let (pr, key) = (pr.clone(), key.clone());
-        icon_button(
-            format!("{key}.new.harness"),
-            CHOOSE_HARNESS,
-            glyph::CARET_DOWN,
-            IconSize::Small,
-        )
-        .help(format!("{CHOOSE_HARNESS}  H"))
-        .on_press(move |state: &mut State, tx: &mut Tx| self::choose_harness(state, &pr, &key, tx))
-    };
-    let typed = {
-        let (pr, key) = (pr.clone(), key.clone());
-        move |state: &mut State, ev: &KeyEvent, tx: &mut Tx| {
-            let plain = !(ev.mods.cmd || ev.mods.ctrl || ev.mods.alt);
-            let h = matches!(&ev.key, Key::Text(t) if t.eq_ignore_ascii_case("h"));
-            if plain && h {
-                self::choose_harness(state, &pr, &key, tx);
-            }
-            plain && h
-        }
-    };
-    let mute = icon_button(
-        format!("{key}.mute"),
-        "Mute this PR",
-        glyph::BELL_SLASH,
-        IconSize::Regular,
-    )
-    .help("Mute this PR")
-    .on_press(move |state: &mut State| self::mute(state, &mute_id));
-    let mute_author = (!pr.author.is_empty()).then(|| {
-        let author = pr.author.clone();
-        let said = format!("Mute all PRs by {author}");
-        icon_button(
-            format!("{key}.mute-author"),
-            said.clone(),
-            glyph::PERSON,
-            IconSize::Small,
-        )
-        .said(author.clone())
-        .help(said)
-        .on_press(move |state: &mut State| self::mute_author(state, &author))
-    });
-    let status = (yours && !pr.reason.is_empty()).then(|| {
-        El::from(tag(
-            format!("{key}.reason"),
-            pr.reason.replace('_', " "),
-            Tone::Neutral,
-            t,
-        ))
-    });
-    let row = marks(pr, &key, t)
-        .into_iter()
-        .chain(status)
-        .fold(ListRow::new(key.clone(), heading.clone()), ListRow::aside)
-        .asides_give_way();
-    row.depth(u8::from(!yours))
-        .lead(
-            words(role.emoji(), Type::Small, t.text_primary)
-                .key(format!("{key}.role"))
-                .role("img")
-                .label(role.said()),
-        )
-        .title_el(title)
-        .hover_controls_beside(
-            [
-                new_session,
-                choose_harness,
-                action(Act::Approve),
-                action(Act::Merge),
-                mute,
-            ]
-            .into_iter()
-            .chain(mute_author),
-        )
-        .select(
-            format!("{key}.open"),
-            format!("{named}: {}", pr.title),
-            move |state: &mut State, tx: &mut Tx| open(state, &visited, &url, tx),
-        )
-        .help(format!("Open {heading} on GitHub"))
-        .build(t)
-        .on_key(typed)
-}
-
-const CHOOSE_HARNESS: &str = "Choose the harness for a new worktree session";
-
-fn new_worktree_session(state: &mut State, pr: &PR, key: &str, tx: &mut Tx) {
-    match crate::harness_menu::last_pick(&state.facts.settings, &state.facts.harnesses) {
-        Some(agent) => crate::picker::pull_request::open_in_worktree(state, pr, agent, tx),
-        None => choose_harness(state, pr, key, tx),
-    }
-}
-
-fn choose_harness(state: &mut State, pr: &PR, key: &str, tx: &mut Tx) {
-    let button = Spot::Beside(format!("{key}.new"), Placement::BottomStart);
-    ask_harness(state, pr, button, tx);
 }
 
 fn ask_harness(state: &mut State, pr: &PR, spot: Spot, tx: &mut Tx) {
@@ -512,71 +179,6 @@ pub(crate) fn open(state: &mut State, id: &str, url: &str, tx: &mut Tx) {
     crate::markdown::links::open_held(state, url, tx.mods(), tx);
 }
 
-fn marks(pr: &PR, key: &str, t: &Tokens) -> Vec<El> {
-    let mut marks = Vec::new();
-    if pr.has_new_changes {
-        marks.push(
-            El::from(tag(format!("{key}.updated"), "Updated", Tone::Accent, t))
-                .role("status")
-                .label("Updated")
-                .help("New commits/comments since your last visit"),
-        );
-    }
-    if pr.approved_by_me {
-        marks.push(
-            system::glyph(glyph::CHECK, IconSize::Small, t.success)
-                .key(format!("{key}.approved"))
-                .role("status")
-                .label("Approved")
-                .help("You approved this PR"),
-        );
-    }
-    if let Some(state) = pr.merge_queue_state.as_deref().filter(|s| !s.is_empty()) {
-        let (tone, said) = match state {
-            "MERGEABLE" => (Tone::Good, "ready to merge"),
-            "UNMERGEABLE" => (Tone::Bad, "cannot merge"),
-            "LOCKED" => (Tone::Warn, "locked"),
-            "AWAITING_CHECKS" => (Tone::Neutral, "awaiting checks"),
-            _ => (Tone::Neutral, "waiting"),
-        };
-        let place = pr.merge_queue_position.map(|n| format!(" #{n}"));
-        let place = place.as_deref().unwrap_or_default();
-        let help = format!("In the merge queue{place}: {said} ({state})");
-        marks.push(
-            El::from(tag(
-                format!("{key}.queue"),
-                format!("Queued{place}"),
-                tone,
-                t,
-            ))
-            .role("status")
-            .label(help.clone())
-            .help(help),
-        );
-    }
-    let ci = pr
-        .ci_status
-        .as_deref()
-        .filter(|s| !s.is_empty() && *s != "none");
-    if let Some(ci) = ci {
-        let color = match ci {
-            "success" => t.success,
-            "failure" => t.error,
-            "pending" => t.warning,
-            _ => t.text_tertiary,
-        };
-        marks.push(
-            rune::row()
-                .child(system::dot(color, DotShape::Filled, DotSize::Small))
-                .key(format!("{key}.ci"))
-                .role("status")
-                .label(format!("CI {ci}"))
-                .help(format!("CI {ci}")),
-        );
-    }
-    marks
-}
-
 fn visit(state: &mut State, pr: &str) {
     let _ = state.daemon.send(&PRVisitedMessage {
         id: pr.to_owned(),
@@ -596,256 +198,6 @@ pub(crate) fn mute_repo(state: &mut State, repo: &str) {
         repo: repo.to_owned(),
         ..MuteRepoMessage::new()
     });
-}
-
-fn fold_repo(state: &mut State, repo: &str) {
-    let folded = &mut state.window.pull_requests.folded_repos;
-    if !folded.remove(repo) {
-        folded.insert(repo.to_owned());
-    }
-}
-
-pub(crate) fn reads(state: &State) -> u64 {
-    let tracked = &state.window.pull_requests;
-    let mut acts: Vec<(Act, String, Option<u64>)> = tracked
-        .acts
-        .iter()
-        .map(|((act, pr), phase)| {
-            let done = match phase {
-                Phase::Busy => None,
-                Phase::Done(until) => Some(until.to_bits()),
-            };
-            (*act, pr.clone(), done)
-        })
-        .collect();
-    acts.sort();
-    let mut muting: Vec<&String> = tracked.muting.iter().collect();
-    muting.sort();
-    let mut folded: Vec<&String> = tracked.folded_repos.iter().collect();
-    folded.sort();
-    let mut merged: Vec<&String> = tracked.merged.iter().collect();
-    merged.sort();
-    let reads = (
-        std::sync::Arc::as_ptr(&state.facts.pull_requests) as usize,
-        std::sync::Arc::as_ptr(&state.facts.github) as usize,
-        std::sync::Arc::as_ptr(&state.keymap) as usize,
-        acts,
-        (muting, merged),
-        folded,
-        &tracked.refresh,
-    );
-    let mut hasher = std::hash::DefaultHasher::new();
-    std::hash::Hash::hash(&reads, &mut hasher);
-    std::hash::Hasher::finish(&hasher)
-}
-
-pub(crate) fn home_card(state: &State, t: &Tokens) -> El {
-    memo("home.prs", (reads(state), *t), || pr_card(state, t))
-}
-
-fn pr_card(state: &State, t: &Tokens) -> El {
-    let facts = &state.facts;
-    let tracked = &state.window.pull_requests;
-    let active = active(facts, tracked);
-    let needing = active.iter().filter(|p| needs_the_user(p)).count();
-    let yours: Vec<&PR> = active
-        .iter()
-        .copied()
-        .filter(|p| p.role == attn_protocol::PRRole::Author)
-        .collect();
-    let mut repos: Vec<(&str, Vec<&PR>)> = Vec::new();
-    for pr in active
-        .iter()
-        .copied()
-        .filter(|p| p.role != attn_protocol::PRRole::Author)
-    {
-        match repos.iter_mut().find(|(repo, _)| *repo == pr.repo) {
-            Some((_, prs)) => prs.push(pr),
-            None => repos.push((&pr.repo, vec![pr])),
-        }
-    }
-    let mut hosts: HashMap<&str, HashSet<&str>> = HashMap::new();
-    for pr in active.iter().filter(|p| !p.host.is_empty()) {
-        hosts.entry(&pr.repo).or_default().insert(&pr.host);
-    }
-    let heading = |pr: &PR, said: String| Heading {
-        said,
-        host: (hosts.get(pr.repo.as_str()).map_or(0, HashSet::len) > 1).then(|| pr.host.clone()),
-    };
-    let mut card = BoardCard::new("home.prs", "Pull Requests")
-        .least(crate::home::CARD_LEAST.0, crate::home::CARD_LEAST.1);
-    let empty = |said: &str| {
-        Block::custom(
-            "home.prs.empty.slot",
-            Prose::empty("home.prs.empty", said.to_owned())
-                .el(t)
-                .role("status"),
-        )
-    };
-    if let Some(reason) = &facts.github.polling_off_reason {
-        card = card.push(empty(reason));
-    } else if active.is_empty() {
-        card = card.push(empty("No PRs need attention"));
-    } else {
-        if !yours.is_empty() {
-            card = card.push(section(
-                "home.prs.yours",
-                "Yours",
-                yours.len(),
-                yours
-                    .iter()
-                    .map(|p| {
-                        let key = format!("home.pr.{}", p.id);
-                        pr_row(state, p, true, key, heading(p, named(p)), t)
-                    })
-                    .collect(),
-                t,
-            ));
-        }
-        if !repos.is_empty() {
-            let count = repos.iter().map(|(_, prs)| prs.len()).sum();
-            let groups = repos
-                .iter()
-                .map(|(repo, prs)| repo_group(state, repo, prs, &heading, t))
-                .collect();
-            card = card.push(section(
-                "home.prs.review",
-                "Review requested",
-                count,
-                groups,
-                t,
-            ));
-        }
-    }
-    let refresh_help = match crate::palette::label_of(state, &crate::Action::SessionRefreshPrs) {
-        Some(keys) => format!("Refresh PRs ({keys})"),
-        None => "Refresh PRs".to_owned(),
-    };
-    card = card.action(refresh_button(&tracked.refresh, refresh_help, t));
-    if facts.github.polling_off_reason.is_none() {
-        card = card.action(
-            count_chip(needing.to_string(), t)
-                .key("home.prs.count")
-                .role("status")
-                .label(format!("{needing} need attention")),
-        );
-    }
-    card.build(t)
-}
-
-fn refresh_button(refresh: &Refresh, idle_help: String, t: &Tokens) -> El {
-    let (glyph, ink, help) = match refresh {
-        Refresh::Idle => (&icon::REFRESH, t.text_dimmed, idle_help),
-        Refresh::Running => (&icon::REFRESH, t.brand, idle_help),
-        Refresh::Failed(why) => (&icon::REFRESH_FAILED, t.error, why.clone()),
-    };
-    let running = *refresh == Refresh::Running;
-    icon_button(
-        "home.prs.refresh",
-        if running {
-            "Refreshing PRs"
-        } else {
-            "Refresh PRs"
-        },
-        glyph,
-        IconSize::Regular,
-    )
-    .ink(ink)
-    .busy(running)
-    .help(help)
-    .on_press(self::refresh)
-    .build(t)
-    .into()
-}
-
-pub(crate) fn rate_limit_notice(state: &State, t: &Tokens) -> Option<Block> {
-    let left_ms = rate_limit_left_ms(&state.facts, state.window.now_ms)?;
-    let (minutes, seconds) = (left_ms / 60_000, left_ms % 60_000 / 1000);
-    Some(
-        Notice::accent(
-            "home.rate-limit",
-            format!("GitHub rate limited. Resuming in {minutes}m {seconds}s"),
-        )
-        .mark(glyph::CLOCK)
-        .build(t),
-    )
-}
-
-pub(crate) fn rate_limit_left_ms(facts: &Facts, now_ms: i64) -> Option<i64> {
-    let until = facts.pull_requests.rate_limited_until.as_deref()?;
-    let left = crate::sidebar::queue::epoch_ms(until)? - now_ms;
-    (left > 0).then_some(left)
-}
-
-pub(crate) fn next_change(facts: &Facts, now_ms: i64) -> Option<i64> {
-    let left = rate_limit_left_ms(facts, now_ms)?;
-    Some(now_ms + left % 1000 + 1)
-}
-
-fn repo_group(
-    state: &State,
-    repo: &str,
-    prs: &[&PR],
-    heading: &dyn Fn(&PR, String) -> Heading,
-    t: &Tokens,
-) -> El {
-    let folded = state.window.pull_requests.folded_repos.contains(repo);
-    let key = format!("home.prs.repo.{repo}");
-    let name = repo_name(repo);
-    let (fold_repo_id, mute_repo_id) = (repo.to_owned(), repo.to_owned());
-    let head = GroupHead::new(
-        format!("{key}.fold"),
-        format!("{name}, {} review", prs.len()),
-    )
-    .name_el(words(name.to_owned(), Type::Name, t.text_primary))
-    .aside(count_chip(format!("{} review", prs.len()), t))
-    .open(!folded)
-    .build(t)
-    .a11y_value(if folded { "collapsed" } else { "expanded" })
-    .on_press(move |state: &mut State| fold_repo(state, &fold_repo_id));
-    let head = rune::row()
-        .w_full()
-        .items_center()
-        .child(head.grow(1.0).min_w(0.0))
-        .child(
-            icon_button(
-                format!("{key}.mute"),
-                "Mute all PRs from this repo",
-                glyph::BAN,
-                IconSize::Small,
-            )
-            .size(Size::Small)
-            .edged()
-            .help("Mute all PRs from this repo")
-            .on_press(move |state: &mut State| mute_repo(state, &mute_repo_id))
-            .build(t)
-            .into(),
-        );
-    Stack::tight()
-        .key(key)
-        .role("group")
-        .label(name.to_owned())
-        .w_full()
-        .child(head)
-        .children(
-            (!folded)
-                .then(|| {
-                    prs.iter()
-                        .map(|p| {
-                            pr_row(
-                                state,
-                                p,
-                                false,
-                                format!("home.pr.{}", p.id),
-                                heading(p, format!("#{}", p.number)),
-                                t,
-                            )
-                        })
-                        .collect::<Vec<_>>()
-                })
-                .into_iter()
-                .flatten(),
-        )
 }
 
 pub(crate) fn merge_confirmation(state: &State, t: &Tokens) -> Vec<El> {

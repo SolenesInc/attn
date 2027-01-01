@@ -4,10 +4,11 @@ use attn_app::Action;
 use attn_protocol::{ModuleScreen, ModuleSourceEvent, ProfileID, Session};
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Node, Target, World};
+use serde_json::json;
 
 use super::browser::press;
-use super::module_screens::{in_a_tile_beside_an_agent, says, with_modules};
-use super::queue::one_desktop;
+use super::module_screens::{in_a_tile_beside_an_agent, says, with_notes_sidebar};
+use super::queue::{answer_shows, one_desktop};
 use super::sidebar::session;
 
 pub(super) fn module(name: &str, source: &str) -> ModuleSourceEvent {
@@ -162,7 +163,6 @@ fn escape_closes_the_popover_then_runs_the_screens_key_then_the_field_lets_go_th
 fn in_the_sidebar_the_last_escape_gives_attn_its_keys_back_after_the_screens_key_and_the_field() {
     let mut state = one_desktop(vec![session("a1", "working")]);
     let settings = state.settings.get_or_insert_with(BTreeMap::new);
-    settings.insert("modules_enabled".into(), "true".into());
     settings.insert("sidebar.screen".into(), "escapes/screen".into());
     settings.insert("queue_mode_enabled".into(), "true".into());
     let mut world = World::start(Daemon::scripted().state(state));
@@ -239,6 +239,16 @@ fn a_screen_that_always_names_escape_blocks_neither_the_palette_nor_the_move_to_
         world.settle_until("the screen draws in its tile", |world| {
             text_input(world, "always.field").is_some()
         });
+        let mut shown = one_desktop(vec![session("a1", "working")]);
+        let (mut profiles, mut desktops) = (
+            shown.profiles.take().unwrap(),
+            shown.desktops.take().unwrap(),
+        );
+        let screen = json!({"module": "always", "screen": "screen"}).to_string();
+        let tile = json!({"type": "tile", "tile_id": "module-tile", "tile_kind": "module",
+            "tile_params": screen});
+        desktops[0].tree_json = row([pane("p0"), tile]).to_string();
+        answer_shows(&world.daemon, profiles.remove(0), desktops);
         press(&mut world, Action::TerminalFocusRight);
         world.settle();
         if in_the_field {
@@ -299,7 +309,7 @@ return {
 "#;
 
 fn two_tiles(left: &str, right: &str) -> World {
-    let mut message = with_modules(one_desktop(vec![session("a1", "working")]));
+    let mut message = with_notes_sidebar(one_desktop(vec![session("a1", "working")]));
     (message.settings.as_mut().expect("settings")).remove("sidebar.screen");
     let desktop = (message.desktops.as_mut().and_then(|d| d.first_mut())).expect("one desktop");
     let tile = |id: &str, module: &str| {
@@ -407,7 +417,7 @@ fn icon_button_in(world: &World, tile: &str) -> Option<Node> {
 
 #[test]
 fn an_icon_button_s_key_reaches_only_its_own_drawing_for_focus_and_popover_anchors() {
-    let mut message = with_modules(one_desktop(vec![session("a1", "working")]));
+    let mut message = with_notes_sidebar(one_desktop(vec![session("a1", "working")]));
     (message.settings.as_mut().expect("settings")).remove("sidebar.screen");
     let desktop = (message.desktops.as_mut().and_then(|d| d.first_mut())).expect("one desktop");
     let tile = |id: &str| {
@@ -594,7 +604,6 @@ fn a_hovered_card_goes_at_escape_before_the_field_lets_go_and_as_the_screen_open
     };
     let mut state = one_desktop(vec![session("a1", "working"), delegate]);
     let settings = state.settings.get_or_insert_with(BTreeMap::new);
-    settings.insert("modules_enabled".into(), "true".into());
     settings.insert("sidebar.screen".into(), "mine/screen".into());
     settings.insert("queue_mode_enabled".into(), "true".into());
     let mut world = World::start(Daemon::scripted().state(state));

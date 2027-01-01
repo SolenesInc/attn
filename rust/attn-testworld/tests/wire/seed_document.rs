@@ -120,7 +120,7 @@ fn an_unknown_seed_and_one_of_another_profile_are_refused_with_nothing_of_them()
 fn a_reopened_chat_worker_brings_its_closed_seed_back_into_the_garden_push() {
     let mut w = World::new(&[CODEX]);
     let (app, cli) = (w.app(), w.client());
-    for setting in ["chat_agents_enabled", "modules_enabled", "bots_enabled"] {
+    for setting in ["chat_agents_enabled", "bots_enabled"] {
         app.set(setting, "true");
     }
     app.set("new_chat_harness", CODEX);

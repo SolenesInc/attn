@@ -182,6 +182,7 @@ fn stamp_identity(conn: &Connection, identity: &Identity) -> Result<()> {
     statements.push("UPDATE schema_migrations SET applied_at = :applied");
     if seeded.is_some() && sqlite::column_exists(&tx, "desktops", "kind")? {
         statements.push("UPDATE desktops SET tree_json = :home WHERE kind = 'home'");
+        statements.push("UPDATE profiles SET current_desktop_id = :new || '/home'");
     }
     if has_table("machines")? {
         statements.push("UPDATE machines SET id = :machine, name = :name, added_at = :stamp WHERE transport = 'self'");

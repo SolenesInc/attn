@@ -106,23 +106,12 @@ impl TileLook {
         crate::frame::set_pref_string(LOOK_PREF, self.name());
     }
 
-    pub(super) fn on(
-        desktop: &attn_client::Desktop,
-        settings: &std::collections::BTreeMap<String, String>,
-    ) -> TileLook {
-        Self::of(
-            desktop.is_home(),
-            crate::home::desktop_enabled(settings),
-            Self::chosen(),
-        )
+    pub(super) fn on(desktop: &attn_client::Desktop) -> TileLook {
+        Self::of(desktop.is_home(), Self::chosen())
     }
 
-    pub(super) fn of(home: bool, shown: bool, chosen: TileLook) -> TileLook {
-        match (shown, home) {
-            (false, _) => TileLook::Flush,
-            (true, true) => TileLook::Islands,
-            (true, false) => chosen,
-        }
+    pub(super) fn of(home: bool, chosen: TileLook) -> TileLook {
+        if home { TileLook::Islands } else { chosen }
     }
 }
 

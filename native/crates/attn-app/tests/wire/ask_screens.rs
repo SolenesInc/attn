@@ -1,4 +1,4 @@
-//! A module's screen in a tab beside an ask, with Surfaces off.
+//! A module's screen in a tab beside an ask.
 
 use std::collections::BTreeMap;
 
@@ -94,10 +94,7 @@ fn half_answered(host: Option<&str>) -> World {
     let other = ask("a-2", "api", "Second", 4, vec![question]);
     let openers = json!({"csv": {"opener": "tables/grid", "default": "tables/grid", "options": ["tables/grid"]}});
     let openers = openers.to_string();
-    let settings = [
-        ("modules_enabled", "true"),
-        ("file_openers.effective", openers.as_str()),
-    ];
+    let settings = [("file_openers.effective", openers.as_str())];
     let mut state = super::queue::one_desktop(vec![super::asks::api_working()]);
     state.outposts = Some(vec![outpost()]);
     let mut world = super::asks::start_on(state, vec![asked, other], &settings);

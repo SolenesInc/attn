@@ -10,7 +10,7 @@ use super::shelf::{self, ActiveRow};
 use crate::State;
 use crate::action::{Resize, Stacking};
 use crate::requests::Refused;
-use crate::shell::{Layer, View, Window};
+use crate::shell::{Layer, Window};
 
 /// The keys the hint bar lists, each with what it does.
 const HINTS: &[(&[&str], &str)] = &[
@@ -26,7 +26,6 @@ pub(crate) fn open(state: &State) -> bool {
     let window = &state.window;
     let arranged = window.desk.arranging.as_deref();
     window.layer() == Some(Layer::Arrange)
-        && window.view == View::Desktop
         && window.tile.is_none()
         && arranged.is_some()
         && arranged == state.facts.current_desktop().map(|d| d.id.as_str())
@@ -42,10 +41,7 @@ pub(crate) fn toggle(state: &mut State, tx: &mut Tx) {
     let Some(desktop) = state.facts.current_desktop() else {
         return;
     };
-    if window.view != View::Desktop
-        || window.tile.is_some()
-        || super::holds_nothing(desktop)
-        || super::shown_alone(state).is_some()
+    if window.tile.is_some() || super::holds_nothing(desktop) || super::shown_alone(state).is_some()
     {
         return;
     }

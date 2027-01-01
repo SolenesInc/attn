@@ -187,7 +187,7 @@ fn started_from(
 }
 
 fn settings_with(set: &[(&str, &str)]) -> BTreeMap<String, String> {
-    [("modules_enabled", "true"), ("queue_mode_enabled", "true")]
+    [("queue_mode_enabled", "true")]
         .iter()
         .chain(set)
         .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))

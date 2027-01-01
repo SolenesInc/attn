@@ -190,4 +190,9 @@ pub(super) const WRITTEN_IN_CODE: &[Migration] = &[
             super::migration_1798680000262946_session_runtime_standing_verdict_and_proposal::apply,
         ),
     },
+    Migration {
+        version: 1798760292110343,
+        desc: "retire modules enabled setting",
+        body: Body::Code(super::migration_1798760292110343_retire_modules_enabled_setting::apply),
+    },
 ];

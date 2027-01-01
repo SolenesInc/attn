@@ -24,7 +24,7 @@ impl BotPair {
         let mut w = World::new(&[CLAUDE]);
         w.hold_chat_turns();
         let (app, cli) = (w.app(), w.client());
-        for key in ["chat_agents_enabled", "modules_enabled", "bots_enabled"] {
+        for key in ["chat_agents_enabled", "bots_enabled"] {
             app.set(key, "true");
         }
         app.set("new_chat_harness", CLAUDE);

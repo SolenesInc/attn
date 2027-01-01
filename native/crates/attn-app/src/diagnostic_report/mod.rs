@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 
 use crate::State;
 use crate::requests::Answer;
-use crate::shell::{Layer, View};
+use crate::shell::Layer;
 use crate::sidebar::model::desktop_title;
 use report::{Capture, Output, Pane};
 
@@ -151,11 +151,7 @@ fn capture(state: &State, tx: &Tx) -> Capture {
                 })
         })
         .collect();
-    let holder = state
-        .window
-        .keyboard
-        .as_ref()
-        .filter(|_| state.window.view == View::Desktop);
+    let holder = state.window.keyboard.as_ref();
     let active_session = holder.and_then(|h| {
         desktops
             .iter()
@@ -212,7 +208,7 @@ fn capture(state: &State, tx: &Tx) -> Capture {
     Capture {
         origin: json!({
             "capturedAtUnixMs": state.wall_ms(),
-            "view": match state.window.view { View::Home => "home", View::Desktop => "desktop" },
+            "view": if crate::home::shown(state) { "home" } else { "desktop" },
             "activeSessionId": active_session,
             "activePaneId": holder.map(|h| h.pane.clone()),
         }),

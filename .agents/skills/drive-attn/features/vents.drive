@@ -208,7 +208,7 @@ drive "attn vent refuses a shell without a session, a vent without a kind, text 
 
 drive "The user reads who vented, on which build and for which seed, and opens that seed"
   T="facts-$RANDOM"
-  setting modules_enabled true
+  setting board_enabled true
   NAME="worker-$RANDOM"
   say "$A" "hand-off-to $NAME"
   WORKER=
@@ -230,7 +230,7 @@ drive "The user reads who vented, on which build and for which seed, and opens t
   named "$S.vent.when" "*, * · *"
   named "$S.vent.agent" "Claude Code*"
   named "$S.vent.build" "Source $(./attn version --json 2> /dev/null | jq -r '.gitCommit[:7]')*"
-  named "$S.vent.experimental" "*Modules*"
+  named "$S.vent.experimental" "*Board*"
   named "$S.vent.seed" "$NAME"
   named "$S.vent.destination" "Kept on this machine"
   key g

@@ -15,7 +15,7 @@ use super::bots::arrangement;
 use super::keys::{state, two_terminals};
 use super::module_draw::draw;
 use super::module_kept_data::{every_module_of, keep_data};
-use super::module_screens::with_modules;
+use super::module_screens::with_notes_sidebar;
 use super::queue::one_desktop;
 use super::sidebar::session;
 
@@ -30,7 +30,7 @@ struct Boards {
 /// An agent's desktop in a profile that keeps `data` for the Board, whose tile `beside` is there already. With no data,
 /// the desktop is empty too.
 fn with(data: Value, beside: Option<Value>) -> Boards {
-    let mut initial = with_modules(one_desktop(vec![session("a1", "working")]));
+    let mut initial = with_notes_sidebar(one_desktop(vec![session("a1", "working")]));
     (initial.settings.as_mut().unwrap()).remove("sidebar.screen");
     let desktop = initial.desktops.as_mut().unwrap().first_mut().unwrap();
     if data == json!({}) {
@@ -75,7 +75,6 @@ fn with(data: Value, beside: Option<Value>) -> Boards {
     *kept.lock().unwrap() = data.clone();
     world.daemon.emit(every_module_of("work", [(draw(), data)]));
     world.settle();
-    world.open_desktop();
     Boards { world, kept }
 }
 
@@ -128,9 +127,9 @@ impl Boards {
         self.world.settle();
     }
 
-    /// The home says that its settings are the ones that turn modules on, and `key`.
+    /// The home says that its settings are `key` alone.
     fn told(&mut self, key: &str, value: &str) {
-        let settings = [("modules_enabled", "true"), (key, value)];
+        let settings = [(key, value)];
         self.world.daemon.emit(SettingsUpdatedMessage {
             settings: Some(settings.map(|(k, v)| (k.to_owned(), v.to_owned())).into()),
             ..SettingsUpdatedMessage::new()
@@ -338,7 +337,7 @@ fn a_board_in_a_window_of_its_own_opens_the_board_that_was_picked() {
 #[test]
 fn while_the_board_is_off_nothing_offers_a_board() {
     let on_f5 = r#"{"draw/open":{"key":"F5"}}"#;
-    let settings = [("modules_enabled", "true"), ("module.keys", on_f5)];
+    let settings = [("module.keys", on_f5)];
     let initial = state(two_terminals(), &settings);
     let mut world = World::start_sized(Daemon::scripted().state(initial), SIZE);
     let kept = keep_data(&world, "draw");

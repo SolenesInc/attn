@@ -45,10 +45,7 @@ fn beside_the_board() -> Notes {
     };
     let mut world = start_in(&disk, Some(tree), three_tiles_wide);
     serve_index(&world, &disk);
-    let settings = [
-        ("notebook.root.effective", NOTEBOOK),
-        ("modules_enabled", "true"),
-    ];
+    let settings = [("notebook.root.effective", NOTEBOOK)];
     world.daemon.emit(SettingsUpdatedMessage {
         settings: Some(settings.map(|(k, v)| (k.to_owned(), v.to_owned())).into()),
         ..SettingsUpdatedMessage::new()

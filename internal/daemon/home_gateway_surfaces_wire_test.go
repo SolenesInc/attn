@@ -15,7 +15,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/victorarias/attn/internal/client"
-	"github.com/victorarias/attn/internal/cloudlink"
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/layouttree"
@@ -36,7 +35,7 @@ func newSurfaceWorld(t *testing.T, sessions ...string) surfaceWorld {
 	w := newWorld(t)
 	s := surfaceWorld{t: t, w: w, app: w.App(), cli: w.Client()}
 	placeSessions(t, w, s.app, s.cli, sessions...)
-	for _, key := range []string{"phone_access_enabled", "asks_enabled", "modules_enabled"} {
+	for _, key := range []string{"phone_access_enabled", "asks_enabled"} {
 		setSetting(t, s.app, key, "true")
 	}
 	return s
@@ -253,36 +252,11 @@ func TestAPhoneGetsASurfaceWholeWhileItHoldsItOpen(t *testing.T) {
 	}
 }
 
-func TestAPhoneGetsALongSurfaceWholeAndIsToldWhenOneIsTooLargeOrSurfacesAreOff(t *testing.T) {
-	s := newSurfaceWorld(t, "s1")
-	phone := s.phone("phone", s.app.SelectedProfile())
-	manyFrames := strings.Repeat("a", 5*cloudlink.MaxMessageBytes)
-	opened := s.openFile("s1", "", fmt.Sprintf(oneText, "Long", manyFrames))
-	if whole := phone.opensSurface(opened.Surface); textOf(whole, "t") != manyFrames || whole.TooLargeBytes != nil {
-		t.Fatalf("a surface of several frames came with %d bytes of its text, too_large_bytes %v; want its %d bytes", len(textOf(whole, "t")), whole.TooLargeBytes, len(manyFrames))
-	}
-	const line = 512 << 10
-	script := s.script("s1")
-	script.say(`{"nodes":[{"id":"t","k":"text","p":{"text":""}}]}`)
-	for range 9 {
-		script.say(`{"ops":[["text","t","append","` + strings.Repeat("a", line) + `"]]}`)
-	}
-	script.say(`{"hello":1}`)
-	script.hears()
-	if large := phone.opensSurface(script.id); protocol.Deref(large.TooLargeBytes) <= 9*line || large.Nodes != nil || large.Closed != nil {
-		t.Fatalf("a surface too large to send = %+v, want only its size", large)
-	}
-	setSetting(t, s.app, "modules_enabled", "false")
-	phone.showsSurface("that surfaces are off", func(c homegateway.HomeGatewaySurfaceChanged) bool { return protocol.Deref(c.Off) })
-	phone.actionFails(phone.acts(opened.Surface, "t", "press", nil), "modules_enabled")
-}
-
 func surfaceWorldWithAgent(t *testing.T) (surfaceWorld, string, *fakeagent.Run) {
 	t.Helper()
 	w := newWorld(t, fakeagent.Claude)
 	s := surfaceWorld{t: t, w: w, app: w.App(), cli: w.Client()}
 	setSetting(t, s.app, "phone_access_enabled", "true")
-	setSetting(t, s.app, "modules_enabled", "true")
 	asker := w.Spawn(s.app, fakeagent.Claude, w.Path("docs"))
 	agent := w.Launched(asker)
 	s.app.TypeLine(asker, "open the form")

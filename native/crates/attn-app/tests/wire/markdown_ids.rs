@@ -71,7 +71,7 @@ fn start_tile(
         document_reply(r, read.iter().find(|s| r["seed_id"] == *s.id).cloned())
     });
     let mut world = World::start_sized(daemon, (1400.0, 900.0));
-    resolves(&world, ledger);
+    resolves(&world.daemon, ledger);
     world.open_desktop();
     world
 }

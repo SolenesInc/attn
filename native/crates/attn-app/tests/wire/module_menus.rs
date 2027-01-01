@@ -83,7 +83,6 @@ return {
 
 fn with_the_menus_sidebar(mut message: InitialStateMessage) -> InitialStateMessage {
     let settings = message.settings.get_or_insert_with(BTreeMap::new);
-    settings.insert("modules_enabled".into(), "true".into());
     settings.insert("sidebar.screen".into(), "menus/menus".into());
     settings.insert("queue_mode_enabled".into(), "true".into());
     message

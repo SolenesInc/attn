@@ -86,9 +86,18 @@ fn sessions(name: Option<&str>) -> Vec<Session> {
 }
 
 fn start(daemon: Daemon, asks: Vec<Ask>) -> World {
-    let mut world = at_home(daemon, asks, bot_desktop("s-ledger", "Ledger", &[], 1));
+    let mut world = with_view(
+        daemon,
+        asks,
+        bot_desktop("s-ledger", "Ledger", &[], 1),
+        "work/desktop_1",
+    );
     world.open_desktop();
     world
+}
+
+fn at_home(daemon: Daemon, asks: Vec<Ask>, desktop: Desktop) -> World {
+    with_view(daemon, asks, desktop, "work/home")
 }
 
 #[test]
@@ -124,17 +133,39 @@ fn the_picture_in_the_header_shows_the_bot_and_what_runs_for_it_at_work() {
     assert!(world.runtime_is_at_rest(), "nothing moves once all is done");
 }
 
-fn at_home(daemon: Daemon, asks: Vec<Ask>, desktop: Desktop) -> World {
+fn with_view(daemon: Daemon, asks: Vec<Ask>, desktop: Desktop, current: &str) -> World {
+    let home = Desktop {
+        id: "work/home".into(),
+        profile_id: ProfileID::new("work"),
+        kind: attn_protocol::DesktopKind::Home,
+        order_key: "0".into(),
+        tree_json: json!({
+            "type": "tile",
+            "tile_id": "tile-module-sessions-home",
+            "tile_kind": "module",
+            "tile_params": json!({"module": "sessions", "screen": "home"}).to_string(),
+        })
+        .to_string(),
+        active_pane_id: "tile-module-sessions-home".into(),
+        revision: 1,
+        ..Desktop::default()
+    };
+    let has_ledger = desktop
+        .panes
+        .iter()
+        .any(|p| p.session_id.as_str() == "s-ledger");
+    let desktops_for_show = vec![home.clone(), desktop.clone()];
+    let desktop_id_for_show = desktop.id.clone();
     let state = with_bots(
         InitialStateMessage {
             selected_profile_id: Some(ProfileID::new("work")),
             profiles: Some(vec![Profile {
                 id: ProfileID::new("work"),
                 name: "Work".into(),
-                current_desktop_id: "work/desktop_1".into(),
+                current_desktop_id: current.into(),
                 ..Profile::default()
             }]),
-            desktops: Some(vec![desktop]),
+            desktops: Some(vec![home, desktop]),
             sessions: Some(sessions(Some("Rent check"))),
             bots: Some(vec![
                 bot("ledger", "Ledger", "s-ledger"),
@@ -145,6 +176,28 @@ fn at_home(daemon: Daemon, asks: Vec<Ask>, desktop: Desktop) -> World {
         },
         true,
     );
+    if has_ledger {
+        daemon.on("desktop_show_session", move |r| {
+            vec![
+                message(attn_protocol::ProfileArrangementChangedMessage {
+                    profile: Profile {
+                        id: ProfileID::new("work"),
+                        name: "Work".into(),
+                        current_desktop_id: desktop_id_for_show.clone(),
+                        ..Profile::default()
+                    },
+                    desktops: desktops_for_show.clone(),
+                    ..attn_protocol::ProfileArrangementChangedMessage::new()
+                }),
+                json!({
+                    "event": "profile_action_result",
+                    "request_id": r["request_id"],
+                    "action": "desktop_show_session",
+                    "success": true,
+                }),
+            ]
+        });
+    }
     daemon.on("automation_states_get", |_| {
         message(AutomationStatesMessage {
             profile_id: ProfileID::new("work"),
@@ -159,8 +212,14 @@ fn at_home(daemon: Daemon, asks: Vec<Ask>, desktop: Desktop) -> World {
             ..AutomationStatesMessage::new()
         })
     });
-    let world = World::start_sized(daemon.state(state), (1100.0, 700.0));
-    world.daemon.emit(the_bots_module());
+    let mut world = World::start_sized(daemon.state(state), (1100.0, 700.0));
+    world
+        .daemon
+        .emit(super::module_kept_data::every_module(vec![
+            the_bots_module(),
+            super::module_sessions_home::the_home_screen(),
+        ]));
+    world.settle();
     world
 }
 
@@ -423,7 +482,7 @@ fn a_press_on_home_opens_the_chat_of_the_bot_that_brought_the_question_at_its_ca
     for ask in [dinner(), blurry(), rent()] {
         let desktop = bot_desktop("s-ledger", "Ledger", &[], 1);
         let mut world = at_home(Daemon::scripted(), vec![ask.clone()], desktop);
-        click(&mut world, &format!("home.ask.{}", ask.id));
+        click(&mut world, &format!("ask.{}", ask.id));
         deliver(&mut world, long_chat(&ask), None);
         assert!(!has(&world, "asks.sheet"), "{}", ask.subject);
         assert!(in_sight(&mut world, &ask), "{}", ask.subject);
@@ -434,7 +493,7 @@ fn a_press_on_home_opens_the_chat_of_the_bot_that_brought_the_question_at_its_ca
 #[test]
 fn a_press_on_a_bots_question_opens_its_chat_when_that_was_closed() {
     let mut world = at_home(Daemon::scripted(), vec![blurry()], without_the_chat());
-    click(&mut world, "home.ask.a-photos");
+    click(&mut world, "ask.a-photos");
     let shown = world.daemon.sent_of("desktop_show_session");
     assert_eq!(shown.last().unwrap()["session_id"], "s-ledger");
     assert!(!has(&world, "asks.sheet"));
@@ -451,7 +510,7 @@ fn a_press_on_a_bots_question_opens_its_chat_when_that_was_closed() {
 fn a_press_on_home_on_the_question_of_an_agent_that_is_no_bot_opens_the_asks_panel() {
     let plain = asked("a-plain", "s-plain", "Which store?", 5);
     let mut world = at_home(Daemon::scripted(), vec![plain], without_the_chat());
-    click(&mut world, "home.ask.a-plain");
+    click(&mut world, "ask.a-plain");
     assert_eq!(name(&world, "asks.subject"), "Which store?");
     assert!(world.daemon.sent_of("desktop_show_session").is_empty());
 }
@@ -471,7 +530,7 @@ fn a_press_on_home_goes_to_the_card_in_the_window_that_the_bots_chat_popped_out_
         world.tile_screen(&window).find(row).is_some()
     };
     assert!(!shows_the_card(&world), "the chat opens at its end");
-    click(&mut world, "home.ask.a-photos");
+    click(&mut world, "ask.a-photos");
     assert!(shows_the_card(&world));
     assert_eq!(
         world.keyboard_window(),

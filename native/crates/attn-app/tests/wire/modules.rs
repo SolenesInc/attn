@@ -12,7 +12,9 @@ use attn_testkit::{Daemon, Target, World};
 use serde_json::json;
 
 use super::module_kept_data::keep_data;
-use super::queue::{changes, daemon_shows, one_desktop, queue, sent_ids, slotted, snoozed, turn};
+use super::queue::{
+    changes, daemon_shows, from_home, one_desktop, queue, sent_ids, slotted, snoozed, turn,
+};
 use super::sidebar::{chord, desktop, pane, session, state};
 
 const SESSIONS: &str =
@@ -26,7 +28,6 @@ const BAR: &str = include_str!("../../../../../internal/modules/builtin/sessions
 
 fn with_the_sessions_sidebar(mut message: InitialStateMessage) -> InitialStateMessage {
     let settings = message.settings.get_or_insert_with(BTreeMap::new);
-    settings.insert("modules_enabled".into(), "true".into());
     settings.insert("sidebar.screen".into(), "sessions/sessions".into());
     message
 }
@@ -144,8 +145,8 @@ fn the_sessions_sidebar_orders_agents_steps_through_them_and_says_what_its_comma
     }
     assert_eq!(
         shown(&world),
-        ["b", "a", "w1", "a"],
-        "next and previous agent follow the screen's order, from its head"
+        ["w1", "a", "w1", "a"],
+        "next and previous agent follow the screen's order, from the agent on screen"
     );
 
     world.daemon.on("settle_turn", |request| {
@@ -190,22 +191,6 @@ fn the_sessions_sidebar_orders_agents_steps_through_them_and_says_what_its_comma
     assert_eq!(sent_ids(&world, "snooze_turn"), ["w1"]);
 }
 
-#[test]
-fn attn_s_own_sidebar_shows_while_modules_are_off() {
-    let mut message = with_the_sessions_sidebar(queue(one_desktop(vec![turn("a", 5)])));
-    message
-        .settings
-        .as_mut()
-        .unwrap()
-        .insert("modules_enabled".into(), "false".into());
-    let world = World::start(Daemon::scripted().state(message));
-    world.daemon.emit(the_sessions_module());
-    let mut world = world;
-    world.settle();
-    assert!(world.screen().find(Target::key("module.sidebar")).is_none());
-    assert!(world.screen().find(Target::key("sidebar.queue")).is_some());
-}
-
 const W1_FIRST: &str = r#"
 local ui = require("@rune/ui")
 local store = require("@attn/store")
@@ -226,7 +211,11 @@ return {
 
 #[test]
 fn next_agent_follows_a_module_s_own_order_where_it_differs_from_attn_s() {
-    let mut world = started(vec![turn("a", 30), turn("b", 10), session("w1", "working")]);
+    let mut world = started_with(from_home(queue(one_desktop(vec![
+        turn("a", 30),
+        turn("b", 10),
+        session("w1", "working"),
+    ]))));
     world.daemon.emit(ModuleSourceEvent {
         version: 1,
         files: BTreeMap::from([("sessions.luau".to_owned(), W1_FIRST.to_owned())]),
@@ -241,7 +230,11 @@ fn next_agent_follows_a_module_s_own_order_where_it_differs_from_attn_s() {
 
 #[test]
 fn next_agent_follows_the_module_s_order_while_the_sidebar_is_hidden() {
-    let mut world = started(vec![turn("a", 30), turn("b", 10), session("w1", "working")]);
+    let mut world = started_with(from_home(queue(one_desktop(vec![
+        turn("a", 30),
+        turn("b", 10),
+        session("w1", "working"),
+    ]))));
     world.daemon.emit(ModuleSourceEvent {
         version: 1,
         files: BTreeMap::from([("sessions.luau".to_owned(), W1_FIRST.to_owned())]),
@@ -848,7 +841,6 @@ return {
 fn flow(world: &mut World, queue: bool) {
     world.daemon.emit(SettingsUpdatedMessage {
         settings: Some(BTreeMap::from([
-            ("modules_enabled".to_owned(), "true".to_owned()),
             ("sidebar.screen".to_owned(), "sessions/sessions".to_owned()),
             ("queue_mode_enabled".to_owned(), queue.to_string()),
         ])),

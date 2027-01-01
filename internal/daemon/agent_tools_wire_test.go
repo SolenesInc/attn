@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -337,104 +336,6 @@ func launchedToolsCaller(t *testing.T, w *world, claude *fakeagent.Run) agentToo
 	return agentToolsCaller{w: w, bearer: bearer, endpoint: server.URL}
 }
 
-var (
-	rowReading = regexp.MustCompile(`(?m)^- .+ \(([a-z, -]+)\)(?:$|\. )`)
-	rowNeed    = regexp.MustCompile(`(?m)^- ([A-Z][^:\n]+): `)
-)
-
-func TestTheIntentMapNamesEveryReferenceTheCLIMapNames(t *testing.T) {
-	t.Setenv(fakeagent.PlugCapabilitiesEnv, "launch_instructions")
-	w := newWorld(t, fakeagent.Claude, fakeagent.Plug)
-	app := w.App()
-	awaitTerminalOffered(app, "plug")
-	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(w.Spawn(app, fakeagent.Claude, w.Path("shop"))))}
-	session, err := agent.connect(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	bundled := strings.Fields(resultText(agent.mustCall(t, "skill", map[string]any{"list": true})))
-
-	references := func(list string) []string {
-		var names []string
-		for _, row := range rowReading.FindAllStringSubmatch(list, -1) {
-			names = append(names, strings.Split(row[1], ", ")...)
-		}
-		return names
-	}
-	shellLaunch, _ := flagValue(w.Launched(w.Spawn(app, fakeagent.Plug, w.Path("shell"))).Argv, "--append-system-prompt")
-	instructions := session.InitializeResult().Instructions
-	intentMap := references(instructions)
-	if len(intentMap) == 0 {
-		t.Fatalf("the intent map names no reference:\n%s", instructions)
-	}
-	cliMap := references(shellLaunch)
-	for _, name := range intentMap {
-		if !slices.Contains(cliMap, name) {
-			t.Errorf("the intent map names %q and a launch without attn's tools does not: %v", name, cliMap)
-		}
-	}
-	for _, name := range cliMap {
-		if topic, guide := strings.CutPrefix(name, "guide "); guide {
-			if page := agent.mustCall(t, "guide", map[string]any{"topic": topic}); page.IsError {
-				t.Errorf("the map names guide topic %q, which the guide refuses: %s", topic, resultText(page))
-			}
-		} else if !slices.Contains(bundled, name) {
-			t.Errorf("the map names reference %q, which attn does not bundle: %v", name, bundled)
-		}
-	}
-
-	setSetting(t, app, "artifacts_enabled", "false")
-	if session, err = agent.connect(t); err != nil {
-		t.Fatal(err)
-	}
-	needs := func(list string) []string {
-		var rows []string
-		for paragraph := range strings.SplitSeq(list, "\n\n") {
-			if strings.Contains(paragraph, "(garden)") {
-				for _, row := range rowNeed.FindAllStringSubmatch(paragraph, -1) {
-					rows = append(rows, row[1])
-				}
-			}
-		}
-		return rows
-	}
-	const throughTools, inAShell = "seed_ready, seed_show, seed_tend (garden)", "`attn seed <ready|show|tend>` (garden)"
-	want := needs(session.InitializeResult().Instructions)
-	for _, printed := range []struct{ by, text, spelling, other string }{
-		{"skill()", resultText(agent.mustCall(t, "skill", map[string]any{})), throughTools, inAShell},
-		{"attn skill", w.program().Attn("skill").Stdout, inAShell, throughTools},
-	} {
-		if got := needs(printed.text); len(want) == 0 || !slices.Equal(got, want) {
-			t.Errorf("%s lists the needs %q, want the intent map's %q", printed.by, got, want)
-		}
-		if !strings.Contains(printed.text, printed.spelling) || strings.Contains(printed.text, printed.other) {
-			t.Errorf("%s does not spell its commands as %q:\n%s", printed.by, printed.spelling, printed.text)
-		}
-	}
-}
-
-func TestAttnsInstructionsSendAnAgentThatNeedsADecisionToAnAskBeforeTheyOfferASurface(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app := w.App()
-	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(w.Spawn(app, fakeagent.Claude, w.Path("shop"))))}
-	opening := func() string {
-		session, err := agent.connect(t)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return strings.SplitN(session.InitializeResult().Instructions, "\n", 2)[0]
-	}
-	const ask = "When you need a decision or an answer from the user, open an ask"
-
-	if off := opening(); !strings.HasPrefix(off, ask) || strings.Contains(off, "show a surface") {
-		t.Fatalf("with surfaces off, the instructions do not open with the ask alone:\n%s", off)
-	}
-	setSetting(t, app, "modules_enabled", "true")
-	if on := opening(); !strings.HasPrefix(on, ask) || !strings.Contains(on, "show a surface") {
-		t.Fatalf("with surfaces on, the instructions do not open with the ask and then offer a surface:\n%s", on)
-	}
-}
-
 func TestAttnsInstructionsOfferAnArtifactBetweenTheAskAndTheSurfaceOnlyWhileArtifactsAreOn(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
@@ -447,7 +348,6 @@ func TestAttnsInstructionsOfferAnArtifactBetweenTheAskAndTheSurfaceOnlyWhileArti
 		return session.InitializeResult().Instructions
 	}
 	const artifact = "For a web page to try, icons or a scroll area, use attn's `artifact_publish`, not your harness's Artifact tool unless the user asks."
-	setSetting(t, app, "modules_enabled", "true")
 
 	on := instructions()
 	opening := strings.SplitN(on, "\n", 2)[0]

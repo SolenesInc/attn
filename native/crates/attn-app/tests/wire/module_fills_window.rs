@@ -198,8 +198,7 @@ fn the_escape_that_gives_the_window_back_counts_as_the_person_there() {
 fn from_a_timer_while_the_keyboard_is_elsewhere(before_it_ends: impl FnOnce(&mut World)) -> World {
     let mut world = in_a_tile();
     world.gesture(|app| app.click(Target::key("stage.later")));
-    press(&mut world, Action::TerminalFocusLeft);
-    world.settle();
+    world.gesture(|app| app.click(Target::key("tile.p0")));
     before_it_ends(&mut world);
     world.advance(Duration::from_secs(2));
     world

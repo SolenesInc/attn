@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { PNG } from 'pngjs';
-import { launchFreshAppAndConnect, parseCommonArgs, queueDaemonSettingRestore } from './common.mjs';
+import { launchFreshAppAndConnect, parseCommonArgs } from './common.mjs';
 import { DaemonObserver } from './daemonObserver.mjs';
 import { instanceCliEnv, instanceForAppPath } from './harnessInstance.mjs';
 import { appCliInTree, createWindowDriver } from './platform.mjs';
@@ -113,8 +113,6 @@ try {
   });
 
   await runner.step('text_reaches_the_tile_shot', async () => {
-    queueDaemonSettingRestore(observer, 'modules_enabled');
-    attn('settings', 'set', 'modules_enabled', 'true');
     const { tiles } = JSON.parse(attn('tile', 'ls', '--json'));
     const { tile } = tiles.find(({ kind, title }) => kind === 'terminal' && title === 'shop');
     const shot = path.join(runner.runDir, 'native-terminal-tile.png');

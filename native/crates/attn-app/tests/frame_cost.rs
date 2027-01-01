@@ -80,17 +80,17 @@ fn other_desktop(n: usize) -> Desktop {
     }
 }
 
-/// What each frame costs while an agent redraws rows of the one terminal on screen, as a
-/// terminal UI does, so the cursor the input method's caret follows lands somewhere new each
-/// frame: the allocations each window frame makes, which holds however many frames a loaded
-/// machine takes to settle a line, and the frames that painted the window anew.
+/// What each frame costs while an agent redraws rows of a terminal on screen, as a terminal UI
+/// does, and the keyboard is in the terminal beside it: the allocations each window frame makes,
+/// which holds however many frames a loaded machine takes to settle a line, and the frames that
+/// painted the window anew.
 struct Streamed {
     allocations: u64,
     paints: u64,
 }
 
 fn per_streamed_frame(others: usize) -> Streamed {
-    let mut desktops = vec![desktop(vec![pane("t1", "r1")])];
+    let mut desktops = vec![desktop(vec![pane("t2", "r2"), pane("t1", "r1")])];
     desktops.extend((0..others).map(other_desktop));
     let daemon = Daemon::scripted().state(InitialStateMessage {
         selected_profile_id: Some(ProfileID::new("work")),
@@ -274,7 +274,7 @@ fn chat_naming_things(paragraphs: usize) -> World {
         kind: attn_protocol::LayoutPaneKind::Chat,
         ..pane("p1", "")
     };
-    let settings = [("modules_enabled", "true"), ("chat_agents_enabled", "true")];
+    let settings = [("chat_agents_enabled", "true")];
     let daemon = Daemon::scripted().state(InitialStateMessage {
         selected_profile_id: Some(ProfileID::new("work")),
         profiles: Some(vec![profile()]),

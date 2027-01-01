@@ -92,7 +92,6 @@ func TestATurnOfTwoTextsThatSentNothingIsOneMessageEverywhereAPersonOrARoutineRe
 
 func TestATurnWithACardAndNothingSentRingsNoPhoneWithAnEarlierTurnsText(t *testing.T) {
 	b, phone := textsBot(t)
-	setSetting(t, b.app, "modules_enabled", "true")
 	b.makesRoutine("", "Mail", mailLine)
 	b.inATurn("words-1", func() { agentOf(t, b.world, b.bot.SessionID).says(t, "The rent is due.") })
 	phone.expect("waiting", "The rent is due.")

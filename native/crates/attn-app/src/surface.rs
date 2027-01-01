@@ -3,7 +3,7 @@ use attn_protocol::{ProfileID, SurfaceActionMessage, SurfaceActionResultEvent};
 use attn_tile::Data;
 use rune::{El, Tx, col};
 
-use crate::{State, module};
+use crate::State;
 
 pub(crate) const KIND: &str = "surface";
 pub(crate) const OWNER: &str = attn_client::MODULE_SURFACES;
@@ -85,13 +85,6 @@ pub(crate) fn tile_body(
     params: &str,
     t: &attn_ui::Tokens,
 ) -> El {
-    if !module::enabled(&state.facts) {
-        return missing(
-            leaf,
-            format!("Surfaces show while {} is on", module::ENABLED),
-            t,
-        );
-    }
     let Some((id, _, host)) = parse_params(params) else {
         return missing(leaf, "This surface tile names no surface".to_owned(), t);
     };
@@ -111,13 +104,6 @@ pub(crate) fn tile_body(
 }
 
 pub(crate) fn panel_body(state: &State, place: &TileKey, id: &str, t: &attn_ui::Tokens) -> El {
-    if !module::enabled(&state.facts) {
-        return missing(
-            &place.tile,
-            format!("Surfaces show while {} is on", module::ENABLED),
-            t,
-        );
-    }
     let host = host_of(&state.facts, id);
     let pictures = state.pictures.of(host.as_deref());
     state
@@ -127,9 +113,6 @@ pub(crate) fn panel_body(state: &State, place: &TileKey, id: &str, t: &attn_ui::
 
 pub(crate) fn tile_images_key(state: &State) -> u64 {
     use std::hash::{Hash, Hasher};
-    if !module::enabled(&state.facts) {
-        return 0;
-    }
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     for (key, params) in tiles(&state.facts) {
         let host = parse_params(params).and_then(|(id, _, host)| {
@@ -148,9 +131,6 @@ pub(crate) fn tile_images_key(state: &State) -> u64 {
 }
 
 pub(crate) fn tile_images(state: &State) -> Vec<(String, Option<String>, String)> {
-    if !module::enabled(&state.facts) {
-        return Vec::new();
-    }
     let mut out = Vec::new();
     for (key, params) in tiles(&state.facts) {
         let host = parse_params(params).and_then(|(id, _, host)| {
@@ -184,16 +164,14 @@ fn missing(leaf: &str, why: String, t: &attn_ui::Tokens) -> El {
 }
 
 pub(crate) fn tiles(facts: &Facts) -> impl Iterator<Item = (TileKey, &str)> + '_ {
-    let on = module::enabled(facts);
     let selected = &facts.profiles.selected;
     facts
         .desktops
         .iter()
         .filter(move |d| {
-            on && (selected.is_empty()
-                || d.profile_id.is_empty()
-                || d.profile_id.as_str() == *selected)
+            selected.is_empty() || d.profile_id.is_empty() || d.profile_id.as_str() == *selected
         })
+        .filter(|d| d.has_tile_of(KIND))
         .flat_map(|d| d.leaves().into_iter().map(move |leaf| (d, leaf)))
         .filter_map(|(d, leaf)| {
             let (kind, params) = leaf.tile()?;
@@ -210,7 +188,7 @@ pub(crate) fn tiles(facts: &Facts) -> impl Iterator<Item = (TileKey, &str)> + '_
 }
 
 pub(crate) fn held(state: &State) -> Option<String> {
-    if !state.window.tiles_in_front() || !module::enabled(&state.facts) {
+    if !state.window.tiles_in_front() {
         return None;
     }
     let holder = state.window.keyboard.as_ref()?;
@@ -292,13 +270,6 @@ pub(crate) fn act(
 }
 
 pub(crate) fn open_beside(state: &mut State, anchor: Option<&TileKey>, id: String, tx: &mut Tx) {
-    if !module::enabled(&state.facts) {
-        state.window.notify(
-            "Surfaces need Modules: turn it on in Settings → Experimental".to_owned(),
-            tx,
-        );
-        return;
-    }
     let desktop = anchor
         .map(|t| t.desktop.clone())
         .or_else(|| state.facts.current_desktop().map(|d| d.id.clone()));

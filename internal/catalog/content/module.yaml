@@ -4,7 +4,6 @@ groups:
     usage: "<command>"
     summary: "install, update, reload, fork, open, undo, and restore a profile's modules"
     map:
-      setting: modules_enabled
       rows:
         - {need: "Build, install, or change a module (sidebar, title bar, tile)", tools: [module_guide], cli_extra: [module install, module update, module reload, module fork, module show]}
     doc: |

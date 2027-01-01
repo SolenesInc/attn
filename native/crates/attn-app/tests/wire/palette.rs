@@ -314,10 +314,14 @@ fn an_agent_picked_in_a_palette_opened_from_a_focused_button_takes_the_keys() {
     work.profile_id = ProfileID::new("work");
     work.panes[0].runtime_id = attn_protocol::TerminalID::new("rt-api");
     work.active_pane_id = "p0".into();
-    let mut world = World::start(daemon(
-        initial(vec![work], vec![session("api"), session("web")]),
-        vec![],
-    ));
+    let state = initial(vec![work.clone()], vec![session("api"), session("web")]);
+    let scripted = daemon(super::queue::from_home(state), vec![]);
+    super::queue::answer_shows(
+        &scripted,
+        profile("work", "Work", "d1"),
+        vec![super::queue::home_desktop(), work],
+    );
+    let mut world = World::start(scripted);
     world.gesture(|app| app.runtime.set_full_keyboard_access(true));
     for _ in 0..20 {
         if world.screen().focused().and_then(|n| n.key).as_deref() == Some("titlebar.commands") {
@@ -363,12 +367,12 @@ fn a_dialog_opened_from_the_palette_or_its_keys_returns_focus_to_the_control_foc
         world.gesture(|app| app.runtime.set_full_keyboard_access(true));
         let focused = |world: &World| world.screen().focused().and_then(|n| n.key);
         for _ in 0..30 {
-            if focused(&world).as_deref() == Some("home.settings") {
+            if focused(&world).as_deref() == Some("titlebar.commands") {
                 break;
             }
             press(&mut world, Key::Tab);
         }
-        assert_eq!(focused(&world).as_deref(), Some("home.settings"));
+        assert_eq!(focused(&world).as_deref(), Some("titlebar.commands"));
         press(&mut world, Key::Tab);
         let after_it = focused(&world);
         world.gesture(|app| {
@@ -380,7 +384,7 @@ fn a_dialog_opened_from_the_palette_or_its_keys_returns_focus_to_the_control_foc
                 },
             })
         });
-        assert_eq!(focused(&world).as_deref(), Some("home.settings"));
+        assert_eq!(focused(&world).as_deref(), Some("titlebar.commands"));
 
         open(&mut world);
         assert!(
@@ -389,11 +393,17 @@ fn a_dialog_opened_from_the_palette_or_its_keys_returns_focus_to_the_control_foc
         );
         let inside = focused(&world);
         assert!(
-            inside.as_deref().is_some_and(|k| !k.starts_with("home.")),
+            inside
+                .as_deref()
+                .is_some_and(|k| !k.starts_with("titlebar.")),
             "{route} focuses its dialog, not {inside:?}"
         );
         press(&mut world, Key::Escape);
-        assert_eq!(focused(&world).as_deref(), Some("home.settings"), "{route}");
+        assert_eq!(
+            focused(&world).as_deref(),
+            Some("titlebar.commands"),
+            "{route}"
+        );
         press(&mut world, Key::Tab);
         assert_eq!(
             focused(&world),
@@ -499,7 +509,7 @@ fn the_palette_turns_to_commands_on_a_leading_angle_and_its_keys_turn_or_close_i
 
     world.gesture(|app| app.type_text(">home"));
     assert_eq!(palette_named(&world).as_deref(), Some("Commands"));
-    assert_eq!(titles(&world), ["Home", "Turn on Modules"]);
+    assert_eq!(titles(&world), ["Home", "Tile look: islands"]);
     assert!(text_of(&world, "palette.count").is_some_and(|c| c.starts_with("2 of ")));
 
     press_action(&mut world, Action::UiActionMenu);
@@ -1038,7 +1048,10 @@ fn the_palette_caps_the_context_window_of_a_claude_agent_and_shows_the_daemons_r
 
 #[test]
 fn rename_from_the_palette_prefills_the_name_and_shows_the_daemons_refusal_until_a_name_is_taken() {
-    let world_daemon = daemon(one_agent(&[]), vec![]);
+    let at_home = super::queue::from_home(one_agent(&[]));
+    let desktops = at_home.desktops.clone().unwrap();
+    let world_daemon = daemon(at_home, vec![]);
+    super::queue::answer_desktop_switches(&world_daemon, profile("work", "Work", "d1"), desktops);
     let refusal = "name is 49 characters, over the 48-character limit";
     world_daemon.on("rename_session", move |r| {
         let label = r["label"].as_str().unwrap();
@@ -1056,7 +1069,7 @@ fn rename_from_the_palette_prefills_the_name_and_shows_the_daemons_refusal_until
     assert!(titles(&world).is_empty());
     press(&mut world, Key::Escape);
 
-    world.open_desktop();
+    world.gesture(|app| app.click(Target::key("sidebar.desktop.d1")));
     run_command(&mut world, "rename");
     press(&mut world, Key::Escape);
     assert!(world.screen().find(Target::key("session.rename")).is_none());

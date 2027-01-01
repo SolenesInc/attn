@@ -315,9 +315,7 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
             .shortcut(desktop.shortcut_slot.and_then(Action::desktop_select)),
         );
     }
-    if let Some((current, leaf)) = state.window.acting(facts)
-        && state.window.view == crate::shell::View::Desktop
-    {
+    if let Some((current, leaf)) = state.window.acting(facts) {
         commands.push(
             Command::new(
                 "move-to-desktop",
@@ -655,44 +653,42 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
         let active = crate::module::offered::acted(state, &offer.module).is_some_and(|a| a.active);
         commands.push(if active { command.pin() } else { command });
     }
-    if crate::module::enabled(facts) {
-        for (module, source) in &*facts.modules {
-            let Some(origin) = source.origin.as_ref() else {
-                continue;
-            };
-            let command = match origin.kind.as_str() {
-                "folder" => Command::new(
-                    &format!("module-reload-{module}"),
-                    &format!("Reload {}", source.title),
-                    &[
-                        "module",
-                        "reload",
-                        "refresh",
-                        "folder",
-                        module,
-                        &source.title,
-                    ],
-                    Action::ReloadModule {
-                        module: module.clone(),
-                    },
-                ),
-                "git" => Command::new(
-                    &format!("module-update-{module}"),
-                    &format!("Update {}", source.title),
-                    &["module", "update", "refresh", "git", module, &source.title],
-                    Action::UpdateModule {
-                        module: module.clone(),
-                    },
-                ),
-                _ => continue,
-            };
-            let command = match crate::module::refresh::description(facts, origin) {
-                Some(described) => command.describe(&described),
-                None => command,
-            };
-            let active = crate::module::offered::acted(state, module).is_some_and(|a| a.active);
-            commands.push(if active { command.pin() } else { command });
-        }
+    for (module, source) in &*facts.modules {
+        let Some(origin) = source.origin.as_ref() else {
+            continue;
+        };
+        let command = match origin.kind.as_str() {
+            "folder" => Command::new(
+                &format!("module-reload-{module}"),
+                &format!("Reload {}", source.title),
+                &[
+                    "module",
+                    "reload",
+                    "refresh",
+                    "folder",
+                    module,
+                    &source.title,
+                ],
+                Action::ReloadModule {
+                    module: module.clone(),
+                },
+            ),
+            "git" => Command::new(
+                &format!("module-update-{module}"),
+                &format!("Update {}", source.title),
+                &["module", "update", "refresh", "git", module, &source.title],
+                Action::UpdateModule {
+                    module: module.clone(),
+                },
+            ),
+            _ => continue,
+        };
+        let command = match crate::module::refresh::description(facts, origin) {
+            Some(described) => command.describe(&described),
+            None => command,
+        };
+        let active = crate::module::offered::acted(state, module).is_some_and(|a| a.active);
+        commands.push(if active { command.pin() } else { command });
     }
     commands.push(
         Command::new(
@@ -821,7 +817,6 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
     let width = ["shelf", "narrowest", "width", "tiles"];
     let along = ["shelf", "row", "move", "reorder"];
     if let Some((desktop, leaf)) = state.window.acting(facts)
-        && state.window.view == crate::shell::View::Desktop
         && state.window.tile.is_none()
         && crate::desktop::shown_alone(state).is_none()
     {
@@ -1096,28 +1091,26 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
             format!("Use {name} to mark the selected tile")
         })
     }));
-    if crate::home::desktop_enabled(&facts.settings) {
-        let tile_look = TileLook::chosen();
-        commands.extend(TileLook::ALL.map(|look| {
-            let name = look.name();
-            Command::new(
-                &format!("tile-look-{name}"),
-                &format!("Tile look: {name}"),
-                &[
-                    "tile", "look", "islands", "flush", "rounded", "gaps", "backdrop", "style",
-                    "desktop",
-                ],
-                Action::SetTileLook { look },
-            )
-            .describe(match (look == tile_look, look) {
-                (true, _) => "Current tile look",
-                (false, TileLook::Islands) => {
-                    "Round the tiles of every desktop but Home and set them apart"
-                }
-                (false, TileLook::Flush) => "Set the tiles of every desktop but Home edge to edge",
-            })
-        }));
-    }
+    let tile_look = TileLook::chosen();
+    commands.extend(TileLook::ALL.map(|look| {
+        let name = look.name();
+        Command::new(
+            &format!("tile-look-{name}"),
+            &format!("Tile look: {name}"),
+            &[
+                "tile", "look", "islands", "flush", "rounded", "gaps", "backdrop", "style",
+                "desktop",
+            ],
+            Action::SetTileLook { look },
+        )
+        .describe(match (look == tile_look, look) {
+            (true, _) => "Current tile look",
+            (false, TileLook::Islands) => {
+                "Round the tiles of every desktop but Home and set them apart"
+            }
+            (false, TileLook::Flush) => "Set the tiles of every desktop but Home edge to edge",
+        })
+    }));
     for feature in FEATURES {
         let on = setting::on(settings, feature.key);
         let keywords: Vec<&str> = ["experimental", "feature"]

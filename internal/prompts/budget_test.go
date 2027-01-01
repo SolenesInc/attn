@@ -88,6 +88,6 @@ func TestLaunchPromptFitsContextBudgetAndScopesTerminalGuidance(t *testing.T) {
 		t.Errorf("chat CLI-mode session/launch without its shell hints is %d chars, over tripwire %d; cut launch text or update the measured receipt", n, maxLaunchCLIChars)
 	}
 	if !strings.Contains(chatCLIHints, "`attn chat place`") {
-		t.Errorf("chat CLI shell hints with modules_enabled on omit attn chat place:\n%s", chatCLIHints)
+		t.Errorf("chat CLI shell hints omit attn chat place:\n%s", chatCLIHints)
 	}
 }

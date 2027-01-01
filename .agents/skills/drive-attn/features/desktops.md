@@ -12,7 +12,7 @@ A desktop is an arrangement of tiles, like a macOS Space, and several desktops k
   - **Settings → Appearance:** set the narrowest tile width, toggle the overview on held walk keys, and pick the tile look.
   - **Launch desktop:** pick a launch desktop from the "Desktop" select in a crew member's launch options or in the automation form.
 - **Agents:** agents move terminals with `attn terminal move`, pass `--desktop` to the other `attn terminal` verbs ([terminals.md](terminals.md)) and to `attn delegate` ([delegation.md](delegation.md)), and pass `--launch-desktop` to `attn crew set`, `attn automation set`, and `attn automation apply`. `attn callout` points at a desktop ([callouts.md](callouts.md)), and `attn skill --reference terminal` teaches moves.
-  - `tile-commands`: while `modules_enabled` is on, `attn tile` lists, calls, and takes pictures of any tile in the profile, including chats. `attn tile` closes any tile except a chat, which `attn agent close` ends instead. While `modules_enabled` is off, agents receive no tool and no hint that names tiles.
+  - `tile-commands`: `attn tile` lists, calls, and takes pictures of any tile in the profile, including chats. `attn tile` closes any tile except a chat, which `attn agent close` ends instead.
 - **Triggers:** starting a crew member or running an automation opens its launch desktop. attn removes certain empty desktops automatically (see Removal, below).
 
 ## Differs
@@ -22,7 +22,7 @@ A desktop is an arrangement of tiles, like a macOS Space, and several desktops k
 - **Profiles:** each profile has its own desktops and current desktop. Referring to a desktop by digit, name, or id reaches only the caller's profile.
 - **Outposts:** an outpost's terminal has a tile on a desktop at the home. While the outpost is offline, the tile stays and typing is not sent. Agents on an outpost can use `attn tile` too.
 - **Linux:** GNOME on Ubuntu 24.04 intercepts the carry and send keys, so rebind them there or use the palette instead.
-- **Settings:** when `modules_enabled` is on, a desktop can use the islands look, which dims the other tiles, brightens the active tile's outline, and has no spotlight or rail ([home.md](home.md)). A module's screen can replace the shelf ([modules.md](modules.md)).
+- **Settings:** a desktop can use the islands look, which dims the other tiles, brightens the active tile's outline, and has no spotlight or rail ([home.md](home.md)). A module's screen can replace the shelf ([modules.md](modules.md)).
 - **Copied IDs (`copy-id`):** the ID in an agent's own header only copies, whatever key is held, and its menu offers only "Copy ID", because the agent is already open. A seed's page still offers "Open seed". The sidebar never copies an ID: there, a press on an ID is a press on the row. A garden card still drags by its ID.
 - **Accessibility:** the overview is a list box that keeps keyboard focus and names the highlighted tile as its active descendant. When held keys open the overview, focus stays in the tile.
 - **Removal:** attn removes a desktop after it has been empty and not current for 30 seconds, if it is one of two kinds: an unnamed desktop that starts nobody's sessions, or a launch desktop that attn created for one crew member or automation and that nobody has renamed or picked as a launch desktop. For the second kind, the next run creates the desktop again. Every other desktop stays.

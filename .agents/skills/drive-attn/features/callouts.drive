@@ -74,7 +74,7 @@ drive "attn callout anchors reports which anchors are on screen for the current 
   becomes true visible desktops
   becomes false visible queue
   becomes false visible settings-button
-  press sidebar.home
+  key session.goToDashboard
   becomes true visible settings-button
   setting queue_mode_enabled true
   shows sidebar.queue
@@ -145,13 +145,12 @@ drive "A text field keeps keyboard focus until the user clicks the card"
   hides garden.search.field
 
 drive "A callout card takes keyboard focus when nothing else holds it"
-  press sidebar.home
-  state window '.view == "Home"'
+  pick "New desktop" new-desktop
+  state window '.keyboard == null'
   point garden "Work you and your agents track"
   named callout.next "↵ Done"
   key enter
   hides callout
-  state window '.view == "Home"'
 
 drive "When the last step points at an agent, Go there switches to that agent on its desktop"
   go "$A"

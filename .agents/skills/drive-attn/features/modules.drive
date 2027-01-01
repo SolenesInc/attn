@@ -2,7 +2,6 @@ app
 widen() { _bridge set_window_bounds '{"logicalBounds": {"x": 0, "y": 0, "width": 1600, "height": 1000}}' || _fail "the window keeps its size" "$OUT"; }
 opened() { widen; }
 widen
-setting modules_enabled true
 setting queue_mode_enabled false
 W=$(folder)
 mkdir "$W/lab"
@@ -225,17 +224,9 @@ form() {
 }
 _order() { bridge tree | jq -r '[.. | objects | .key? // empty | capture("queue-turn\\.(?<id>[^.]+)\\.identity$").id] | join(" ")'; }
 
-drive "attn's own sidebar returns when modules are off or in desktop flow, and module commands name the setting that is off"
+drive "attn's own sidebar returns in desktop flow"
   setting queue_mode_enabled true
   setting sidebar.screen sessions/sessions
-  shows module.sidebar
-  setting modules_enabled false
-  hides module.sidebar
-  shows sidebar
-  attn module ls
-  exits 1
-  prints "(modules_enabled)"
-  attn settings set modules_enabled true
   shows module.sidebar
   setting queue_mode_enabled false
   hides module.sidebar
@@ -1050,7 +1041,7 @@ drive "An agent takes a picture of a screen that is scrolled out of view and pre
   attn module run drive-lab count
   prints '"rows": 2'
   press "$LAB:home"
-  state window '.view == "Desktop" and (.current_desktop | endswith("/home"))'
+  state window '.view == "Home"'
 
 drive "An agent's form opens beside its session, and what the user sends arrives as the user's message"
   form
@@ -1145,15 +1136,11 @@ drive "A script that streams a surface receives each press, updates the surface,
   exec 7>&-
   wait
 
-drive "Outside a session, attn surface open prints the surface as text, and while modules are off a session cannot open one"
-  setting modules_enabled false
+drive "Outside a session, attn surface open prints the surface as text"
   attn surface open "$W/form.json"
   exits 0
   prints "2. ( ) production"
   prints "(Send it)"
-  attn surface open "$W/form.json" --session "$C"
-  exits 1
-  prints modules_enabled
 
 drive "The example file browser and table viewer open a table by its name, follow the file, and tell an agent what is selected"
   to_c

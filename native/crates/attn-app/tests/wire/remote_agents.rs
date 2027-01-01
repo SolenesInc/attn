@@ -154,36 +154,6 @@ fn search_agents(world: &mut World, query: &str) {
 }
 
 #[test]
-fn home_keeps_an_unreachable_turn_in_its_band_and_counts_only_reachable_turns() {
-    let mut world = start(reachable());
-    assert!(!offline(&world, "home.session.remote"));
-
-    outposts(&mut world, vec![lost()]);
-    assert!(offline(&world, "home.session.remote"));
-    assert_eq!(
-        name(&world, "home.group.turns.apart").as_deref(),
-        Some("1 unreachable")
-    );
-    assert_eq!(name(&world, "home.group.turns.count").as_deref(), Some("1"));
-
-    changes(
-        &mut world,
-        Session {
-            turn_owed: Some(false),
-            ..turn("local", 10)
-        },
-    );
-    assert!(!has(&world, "home.all-settled"), "a turn is still owed");
-    assert!(offline(&world, "home.session.remote"));
-    assert_eq!(name(&world, "home.group.turns.count").as_deref(), Some("0"));
-
-    outposts(&mut world, vec![reachable()]);
-    assert!(!offline(&world, "home.session.remote"));
-    assert!(!has(&world, "home.group.turns.apart"));
-    assert_eq!(name(&world, "home.group.turns.count").as_deref(), Some("1"));
-}
-
-#[test]
 fn the_palette_drops_snooze_choices_and_turn_keys_for_an_offline_agent_until_it_is_back() {
     let dialog = |world: &World, name: &str| {
         world

@@ -2,7 +2,7 @@ use attn_app::Action;
 use attn_testkit::{Daemon, Target, World};
 use serde_json::{Value, json};
 
-use super::queue::{changes, daemon_shows, one_desktop, queue, turn};
+use super::queue::{changes, daemon_shows, one_desktop, queue, turn, with_home_switching};
 use super::sidebar::{chord, session};
 
 fn launch(analytics: &str) -> World {
@@ -11,7 +11,7 @@ fn launch(analytics: &str) -> World {
         .settings
         .get_or_insert_default()
         .insert("analytics.enabled".into(), analytics.into());
-    World::start(Daemon::scripted().state(state))
+    World::start(with_home_switching(Daemon::scripted(), state))
 }
 
 fn use_the_app(world: &mut World) {

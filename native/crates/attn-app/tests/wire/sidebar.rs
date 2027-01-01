@@ -2,9 +2,9 @@ use std::collections::BTreeMap;
 
 use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{
-    Desktop, DesktopPane, InitialStateMessage, Profile, ProfileID, Session,
-    SessionRegisteredMessage, SessionStateChangedMessage, SessionUnregisteredMessage,
-    SessionsUpdatedMessage,
+    Desktop, DesktopPane, InitialStateMessage, Profile, ProfileArrangementChangedMessage,
+    ProfileID, Session, SessionRegisteredMessage, SessionStateChangedMessage,
+    SessionUnregisteredMessage, SessionsUpdatedMessage,
 };
 use attn_testkit::{Daemon, Target, World, key_event};
 use rune::KeyEvent;
@@ -435,15 +435,19 @@ fn dock_chips(world: &World) -> Vec<String> {
 
 #[test]
 fn the_sidebar_goes_to_the_desktop_overview_and_docks_the_chosen_shortcuts() {
-    let mut world = World::start(Daemon::scripted().state(state(
-        vec![session("s1", "idle")],
-        vec![desktop("d1", "a", "One", vec![pane("d1", "p1", "s1")])],
-    )));
+    let home = Desktop {
+        id: "work/home".into(),
+        profile_id: ProfileID::new("work"),
+        kind: attn_protocol::DesktopKind::Home,
+        order_key: "0".into(),
+        revision: 1,
+        ..Desktop::default()
+    };
+    let d1 = desktop("d1", "a", "One", vec![pane("d1", "p1", "s1")]);
+    let mut initial = state(vec![session("s1", "idle")], vec![home.clone(), d1.clone()]);
+    initial.profiles.as_mut().unwrap()[0].current_desktop_id = "work/home".into();
+    let mut world = World::start(Daemon::scripted().state(initial));
     let screen = world.screen();
-    assert_eq!(
-        screen.get(Target::key("sidebar.home")).description,
-        Some(keys_of(Action::SessionGoToDashboard))
-    );
     let overview = screen.get(Target::key("sidebar.overview"));
     assert_eq!(overview.name.as_deref(), Some("Desktop overview"));
     assert_eq!(overview.description, Some(keys_of(Action::DesktopOverview)));
@@ -453,7 +457,18 @@ fn the_sidebar_goes_to_the_desktop_overview_and_docks_the_chosen_shortcuts() {
         [format!("{} sidebar", keys_of(Action::SessionToggleSidebar))],
         "a chip for an agent's keys waits for an agent on screen"
     );
-    world.gesture(|app| app.key(chord(Action::DesktopSelect1)));
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: ProfileID::new("work"),
+            name: "Work".into(),
+            current_desktop_id: "d1".into(),
+            revision: 2,
+            ..Profile::default()
+        },
+        desktops: vec![home, d1],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
     let docked = [
         format!("{} split v", keys_of(Action::TerminalSplitVertical)),
         format!("{} split h", keys_of(Action::TerminalSplitHorizontal)),

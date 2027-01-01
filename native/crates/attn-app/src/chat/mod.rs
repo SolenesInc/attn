@@ -72,7 +72,6 @@ pub(crate) struct Tiles {
     dragged_over: Option<String>,
     cards_drawn: RefCell<BTreeMap<attn_client::TileKey, Option<El>>>,
     rules: rules::Rules,
-    covered: bool,
     reading: Option<String>,
     pressing: Option<String>,
     sought: Option<question::Sought>,
@@ -760,22 +759,7 @@ fn bot_of<'a>(facts: &'a attn_client::Facts, session: &str) -> Option<&'a attn_p
     crate::sidebar::bots::bot_for_session(facts, session)
 }
 
-fn covered_by_home(state: &State) -> bool {
-    state.window.tile.is_none()
-        && (state.window.view == crate::shell::View::Home
-            || (state.window.desk.chats.covered && crate::desktop::goes_to_another(state)))
-}
-
-pub(crate) fn follow_cover(state: &mut State, tx: &mut Tx) -> bool {
-    let changed = state.window.desk.chats.covered != covered_by_home(state);
-    if changed {
-        follow(state, tx);
-    }
-    changed
-}
-
 pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
-    let covered = covered_by_home(state);
     let shown: Vec<String> = crate::desktop::terminal_panes(&state.facts, &state.window)
         .into_iter()
         .filter(|pane| {
@@ -785,7 +769,6 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
         .map(|pane| pane.session_id.clone())
         .collect();
     let chats = &mut state.window.desk.chats;
-    chats.covered = covered;
     let gone: Vec<String> = chats
         .tiles
         .keys()
@@ -859,14 +842,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
             .get(&session)
             .is_some_and(|chat| *chat.live() == Live::Closed);
         let existed = chats.tiles.contains_key(&session);
-        if covered && !existed {
-            continue;
-        }
-        if covered {
-            if !closed {
-                state.daemon.close_chat(&session);
-            }
-        } else if !existed || closed {
+        if !existed || closed {
             state.daemon.open_chat(&session);
             chats.revision += 1;
         }
@@ -1436,9 +1412,6 @@ pub(crate) fn held(state: &State) -> Option<(String, String)> {
 }
 
 pub(crate) fn active_chat_session(state: &State) -> Option<String> {
-    if state.window.view != crate::shell::View::Desktop && state.window.acting_for().is_none() {
-        return None;
-    }
     let (desktop, leaf) = state.window.acting(&state.facts)?;
     let pane = desktop.panes.iter().find(|p| p.pane_id == leaf)?;
     pane.is_chat().then(|| pane.session_id.clone())

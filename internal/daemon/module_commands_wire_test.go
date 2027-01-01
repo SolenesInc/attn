@@ -130,7 +130,6 @@ func TestACommandThatComesWhileAChangedProgramStartsAgainIsAnsweredByItsNewProce
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "modules_enabled", "true")
 	ctl, folder := w.Path("desk-control"), w.Path("desk")
 	if err := os.MkdirAll(ctl, 0o755); err != nil {
 		t.Fatal(err)
@@ -199,7 +198,6 @@ func TestARunIDIsRefusedForAnotherCommandWhileItsRunIsHeldAndAfterItEnds(t *test
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "modules_enabled", "true")
 	calls, profile := newHeldModule(t, w, app, cli, "holder")
 	otherCalls, _ := newHeldModule(t, w, app, cli, "bystander")
 

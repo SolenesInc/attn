@@ -256,7 +256,6 @@ fn the_rows_slide_to_make_room_for_the_name_card_and_back() {
 fn a_change_of_profile_closes_the_modules_name_card_for_good() {
     let mut settings = bots().settings.unwrap_or_default();
     settings.extend([
-        ("modules_enabled".into(), "true".into()),
         ("queue_mode_enabled".into(), "true".into()),
         ("sidebar.screen".into(), MODULE_SCREEN.into()),
     ]);

@@ -1,7 +1,6 @@
 package main_test
 
 import (
-	"slices"
 	"strings"
 	"testing"
 
@@ -9,17 +8,6 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
-
-func desktopsIncludeHome(desktops []protocol.Desktop) bool {
-	return slices.ContainsFunc(desktops, func(d protocol.Desktop) bool {
-		return d.Kind == protocol.DesktopKindHome
-	})
-}
-
-func showHomeDesktop(t *testing.T, s *testworld.Stack) {
-	t.Helper()
-	requireStdout(t, s.Attn("settings", "set", "modules_enabled", "true"), "true")
-}
 
 func assertResetHomeDesktop(t *testing.T, app *testworld.Peer, profileID, requestID string) {
 	t.Helper()
@@ -48,15 +36,7 @@ func TestLeavingAnOutpostRoutesSocketCommandsLocally(t *testing.T) {
 			} else {
 				outpost.Start()
 				home.Start()
-				showHomeDesktop(t, outpost)
-				remote := outpost.App()
 				pair.Connect()
-				copied := remote.EventCount()
-				showHomeDesktop(t, home)
-				testworld.AwaitSince(remote, copied, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
-					return m.Settings["modules_enabled"] == "true"
-				})
-				remote.Close()
 			}
 			requireStdout(t, home.Attn("seed", "plant", "Home garden before leave", "-m", "Written at the home"))
 			requireStdout(t, outpost.Attn("seed", "ls"), "Home garden before leave")
@@ -70,7 +50,6 @@ func TestLeavingAnOutpostRoutesSocketCommandsLocally(t *testing.T) {
 			var ready func()
 			var outpostApp *testworld.Peer
 			var outpostProfileID string
-			var outpostMark int
 			if duringStartup {
 				outpost.Stop()
 				loaded = outpost.PauseAt(pausepoint.DaemonEnrollmentLoaded)
@@ -79,20 +58,13 @@ func TestLeavingAnOutpostRoutesSocketCommandsLocally(t *testing.T) {
 				outpost.Stop()
 				outpost.Start()
 				outpostApp = outpost.App()
-				if desktopsIncludeHome(outpostApp.Initial.Desktops) {
-					t.Fatalf("outpost listed Home desktop before leaving enrollment: %+v", outpostApp.Initial.Desktops)
-				}
 				outpostProfileID = string(protocol.Deref(outpostApp.Initial.SelectedProfileID))
-				outpostMark = outpostApp.EventCount()
 			}
 			requireStdout(t, outpost.Attn("enrollment", "leave"), "no longer enrolled")
 			if duringStartup {
 				loaded.Release()
 				ready()
 			} else {
-				testworld.AwaitSince(outpostApp, outpostMark, protocol.EventProfileArrangementChanged, func(m protocol.ProfileArrangementChangedMessage) bool {
-					return string(m.Profile.ID) == outpostProfileID && desktopsIncludeHome(m.Desktops)
-				})
 				assertResetHomeDesktop(t, outpostApp, outpostProfileID, "reset-home-after-outpost-leave")
 			}
 			requireStdout(t, outpost.Attn("seed", "plant", "Local garden after leave", "-m", "Written on the former outpost"))

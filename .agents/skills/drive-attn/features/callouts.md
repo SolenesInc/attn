@@ -28,7 +28,7 @@ Callouts let an agent point at a part of the app window with short text, like a 
 
 - While a dialog such as Settings, the palette, or What's new is open, attn refuses every callout with `on screen now: none`. The refusal also lists `agent` or `desktop` as not on screen when the callout uses them, even though those anchors work once the dialog is closed.
 - `--session` takes a session id, not a session name.
-- A callout card on `commands` covers the top of the sidebar, so pressing `sidebar.home` lands on the card instead.
+- A callout card on `commands` covers the top of the sidebar, so pressing a row there, such as `sidebar.overview`, lands on the card instead.
 - `callout.ring` does not appear in `bridge tree`, so compare the box of `callout` with the box of the anchored part, or take a screenshot instead.
 - Known fault: attn never treats `crew` as on screen, even though the sidebar shows the crew, so attn always refuses a callout that names `crew`.
 - Known fault: in attention queue flow and on the rail, a step pointing at a desktop says that the desktop isn't on screen even though the desktop's chip is showing. "Go there" still works.

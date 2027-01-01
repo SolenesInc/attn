@@ -501,7 +501,6 @@ fn a_bots_worker_plays_no_sound() {
             "desktop_audio_channels",
             r#"{"delegate_done":{"when":"always"}}"#,
         ),
-        ("modules_enabled", "true"),
         ("chat_agents_enabled", "true"),
         ("bots_enabled", "true"),
     ]);

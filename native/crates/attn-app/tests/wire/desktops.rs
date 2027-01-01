@@ -3299,12 +3299,6 @@ fn focused_view_exits_arrange_guards_layout_actions_and_gates_palette_commands()
         "non-accordion stack offers dynamic Fold title"
     );
 
-    press(&mut world, Action::SessionGoToDashboard);
-    let home_palette = palette_titles(&mut world, "arrange");
-    assert!(
-        !home_palette.iter().any(|t| t == "Arrange tiles"),
-        "desktop layout commands are hidden in palette on View::Home: {home_palette:?}"
-    );
     world.advance(Duration::from_secs(1));
     assert!(world.runtime_is_at_rest());
 }

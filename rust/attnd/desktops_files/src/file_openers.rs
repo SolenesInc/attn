@@ -132,7 +132,7 @@ fn file_on(host: &str, path: &str) -> FileAddress {
 #[methods]
 impl Daemon {
     async fn file_openers_of(&self, profile: &str) -> BTreeMap<String, FileOpeners> {
-        if profile.is_empty() || !self.on(&setting::MODULES_ENABLED) {
+        if profile.is_empty() {
             return BTreeMap::new();
         }
         let declared = self.module_screens_by_file_type(profile).await;
@@ -180,10 +180,8 @@ impl Daemon {
 
     /// Tells the apps which tiles open which files, after the screens of the modules changed.
     pub async fn send_file_openers(self: &Arc<Self>) {
-        if self.on(&setting::MODULES_ENABLED) {
-            let key = &setting::FILE_OPENERS_EFFECTIVE.key;
-            self.project_settings_updated(key).await;
-        }
+        let key = &setting::FILE_OPENERS_EFFECTIVE.key;
+        self.project_settings_updated(key).await;
     }
 
     async fn machine_display_label(&self, host: &str) -> String {

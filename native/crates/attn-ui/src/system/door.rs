@@ -308,12 +308,6 @@ pub(crate) fn rule_above(e: El, ink: rune::Color) -> El {
     e.border_sides([1.0, 0.0, 0.0, 0.0], ink).border_layout()
 }
 
-/// The brand's name as its mark draws it, apart from the type roles: 24/700 mono.
-pub(crate) const WORDMARK: TextStyle = TextStyle::new(24.0, 700.0).mono();
-
-/// What the brand is, under its wordmark: widely spaced capitals in the interface face.
-pub(crate) const TAGLINE: TextStyle = TextStyle::new(12.0, 400.0).tracking(0.9);
-
 /// A code the person matches by eye: 40/600 monospace, spaced 0.3em.
 pub(crate) const MATCH_CODE: TextStyle = TextStyle::new(40.0, 600.0).mono().tracking(12.0);
 

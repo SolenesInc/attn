@@ -766,7 +766,6 @@ drive "A seed or an agent that an ask names is a link, and a made-up id is not"
   hides attn-seed:s-zzzzzz
 
 drive "A surface beside the question takes the keyboard and gives it back by key, and sends its answer to the agent while the ask stays open"
-  setting modules_enabled true
   asker asks-form
   printf '%s' '{"title":"Release review","nodes":[{"id":"f","k":"form","p":{"submit":"Send"},"c":[{"id":"tag","k":"field","p":{"label":"Release tag"}}]}]}' > "$H/review.surface.json"
   attn surface open "$H/review.surface.json" --session "$A"

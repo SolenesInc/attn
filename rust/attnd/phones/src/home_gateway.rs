@@ -4,9 +4,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, OnceLock};
 
 use attn_foundation::protocol::{AGENT_SHELL, FRAME_PART};
-use attn_foundation::setting::{
-    BOARD_ENABLED, GARDEN_TENDER_RESUME, MODULES_ENABLED, PHONE_ACCESS_ENABLED,
-};
+use attn_foundation::setting::{BOARD_ENABLED, GARDEN_TENDER_RESUME, PHONE_ACCESS_ENABLED};
 use attn_foundation::who::Actor;
 use attn_garden::crew::Member;
 use attn_garden::garden;
@@ -945,8 +943,7 @@ impl Daemon {
             sessions,
             for_bots,
             crew_between_sessions: roster.between_sessions,
-            board: (api >= BOARD_API && self.on(&BOARD_ENABLED) && self.on(&MODULES_ENABLED))
-                .then_some(true),
+            board: (api >= BOARD_API && self.on(&BOARD_ENABLED)).then_some(true),
             queue_holds_asks: queue_holds_asks.then_some(true),
             ..HomeGatewaySessions::new()
         }

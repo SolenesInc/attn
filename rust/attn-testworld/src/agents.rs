@@ -100,6 +100,8 @@ pub struct ChatTurn {
     pub images: Vec<String>,
     /// What attn added to the system prompt of a Claude in a chat.
     pub instructions: String,
+    /// Whether the daemon asked the Claude to keep its system prompt, and nothing when it did not say.
+    pub snapshot: Option<bool>,
     /// The MCP servers given to a stand-in Claude chat on initialize.
     pub mcp_servers: Value,
     argv: Vec<String>,
@@ -263,6 +265,11 @@ impl Agents {
     }
 
     /// The instructions with which the next chat that starts or comes back is opened.
+    pub fn latest_codex_server(&self, known: Run) -> Run {
+        self.state
+            .change(|state| state.codex_servers.drain(..).next_back().unwrap_or(known))
+    }
+
     pub fn next_chat_instructions(&self) -> String {
         self.next_chat_open().0
     }
@@ -523,6 +530,20 @@ impl Run {
 
     pub fn conversation_id(&self) -> &str {
         &self.launch.conversation_id
+    }
+
+    /// The developer messages that a shared Codex would send the model with the conversation's next prompt.
+    pub fn developer_texts(&self, conversation: &str) -> Vec<String> {
+        let texts = self
+            .wire
+            .call("developer_texts", &json!({"threadId": conversation}));
+        serde_json::from_value(texts).unwrap()
+    }
+
+    /// Returns once the shared Codex has archived the conversation.
+    pub fn await_archived(&self, conversation: &str) {
+        self.wire
+            .call("await_archived", &json!({"threadId": conversation}));
     }
 
     /// The next prompt that the agent took.

@@ -381,16 +381,11 @@ drive "Each desktop has its own browser tile, a second open reuses that tile, an
   as_agent "$B" browser command get_title
   prints '"Other page"'
 
-drive "With modules on, --tile names the browser tile of another desktop"
+drive "--tile names the browser tile of another desktop"
   loads_pages
   second_desktop
   attn browser open "$SITE/other.html" --session "$B"
   exits 0
-  setting modules_enabled false
-  web snapshot --tile tile-browser
-  exits 1
-  prints "modules_enabled"
-  setting modules_enabled true
   opens "$SITE/page.html"
   NAME=$(./attn tile ls --json 2> /dev/null | jq -r --arg desktop "$SECOND" '.tiles[] | select(.kind == "browser" and .desktop_id == $desktop) | .tile')
   web wait --tile "$NAME" --using text --value "Other heading" --state visible
@@ -406,7 +401,6 @@ drive "With modules on, --tile names the browser tile of another desktop"
 drive "A browser tile moved to a desktop that already has a browser tile becomes a second tile that only --tile reaches"
   loads_pages
   second_desktop
-  setting modules_enabled true
   attn browser open "$SITE/other.html" --session "$B"
   exits 0
   opens "$SITE/page.html"

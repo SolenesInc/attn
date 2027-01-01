@@ -49,7 +49,6 @@ fn await_done(app: &App, action: &str) {
 }
 
 fn link(w: &World, app: &App, module_api: i64) {
-    app.set("modules_enabled", "true");
     app.send(&InstallPluginMessage {
         source: write_plugin(w, module_api),
         link: Some(true),

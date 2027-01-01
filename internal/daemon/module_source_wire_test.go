@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -22,7 +21,6 @@ func newModulesWorld(t *testing.T) (*world, *testworld.Peer, *client.Client) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "modules_enabled", "true")
 	return w, app, cli
 }
 
@@ -233,7 +231,6 @@ func TestAHomeWithoutTheScriptCheckerAppliesNothing(t *testing.T) {
 	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
-		setSetting(t, app, "modules_enabled", "true")
 		newModuleFolder(t, cli, "board")
 		code, message := refusedFolder(t, cli, "board")
 		if code != "no_checker" || !strings.Contains(message, "the running version stays") {
@@ -250,7 +247,7 @@ func TestModulesThatAreBuiltInPassTheCheckTheirFoldersGetWhenAPersonEditsThem(t 
 	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
-		for _, feature := range []string{"modules_enabled", "chat_agents_enabled", "bots_enabled"} {
+		for _, feature := range []string{"chat_agents_enabled", "bots_enabled"} {
 			setSetting(t, app, feature, "true")
 		}
 		listed := runModule[protocol.ModuleListResult](t, cli, "module ls", command.ModuleLsArgs{}).Modules
@@ -291,80 +288,11 @@ func requireModuleChecker(t *testing.T) {
 	t.Fatal("ATTN_MODULE_CHECK_BIN is unset: run module tests through scripts/test-go.sh, which provides attn-module-check")
 }
 
-func TestAModuleScreenOpensInATileAndTheSidebarOnlyWhileModulesAreOn(t *testing.T) {
-	inWorld(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		placeSessions(t, w, app, cli, "s1")
-		_, anchor := placedPane(t, w, "s1")
-		dock := func(params string) protocol.ProfileActionResultMessage {
-			return dockOnDesktop(app, currentDesktop(t, w), protocol.DesktopDockTileMessage{
-				AnchorID: protocol.Ptr(anchor), Edge: protocol.LayoutDockEdgeRight, TileID: "tile-sessions", TileKind: "module", TileParams: protocol.Ptr(params),
-			})
-		}
-		screen := `{"module":"sessions","screen":"sessions"}`
-		if refused := dock(screen); refused.Success || !strings.Contains(protocol.Deref(refused.Error), "modules_enabled") {
-			t.Fatalf("a module tile with modules off: %+v, want a refusal naming modules_enabled", refused)
-		}
-
-		setSetting(t, app, "modules_enabled", "true")
-		if refused := dock(`{"module":"sessions"}`); refused.Success || !strings.Contains(protocol.Deref(refused.Error), "<module>/<screen>") {
-			t.Fatalf("a module tile with no screen: %+v, want a refusal naming <module>/<screen>", refused)
-		}
-		if docked := dock(screen); !docked.Success {
-			t.Fatalf("docking the sessions screen: %s", protocol.Deref(docked.Error))
-		}
-		if got := desktopTree(t, currentDesktop(t, w)).tiles()["tile-sessions"]; got.TileKind != "module" || got.TileParams != screen {
-			t.Fatalf("the docked tile is %s %q, want module %q", got.TileKind, got.TileParams, screen)
-		}
-
-		other := createProfile(app, "Other")
-		otherApp := w.App()
-		selectProfile(otherApp, string(other.ID))
-		for _, key := range []string{"sidebar.screen", "shelf.screen"} {
-			if refused := trySetSetting(app, key, "sessions"); protocol.Deref(refused.Success) || !strings.Contains(protocol.Deref(refused.Error), "<module>/<screen>") {
-				t.Fatalf("%s = sessions: %+v, want a refusal naming <module>/<screen>", key, refused)
-			}
-			picked := func(peer *testworld.Peer, value string) string {
-				marks := map[*testworld.Peer]int{app: len(app.Log()), otherApp: len(otherApp.Log())}
-				setSetting(t, peer, key, value)
-				told := map[*testworld.Peer]string{}
-				for each, mark := range marks {
-					told[each] = testworld.AwaitSince(each, mark, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
-						return m.RequestID == nil && protocol.Deref(m.ChangedKey) == key
-					}).Settings[key].(string)
-				}
-				return told[peer]
-			}
-			if got := picked(app, "sessions/sessions"); got != "sessions/sessions" {
-				t.Fatalf("after setting %s the app sees %q, want sessions/sessions", key, got)
-			}
-			if got := picked(otherApp, "sessions/home"); got != "sessions/home" {
-				t.Fatalf("after setting %s in another profile its app sees %q, want sessions/home", key, got)
-			}
-			if got := picked(otherApp, ""); got != "" {
-				t.Fatalf("after clearing %s in the other profile its app sees %q, want attn's own back", key, got)
-			}
-			mark := len(app.Log())
-			setSetting(t, app, "queue_mode_enabled", "true")
-			kept := testworld.AwaitSince(app, mark, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
-				return protocol.Deref(m.ChangedKey) == "queue_mode_enabled"
-			}).Settings[key]
-			if kept != "sessions/sessions" {
-				t.Fatalf("the first profile sees %s = %v, want its pick kept", key, kept)
-			}
-			if got := picked(app, ""); got != "" {
-				t.Fatalf("after clearing %s the app sees %q, want attn's own back", key, got)
-			}
-		}
-	})
-}
-
 func TestAModuleTileKeepsItsSubjectAndRefusesAnotherOrAnOversizedOne(t *testing.T) {
 	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
 		_, anchor := placedPane(t, w, "s1")
-		setSetting(t, app, "modules_enabled", "true")
 		dock := func(tileID, params string) protocol.ProfileActionResultMessage {
 			return dockOnDesktop(app, currentDesktop(t, w), protocol.DesktopDockTileMessage{
 				AnchorID: protocol.Ptr(anchor), Edge: protocol.LayoutDockEdgeRight, TileID: tileID, TileKind: "module", TileParams: protocol.Ptr(params),
@@ -394,102 +322,5 @@ func TestAModuleTileKeepsItsSubjectAndRefusesAnotherOrAnOversizedOne(t *testing.
 		if refused := dock("tile-huge", oversized); refused.Success || !strings.Contains(protocol.Deref(refused.Error), "4096") {
 			t.Fatalf("docking a module tile with an oversized subject: %+v, want a refusal naming the 4096-byte limit", refused)
 		}
-	})
-}
-
-func TestTheAttnAndPullRequestsModulesAreBuiltIn(t *testing.T) {
-	inWorld(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		placeSessions(t, w, app, cli, "s1")
-		mark := len(app.Log())
-		setSetting(t, app, "modules_enabled", "true")
-		loaded := awaitEveryModule(app, mark)
-		about := loadedModule(t, loaded, "about", 0)
-		if !protocol.Deref(about.BuiltIn) || about.Title != "attn" || len(about.Screens) != 1 || about.Screens[0].Name != "attn" {
-			t.Fatalf("about source = %+v, want built_in title attn with screen attn", about)
-		}
-		prs := loadedModule(t, loaded, "pull-requests", 0)
-		if !protocol.Deref(prs.BuiltIn) || prs.Title != "Pull requests" || len(prs.Screens) != 1 || prs.Screens[0].Name != "pull-requests" {
-			t.Fatalf("pull-requests source = %+v, want built_in title Pull requests with screen pull-requests", prs)
-		}
-		if _, ok := listedModule(t, cli, "about"); !ok {
-			t.Fatal("about is not listed while modules_enabled is on")
-		}
-		if _, ok := listedModule(t, cli, "pull-requests"); !ok {
-			t.Fatal("pull-requests is not listed while modules_enabled is on")
-		}
-
-		if logo := openedFile(t, w.TrustedApp(), testworld.ModuleFile("about", "logo.png")); logo.MediaType != "image/png" {
-			t.Fatalf("about logo.png opens as %+v, want a PNG", logo)
-		}
-
-		setSetting(t, app, "whats_new.dismissed", "2026-12")
-		if got := w.App().Initial.Settings["whats_new.dismissed"]; got != "2026-12" {
-			t.Fatalf("whats_new.dismissed = %v, want 2026-12", got)
-		}
-	})
-}
-
-func TestHomeIsADesktopOfModuleScreensOnlyWhileModulesAreOn(t *testing.T) {
-	inWorld(t, func(t *testing.T, w *world) {
-		app, cli := w.App(), w.Client()
-		placeSessions(t, w, app, cli, "s1")
-		profileID := protocol.Deref(w.App().Initial.SelectedProfileID)
-		ownTiles := []string{"tile-module-about-attn", "tile-module-pull-requests-pull-requests", "tile-module-sessions-home"}
-		homeTiles := func() (protocol.Desktop, []string) {
-			desktops := w.App().Initial.Desktops
-			at := slices.IndexFunc(desktops, func(d protocol.Desktop) bool { return d.Kind == protocol.DesktopKindHome })
-			if at < 0 {
-				return protocol.Desktop{}, nil
-			}
-			var ids []string
-			for id, tile := range desktopTree(t, desktops[at]).tiles() {
-				if tile.TileKind != "module" {
-					t.Fatalf("Home tile %s = %+v, want a module's screen", id, tile)
-				}
-				ids = append(ids, id)
-			}
-			slices.Sort(ids)
-			return desktops[at], ids
-		}
-		requireHome := func(when string, want []string) protocol.Desktop {
-			t.Helper()
-			home, tiles := homeTiles()
-			if !slices.Equal(tiles, want) {
-				t.Fatalf("%s, Home shows %v, want %v", when, tiles, want)
-			}
-			return home
-		}
-
-		requireHome("with modules_enabled off", nil)
-		setSetting(t, app, "modules_enabled", "true")
-		home := requireHome("with modules_enabled on", ownTiles)
-
-		const sidebar = "tile-module-sessions-sessions"
-		docked := dockOnDesktop(app, home, protocol.DesktopDockTileMessage{
-			TileID: sidebar, TileKind: "module",
-			TileParams: protocol.Ptr(`{"module":"sessions","screen":"sessions"}`), Edge: protocol.LayoutDockEdgeRight,
-		})
-		if !docked.Success {
-			t.Fatalf("dock the Sessions module on Home: %s", protocol.Deref(docked.Error))
-		}
-		const resetReq = "reset-home"
-		reset := testworld.Request(app, protocol.DesktopResetHomeMessage{
-			Cmd: protocol.CmdDesktopResetHome, ProfileID: protocol.ProfileRef(profileID), RequestID: resetReq,
-		}, protocol.EventProfileActionResult, func(m protocol.ProfileActionResultMessage) bool { return m.RequestID == resetReq })
-		if !reset.Success {
-			t.Fatalf("reset Home: %s", protocol.Deref(reset.Error))
-		}
-		requireHome("after a reset", append(slices.Clone(ownTiles), sidebar))
-
-		setSetting(t, app, "modules_enabled", "false")
-		requireHome("with modules_enabled off again", nil)
-		moved := desktopTree(t, currentDesktop(t, w)).tiles()
-		if moved[sidebar].TileKind != "module" || len(moved) != 1 {
-			t.Fatalf("the current desktop's tiles are %+v once Home is hidden, want only the screen the person added", moved)
-		}
-
-		setSetting(t, app, "modules_enabled", "true")
-		requireHome("with modules_enabled on again", ownTiles)
 	})
 }

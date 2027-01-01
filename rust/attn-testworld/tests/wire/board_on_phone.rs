@@ -8,7 +8,6 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 const BOARD: &str = "board_enabled";
-const MODULES: &str = "modules_enabled";
 
 fn agent_draws(cli: &Client, path: &[&str], x: i64) {
     let item = json!({"type": "box", "x": x, "y": 0, "w": 10, "h": 10});
@@ -61,7 +60,6 @@ fn items(all: &[(&str, Option<i64>)]) -> BTreeMap<String, Option<i64>> {
 fn a_phone_gets_a_page_of_the_board_once_it_reads_it_and_an_older_phone_gets_all() {
     let mut w = World::with_cloud(&[]);
     let (app, cli) = (w.app(), w.client());
-    app.set(MODULES, "true");
     app.set(BOARD, "true");
     agent_draws(&cli, &["items", "p1", "a"], 1);
     agent_draws(&cli, &["items", "p2", "b"], 2);
@@ -100,7 +98,6 @@ fn a_phone_gets_a_page_of_the_board_once_it_reads_it_and_an_older_phone_gets_all
 fn a_phone_is_offered_the_board_only_while_it_is_on() {
     let mut w = World::with_cloud(&[]);
     let app = w.app();
-    app.set(MODULES, "true");
     let phone = w.phone(&app);
     let first = phone.await_event("sessions", |_| true);
     assert_ne!(first["board"], true);
@@ -130,7 +127,6 @@ fn a_message_from_the_board_of_a_phone_names_the_board_and_one_from_a_module_tha
  {
     let mut w = World::with_cloud(&["claude"]);
     let app = w.trusted_app();
-    app.set(MODULES, "true");
     app.set(BOARD, "true");
     let agent = w.spawn(&app, "claude", &w.path("plans"), |_| {});
     let run = w.launched(&agent);

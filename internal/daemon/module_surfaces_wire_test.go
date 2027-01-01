@@ -183,7 +183,6 @@ func TestAProgramsOpsReachTheAppAsTheSameSurfaceAsOneSentWhole(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "modules_enabled", "true")
 	newBoardModule(t, app, cli, map[string]string{
 		"build": `{"surface": "ops", "ops": [
 			["add", "main", null, null, {"id": "main", "k": "row"}],
@@ -238,7 +237,6 @@ func TestAnOpWithAnUnknownKindIsRefusedWithItsIndexAndTheRestOfTheFrameApplies(t
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "modules_enabled", "true")
 	newBoardModule(t, app, cli, map[string]string{
 		"hello": `{"hello": 1}`,
 		"mixed": `{"surface": "ops", "ops": [
@@ -276,7 +274,6 @@ func TestAFrameReachesTheAppAsOneEventAndOpsThatBreakTheTreeAreRefused(t *testin
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "modules_enabled", "true")
 	newBoardModule(t, app, cli, map[string]string{
 		"build": `{"surface": "ops", "ops": [
 			["add", "todo", null, null, {"id": "todo", "k": "col", "c": [
@@ -334,7 +331,6 @@ func TestAProgramReadsBackItsModulesSavedDataAfterTheHomeRestarts(t *testing.T) 
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "modules_enabled", "true")
 	newBoardModule(t, app, cli, map[string]string{
 		"get":     `{"get": ["kept"]}`,
 		"nothing": `{"get": ["kept", "none"]}`,
@@ -371,7 +367,6 @@ func TestAProgramsChangesLineAppliesAllAsOneEventOrNone(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "modules_enabled", "true")
 	newBoardModule(t, app, cli, map[string]string{
 		"batch": `{"changes": [{"put": ["kept", "c2"], "value": {"title": "Ship the board"}}, {"remove": ["kept", "c1"]}]}`,
 		"half":  `{"changes": [{"put": ["kept", "c3"], "value": {"title": "Tag it"}}, {"put": ["nowhere", "c4"], "value": 1}]}`,
@@ -418,7 +413,6 @@ func TestTheModuleGuideListsTheSurfaceKinds(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "modules_enabled", "true")
 	kinds := runModule[string](t, cli, "module guide", command.ModuleGuideArgs{Part: "surface"})
 	for _, kind := range surface.Kinds {
 		if !strings.Contains(kinds, "\n## "+kind+"\n") {

@@ -93,7 +93,6 @@ pub struct Pictures {
     shown_in: HashMap<Source, HashSet<Shows>>,
     notebook_changes: HashMap<Option<String>, u64>,
     shown: Option<Shown>,
-    logo: Option<Image>,
     zoom: ImageZoom,
     pub(crate) window: [f32; 2],
     modules: Modules,
@@ -185,13 +184,7 @@ static ZOOM_IN: Icon = Icon {
 impl Pictures {
     pub(crate) fn start(&mut self, wake: rune::Waker) {
         self.files.start(wake.clone());
-        let cache = ImageCache::new(wake);
-        self.logo = Some(cache.load(crate::home::LOGO));
-        self.cache = Some(cache);
-    }
-
-    pub(crate) fn logo(&self) -> Option<&Image> {
-        self.logo.as_ref()
+        self.cache = Some(ImageCache::new(wake));
     }
 
     pub(crate) fn of_png(&self, png: std::sync::Arc<[u8]>, side: f32) -> Option<Image> {

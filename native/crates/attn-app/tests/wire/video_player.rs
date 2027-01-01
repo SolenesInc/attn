@@ -22,26 +22,23 @@ fn rect_of(world: &mut World, part: &str) -> [f64; 4] {
     world.rect(&drawn)
 }
 
-/// The app with Modules on, showing a link to each of `files`.
+/// The app with the Video module installed, showing a link to each of `files`.
 fn linked(shown: Shown, files: &[&str]) -> World {
     let mut world = linking(shown, files);
     turn_on(&mut world);
     world
 }
 
-/// What the daemon says of its settings while Modules is on.
-pub(super) fn modules_on() -> BTreeMap<String, String> {
+/// Effective file openers routing video extensions to the Video module.
+pub(super) fn video_openers() -> BTreeMap<String, String> {
     let opener = json!({"opener": "video/player", "default": "video/player", "options": ["video/player", "system"]});
     let openers = json!({"mp4": opener, "mov": opener, "m4v": opener});
-    BTreeMap::from([
-        ("modules_enabled".into(), "true".into()),
-        ("file_openers.effective".into(), openers.to_string()),
-    ])
+    BTreeMap::from([("file_openers.effective".into(), openers.to_string())])
 }
 
-/// Has the daemon turn Modules on for an app that shows the profile.
+/// Emits the Video module and its effective file openers to the app.
 fn turn_on(world: &mut World) {
-    let settings = modules_on();
+    let settings = video_openers();
     world.daemon.keep_settings(settings.clone());
     world.daemon.emit(SettingsUpdatedMessage {
         settings: Some(settings),

@@ -135,7 +135,7 @@ pub use keymap::{
 pub use requests::reply_sink;
 pub use review::places_built;
 pub use scripts::FrameCost;
-pub use shell::{Drawer, Holder, Layer, View, Window, WindowEphemeral};
+pub use shell::{Drawer, Holder, Layer, Window, WindowEphemeral};
 pub use system_links::{record_system_links, take_system_links};
 pub use terminal::{TerminalInbox, Terminals};
 
@@ -349,8 +349,6 @@ impl State {
         let now_ms = self.window.now_ms;
         self.age_wake = sidebar::next_change(self, now_ms)
             .into_iter()
-            .chain(home::next_change(&self.facts, now_ms))
-            .chain(home::pull_requests::next_change(&self.facts, now_ms))
             .chain(palette::next_change(self, now_ms))
             .chain(asks::next_change(self, now_ms))
             .chain(settings::phones::next_change(self, now_ms))
@@ -461,9 +459,6 @@ pub fn bind(
             desktop::keep_away_active(state);
             if moved {
                 tx.invalidate_memos_by_prefix("");
-            }
-            if cold::shows(&state.facts) || state.facts.home_desktop().is_some() {
-                state.window.view = shell::View::Desktop;
             }
             if home_closed || (was && !is) {
                 requests::forget(state, attn_client::Reach::Home, tx);
@@ -794,7 +789,6 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let mut vis = visibility::SurfaceVisibility::of(state, tx);
     let synced_terminals = sync_terminal_visibility(state, &vis, tx);
     let synced_panes = sync_pane_tick(state, &vis, false, tx);
-    let covered_chats = chat::follow_cover(state, tx);
 
     let asks_open = asks::is_open(state);
     let ask_shown = asks_open || asks::tile::on_screen(state).is_some();
@@ -849,9 +843,7 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         | outpost_updates::poll(state, now, tx)
         | harness::codex::poll(state, tx)
         | (matches!(state.window.layer(), Some(shell::Layer::BannerDetails(..)))
-            && shell::follow_details(state))
-        | ((home::shown(state) || state.window.pull_requests.has_active_work())
-            && home::pull_requests::poll(state, now));
+            && shell::follow_details(state));
     let automated = (automations::is_open(state)
         || !state.window.profile.automations.running.is_empty())
         && automations::poll(state, now, tx);
@@ -894,8 +886,7 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         || drafted
         || drains
         || synced_terminals
-        || synced_panes
-        || covered_chats;
+        || synced_panes;
     if pre_changed {
         vis = visibility::SurfaceVisibility::of(state, tx);
         sync_terminal_visibility(state, &vis, tx);

@@ -26,7 +26,7 @@ In the index, "both" means people and agents.
   built from this checkout, the mock agent for `claude` and `codex`, headless
   model tasks off, the mock GitHub and a scratch tool home (`ATTN_TOOL_HOME`).
   The doctor passes before the first action.
-- On a fresh app, What's new covers the home screen and holds the palette
+- On a fresh app, What's new covers Home and holds the palette
   and most shortcuts. Close it first: `bridge wait
   '{"target":{"key":"whats-new-dialog"}}'`, then
   `bridge key '{"chord":"escape"}'`.
@@ -341,7 +341,7 @@ HEAD.
 
 - [Attention queue flow](queue-flow.md) (both): attn brings you the next agent that needs attention and moves you on after each prompt, like working an inbox to zero.
 - [Sidebar](sidebar.md) (people): See your desktops and agents beside the tiles and go to any of them. The sidebar's shape depends on the flow.
-- [Home screen](home.md) (people): A dashboard showing what asks for your attention across agents, along with notifications.
+- [Home](home.md) (people): The Home desktop showing what asks for your attention across agents, along with notifications.
 - [Palette](palette.md) (people): Search and run commands, or jump to agents and tiles, from the keyboard, like the VS Code command palette. The palette learns what you pick.
 
 ### Desktops and tiles
@@ -376,7 +376,7 @@ HEAD.
 - [Profiles](profiles.md) (people): Separate your work into isolated worlds where nothing in one profile exists in another.
 - [Outposts](outposts.md) (both): Run agents and terminals on other machines and drive them from the home's app.
 - [Bots](bots.md) (both): Permanent agents you can message at any time, behind an experimental setting.
-- [Modules](modules.md) (both): Luau screens over attn's data in the sidebar or a tile, written and installed by agents, behind an experimental setting.
+- [Modules](modules.md) (both): Luau screens over attn's data in the sidebar or a tile, written and installed by agents.
 - [Machine health](machines.md) (both): Check each machine's load and health word in a tile, a title-bar button, Settings, and `attn machine ls`.
 - [Phones](phones.md) (people): Pair a phone to see one profile's agents through the Home Gateway.
 

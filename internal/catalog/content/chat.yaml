@@ -4,7 +4,6 @@ groups:
     usage: "place"
     summary: "put a chat card in your own chat"
     map:
-      setting: modules_enabled
       chat_only: true
       rows:
         - {need: "Put a card in your chat", tools: [chat_place], cli_note: "A card is a module's screen."}

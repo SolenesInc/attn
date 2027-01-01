@@ -1,6 +1,6 @@
-use attn_ui::blocks::{Actions, Block, DialogSize, Inline, Notice, Stack};
+use attn_ui::blocks::{Actions, Block, DialogSize, Inline, Stack};
 use attn_ui::keycap;
-use attn_ui::system::{Button, IconSize, Look, Size, Type, icon_button, pager, words};
+use attn_ui::system::{Button, Look, Size, Type, pager, words};
 use attn_ui::{Dialog, Tokens};
 use rune::{El, Key, KeyEvent, Mods, Tx, col};
 
@@ -15,16 +15,12 @@ use scenes::Scene;
 pub use attn_protocol::go_values::WHATS_NEW_RELEASE as RELEASE;
 /// The release whose tour the user finished or closed.
 pub const SEEN_PREF: &str = "attn.whats_new.last_seen";
-/// The release whose Home banner the user dismissed.
-pub const BANNER_PREF: &str = "attn.whats_new.banner_dismissed";
 
 pub fn seen_prefs() -> rune::prefs::Prefs {
     let mut prefs = rune::prefs::Prefs::memory();
-    for key in [SEEN_PREF, BANNER_PREF] {
-        prefs
-            .set(key, &RELEASE.to_owned())
-            .expect("memory prefs keep every value");
-    }
+    prefs
+        .set(SEEN_PREF, &RELEASE.to_owned())
+        .expect("memory prefs keep every value");
     prefs
         .set(crate::launcher::TIPS_PREF, &"dismissed".to_owned())
         .expect("memory prefs keep every value");
@@ -38,7 +34,6 @@ const PRIMARY: &str = "whats-new.primary";
 pub(crate) struct Tour {
     pub(crate) step: usize,
     greeted: bool,
-    banner_dismissed: bool,
 }
 
 struct Step {
@@ -125,7 +120,6 @@ pub(crate) fn greet(state: &mut State, tx: &mut Tx) -> bool {
         return false;
     }
     tour.greeted = true;
-    tour.banner_dismissed = crate::frame::pref_string(BANNER_PREF).as_deref() == Some(RELEASE);
     if crate::frame::pref_string(SEEN_PREF).as_deref() == Some(RELEASE) {
         return true;
     }
@@ -198,43 +192,6 @@ fn ring_keyboard(state: &State, tx: &mut Tx) {
 
 fn advance_only(state: &mut State, tx: &mut Tx) {
     go(state, state.window.whats_new.step as isize + 1, tx);
-}
-
-pub(crate) fn banner(state: &State, t: &Tokens) -> Option<Block> {
-    if state.window.whats_new.banner_dismissed {
-        return None;
-    }
-    let replay = Button::new("Show me")
-        .look(Look::Primary)
-        .size(Size::Compact)
-        .on_press(open)
-        .build(t)
-        .key("home.intro-banner.replay");
-    let dismiss = icon_button(
-        "home.intro-banner.dismiss",
-        "Dismiss the intro banner",
-        attn_ui::glyph::TIMES,
-        IconSize::Regular,
-    )
-    .size(Size::Compact)
-    .help("Dismiss the intro banner")
-    .on_press(|state: &mut State| {
-        state.window.whats_new.banner_dismissed = true;
-        crate::frame::set_pref_string(BANNER_PREF, RELEASE);
-    })
-    .build(t);
-    Some(
-        Notice::accent(
-            "home.intro-banner",
-            attn_protocol::go_values::WHATS_NEW_BANNER,
-        )
-        .action(
-            Inline::tight()
-                .child(El::from(replay))
-                .child(El::from(dismiss)),
-        )
-        .build(t),
-    )
 }
 
 pub(crate) fn dialog(state: &State, t: &Tokens, layers: &mut Vec<El>) {

@@ -235,9 +235,6 @@ pub(crate) struct Anchor {
 }
 
 fn shelved(state: &State) -> Option<(&Desktop, Node, layout::RowPlan)> {
-    if state.window.view != crate::shell::View::Desktop {
-        return None;
-    }
     let desk = &state.window.desk;
     let desktop = match super::overview::open(state) {
         Some(overview) => super::overview::desktop_of(state, &overview.at().desktop)?,
@@ -1192,8 +1189,7 @@ fn settle_desktop(state: &mut State, id: &str, tx: &mut Tx) {
         .cloned()
         .collect();
     let plan = layout::resolve_row(&input);
-    let visible = state.window.view == crate::shell::View::Desktop
-        && facts.current_desktop().is_some_and(|d| d.id == *id);
+    let visible = facts.current_desktop().is_some_and(|d| d.id == *id);
     let landed = row_state
         .drop
         .as_ref()

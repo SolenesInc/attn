@@ -380,7 +380,6 @@ fn the_shipped_sessions_screen_lists_a_bot_session_only_while_bots_is_off() {
                 ),
             ),
             setting("queue_mode_enabled", true),
-            setting("modules_enabled", true),
             setting("chat_agents_enabled", true),
             setting("bots_enabled", false),
         ])

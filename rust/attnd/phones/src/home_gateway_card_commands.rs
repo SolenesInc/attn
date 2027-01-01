@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use attn_foundation::command::HandlerError;
-use attn_foundation::setting::{MODULES_ENABLED, WHATS_NEW_DISMISSED};
+use attn_foundation::setting::WHATS_NEW_DISMISSED;
 use attn_links::homegateway::*;
 use attn_modules::modules::RESERVED_NAME;
 use attn_protocol::go_values::CLIENT_KIND_NATIVE_APP;
@@ -648,9 +648,6 @@ impl Daemon {
         conn: &PhoneConn,
         run: HomeGatewayModuleRun,
     ) -> Said<CardResult> {
-        if !self.on(&MODULES_ENABLED) {
-            return Err(MODULES_ENABLED.refusal().into());
-        }
         let profile = &conn.phone.profile_id;
         let source = self.running_module(profile, &run.module).await?;
         let call = CardCall {

@@ -9,7 +9,6 @@ mod place;
 mod rows;
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::SystemTime;
 
@@ -48,7 +47,6 @@ type EmptyDesktopHook = Box<dyn Fn(SystemTime) + Send + Sync>;
 /// What the store keeps in memory about profiles.
 #[derive(Default)]
 pub(crate) struct ProfilesMemory {
-    home_listed: AtomicBool,
     changes: Mutex<Changes>,
     empty_desktop: Mutex<Option<EmptyDesktopHook>>,
 }
@@ -101,17 +99,9 @@ impl ArrangementCursor {
 }
 
 impl ProfilesMemory {
-    pub(crate) fn home_listed(&self) -> bool {
-        self.home_listed.load(Ordering::Acquire)
-    }
-
     /// Who reads the arrangement next sees that it changed.
     pub(crate) fn count_change(&self) {
         self.changes.lock().seq += 1;
-    }
-
-    pub(crate) fn list_home(&self, listed: bool) {
-        self.home_listed.store(listed, Ordering::Release);
     }
 
     fn cursor(&self, profile_id: &str) -> ArrangementCursor {
@@ -295,10 +285,7 @@ impl Store {
             };
             let desktop = insert_desktop(tx, now, profile.id.as_str(), "", FIRST_SHORTCUT_SLOT)?;
             insert_home_desktop(tx, now, profile.id.as_str())?;
-            profile.current_desktop_id = match at.store.profiles.home_listed() {
-                true => profiles::home_desktop_id(profile.id.as_str()),
-                false => desktop.id.clone(),
-            };
+            profile.current_desktop_id = profiles::home_desktop_id(profile.id.as_str());
             tx.exec(
                 "INSERT INTO profiles (id, name, current_desktop_id, last_used_at, revision, created_at, deleted_at)
 			VALUES (?, ?, ?, '', 1, ?, '')",
@@ -388,7 +375,7 @@ impl Store {
         let id = id.to_string();
         let read = move |at: &Arranging| {
             let profile = load_profile(at.tx, &id)?;
-            let mut desktops = at.store.listed_desktops(profile_desktops(at.tx, &id)?);
+            let mut desktops = profile_desktops(at.tx, &id)?;
             let cursor = at.store.profiles.cursor(&id);
             mark_ephemeral_desktops(at.tx, &id, &mut desktops)?;
             Ok((profile, desktops, cursor))

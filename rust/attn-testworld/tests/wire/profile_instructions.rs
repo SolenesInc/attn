@@ -114,9 +114,7 @@ location: {{type: directory, path: '{}'}}
     let _: Value = cli.run("automation run", json!({"id": made["id"]}));
     read.push(("automation", w.next_launched().instructions()));
 
-    for setting in ["modules_enabled", "bots_enabled"] {
-        app.set(setting, "true");
-    }
+    app.set("bots_enabled", "true");
     app.set("new_chat_harness", CODEX);
     let _: Value = cli.run("bot new", json!({"name": "Flats"}));
     read.push(("bot", w.next_chat_instructions()));

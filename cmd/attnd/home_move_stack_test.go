@@ -456,7 +456,6 @@ func TestARolledBackHomeShowsItsWaitAndASecondRollbackEndsIt(t *testing.T) {
 	healthyMachine(t, home)
 	healthyMachine(t, outpost)
 	pair.Start()
-	showHomeDesktop(t, home)
 	setPhoneAccess(t, pair.App, true)
 	testworld.Await(pair.App, protocol.EventPhonesUpdated, linkConnected)
 	requireApplied(t, applyBroutAt(home, typeSafeDocument(typesafe.URL, "ts-yield-key")))
@@ -475,9 +474,6 @@ func TestARolledBackHomeShowsItsWaitAndASecondRollbackEndsIt(t *testing.T) {
 	home.AwaitStopped()
 	home.Start()
 	app := home.App()
-	if desktopsIncludeHome(app.Initial.Desktops) {
-		t.Fatalf("yielded home listed Home desktop before second rollback: %+v", app.Initial.Desktops)
-	}
 	profileID := protocol.Deref(app.Initial.SelectedProfileID)
 	if waiting := homeMoveJSON(t, home, "status"); waiting.Step != "rolled-back" || !protocol.Deref(waiting.WaitsForTarget) {
 		t.Fatalf("a home that rolled back while its target is away: %s", describeMove(waiting))
@@ -509,9 +505,6 @@ func TestARolledBackHomeShowsItsWaitAndASecondRollbackEndsIt(t *testing.T) {
 	if released := homeMoveJSON(t, home, "rollback"); released.Step != "rolled-back" || released.WaitsForTarget != nil {
 		t.Fatalf("a second rollback: %s", describeMove(released))
 	}
-	testworld.AwaitSince(app, mark, protocol.EventProfileArrangementChanged, func(m protocol.ProfileArrangementChangedMessage) bool {
-		return m.Profile.ID == profileID && desktopsIncludeHome(m.Desktops)
-	})
 	assertResetHomeDesktop(t, app, string(profileID), "reset-home-after-yield-rollback")
 	awaitLinked(app)
 	awaitBroutServed(t, app, mark, false)
@@ -682,7 +675,6 @@ func TestHomeMoveTakesTheWholeHomeAlong(t *testing.T) {
 	const movedKey = "ts-moved-5c1e9a3b7f"
 	requireApplied(t, applyBroutAt(home, typeSafeDocument(typesafe.URL, movedKey)))
 	awaitBroutServing(t, app)
-	showHomeDesktop(t, home)
 
 	keepChat(t, home.Dir, "c-moved", "said at the home")
 	keepChat(t, outpost.Dir, "c-own", "said at the outpost")

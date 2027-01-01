@@ -334,7 +334,7 @@ fn search_leaves_the_sections_whose_words_match_and_says_when_none_do() {
         assert_eq!(nav(&world), ["Files and locations"], "{query}");
     }
 
-    for feature in ["Chat agents", "Phone access", "Modules"] {
+    for feature in ["Chat agents", "Phone access", "Board"] {
         retype(&mut world, "settings.search.field", feature);
         assert!(
             nav(&world).contains(&"Experimental".to_owned()),
@@ -1041,7 +1041,7 @@ fn experimental_lists_each_feature_by_group_with_how_many_are_on_and_its_switch_
         );
     }
 
-    let setting = "modules_enabled";
+    let setting = "bots_enabled";
     let switch = format!("settings.feature.{setting}");
     assert!(!world.screen().get(Target::key(&switch)).is("checked"));
     click(&mut world, &switch);

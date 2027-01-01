@@ -1,59 +1,55 @@
 {
  "scenes": [
   {
-   "name": "this machine and another",
-   "seeds": null,
    "calls": [
     {
-     "op": "MachineID",
+     "answer": "00000000-0000-0000-0000-000000000000",
      "args": [],
-     "answer": "00000000-0000-0000-0000-000000000000"
+     "op": "MachineID"
     },
     {
-     "op": "WireHost",
+     "answer": null,
      "args": [
       ""
      ],
-     "answer": null
+     "op": "WireHost"
     },
     {
-     "op": "WireHost",
+     "answer": null,
      "args": [
       "00000000-0000-0000-0000-000000000000"
      ],
-     "answer": null
+     "op": "WireHost"
     },
     {
-     "op": "WireHost",
+     "answer": "box",
      "args": [
       "box"
      ],
-     "answer": "box"
+     "op": "WireHost"
     },
     {
-     "op": "StoredHost",
+     "answer": "00000000-0000-0000-0000-000000000000",
      "args": [
       null
      ],
-     "answer": "00000000-0000-0000-0000-000000000000"
+     "op": "StoredHost"
     },
     {
-     "op": "StoredHost",
+     "answer": "00000000-0000-0000-0000-000000000000",
      "args": [
       ""
      ],
-     "answer": "00000000-0000-0000-0000-000000000000"
+     "op": "StoredHost"
     },
     {
-     "op": "StoredHost",
+     "answer": "box",
      "args": [
       "box"
      ],
-     "answer": "box"
+     "op": "StoredHost"
     },
     {
-     "op": "SelfMachine",
-     "args": [],
      "answer": {
       "added_at": "1970-01-01T00:00:00.000000000Z",
       "daemon_id": "",
@@ -66,18 +62,39 @@
       "platform": "",
       "projects_directory": "",
       "transport": "self"
-     }
+     },
+     "args": [],
+     "op": "SelfMachine"
     },
     {
-     "op": "ListOutposts",
+     "answer": [],
      "args": [],
-     "answer": []
+     "op": "ListOutposts"
     }
    ],
-   "rows": {}
+   "name": "this machine and another",
+   "rows": {},
+   "seeds": null
   },
   {
+   "calls": [
+    {
+     "answer": {
+      "error": "read machine groups \"x\": invalid character 'x' looking for beginning of value"
+     },
+     "args": [],
+     "op": "ListOutposts"
+    },
+    {
+     "answer": {
+      "error": "read machine groups \"[x\": invalid character 'x' looking for beginning of value"
+     },
+     "args": [],
+     "op": "SelfMachine"
+    }
+   ],
    "name": "machine groups that are no list",
+   "rows": {},
    "seeds": [
     {
      "file": "home",
@@ -91,35 +108,11 @@
      "file": "home",
      "sql": "UPDATE machines SET groups = '[x' WHERE transport = 'self'"
     }
-   ],
-   "calls": [
-    {
-     "op": "ListOutposts",
-     "args": [],
-     "answer": {
-      "error": "read machine groups \"x\": invalid character 'x' looking for beginning of value"
-     }
-    },
-    {
-     "op": "SelfMachine",
-     "args": [],
-     "answer": {
-      "error": "read machine groups \"[x\": invalid character 'x' looking for beginning of value"
-     }
-    }
-   ],
-   "rows": {}
+   ]
   },
   {
-   "name": "adding outposts",
-   "seeds": null,
    "calls": [
     {
-     "op": "AddOutpost",
-     "args": [
-      "one <1>",
-      "me@one"
-     ],
      "answer": {
       "added_at": "nowT.Z",
       "daemon_id": "",
@@ -132,15 +125,14 @@
       "platform": "",
       "projects_directory": "",
       "transport": "ssh"
-     }
+     },
+     "args": [
+      "one <1>",
+      "me@one"
+     ],
+     "op": "AddOutpost"
     },
     {
-     "op": "AddOutpost",
-     "args": [
-      "two",
-      "me@two",
-      null
-     ],
      "answer": {
       "added_at": "nowT.Z",
       "daemon_id": "",
@@ -154,18 +146,17 @@
       "projects_directory": "",
       "transport": "ssh"
      },
-     "heard": [
-      "id"
-     ]
-    },
-    {
-     "op": "AddOutpost",
      "args": [
       "two",
-      "",
-      null,
+      "me@two",
       null
      ],
+     "heard": [
+      "id"
+     ],
+     "op": "AddOutpost"
+    },
+    {
      "answer": {
       "added_at": "nowT.Z",
       "daemon_id": "",
@@ -179,24 +170,19 @@
       "projects_directory": "",
       "transport": "ssh"
      },
+     "args": [
+      "two",
+      "",
+      null,
+      null
+     ],
      "heard": [
       "id",
       "id"
-     ]
+     ],
+     "op": "AddOutpost"
     },
     {
-     "op": "AddReverseMachine",
-     "args": [
-      "rev",
-      "Rev",
-      "hk",
-      "d-1",
-      {
-       "name": "outpost.changed",
-       "payload": "{\"id\":\"box <1>\"}",
-       "subject": "box"
-      }
-     ],
      "answer": {
       "added_at": "nowT.Z",
       "daemon_id": "d-1",
@@ -209,22 +195,36 @@
       "platform": "",
       "projects_directory": "",
       "transport": "reverse"
-     }
+     },
+     "args": [
+      "rev",
+      "Rev",
+      "hk",
+      "d-1",
+      {
+       "name": "outpost.changed",
+       "payload": "{\"id\":\"box <1>\"}",
+       "subject": "box"
+      }
+     ],
+     "op": "AddReverseMachine"
     },
     {
-     "op": "AddReverseMachine",
+     "answer": {
+      "error": "UNIQUE constraint failed: machines.id"
+     },
      "args": [
       "rev",
       "Again",
       "hk",
       "d-2"
      ],
-     "answer": {
-      "error": "UNIQUE constraint failed: machines.id"
-     }
+     "op": "AddReverseMachine"
     },
     {
-     "op": "AddReverseMachine",
+     "answer": {
+      "error": "UNIQUE constraint failed: machines.daemon_id"
+     },
      "args": [
       "other",
       "Other",
@@ -236,15 +236,9 @@
        "subject": "box"
       }
      ],
-     "answer": {
-      "error": "UNIQUE constraint failed: machines.daemon_id"
-     }
+     "op": "AddReverseMachine"
     },
     {
-     "op": "Rows",
-     "args": [
-      "home.bus_events"
-     ],
      "answer": [
       {
        "carried_id": null,
@@ -282,9 +276,14 @@
        "source": "",
        "subject": "box"
       }
-     ]
+     ],
+     "args": [
+      "home.bus_events"
+     ],
+     "op": "Rows"
     }
    ],
+   "name": "adding outposts",
    "rows": {
     "home.bus_events": [
      {
@@ -410,48 +409,12 @@
       "seq": 0
      }
     ]
-   }
+   },
+   "seeds": null
   },
   {
-   "name": "changing outposts",
-   "seeds": [
-    {
-     "file": "home",
-     "sql": "INSERT INTO machines (id, name, transport, destination, added_at) VALUES ('box', 'box', 'ssh', 'me@box', '2025-01-01T00:00:00Z')"
-    },
-    {
-     "file": "home",
-     "sql": "INSERT INTO machines (id, name, transport, host_key, daemon_id, home, platform, added_at, paired_at, projects_directory, groups)\n\t\t\tVALUES ('rev', 'Rev <&>', 'reverse', 'hk', 'd-rev', '/home/rev', 'linux/arm64', '2025-01-01T00:00:00Z', '2025-01-01T00:00:00Z', '/srv/p', '[\"a\",\"b <c>\",null]')"
-    },
-    {
-     "file": "home",
-     "sql": "INSERT INTO machines (id, name, transport, added_at, groups) VALUES ('none', 'none', 'ssh', '2024-01-01T00:00:00Z', 'null')"
-    },
-    {
-     "file": "home",
-     "sql": "INSERT INTO outpost_outbox (host, tbl, key) VALUES ('box', 'settings', 'theme'), ('rev', 'settings', 'theme')"
-    },
-    {
-     "file": "home",
-     "sql": "INSERT INTO recent_locations (host, path, last_seen) VALUES ('box', '/a', '2025-01-01T00:00:00Z'), ('rev', '/a', '2025-01-01T00:00:00Z')"
-    },
-    {
-     "file": "home",
-     "sql": "INSERT INTO file_activity (profile_id, host, path, source, last_at) VALUES ('profile-work', 'box', '/a', 'opened', '2025-01-01T00:00:00Z')"
-    },
-    {
-     "file": "home",
-     "sql": "INSERT INTO markdown_annotation_drafts (host, path, annotations_json, generation, updated_at) VALUES ('box', '/a.md', '[]', 1, '2025-01-01T00:00:00Z')"
-    },
-    {
-     "file": "home",
-     "sql": "INSERT INTO repository_choices (identity, host, pinned) VALUES ('r', 'box', 1), ('s', 'rev', 1)"
-    }
-   ],
    "calls": [
     {
-     "op": "ListOutposts",
-     "args": [],
      "answer": [
       {
        "added_at": "2024-01-01T00:00:00Z",
@@ -496,10 +459,12 @@
        "projects_directory": "/srv/p",
        "transport": "reverse"
       }
-     ]
+     ],
+     "args": [],
+     "op": "ListOutposts"
     },
     {
-     "op": "SetMachineGroups",
+     "answer": null,
      "args": [
       "box",
       [
@@ -512,28 +477,30 @@
        "subject": "box"
       }
      ],
-     "answer": null
+     "op": "SetMachineGroups"
     },
     {
-     "op": "SetMachineGroups",
+     "answer": null,
      "args": [
       "rev",
       []
      ],
-     "answer": null
+     "op": "SetMachineGroups"
     },
     {
-     "op": "SetMachineGroups",
+     "answer": null,
      "args": [
       "00000000-0000-0000-0000-000000000000",
       [
        "self"
       ]
      ],
-     "answer": null
+     "op": "SetMachineGroups"
     },
     {
-     "op": "SetMachineGroups",
+     "answer": {
+      "error": "outpost \"nobody\" does not exist"
+     },
      "args": [
       "nobody",
       [
@@ -545,68 +512,68 @@
        "subject": "box"
       }
      ],
+     "op": "SetMachineGroups"
+    },
+    {
+     "answer": true,
+     "args": [
+      "box",
+      "/home/me",
+      "/srv/q",
+      {
+       "name": "outpost.changed",
+       "payload": "{\"id\":\"box <1>\"}",
+       "subject": "box"
+      }
+     ],
+     "op": "SetOutpostIdentity"
+    },
+    {
+     "answer": false,
+     "args": [
+      "box",
+      "/home/me",
+      "/srv/q",
+      {
+       "name": "outpost.changed",
+       "payload": "{\"id\":\"box <1>\"}",
+       "subject": "box"
+      }
+     ],
+     "op": "SetOutpostIdentity"
+    },
+    {
+     "answer": false,
+     "args": [
+      "box",
+      "",
+      "/srv/q",
+      {
+       "name": "outpost.changed",
+       "payload": "{\"id\":\"box <1>\"}",
+       "subject": "box"
+      }
+     ],
+     "op": "SetOutpostIdentity"
+    },
+    {
+     "answer": true,
+     "args": [
+      "box",
+      "",
+      "",
+      {
+       "name": "outpost.changed",
+       "payload": "{\"id\":\"box <1>\"}",
+       "subject": "box"
+      }
+     ],
+     "op": "SetOutpostIdentity"
+    },
+    {
      "answer": {
       "error": "outpost \"nobody\" does not exist"
-     }
-    },
-    {
-     "op": "SetOutpostIdentity",
-     "args": [
-      "box",
-      "/home/me",
-      "/srv/q",
-      {
-       "name": "outpost.changed",
-       "payload": "{\"id\":\"box <1>\"}",
-       "subject": "box"
-      }
-     ],
-     "answer": true
-    },
-    {
-     "op": "SetOutpostIdentity",
-     "args": [
-      "box",
-      "/home/me",
-      "/srv/q",
-      {
-       "name": "outpost.changed",
-       "payload": "{\"id\":\"box <1>\"}",
-       "subject": "box"
-      }
-     ],
-     "answer": false
-    },
-    {
-     "op": "SetOutpostIdentity",
-     "args": [
-      "box",
-      "",
-      "/srv/q",
-      {
-       "name": "outpost.changed",
-       "payload": "{\"id\":\"box <1>\"}",
-       "subject": "box"
-      }
-     ],
-     "answer": false
-    },
-    {
-     "op": "SetOutpostIdentity",
-     "args": [
-      "box",
-      "",
-      "",
-      {
-       "name": "outpost.changed",
-       "payload": "{\"id\":\"box <1>\"}",
-       "subject": "box"
-      }
-     ],
-     "answer": true
-    },
-    {
-     "op": "SetOutpostIdentity",
+     },
      "args": [
       "nobody",
       "h",
@@ -617,23 +584,21 @@
        "subject": "box"
       }
      ],
-     "answer": {
-      "error": "outpost \"nobody\" does not exist"
-     }
+     "op": "SetOutpostIdentity"
     },
     {
-     "op": "SetOutpostIdentity",
+     "answer": {
+      "error": "outpost \"00000000-0000-0000-0000-000000000000\" does not exist"
+     },
      "args": [
       "00000000-0000-0000-0000-000000000000",
       "h",
       "p"
      ],
-     "answer": {
-      "error": "outpost \"00000000-0000-0000-0000-000000000000\" does not exist"
-     }
+     "op": "SetOutpostIdentity"
     },
     {
-     "op": "SetOutpostProjectsDirectory",
+     "answer": null,
      "args": [
       "rev",
       "/srv/r",
@@ -643,10 +608,12 @@
        "subject": "box"
       }
      ],
-     "answer": null
+     "op": "SetOutpostProjectsDirectory"
     },
     {
-     "op": "SetOutpostProjectsDirectory",
+     "answer": {
+      "error": "outpost \"nobody\" does not exist"
+     },
      "args": [
       "nobody",
       "/srv/r",
@@ -656,51 +623,47 @@
        "subject": "box"
       }
      ],
-     "answer": {
-      "error": "outpost \"nobody\" does not exist"
-     }
+     "op": "SetOutpostProjectsDirectory"
     },
     {
-     "op": "SetOutpostProjectsDirectory",
+     "answer": {
+      "error": "outpost \"00000000-0000-0000-0000-000000000000\" does not exist"
+     },
      "args": [
       "00000000-0000-0000-0000-000000000000",
       "/srv/r"
      ],
-     "answer": {
-      "error": "outpost \"00000000-0000-0000-0000-000000000000\" does not exist"
-     }
+     "op": "SetOutpostProjectsDirectory"
     },
     {
-     "op": "SetOutpostPlatform",
+     "answer": null,
      "args": [
       "box",
       "linux/amd64"
      ],
-     "answer": null
+     "op": "SetOutpostPlatform"
     },
     {
-     "op": "SetOutpostPlatform",
+     "answer": {
+      "error": "outpost \"nobody\" does not exist"
+     },
      "args": [
       "nobody",
       "linux/amd64"
      ],
-     "answer": {
-      "error": "outpost \"nobody\" does not exist"
-     }
+     "op": "SetOutpostPlatform"
     },
     {
-     "op": "SetOutpostPlatform",
+     "answer": {
+      "error": "outpost \"00000000-0000-0000-0000-000000000000\" does not exist"
+     },
      "args": [
       "00000000-0000-0000-0000-000000000000",
       "darwin"
      ],
-     "answer": {
-      "error": "outpost \"00000000-0000-0000-0000-000000000000\" does not exist"
-     }
+     "op": "SetOutpostPlatform"
     },
     {
-     "op": "ListOutposts",
-     "args": [],
      "answer": [
       {
        "added_at": "2024-01-01T00:00:00Z",
@@ -744,11 +707,11 @@
        "projects_directory": "/srv/r",
        "transport": "reverse"
       }
-     ]
+     ],
+     "args": [],
+     "op": "ListOutposts"
     },
     {
-     "op": "SelfMachine",
-     "args": [],
      "answer": {
       "added_at": "1970-01-01T00:00:00.000000000Z",
       "daemon_id": "",
@@ -763,10 +726,12 @@
       "platform": "",
       "projects_directory": "",
       "transport": "self"
-     }
+     },
+     "args": [],
+     "op": "SelfMachine"
     },
     {
-     "op": "ClearOutpostPins",
+     "answer": null,
      "args": [
       "rev",
       {
@@ -775,10 +740,12 @@
        "subject": "box"
       }
      ],
-     "answer": null
+     "op": "ClearOutpostPins"
     },
     {
-     "op": "ClearOutpostPins",
+     "answer": {
+      "error": "outpost \"nobody\" does not exist"
+     },
      "args": [
       "nobody",
       {
@@ -787,21 +754,26 @@
        "subject": "box"
       }
      ],
-     "answer": {
-      "error": "outpost \"nobody\" does not exist"
-     }
+     "op": "ClearOutpostPins"
     },
     {
-     "op": "ClearOutpostPins",
+     "answer": {
+      "error": "outpost \"00000000-0000-0000-0000-000000000000\" does not exist"
+     },
      "args": [
       "00000000-0000-0000-0000-000000000000"
      ],
-     "answer": {
-      "error": "outpost \"00000000-0000-0000-0000-000000000000\" does not exist"
-     }
+     "op": "ClearOutpostPins"
     },
     {
-     "op": "PinOutpost",
+     "answer": {
+      "asks": false,
+      "desktop_profiles": [],
+      "garden_beds": false,
+      "garden_dispatches": false,
+      "sessions": false,
+      "settings": false
+     },
      "args": [
       "rev",
       "",
@@ -813,6 +785,9 @@
        "subject": "box"
       }
      ],
+     "op": "PinOutpost"
+    },
+    {
      "answer": {
       "asks": false,
       "desktop_profiles": [],
@@ -820,27 +795,19 @@
       "garden_dispatches": false,
       "sessions": false,
       "settings": false
-     }
-    },
-    {
-     "op": "PinOutpost",
+     },
      "args": [
       "box",
       "box",
       "hk3",
       "d-box"
      ],
-     "answer": {
-      "asks": false,
-      "desktop_profiles": [],
-      "garden_beds": false,
-      "garden_dispatches": false,
-      "sessions": false,
-      "settings": false
-     }
+     "op": "PinOutpost"
     },
     {
-     "op": "PinOutpost",
+     "answer": {
+      "error": "outpost \"nobody\" does not exist"
+     },
      "args": [
       "nobody",
       "",
@@ -852,24 +819,24 @@
        "subject": "box"
       }
      ],
-     "answer": {
-      "error": "outpost \"nobody\" does not exist"
-     }
+     "op": "PinOutpost"
     },
     {
-     "op": "PinOutpost",
+     "answer": {
+      "error": "outpost \"00000000-0000-0000-0000-000000000000\" does not exist"
+     },
      "args": [
       "00000000-0000-0000-0000-000000000000",
       "",
       "h",
       "d"
      ],
-     "answer": {
-      "error": "outpost \"00000000-0000-0000-0000-000000000000\" does not exist"
-     }
+     "op": "PinOutpost"
     },
     {
-     "op": "PinOutpost",
+     "answer": {
+      "error": "UNIQUE constraint failed: machines.daemon_id"
+     },
      "args": [
       "box",
       "",
@@ -881,13 +848,9 @@
        "subject": "box"
       }
      ],
-     "answer": {
-      "error": "UNIQUE constraint failed: machines.daemon_id"
-     }
+     "op": "PinOutpost"
     },
     {
-     "op": "ListOutposts",
-     "args": [],
      "answer": [
       {
        "added_at": "2024-01-01T00:00:00Z",
@@ -931,10 +894,12 @@
        "projects_directory": "/srv/r",
        "transport": "reverse"
       }
-     ]
+     ],
+     "args": [],
+     "op": "ListOutposts"
     },
     {
-     "op": "DeleteOutpost",
+     "answer": null,
      "args": [
       "box",
       {
@@ -943,34 +908,32 @@
        "subject": "box"
       }
      ],
-     "answer": null
+     "op": "DeleteOutpost"
     },
     {
-     "op": "DeleteOutpost",
-     "args": [
-      "box",
-      {
-       "name": "outpost.changed",
-       "payload": "{\"id\":\"box <1>\"}",
-       "subject": "box"
-      }
-     ],
      "answer": {
       "error": "outpost \"box\" does not exist"
-     }
+     },
+     "args": [
+      "box",
+      {
+       "name": "outpost.changed",
+       "payload": "{\"id\":\"box <1>\"}",
+       "subject": "box"
+      }
+     ],
+     "op": "DeleteOutpost"
     },
     {
-     "op": "DeleteOutpost",
+     "answer": {
+      "error": "outpost \"00000000-0000-0000-0000-000000000000\" does not exist"
+     },
      "args": [
       "00000000-0000-0000-0000-000000000000"
      ],
-     "answer": {
-      "error": "outpost \"00000000-0000-0000-0000-000000000000\" does not exist"
-     }
+     "op": "DeleteOutpost"
     },
     {
-     "op": "ListOutposts",
-     "args": [],
      "answer": [
       {
        "added_at": "2024-01-01T00:00:00Z",
@@ -998,9 +961,12 @@
        "projects_directory": "/srv/r",
        "transport": "reverse"
       }
-     ]
+     ],
+     "args": [],
+     "op": "ListOutposts"
     }
    ],
+   "name": "changing outposts",
    "rows": {
     "home.bus_events": [
      {
@@ -1153,10 +1119,7 @@
       "seq": 2
      }
     ]
-   }
-  },
-  {
-   "name": "an outpost pinned under a new id takes its references along",
+   },
    "seeds": [
     {
      "file": "home",
@@ -1189,15 +1152,20 @@
     {
      "file": "home",
      "sql": "INSERT INTO repository_choices (identity, host, pinned) VALUES ('r', 'box', 1), ('s', 'rev', 1)"
-    },
-    {
-     "file": "home",
-     "sql": "INSERT INTO recent_locations (profile_id, host, path, last_seen, use_count) VALUES ('profile-work', 'box', '/srv', '2025-01-01T00:00:00Z', 1)"
     }
-   ],
+   ]
+  },
+  {
    "calls": [
     {
-     "op": "PinOutpost",
+     "answer": {
+      "asks": false,
+      "desktop_profiles": [],
+      "garden_beds": false,
+      "garden_dispatches": false,
+      "sessions": false,
+      "settings": false
+     },
      "args": [
       "box",
       "moved",
@@ -1209,18 +1177,9 @@
        "subject": "box"
       }
      ],
-     "answer": {
-      "asks": false,
-      "desktop_profiles": [],
-      "garden_beds": false,
-      "garden_dispatches": false,
-      "sessions": false,
-      "settings": false
-     }
+     "op": "PinOutpost"
     },
     {
-     "op": "ListOutposts",
-     "args": [],
      "answer": [
       {
        "added_at": "2024-01-01T00:00:00Z",
@@ -1265,33 +1224,36 @@
        "projects_directory": "/srv/p",
        "transport": "reverse"
       }
-     ]
+     ],
+     "args": [],
+     "op": "ListOutposts"
     },
     {
-     "op": "PinOutpost",
+     "answer": {
+      "error": "outpost \"box\" does not exist"
+     },
      "args": [
       "box",
       "again",
       "hk",
       "d"
      ],
-     "answer": {
-      "error": "outpost \"box\" does not exist"
-     }
+     "op": "PinOutpost"
     },
     {
-     "op": "PinOutpost",
+     "answer": {
+      "error": "UNIQUE constraint failed: machines.id"
+     },
      "args": [
       "moved",
       "rev",
       "hk",
       "d"
      ],
-     "answer": {
-      "error": "UNIQUE constraint failed: machines.id"
-     }
+     "op": "PinOutpost"
     }
    ],
+   "name": "an outpost pinned under a new id takes its references along",
    "rows": {
     "home.bus_events": [
      {
@@ -1452,10 +1414,7 @@
       "seq": 2
      }
     ]
-   }
-  },
-  {
-   "name": "what is in memory follows an outpost pinned under a new id",
+   },
    "seeds": [
     {
      "file": "home",
@@ -1463,75 +1422,49 @@
     },
     {
      "file": "home",
-     "sql": "INSERT INTO profiles (id, name, current_desktop_id, last_used_at, created_at) VALUES ('profile-work', 'Work', 'profile-work/desktop_1', '2024-01-01T00:00:00Z', '2025-01-01T00:00:00Z')"
+     "sql": "INSERT INTO machines (id, name, transport, host_key, daemon_id, home, platform, added_at, paired_at, projects_directory, groups)\n\t\t\tVALUES ('rev', 'Rev <&>', 'reverse', 'hk', 'd-rev', '/home/rev', 'linux/arm64', '2025-01-01T00:00:00Z', '2025-01-01T00:00:00Z', '/srv/p', '[\"a\",\"b <c>\",null]')"
     },
     {
      "file": "home",
-     "sql": "INSERT INTO desktops (id, profile_id, name, kind, order_key, tree_json, active_pane_id, revision, created_at, updated_at) VALUES\n\t\t('profile-work/home', 'profile-work', '', 'home', '9', '', '', 1, '', ''), ('profile-work/desktop_1', 'profile-work', '', 'desktop', 'i', '{\"type\":\"split\",\"split_id\":\"s-1\",\"direction\":\"vertical\",\"ratio\":0.4,\"ratio_locked\":true,\"children\":[{\"type\":\"pane\",\"pane_id\":\"a\"},{\"type\":\"split\",\"split_id\":\"s-2\",\"direction\":\"vertical\",\"ratio\":0.5,\"children\":[\n\t\t{\"type\":\"split\",\"split_id\":\"s-3\",\"direction\":\"horizontal\",\"ratio\":0.5,\"children\":[{\"type\":\"pane\",\"pane_id\":\"b\"},{\"type\":\"tile\",\"tile_id\":\"w\",\"tile_kind\":\"markdown\",\"tile_params\":\"/srv/a <b>.md\"}]},{\"type\":\"tile\",\"tile_id\":\"web\",\"tile_kind\":\"browser\",\"tile_params\":\"https://example.com\"}]}]}', 'a', 3, '', ''),\n\t\t('profile-work/desktop_2', 'profile-work', 'Second', 'desktop', 'r', '{\"type\":\"pane\",\"pane_id\":\"c\"}', 'c', 1, '', ''), ('named', 'profile-work', 'Named', 'desktop', 'v', '', '', 1, '', ''), ('empty', 'profile-work', '', 'desktop', 'x', '', '', 1, '', '')"
+     "sql": "INSERT INTO machines (id, name, transport, added_at, groups) VALUES ('none', 'none', 'ssh', '2024-01-01T00:00:00Z', 'null')"
     },
     {
      "file": "home",
-     "sql": "INSERT INTO sessions (id, user_label, directory, agent, profile_id, host, closed_at) VALUES\n\t\t('here', 'Here <1>', '/srv', 'claude', 'profile-00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000', ''), ('one', 'One', '/srv', 'claude', 'profile-work', '00000000-0000-0000-0000-000000000000', ''),\n\t\t('two', '', '/srv/two', 'codex', 'profile-work', '00000000-0000-0000-0000-000000000000', ''), ('three', 'Three', '/srv', 'claude', 'profile-work', 'box', ''),\n\t\t('loose', '', '/', 'claude', 'profile-work', '00000000-0000-0000-0000-000000000000', ''), ('shell', '', '/srv', 'shell', 'profile-work', '00000000-0000-0000-0000-000000000000', ''),\n\t\t('gone', 'Gone', '/srv', 'claude', 'profile-work', '00000000-0000-0000-0000-000000000000', '2025-01-02T00:00:00Z'), ('nowhere', '', '/srv', 'claude', '', '00000000-0000-0000-0000-000000000000', '')"
+     "sql": "INSERT INTO outpost_outbox (host, tbl, key) VALUES ('box', 'settings', 'theme'), ('rev', 'settings', 'theme')"
     },
     {
      "file": "home",
-     "sql": "INSERT INTO session_runtime (session_id, harness_title) VALUES ('two', 'A title')"
+     "sql": "INSERT INTO recent_locations (host, path, last_seen) VALUES ('box', '/a', '2025-01-01T00:00:00Z'), ('rev', '/a', '2025-01-01T00:00:00Z')"
     },
     {
      "file": "home",
-     "sql": "INSERT INTO terminal_bindings (terminal_id, session_id) VALUES ('t-one', 'one'), ('t-two', 'two'), ('t-three', 'three'), ('t-loose', 'loose')"
+     "sql": "INSERT INTO file_activity (profile_id, host, path, source, last_at) VALUES ('profile-work', 'box', '/a', 'opened', '2025-01-01T00:00:00Z')"
     },
     {
      "file": "home",
-     "sql": "INSERT INTO desktop_panes (pane_id, desktop_id, kind, session_id, runtime_id, title, status, created_at, updated_at) VALUES ('a', 'profile-work/desktop_1', 'agent', 'one', 't-one', 'One', 'ready', '2025-01-01T00:00:00Z', ''),\n\t\t('b', 'profile-work/desktop_1', 'agent', 'two', 't-two', 'Two', 'ready', '2025-01-02T00:00:00Z', ''), ('c', 'profile-work/desktop_2', 'agent', 'three', 't-three', 'Three', 'ready', '2025-01-03T00:00:00Z', '')"
+     "sql": "INSERT INTO markdown_annotation_drafts (host, path, annotations_json, generation, updated_at) VALUES ('box', '/a.md', '[]', 1, '2025-01-01T00:00:00Z')"
     },
     {
      "file": "home",
-     "sql": "UPDATE desktops SET tree_json = '{\"type\":\"tile\",\"tile_id\":\"tile-markdown-ed9d46606884d312\",\"tile_kind\":\"markdown\",\"tile_params\":\"{\\\"host\\\":\\\"box\\\",\\\"path\\\":\\\"/srv/a.md\\\"}\"}' WHERE id = 'named'"
+     "sql": "INSERT INTO repository_choices (identity, host, pinned) VALUES ('r', 'box', 1), ('s', 'rev', 1)"
     },
     {
      "file": "home",
-     "sql": "INSERT INTO document_collections (id, namespace, collection, fields_json, text_json, updated_at) VALUES (1, 'core/garden', 'dispatches', '[]', '[]', '')"
-    },
-    {
-     "file": "home",
-     "sql": "CREATE TABLE doc_1 (id TEXT NOT NULL PRIMARY KEY, body TEXT NOT NULL, rev INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL) WITHOUT ROWID"
-    },
-    {
-     "file": "home",
-     "sql": "INSERT INTO doc_1 VALUES ('d-1', '{\"machine\":\"box\"}', 1, '2025-01-01T00:00:00Z', '2025-01-01T00:00:00Z')"
-    },
-    {
-     "file": "home",
-     "sql": "INSERT INTO doc_1 VALUES ('d-2', '{\"machine\":\"other\"}', 1, '2025-01-01T00:00:00Z', '2025-01-01T00:00:00Z')"
-    },
-    {
-     "file": "home",
-     "sql": "INSERT INTO document_collections (id, namespace, collection, fields_json, text_json, updated_at) VALUES (2, 'core/garden', 'beds', '[]', '[]', '')"
-    },
-    {
-     "file": "home",
-     "sql": "CREATE TABLE doc_2 (id TEXT NOT NULL PRIMARY KEY, body TEXT NOT NULL, rev INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL) WITHOUT ROWID"
-    },
-    {
-     "file": "home",
-     "sql": "INSERT INTO doc_2 VALUES ('b-1', '{\"repo_paths\":[{\"path\":\"/srv\",\"machine\":\"box\"},{\"path\":\"/srv\",\"machine\":\"other\"}]}', 1, '2025-01-01T00:00:00Z', '2025-01-01T00:00:00Z')"
+     "sql": "INSERT INTO recent_locations (profile_id, host, path, last_seen, use_count) VALUES ('profile-work', 'box', '/srv', '2025-01-01T00:00:00Z', 1)"
     }
-   ],
+   ]
+  },
+  {
    "calls": [
     {
-     "op": "SetSettingChecked",
+     "answer": null,
      "args": [
       "new_session_yolo_box",
       "true"
      ],
-     "answer": null
+     "op": "SetSettingChecked"
     },
     {
-     "op": "ProfileArrangementSeq",
-     "args": [
-      "profile-work"
-     ],
      "answer": [
       {
        "chief_session_id": "",
@@ -1543,6 +1476,23 @@
        "revision": 1
       },
       [
+       {
+        "active_pane_id": "",
+        "ephemeral": false,
+        "focus_history": [],
+        "id": "profile-work/home",
+        "kind": "home",
+        "name": "",
+        "narrowest_cols": 0,
+        "order_key": "9",
+        "panes": [],
+        "profile_id": "profile-work",
+        "revision": 1,
+        "shortcut_slot": 0,
+        "tree": {
+         "type": ""
+        }
+       },
        {
         "active_pane_id": "a",
         "ephemeral": false,
@@ -1693,13 +1643,13 @@
       {
        "later": true
       }
-     ]
+     ],
+     "args": [
+      "profile-work"
+     ],
+     "op": "ProfileArrangementSeq"
     },
     {
-     "op": "Get",
-     "args": [
-      "three"
-     ],
      "answer": {
       "agent": "claude",
       "directory": "/srv",
@@ -1712,16 +1662,13 @@
       "state": "launching",
       "state_since": "",
       "state_updated_at": ""
-     }
+     },
+     "args": [
+      "three"
+     ],
+     "op": "Get"
     },
     {
-     "op": "PinOutpost",
-     "args": [
-      "box",
-      "moved",
-      "hk",
-      "d-moved"
-     ],
      "answer": {
       "asks": false,
       "desktop_profiles": [
@@ -1731,27 +1678,30 @@
       "garden_dispatches": true,
       "sessions": true,
       "settings": true
-     }
+     },
+     "args": [
+      "box",
+      "moved",
+      "hk",
+      "d-moved"
+     ],
+     "op": "PinOutpost"
     },
     {
-     "op": "GetSetting",
+     "answer": "",
      "args": [
       "new_session_yolo_box"
      ],
-     "answer": ""
+     "op": "GetSetting"
     },
     {
-     "op": "GetSetting",
+     "answer": "true",
      "args": [
       "new_session_yolo_moved"
      ],
-     "answer": "true"
+     "op": "GetSetting"
     },
     {
-     "op": "ProfileArrangementSeq",
-     "args": [
-      "profile-work"
-     ],
      "answer": [
       {
        "chief_session_id": "",
@@ -1763,6 +1713,23 @@
        "revision": 1
       },
       [
+       {
+        "active_pane_id": "",
+        "ephemeral": false,
+        "focus_history": [],
+        "id": "profile-work/home",
+        "kind": "home",
+        "name": "",
+        "narrowest_cols": 0,
+        "order_key": "9",
+        "panes": [],
+        "profile_id": "profile-work",
+        "revision": 1,
+        "shortcut_slot": 0,
+        "tree": {
+         "type": ""
+        }
+       },
        {
         "active_pane_id": "a",
         "ephemeral": false,
@@ -1913,13 +1880,13 @@
       {
        "later": true
       }
-     ]
+     ],
+     "args": [
+      "profile-work"
+     ],
+     "op": "ProfileArrangementSeq"
     },
     {
-     "op": "Get",
-     "args": [
-      "three"
-     ],
      "answer": {
       "agent": "claude",
       "directory": "/srv",
@@ -1932,9 +1899,14 @@
       "state": "launching",
       "state_since": "",
       "state_updated_at": ""
-     }
+     },
+     "args": [
+      "three"
+     ],
+     "op": "Get"
     }
    ],
+   "name": "what is in memory follows an outpost pinned under a new id",
    "rows": {
     "home.desktops": [
      {
@@ -2393,23 +2365,78 @@
       "seq": 7
      }
     ]
-   }
-  },
-  {
-   "name": "a fenced home keeps its machines",
-   "seeds": null,
-   "calls": [
+   },
+   "seeds": [
     {
-     "op": "Home.Fence",
-     "args": [],
-     "answer": null
+     "file": "home",
+     "sql": "INSERT INTO machines (id, name, transport, destination, added_at) VALUES ('box', 'box', 'ssh', 'me@box', '2025-01-01T00:00:00Z')"
     },
     {
-     "op": "AddOutpost",
-     "args": [
-      "one",
-      "me@one"
-     ],
+     "file": "home",
+     "sql": "INSERT INTO profiles (id, name, current_desktop_id, last_used_at, created_at) VALUES ('profile-work', 'Work', 'profile-work/desktop_1', '2024-01-01T00:00:00Z', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO desktops (id, profile_id, name, kind, order_key, tree_json, active_pane_id, revision, created_at, updated_at) VALUES\n\t\t('profile-work/home', 'profile-work', '', 'home', '9', '', '', 1, '', ''), ('profile-work/desktop_1', 'profile-work', '', 'desktop', 'i', '{\"type\":\"split\",\"split_id\":\"s-1\",\"direction\":\"vertical\",\"ratio\":0.4,\"ratio_locked\":true,\"children\":[{\"type\":\"pane\",\"pane_id\":\"a\"},{\"type\":\"split\",\"split_id\":\"s-2\",\"direction\":\"vertical\",\"ratio\":0.5,\"children\":[\n\t\t{\"type\":\"split\",\"split_id\":\"s-3\",\"direction\":\"horizontal\",\"ratio\":0.5,\"children\":[{\"type\":\"pane\",\"pane_id\":\"b\"},{\"type\":\"tile\",\"tile_id\":\"w\",\"tile_kind\":\"markdown\",\"tile_params\":\"/srv/a <b>.md\"}]},{\"type\":\"tile\",\"tile_id\":\"web\",\"tile_kind\":\"browser\",\"tile_params\":\"https://example.com\"}]}]}', 'a', 3, '', ''),\n\t\t('profile-work/desktop_2', 'profile-work', 'Second', 'desktop', 'r', '{\"type\":\"pane\",\"pane_id\":\"c\"}', 'c', 1, '', ''), ('named', 'profile-work', 'Named', 'desktop', 'v', '', '', 1, '', ''), ('empty', 'profile-work', '', 'desktop', 'x', '', '', 1, '', '')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO sessions (id, user_label, directory, agent, profile_id, host, closed_at) VALUES\n\t\t('here', 'Here <1>', '/srv', 'claude', 'profile-00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000', ''), ('one', 'One', '/srv', 'claude', 'profile-work', '00000000-0000-0000-0000-000000000000', ''),\n\t\t('two', '', '/srv/two', 'codex', 'profile-work', '00000000-0000-0000-0000-000000000000', ''), ('three', 'Three', '/srv', 'claude', 'profile-work', 'box', ''),\n\t\t('loose', '', '/', 'claude', 'profile-work', '00000000-0000-0000-0000-000000000000', ''), ('shell', '', '/srv', 'shell', 'profile-work', '00000000-0000-0000-0000-000000000000', ''),\n\t\t('gone', 'Gone', '/srv', 'claude', 'profile-work', '00000000-0000-0000-0000-000000000000', '2025-01-02T00:00:00Z'), ('nowhere', '', '/srv', 'claude', '', '00000000-0000-0000-0000-000000000000', '')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO session_runtime (session_id, harness_title) VALUES ('two', 'A title')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO terminal_bindings (terminal_id, session_id) VALUES ('t-one', 'one'), ('t-two', 'two'), ('t-three', 'three'), ('t-loose', 'loose')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO desktop_panes (pane_id, desktop_id, kind, session_id, runtime_id, title, status, created_at, updated_at) VALUES ('a', 'profile-work/desktop_1', 'agent', 'one', 't-one', 'One', 'ready', '2025-01-01T00:00:00Z', ''),\n\t\t('b', 'profile-work/desktop_1', 'agent', 'two', 't-two', 'Two', 'ready', '2025-01-02T00:00:00Z', ''), ('c', 'profile-work/desktop_2', 'agent', 'three', 't-three', 'Three', 'ready', '2025-01-03T00:00:00Z', '')"
+    },
+    {
+     "file": "home",
+     "sql": "UPDATE desktops SET tree_json = '{\"type\":\"tile\",\"tile_id\":\"tile-markdown-ed9d46606884d312\",\"tile_kind\":\"markdown\",\"tile_params\":\"{\\\"host\\\":\\\"box\\\",\\\"path\\\":\\\"/srv/a.md\\\"}\"}' WHERE id = 'named'"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO document_collections (id, namespace, collection, fields_json, text_json, updated_at) VALUES (1, 'core/garden', 'dispatches', '[]', '[]', '')"
+    },
+    {
+     "file": "home",
+     "sql": "CREATE TABLE doc_1 (id TEXT NOT NULL PRIMARY KEY, body TEXT NOT NULL, rev INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL) WITHOUT ROWID"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO doc_1 VALUES ('d-1', '{\"machine\":\"box\"}', 1, '2025-01-01T00:00:00Z', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO doc_1 VALUES ('d-2', '{\"machine\":\"other\"}', 1, '2025-01-01T00:00:00Z', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO document_collections (id, namespace, collection, fields_json, text_json, updated_at) VALUES (2, 'core/garden', 'beds', '[]', '[]', '')"
+    },
+    {
+     "file": "home",
+     "sql": "CREATE TABLE doc_2 (id TEXT NOT NULL PRIMARY KEY, body TEXT NOT NULL, rev INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL) WITHOUT ROWID"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO doc_2 VALUES ('b-1', '{\"repo_paths\":[{\"path\":\"/srv\",\"machine\":\"box\"},{\"path\":\"/srv\",\"machine\":\"other\"}]}', 1, '2025-01-01T00:00:00Z', '2025-01-01T00:00:00Z')"
+    }
+   ]
+  },
+  {
+   "calls": [
+    {
+     "answer": null,
+     "args": [],
+     "op": "Home.Fence"
+    },
+    {
      "answer": {
       "added_at": "nowT.Z",
       "daemon_id": "",
@@ -2422,11 +2449,14 @@
       "platform": "",
       "projects_directory": "",
       "transport": "ssh"
-     }
+     },
+     "args": [
+      "one",
+      "me@one"
+     ],
+     "op": "AddOutpost"
     },
     {
-     "op": "ListOutposts",
-     "args": [],
      "answer": [
       {
        "added_at": "nowT.Z",
@@ -2441,10 +2471,14 @@
        "projects_directory": "",
        "transport": "ssh"
       }
-     ]
+     ],
+     "args": [],
+     "op": "ListOutposts"
     },
     {
-     "op": "AddClient",
+     "answer": {
+      "error": "constraint failed"
+     },
      "args": [
       {
        "CreatedAt": "2025-01-01T00:00:00Z",
@@ -2455,16 +2489,15 @@
       },
       "h"
      ],
-     "answer": {
-      "error": "constraint failed"
-     }
+     "op": "AddClient"
     },
     {
-     "op": "HasPairedSenders",
+     "answer": false,
      "args": [],
-     "answer": false
+     "op": "HasPairedSenders"
     }
    ],
+   "name": "a fenced home keeps its machines",
    "rows": {
     "home.machines": [
      {
@@ -2496,78 +2529,35 @@
       "transport": "ssh"
      }
     ]
-   }
+   },
+   "seeds": null
   },
   {
-   "name": "a fenced home takes no write of machines, senders, phones or updates",
-   "seeds": [
-    {
-     "file": "home",
-     "sql": "INSERT INTO machines (id, name, transport, destination, added_at) VALUES ('box', 'box', 'ssh', 'me@box', '2025-01-01T00:00:00Z')"
-    },
-    {
-     "file": "home",
-     "sql": "INSERT INTO machines (id, name, transport, host_key, daemon_id, home, platform, added_at, paired_at, projects_directory, groups)\n\t\t\tVALUES ('rev', 'Rev <&>', 'reverse', 'hk', 'd-rev', '/home/rev', 'linux/arm64', '2025-01-01T00:00:00Z', '2025-01-01T00:00:00Z', '/srv/p', '[\"a\",\"b <c>\",null]')"
-    },
-    {
-     "file": "home",
-     "sql": "INSERT INTO machines (id, name, transport, added_at, groups) VALUES ('none', 'none', 'ssh', '2024-01-01T00:00:00Z', 'null')"
-    },
-    {
-     "file": "home",
-     "sql": "INSERT INTO outpost_outbox (host, tbl, key) VALUES ('box', 'settings', 'theme'), ('rev', 'settings', 'theme')"
-    },
-    {
-     "file": "home",
-     "sql": "INSERT INTO recent_locations (host, path, last_seen) VALUES ('box', '/a', '2025-01-01T00:00:00Z'), ('rev', '/a', '2025-01-01T00:00:00Z')"
-    },
-    {
-     "file": "home",
-     "sql": "INSERT INTO file_activity (profile_id, host, path, source, last_at) VALUES ('profile-work', 'box', '/a', 'opened', '2025-01-01T00:00:00Z')"
-    },
-    {
-     "file": "home",
-     "sql": "INSERT INTO markdown_annotation_drafts (host, path, annotations_json, generation, updated_at) VALUES ('box', '/a.md', '[]', 1, '2025-01-01T00:00:00Z')"
-    },
-    {
-     "file": "home",
-     "sql": "INSERT INTO repository_choices (identity, host, pinned) VALUES ('r', 'box', 1), ('s', 'rev', 1)"
-    },
-    {
-     "file": "home",
-     "sql": "INSERT INTO clients (id, profile_id, kind, name, token_hash, created_at) VALUES ('a', 'profile-work', 'sender', 'Ay', 'h-a', '2025-01-01T00:00:00Z')"
-    },
-    {
-     "file": "home",
-     "sql": "INSERT INTO phone_pairings (device_id, profile_id, device_sign_pub, device_noise_pub, name, created_at, last_seen_at, push_paused, push_paused_until) VALUES ('d', 'profile-work', X'41', X'42', 'n', '2025-01-01T00:00:00Z', '', 1, '2025-01-01T00:00:00Z')"
-    },
-    {
-     "file": "home",
-     "sql": "INSERT INTO phone_push_bells VALUES ('profile-work', '', 's', 'none', '2025-01-01T00:00:00Z')"
-    },
-    {
-     "file": "home",
-     "sql": "INSERT INTO update_runs (id, install_kind, phase, created_at) VALUES ('u', 'app', 'p', '2025-01-01T00:00:00.000000000Z')"
-    }
-   ],
    "calls": [
     {
-     "op": "Home.Fence",
+     "answer": null,
      "args": [],
-     "answer": null
+     "op": "Home.Fence"
     },
     {
-     "op": "SetMachineGroups",
+     "answer": null,
      "args": [
       "box",
       [
        "a"
       ]
      ],
-     "answer": null
+     "op": "SetMachineGroups"
     },
     {
-     "op": "PinOutpost",
+     "answer": {
+      "asks": false,
+      "desktop_profiles": [],
+      "garden_beds": false,
+      "garden_dispatches": false,
+      "sessions": false,
+      "settings": false
+     },
      "args": [
       "box",
       "",
@@ -2579,17 +2569,10 @@
        "subject": "box"
       }
      ],
-     "answer": {
-      "asks": false,
-      "desktop_profiles": [],
-      "garden_beds": false,
-      "garden_dispatches": false,
-      "sessions": false,
-      "settings": false
-     }
+     "op": "PinOutpost"
     },
     {
-     "op": "SetOutpostIdentity",
+     "answer": true,
      "args": [
       "box",
       "/h",
@@ -2600,10 +2583,10 @@
        "subject": "box"
       }
      ],
-     "answer": true
+     "op": "SetOutpostIdentity"
     },
     {
-     "op": "SetOutpostIdentity",
+     "answer": false,
      "args": [
       "rev",
       "",
@@ -2614,43 +2597,45 @@
        "subject": "box"
       }
      ],
-     "answer": false
+     "op": "SetOutpostIdentity"
     },
     {
-     "op": "SetOutpostProjectsDirectory",
+     "answer": null,
      "args": [
       "box",
       "/p"
      ],
-     "answer": null
+     "op": "SetOutpostProjectsDirectory"
     },
     {
-     "op": "SetOutpostPlatform",
+     "answer": null,
      "args": [
       "box",
       "linux/amd64"
      ],
-     "answer": null
+     "op": "SetOutpostPlatform"
     },
     {
-     "op": "SetOutpostPlatform",
+     "answer": {
+      "error": "outpost \"nobody\" does not exist"
+     },
      "args": [
       "nobody",
       "linux/amd64"
      ],
-     "answer": {
-      "error": "outpost \"nobody\" does not exist"
-     }
+     "op": "SetOutpostPlatform"
     },
     {
-     "op": "ClearOutpostPins",
+     "answer": null,
      "args": [
       "rev"
      ],
-     "answer": null
+     "op": "ClearOutpostPins"
     },
     {
-     "op": "DeleteOutpost",
+     "answer": {
+      "error": "constraint failed"
+     },
      "args": [
       "box",
       {
@@ -2659,23 +2644,9 @@
        "subject": "box"
       }
      ],
-     "answer": {
-      "error": "constraint failed"
-     }
+     "op": "DeleteOutpost"
     },
     {
-     "op": "AddReverseMachine",
-     "args": [
-      "r2",
-      "R",
-      "hk",
-      "d-2",
-      {
-       "name": "outpost.changed",
-       "payload": "{\"id\":\"box <1>\"}",
-       "subject": "box"
-      }
-     ],
      "answer": {
       "added_at": "nowT.Z",
       "daemon_id": "d-2",
@@ -2688,11 +2659,21 @@
       "platform": "",
       "projects_directory": "",
       "transport": "reverse"
-     }
+     },
+     "args": [
+      "r2",
+      "R",
+      "hk",
+      "d-2",
+      {
+       "name": "outpost.changed",
+       "payload": "{\"id\":\"box <1>\"}",
+       "subject": "box"
+      }
+     ],
+     "op": "AddReverseMachine"
     },
     {
-     "op": "ListOutposts",
-     "args": [],
      "answer": [
       {
        "added_at": "2024-01-01T00:00:00Z",
@@ -2752,20 +2733,24 @@
        "projects_directory": "",
        "transport": "reverse"
       }
-     ]
+     ],
+     "args": [],
+     "op": "ListOutposts"
     },
     {
-     "op": "UsePairedSender",
+     "answer": {
+      "error": "constraint failed"
+     },
      "args": [
       "h-a",
       "2025-02-01T00:00:00Z"
      ],
-     "answer": {
-      "error": "constraint failed"
-     }
+     "op": "UsePairedSender"
     },
     {
-     "op": "RevokeClient",
+     "answer": {
+      "error": "constraint failed"
+     },
      "args": [
       "profile-work",
       "a",
@@ -2776,12 +2761,10 @@
        "subject": "box"
       }
      ],
-     "answer": {
-      "error": "constraint failed"
-     }
+     "op": "RevokeClient"
     },
     {
-     "op": "RevokeClient",
+     "answer": false,
      "args": [
       "profile-work",
       "nobody",
@@ -2792,14 +2775,9 @@
        "subject": "box"
       }
      ],
-     "answer": false
+     "op": "RevokeClient"
     },
     {
-     "op": "Clients",
-     "args": [
-      "profile-work",
-      "sender"
-     ],
      "answer": [
       {
        "created_at": "2025-01-01T00:00:00Z",
@@ -2810,10 +2788,17 @@
        "profile_id": "profile-work",
        "revoked_at": ""
       }
-     ]
+     ],
+     "args": [
+      "profile-work",
+      "sender"
+     ],
+     "op": "Clients"
     },
     {
-     "op": "AddPhonePairing",
+     "answer": {
+      "error": "constraint failed"
+     },
      "args": [
       {
        "Name": "e",
@@ -2823,23 +2808,23 @@
        "ProfileID": "profile-work"
       }
      ],
-     "answer": {
-      "error": "constraint failed"
-     }
+     "op": "AddPhonePairing"
     },
     {
-     "op": "SetPhonePairingAPI",
+     "answer": {
+      "error": "constraint failed"
+     },
      "args": [
       "d",
       "profile-work",
       3
      ],
-     "answer": {
-      "error": "constraint failed"
-     }
+     "op": "SetPhonePairingAPI"
     },
     {
-     "op": "PhonePushKey",
+     "answer": {
+      "error": "constraint failed"
+     },
      "args": [
       "d",
       "profile-work",
@@ -2848,12 +2833,12 @@
        "Key": "k"
       }
      ],
-     "answer": {
-      "error": "constraint failed"
-     }
+     "op": "PhonePushKey"
     },
     {
-     "op": "SetPhonePairingPushPrefs",
+     "answer": {
+      "error": "constraint failed"
+     },
      "args": [
       "d",
       "profile-work",
@@ -2866,12 +2851,12 @@
        "subject": "box"
       }
      ],
-     "answer": {
-      "error": "constraint failed"
-     }
+     "op": "SetPhonePairingPushPrefs"
     },
     {
-     "op": "TouchPhonePairing",
+     "answer": {
+      "error": "constraint failed"
+     },
      "args": [
       "d",
       "profile-work",
@@ -2882,15 +2867,9 @@
        "subject": "box"
       }
      ],
-     "answer": {
-      "error": "constraint failed"
-     }
+     "op": "TouchPhonePairing"
     },
     {
-     "op": "ActivePhonePairings",
-     "args": [
-      "2025-02-01T00:00:00Z"
-     ],
      "answer": [
       {
        "api": 0,
@@ -2906,11 +2885,13 @@
        "push_paused": false,
        "push_paused_until": null
       }
-     ]
+     ],
+     "args": [
+      "2025-02-01T00:00:00Z"
+     ],
+     "op": "ActivePhonePairings"
     },
     {
-     "op": "PhonePairings",
-     "args": [],
      "answer": [
       {
        "api": 0,
@@ -2926,10 +2907,14 @@
        "push_paused": true,
        "push_paused_until": "2025-01-01T00:00:00.000000000Z"
       }
-     ]
+     ],
+     "args": [],
+     "op": "PhonePairings"
     },
     {
-     "op": "RemovePhonePairing",
+     "answer": {
+      "error": "constraint failed"
+     },
      "args": [
       "d",
       "profile-work",
@@ -2939,12 +2924,12 @@
        "subject": "box"
       }
      ],
-     "answer": {
-      "error": "constraint failed"
-     }
+     "op": "RemovePhonePairing"
     },
     {
-     "op": "SetPhonePushBell",
+     "answer": {
+      "error": "constraint failed"
+     },
      "args": [
       {
        "Level": "all",
@@ -2952,31 +2937,31 @@
        "SessionID": "t"
       }
      ],
-     "answer": {
-      "error": "constraint failed"
-     }
+     "op": "SetPhonePushBell"
     },
     {
-     "op": "ClearPhonePushBell",
+     "answer": {
+      "error": "constraint failed"
+     },
      "args": [
       "profile-work",
       "",
       "s"
      ],
-     "answer": {
-      "error": "constraint failed"
-     }
+     "op": "ClearPhonePushBell"
     },
     {
-     "op": "LivePhonePushBells",
+     "answer": [],
      "args": [
       "profile-work",
       "2025-02-01T00:00:00Z"
      ],
-     "answer": []
+     "op": "LivePhonePushBells"
     },
     {
-     "op": "RecordSentPhonePush",
+     "answer": {
+      "error": "constraint failed"
+     },
      "args": [
       {
        "ID": "s:x",
@@ -2984,53 +2969,53 @@
        "ProfileID": "profile-work"
       }
      ],
-     "answer": {
-      "error": "constraint failed"
-     }
+     "op": "RecordSentPhonePush"
     },
     {
-     "op": "DeleteSentPhonePush",
+     "answer": null,
      "args": [
       "s:x",
       "profile-work",
       "d"
      ],
-     "answer": null
+     "op": "DeleteSentPhonePush"
     },
     {
-     "op": "PruneSentPhonePushesBefore",
+     "answer": null,
      "args": [
       5
      ],
-     "answer": null
+     "op": "PruneSentPhonePushesBefore"
     },
     {
-     "op": "HoldPhonePush",
+     "answer": {
+      "error": "constraint failed"
+     },
      "args": [
       {
        "Fact": "f",
        "Subject": "s"
       }
      ],
-     "answer": {
-      "error": "constraint failed"
-     }
+     "op": "HoldPhonePush"
     },
     {
-     "op": "ForgetHeldPhonePush",
+     "answer": null,
      "args": [
       "f",
       "s"
      ],
-     "answer": null
+     "op": "ForgetHeldPhonePush"
     },
     {
-     "op": "ForgetHeldPhonePushes",
+     "answer": null,
      "args": [],
-     "answer": null
+     "op": "ForgetHeldPhonePushes"
     },
     {
-     "op": "CreateUpdateRun",
+     "answer": {
+      "error": "store: create update run: constraint failed"
+     },
      "args": [
       "v",
       "app",
@@ -3038,44 +3023,44 @@
       "",
       "2025-01-01T00:00:00Z"
      ],
-     "answer": {
-      "error": "store: create update run: constraint failed"
-     }
+     "op": "CreateUpdateRun"
     },
     {
-     "op": "SetUpdateRunPhase",
+     "answer": {
+      "error": "constraint failed"
+     },
      "args": [
       "u",
       "q"
      ],
-     "answer": {
-      "error": "constraint failed"
-     }
+     "op": "SetUpdateRunPhase"
     },
     {
-     "op": "SetUpdateRunTarget",
+     "answer": {
+      "error": "constraint failed"
+     },
      "args": [
       "u",
       "2"
      ],
-     "answer": {
-      "error": "constraint failed"
-     }
+     "op": "SetUpdateRunTarget"
     },
     {
-     "op": "FinishUpdateRun",
+     "answer": {
+      "error": "constraint failed"
+     },
      "args": [
       "u",
       "done",
       "ok",
       "2025-01-01T00:00:00Z"
      ],
-     "answer": {
-      "error": "constraint failed"
-     }
+     "op": "FinishUpdateRun"
     },
     {
-     "op": "SetUpdateRunOutpost",
+     "answer": {
+      "error": "store: set update run outpost: constraint failed"
+     },
      "args": [
       "u",
       {
@@ -3084,12 +3069,12 @@
        "State": "done"
       }
      ],
-     "answer": {
-      "error": "store: set update run outpost: constraint failed"
-     }
+     "op": "SetUpdateRunOutpost"
     },
     {
-     "op": "AddUpdateRequest",
+     "answer": {
+      "error": "store: add update request: constraint failed"
+     },
      "args": [
       {
        "ID": "q",
@@ -3099,27 +3084,23 @@
       "",
       "2025-01-01T00:00:00Z"
      ],
-     "answer": {
-      "error": "store: add update request: constraint failed"
-     }
+     "op": "AddUpdateRequest"
     },
     {
-     "op": "AttachPendingUpdateRequests",
+     "answer": null,
      "args": [
       "u"
      ],
-     "answer": null
+     "op": "AttachPendingUpdateRequests"
     },
     {
-     "op": "DeclinePendingUpdateRequests",
+     "answer": null,
      "args": [
       "profile-work"
      ],
-     "answer": null
+     "op": "DeclinePendingUpdateRequests"
     },
     {
-     "op": "LatestUpdateRun",
-     "args": [],
      "answer": {
       "created_at": "2025-01-01T00:00:00.000000000Z",
       "finished_at": null,
@@ -3131,39 +3112,37 @@
       "phase": "p",
       "requesters": [],
       "target_build": ""
-     }
-    },
-    {
-     "op": "PendingUpdateRequests",
+     },
      "args": [],
-     "answer": []
+     "op": "LatestUpdateRun"
     },
     {
-     "op": "Lift",
+     "answer": [],
      "args": [],
-     "answer": null
+     "op": "PendingUpdateRequests"
     },
     {
-     "op": "SetOutpostPlatform",
+     "answer": null,
+     "args": [],
+     "op": "Lift"
+    },
+    {
+     "answer": null,
      "args": [
       "box",
       "linux/amd64"
      ],
-     "answer": null
+     "op": "SetOutpostPlatform"
     },
     {
-     "op": "LivePhonePushBells",
+     "answer": [],
      "args": [
       "profile-work",
       "2025-02-01T00:00:00Z"
      ],
-     "answer": []
+     "op": "LivePhonePushBells"
     },
     {
-     "op": "ActivePhonePairings",
-     "args": [
-      "2025-02-01T00:00:00Z"
-     ],
      "answer": [
       {
        "api": 0,
@@ -3179,9 +3158,14 @@
        "push_paused": false,
        "push_paused_until": null
       }
-     ]
+     ],
+     "args": [
+      "2025-02-01T00:00:00Z"
+     ],
+     "op": "ActivePhonePairings"
     }
    ],
+   "name": "a fenced home takes no write of machines, senders, phones or updates",
    "rows": {
     "home.bus_events": [
      {
@@ -3316,10 +3300,77 @@
       "seq": 2
      }
     ]
-   }
+   },
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO machines (id, name, transport, destination, added_at) VALUES ('box', 'box', 'ssh', 'me@box', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO machines (id, name, transport, host_key, daemon_id, home, platform, added_at, paired_at, projects_directory, groups)\n\t\t\tVALUES ('rev', 'Rev <&>', 'reverse', 'hk', 'd-rev', '/home/rev', 'linux/arm64', '2025-01-01T00:00:00Z', '2025-01-01T00:00:00Z', '/srv/p', '[\"a\",\"b <c>\",null]')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO machines (id, name, transport, added_at, groups) VALUES ('none', 'none', 'ssh', '2024-01-01T00:00:00Z', 'null')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO outpost_outbox (host, tbl, key) VALUES ('box', 'settings', 'theme'), ('rev', 'settings', 'theme')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO recent_locations (host, path, last_seen) VALUES ('box', '/a', '2025-01-01T00:00:00Z'), ('rev', '/a', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO file_activity (profile_id, host, path, source, last_at) VALUES ('profile-work', 'box', '/a', 'opened', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO markdown_annotation_drafts (host, path, annotations_json, generation, updated_at) VALUES ('box', '/a.md', '[]', 1, '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO repository_choices (identity, host, pinned) VALUES ('r', 'box', 1), ('s', 'rev', 1)"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO clients (id, profile_id, kind, name, token_hash, created_at) VALUES ('a', 'profile-work', 'sender', 'Ay', 'h-a', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO phone_pairings (device_id, profile_id, device_sign_pub, device_noise_pub, name, created_at, last_seen_at, push_paused, push_paused_until) VALUES ('d', 'profile-work', X'41', X'42', 'n', '2025-01-01T00:00:00Z', '', 1, '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO phone_push_bells VALUES ('profile-work', '', 's', 'none', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO update_runs (id, install_kind, phase, created_at) VALUES ('u', 'app', 'p', '2025-01-01T00:00:00.000000000Z')"
+    }
+   ]
   },
   {
+   "calls": [
+    {
+     "answer": {
+      "error": "read machine groups \"[\\\"a\\\", 1]\": json: cannot unmarshal number into .1 of type string"
+     },
+     "args": [],
+     "op": "ListOutposts"
+    },
+    {
+     "answer": {
+      "error": "read machine groups \"{\\\"a\\\": 1}\": json: cannot unmarshal object into Go value of type []string"
+     },
+     "args": [],
+     "op": "SelfMachine"
+    }
+   ],
    "name": "machine groups that are not all names",
+   "rows": {},
    "seeds": [
     {
      "file": "home",
@@ -3333,49 +3384,25 @@
      "file": "home",
      "sql": "UPDATE machines SET groups = '{\"a\": 1}' WHERE transport = 'self'"
     }
-   ],
-   "calls": [
-    {
-     "op": "ListOutposts",
-     "args": [],
-     "answer": {
-      "error": "read machine groups \"[\\\"a\\\", 1]\": json: cannot unmarshal number into .1 of type string"
-     }
-    },
-    {
-     "op": "SelfMachine",
-     "args": [],
-     "answer": {
-      "error": "read machine groups \"{\\\"a\\\": 1}\": json: cannot unmarshal object into Go value of type []string"
-     }
-    }
-   ],
-   "rows": {}
+   ]
   },
   {
-   "name": "paired senders of two profiles",
-   "seeds": [
-    {
-     "file": "home",
-     "sql": "INSERT INTO profiles (id, name, current_desktop_id, last_used_at, created_at) VALUES ('profile-work', 'Work', '', '', '2025-01-01T00:00:00Z')"
-    }
-   ],
    "calls": [
     {
-     "op": "HasPairedSenders",
+     "answer": false,
      "args": [],
-     "answer": false
+     "op": "HasPairedSenders"
     },
     {
-     "op": "Clients",
+     "answer": [],
      "args": [
       "profile-00000000-0000-0000-0000-000000000000",
       "sender"
      ],
-     "answer": []
+     "op": "Clients"
     },
     {
-     "op": "AddClient",
+     "answer": null,
      "args": [
       {
        "CreatedAt": "2025-01-02T00:00:00Z",
@@ -3390,10 +3417,10 @@
        "subject": ""
       }
      ],
-     "answer": null
+     "op": "AddClient"
     },
     {
-     "op": "AddClient",
+     "answer": null,
      "args": [
       {
        "CreatedAt": "2025-01-02T00:00:00Z",
@@ -3408,10 +3435,12 @@
        "subject": ""
       }
      ],
-     "answer": null
+     "op": "AddClient"
     },
     {
-     "op": "AddClient",
+     "answer": {
+      "error": "a paired sender already has this name: \"ay\""
+     },
      "args": [
       {
        "CreatedAt": "2025-01-01T00:00:00Z",
@@ -3426,12 +3455,10 @@
        "subject": ""
       }
      ],
-     "answer": {
-      "error": "a paired sender already has this name: \"ay\""
-     }
+     "op": "AddClient"
     },
     {
-     "op": "AddClient",
+     "answer": null,
      "args": [
       {
        "CreatedAt": "2025-01-01T00:00:00Z",
@@ -3446,10 +3473,12 @@
        "subject": ""
       }
      ],
-     "answer": null
+     "op": "AddClient"
     },
     {
-     "op": "AddClient",
+     "answer": {
+      "error": "UNIQUE constraint failed: clients.token_hash"
+     },
      "args": [
       {
        "CreatedAt": "2025-01-01T00:00:00Z",
@@ -3464,12 +3493,12 @@
        "subject": ""
       }
      ],
-     "answer": {
-      "error": "UNIQUE constraint failed: clients.token_hash"
-     }
+     "op": "AddClient"
     },
     {
-     "op": "AddClient",
+     "answer": {
+      "error": "UNIQUE constraint failed: clients.id"
+     },
      "args": [
       {
        "CreatedAt": "2025-01-01T00:00:00Z",
@@ -3484,12 +3513,12 @@
        "subject": ""
       }
      ],
-     "answer": {
-      "error": "UNIQUE constraint failed: clients.id"
-     }
+     "op": "AddClient"
     },
     {
-     "op": "AddClient",
+     "answer": {
+      "error": "a paired sender already has this name: \"Bee <1>\""
+     },
      "args": [
       {
        "CreatedAt": "2025-01-01T00:00:00Z",
@@ -3500,21 +3529,14 @@
       },
       "h-e"
      ],
-     "answer": {
-      "error": "a paired sender already has this name: \"Bee <1>\""
-     }
+     "op": "AddClient"
     },
     {
-     "op": "HasPairedSenders",
+     "answer": true,
      "args": [],
-     "answer": true
+     "op": "HasPairedSenders"
     },
     {
-     "op": "Clients",
-     "args": [
-      "profile-00000000-0000-0000-0000-000000000000",
-      "sender"
-     ],
      "answer": [
       {
        "created_at": "2025-01-02T00:00:00Z",
@@ -3534,14 +3556,14 @@
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "revoked_at": ""
       }
-     ]
-    },
-    {
-     "op": "Clients",
+     ],
      "args": [
-      "profile-work",
+      "profile-00000000-0000-0000-0000-000000000000",
       "sender"
      ],
+     "op": "Clients"
+    },
+    {
      "answer": [
       {
        "created_at": "2025-01-01T00:00:00Z",
@@ -3552,82 +3574,82 @@
        "profile_id": "profile-work",
        "revoked_at": ""
       }
-     ]
+     ],
+     "args": [
+      "profile-work",
+      "sender"
+     ],
+     "op": "Clients"
     },
     {
-     "op": "Clients",
+     "answer": [],
      "args": [
       "nobody",
       "sender"
      ],
-     "answer": []
+     "op": "Clients"
     },
     {
-     "op": "ClientNameTaken",
+     "answer": true,
      "args": [
       "profile-00000000-0000-0000-0000-000000000000",
       "AY"
      ],
-     "answer": true
+     "op": "ClientNameTaken"
     },
     {
-     "op": "ClientNameTaken",
+     "answer": false,
      "args": [
       "profile-00000000-0000-0000-0000-000000000000",
       "nobody"
      ],
-     "answer": false
+     "op": "ClientNameTaken"
     },
     {
-     "op": "ClientNameTaken",
+     "answer": false,
      "args": [
       "nobody",
       "Ay"
      ],
-     "answer": false
+     "op": "ClientNameTaken"
     },
     {
-     "op": "UsePairedSender",
-     "args": [
-      "h-a",
-      "2025-02-01T10:11:12.5Z"
-     ],
      "answer": {
       "created_at": "2025-01-02T00:00:00Z",
       "id": "a",
       "last_used_at": "2025-02-01T10:11:12Z",
       "name": "Ay",
       "profile_id": "profile-00000000-0000-0000-0000-000000000000"
-     }
+     },
+     "args": [
+      "h-a",
+      "2025-02-01T10:11:12.5Z"
+     ],
+     "op": "UsePairedSender"
     },
     {
-     "op": "UsePairedSender",
-     "args": [
-      "h-c",
-      ""
-     ],
      "answer": {
       "created_at": "2025-01-01T00:00:00Z",
       "id": "c",
       "last_used_at": "0001-01-01T00:00:00Z",
       "name": "Ay",
       "profile_id": "profile-work"
-     }
+     },
+     "args": [
+      "h-c",
+      ""
+     ],
+     "op": "UsePairedSender"
     },
     {
-     "op": "UsePairedSender",
+     "answer": null,
      "args": [
       "h-none",
       "2025-02-01T10:11:12Z"
      ],
-     "answer": null
+     "op": "UsePairedSender"
     },
     {
-     "op": "Clients",
-     "args": [
-      "profile-00000000-0000-0000-0000-000000000000",
-      "sender"
-     ],
      "answer": [
       {
        "created_at": "2025-01-02T00:00:00Z",
@@ -3647,14 +3669,14 @@
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "revoked_at": ""
       }
-     ]
-    },
-    {
-     "op": "Clients",
+     ],
      "args": [
-      "profile-work",
+      "profile-00000000-0000-0000-0000-000000000000",
       "sender"
      ],
+     "op": "Clients"
+    },
+    {
      "answer": [
       {
        "created_at": "2025-01-01T00:00:00Z",
@@ -3665,10 +3687,15 @@
        "profile_id": "profile-work",
        "revoked_at": ""
       }
-     ]
+     ],
+     "args": [
+      "profile-work",
+      "sender"
+     ],
+     "op": "Clients"
     },
     {
-     "op": "RevokeClient",
+     "answer": false,
      "args": [
       "profile-work",
       "a",
@@ -3678,10 +3705,10 @@
        "subject": ""
       }
      ],
-     "answer": false
+     "op": "RevokeClient"
     },
     {
-     "op": "RevokeClient",
+     "answer": true,
      "args": [
       "profile-00000000-0000-0000-0000-000000000000",
       "bee <1>",
@@ -3691,10 +3718,10 @@
        "subject": ""
       }
      ],
-     "answer": true
+     "op": "RevokeClient"
     },
     {
-     "op": "RevokeClient",
+     "answer": true,
      "args": [
       "profile-00000000-0000-0000-0000-000000000000",
       "a",
@@ -3704,10 +3731,10 @@
        "subject": ""
       }
      ],
-     "answer": true
+     "op": "RevokeClient"
     },
     {
-     "op": "RevokeClient",
+     "answer": false,
      "args": [
       "profile-00000000-0000-0000-0000-000000000000",
       "a",
@@ -3717,30 +3744,26 @@
        "subject": ""
       }
      ],
-     "answer": false
+     "op": "RevokeClient"
     },
     {
-     "op": "RevokeClient",
+     "answer": true,
      "args": [
       "profile-work",
       "Ay",
       "sender"
      ],
-     "answer": true
+     "op": "RevokeClient"
     },
     {
-     "op": "Clients",
+     "answer": [],
      "args": [
       "profile-00000000-0000-0000-0000-000000000000",
       "sender"
      ],
-     "answer": []
+     "op": "Clients"
     },
     {
-     "op": "Rows",
-     "args": [
-      "home.bus_events"
-     ],
      "answer": [
       {
        "carried_id": null,
@@ -3787,9 +3810,14 @@
        "source": "",
        "subject": ""
       }
-     ]
+     ],
+     "args": [
+      "home.bus_events"
+     ],
+     "op": "Rows"
     }
    ],
+   "name": "paired senders of two profiles",
    "rows": {
     "home.bus_events": [
      {
@@ -3884,19 +3912,18 @@
       "seq": 0
      }
     ]
-   }
-  },
-  {
-   "name": "clients of two kinds",
+   },
    "seeds": [
     {
      "file": "home",
      "sql": "INSERT INTO profiles (id, name, current_desktop_id, last_used_at, created_at) VALUES ('profile-work', 'Work', '', '', '2025-01-01T00:00:00Z')"
     }
-   ],
+   ]
+  },
+  {
    "calls": [
     {
-     "op": "AddClient",
+     "answer": null,
      "args": [
       {
        "CreatedAt": "2025-01-01T00:00:00Z",
@@ -3911,10 +3938,10 @@
        "subject": ""
       }
      ],
-     "answer": null
+     "op": "AddClient"
     },
     {
-     "op": "AddClient",
+     "answer": null,
      "args": [
       {
        "CreatedAt": "2025-01-02T00:00:00Z",
@@ -3929,10 +3956,12 @@
        "subject": ""
       }
      ],
-     "answer": null
+     "op": "AddClient"
     },
     {
-     "op": "AddClient",
+     "answer": {
+      "error": "a paired sender already has this name: \"send\""
+     },
      "args": [
       {
        "CreatedAt": "2025-01-02T00:00:00Z",
@@ -3947,12 +3976,10 @@
        "subject": ""
       }
      ],
-     "answer": {
-      "error": "a paired sender already has this name: \"send\""
-     }
+     "op": "AddClient"
     },
     {
-     "op": "AddClient",
+     "answer": null,
      "args": [
       {
        "CreatedAt": "2025-01-02T00:00:00Z",
@@ -3967,14 +3994,9 @@
        "subject": ""
       }
      ],
-     "answer": null
+     "op": "AddClient"
     },
     {
-     "op": "Clients",
-     "args": [
-      "profile-00000000-0000-0000-0000-000000000000",
-      ""
-     ],
      "answer": [
       {
        "created_at": "2025-01-01T00:00:00Z",
@@ -3994,14 +4016,14 @@
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "revoked_at": ""
       }
-     ]
-    },
-    {
-     "op": "Clients",
+     ],
      "args": [
       "profile-00000000-0000-0000-0000-000000000000",
-      "mcp"
+      ""
      ],
+     "op": "Clients"
+    },
+    {
      "answer": [
       {
        "created_at": "2025-01-02T00:00:00Z",
@@ -4012,14 +4034,14 @@
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "revoked_at": ""
       }
-     ]
-    },
-    {
-     "op": "Clients",
+     ],
      "args": [
       "profile-00000000-0000-0000-0000-000000000000",
-      "sender"
+      "mcp"
      ],
+     "op": "Clients"
+    },
+    {
      "answer": [
       {
        "created_at": "2025-01-01T00:00:00Z",
@@ -4030,37 +4052,53 @@
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "revoked_at": ""
       }
-     ]
+     ],
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "sender"
+     ],
+     "op": "Clients"
     },
     {
-     "op": "HasPairedSenders",
+     "answer": true,
      "args": [],
-     "answer": true
+     "op": "HasPairedSenders"
     },
     {
-     "op": "UsePairedSender",
+     "answer": null,
      "args": [
       "h-m",
       "2025-02-01T00:00:00Z"
      ],
-     "answer": null
+     "op": "UsePairedSender"
     },
     {
-     "op": "UseClient",
+     "answer": null,
      "args": [
       "h-s",
       "mcp",
       "2025-02-01T00:00:00Z"
      ],
-     "answer": null
+     "op": "UseClient"
     },
     {
-     "op": "UseClient",
+     "answer": {
+      "created_at": "2025-01-02T00:00:00Z",
+      "id": "m",
+      "kind": "mcp",
+      "last_used_at": "2025-02-01T00:00:00Z",
+      "name": "Dots",
+      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+      "revoked_at": ""
+     },
      "args": [
       "h-m",
       "mcp",
       "2025-02-01T00:00:00Z"
      ],
+     "op": "UseClient"
+    },
+    {
      "answer": {
       "created_at": "2025-01-02T00:00:00Z",
       "id": "m",
@@ -4069,32 +4107,15 @@
       "name": "Dots",
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
       "revoked_at": ""
-     }
-    },
-    {
-     "op": "UseClient",
+     },
      "args": [
       "h-m",
       "mcp",
       "2025-02-01T00:00:59Z"
      ],
-     "answer": {
-      "created_at": "2025-01-02T00:00:00Z",
-      "id": "m",
-      "kind": "mcp",
-      "last_used_at": "2025-02-01T00:00:00Z",
-      "name": "Dots",
-      "profile_id": "profile-00000000-0000-0000-0000-000000000000",
-      "revoked_at": ""
-     }
+     "op": "UseClient"
     },
     {
-     "op": "UseClient",
-     "args": [
-      "h-m",
-      "mcp",
-      "2025-02-01T00:01:00Z"
-     ],
      "answer": {
       "created_at": "2025-01-02T00:00:00Z",
       "id": "m",
@@ -4103,55 +4124,61 @@
       "name": "Dots",
       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
       "revoked_at": ""
-     }
+     },
+     "args": [
+      "h-m",
+      "mcp",
+      "2025-02-01T00:01:00Z"
+     ],
+     "op": "UseClient"
     },
     {
-     "op": "UseClient",
+     "answer": null,
      "args": [
       "h-none",
       "mcp",
       "2025-02-01T00:00:00Z"
      ],
-     "answer": null
+     "op": "UseClient"
     },
     {
-     "op": "ClientTokenLive",
+     "answer": true,
      "args": [
       "h-m",
       "mcp"
      ],
-     "answer": true
+     "op": "ClientTokenLive"
     },
     {
-     "op": "ClientTokenLive",
+     "answer": false,
      "args": [
       "h-m",
       "sender"
      ],
-     "answer": false
+     "op": "ClientTokenLive"
     },
     {
-     "op": "ClientName",
-     "args": [
-      "m"
-     ],
      "answer": [
       "Dots",
       true
-     ]
+     ],
+     "args": [
+      "m"
+     ],
+     "op": "ClientName"
     },
     {
-     "op": "ClientName",
-     "args": [
-      "nobody"
-     ],
      "answer": [
       "",
       false
-     ]
+     ],
+     "args": [
+      "nobody"
+     ],
+     "op": "ClientName"
     },
     {
-     "op": "RevokeClient",
+     "answer": false,
      "args": [
       "profile-00000000-0000-0000-0000-000000000000",
       "m",
@@ -4161,10 +4188,10 @@
        "subject": ""
       }
      ],
-     "answer": false
+     "op": "RevokeClient"
     },
     {
-     "op": "RevokeClient",
+     "answer": false,
      "args": [
       "profile-work",
       "m",
@@ -4174,10 +4201,10 @@
        "subject": ""
       }
      ],
-     "answer": false
+     "op": "RevokeClient"
     },
     {
-     "op": "RevokeClient",
+     "answer": true,
      "args": [
       "profile-00000000-0000-0000-0000-000000000000",
       "dots",
@@ -4187,10 +4214,10 @@
        "subject": ""
       }
      ],
-     "answer": true
+     "op": "RevokeClient"
     },
     {
-     "op": "RevokeClient",
+     "answer": false,
      "args": [
       "profile-00000000-0000-0000-0000-000000000000",
       "m",
@@ -4200,45 +4227,45 @@
        "subject": ""
       }
      ],
-     "answer": false
+     "op": "RevokeClient"
     },
     {
-     "op": "ClientTokenLive",
+     "answer": false,
      "args": [
       "h-m",
       "mcp"
      ],
-     "answer": false
+     "op": "ClientTokenLive"
     },
     {
-     "op": "UseClient",
+     "answer": null,
      "args": [
       "h-m",
       "mcp",
       "2025-02-02T00:00:00Z"
      ],
-     "answer": null
+     "op": "UseClient"
     },
     {
-     "op": "ClientName",
-     "args": [
-      "m"
-     ],
      "answer": [
       "Dots",
       true
-     ]
+     ],
+     "args": [
+      "m"
+     ],
+     "op": "ClientName"
     },
     {
-     "op": "ClientNameTaken",
+     "answer": false,
      "args": [
       "profile-00000000-0000-0000-0000-000000000000",
       "Dots"
      ],
-     "answer": false
+     "op": "ClientNameTaken"
     },
     {
-     "op": "AddClient",
+     "answer": null,
      "args": [
       {
        "CreatedAt": "2025-01-03T00:00:00Z",
@@ -4253,10 +4280,10 @@
        "subject": ""
       }
      ],
-     "answer": null
+     "op": "AddClient"
     },
     {
-     "op": "RevokeAllClients",
+     "answer": 1,
      "args": [
       "profile-00000000-0000-0000-0000-000000000000",
       "mcp",
@@ -4265,10 +4292,10 @@
        "subject": ""
       }
      ],
-     "answer": 1
+     "op": "RevokeAllClients"
     },
     {
-     "op": "RevokeAllClients",
+     "answer": 0,
      "args": [
       "profile-00000000-0000-0000-0000-000000000000",
       "mcp",
@@ -4277,14 +4304,9 @@
        "subject": ""
       }
      ],
-     "answer": 0
+     "op": "RevokeAllClients"
     },
     {
-     "op": "Clients",
-     "args": [
-      "profile-00000000-0000-0000-0000-000000000000",
-      ""
-     ],
      "answer": [
       {
        "created_at": "2025-01-01T00:00:00Z",
@@ -4295,10 +4317,15 @@
        "profile_id": "profile-00000000-0000-0000-0000-000000000000",
        "revoked_at": ""
       }
-     ]
+     ],
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      ""
+     ],
+     "op": "Clients"
     },
     {
-     "op": "RevokeAllClients",
+     "answer": 1,
      "args": [
       "profile-00000000-0000-0000-0000-000000000000",
       "",
@@ -4307,10 +4334,10 @@
        "subject": ""
       }
      ],
-     "answer": 1
+     "op": "RevokeAllClients"
     },
     {
-     "op": "DeleteClient",
+     "answer": false,
      "args": [
       "profile-00000000-0000-0000-0000-000000000000",
       "o",
@@ -4319,10 +4346,10 @@
        "subject": ""
       }
      ],
-     "answer": false
+     "op": "DeleteClient"
     },
     {
-     "op": "DeleteClient",
+     "answer": true,
      "args": [
       "profile-work",
       "o",
@@ -4331,28 +4358,24 @@
        "subject": ""
       }
      ],
-     "answer": true
+     "op": "DeleteClient"
     },
     {
-     "op": "ClientName",
-     "args": [
-      "o"
-     ],
      "answer": [
       "",
       false
-     ]
-    },
-    {
-     "op": "HasPairedSenders",
-     "args": [],
-     "answer": false
-    },
-    {
-     "op": "Rows",
-     "args": [
-      "home.bus_events"
      ],
+     "args": [
+      "o"
+     ],
+     "op": "ClientName"
+    },
+    {
+     "answer": false,
+     "args": [],
+     "op": "HasPairedSenders"
+    },
+    {
      "answer": [
       {
        "carried_id": null,
@@ -4426,9 +4449,14 @@
        "source": "",
        "subject": ""
       }
-     ]
+     ],
+     "args": [
+      "home.bus_events"
+     ],
+     "op": "Rows"
     }
    ],
+   "name": "clients of two kinds",
    "rows": {
     "home.bus_events": [
      {
@@ -4550,24 +4578,23 @@
       "seq": 0
      }
     ]
-   }
-  },
-  {
-   "name": "phones of two profiles",
+   },
    "seeds": [
     {
      "file": "home",
      "sql": "INSERT INTO profiles (id, name, current_desktop_id, last_used_at, created_at) VALUES ('profile-work', 'Work', '', '', '2025-01-01T00:00:00Z')"
     }
-   ],
+   ]
+  },
+  {
    "calls": [
     {
-     "op": "PhonePairings",
+     "answer": [],
      "args": [],
-     "answer": []
+     "op": "PhonePairings"
     },
     {
-     "op": "AddPhonePairing",
+     "answer": null,
      "args": [
       {
        "CreatedAt": "2025-01-01T00:30:00.25Z",
@@ -4578,10 +4605,10 @@
        "ProfileID": "profile-00000000-0000-0000-0000-000000000000"
       }
      ],
-     "answer": null
+     "op": "AddPhonePairing"
     },
     {
-     "op": "AddPhonePairing",
+     "answer": null,
      "args": [
       {
        "CreatedAt": "2025-01-01T00:00:00Z",
@@ -4592,10 +4619,10 @@
        "ProfileID": "profile-00000000-0000-0000-0000-000000000000"
       }
      ],
-     "answer": null
+     "op": "AddPhonePairing"
     },
     {
-     "op": "AddPhonePairing",
+     "answer": null,
      "args": [
       {
        "CreatedAt": "2025-01-01T00:00:00Z",
@@ -4606,10 +4633,10 @@
        "ProfileID": "profile-work"
       }
      ],
-     "answer": null
+     "op": "AddPhonePairing"
     },
     {
-     "op": "AddPhonePairing",
+     "answer": null,
      "args": [
       {
        "Name": "no time",
@@ -4619,10 +4646,10 @@
        "ProfileID": "profile-work"
       }
      ],
-     "answer": null
+     "op": "AddPhonePairing"
     },
     {
-     "op": "AddPhonePairing",
+     "answer": null,
      "args": [
       {
        "CreatedAt": "2025-01-01T00:00:00Z",
@@ -4633,11 +4660,9 @@
        "ProfileID": "nobody"
       }
      ],
-     "answer": null
+     "op": "AddPhonePairing"
     },
     {
-     "op": "PhonePairings",
-     "args": [],
      "answer": [
       {
        "api": 0,
@@ -4709,49 +4734,47 @@
        "push_paused": false,
        "push_paused_until": null
       }
-     ]
+     ],
+     "args": [],
+     "op": "PhonePairings"
     },
     {
-     "op": "PhonePairingsForProfile",
+     "answer": [
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
+       "name": "iPhone",
+       "phone_id": "a",
+       "phone_noise_pub": "noise-a",
+       "phone_sign_pub": "sign-a",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "push_default": "all",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      },
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:30:00.250000000Z",
+       "last_seen_at": "2025-01-01T00:30:00.250000000Z",
+       "name": "iPad <1>",
+       "phone_id": "b",
+       "phone_noise_pub": "noise-b",
+       "phone_sign_pub": "sign-b",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "push_default": "all",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      }
+     ],
      "args": [
       "profile-00000000-0000-0000-0000-000000000000"
      ],
-     "answer": [
-      {
-       "api": 0,
-       "created_at": "2025-01-01T00:00:00.000000000Z",
-       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
-       "name": "iPhone",
-       "phone_id": "a",
-       "phone_noise_pub": "noise-a",
-       "phone_sign_pub": "sign-a",
-       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
-       "push_default": "all",
-       "push_key": null,
-       "push_paused": false,
-       "push_paused_until": null
-      },
-      {
-       "api": 0,
-       "created_at": "2025-01-01T00:30:00.250000000Z",
-       "last_seen_at": "2025-01-01T00:30:00.250000000Z",
-       "name": "iPad <1>",
-       "phone_id": "b",
-       "phone_noise_pub": "noise-b",
-       "phone_sign_pub": "sign-b",
-       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
-       "push_default": "all",
-       "push_key": null,
-       "push_paused": false,
-       "push_paused_until": null
-      }
-     ]
+     "op": "PhonePairingsForProfile"
     },
     {
-     "op": "PhonePairingsForProfile",
-     "args": [
-      "profile-work"
-     ],
      "answer": [
       {
        "api": 0,
@@ -4781,20 +4804,20 @@
        "push_paused": false,
        "push_paused_until": null
       }
-     ]
+     ],
+     "args": [
+      "profile-work"
+     ],
+     "op": "PhonePairingsForProfile"
     },
     {
-     "op": "PhonePairingsForProfile",
+     "answer": [],
      "args": [
       ""
      ],
-     "answer": []
+     "op": "PhonePairingsForProfile"
     },
     {
-     "op": "PhonePairingsForProfile",
-     "args": [
-      "nobody"
-     ],
      "answer": [
       {
        "api": 0,
@@ -4810,10 +4833,17 @@
        "push_paused": false,
        "push_paused_until": null
       }
-     ]
+     ],
+     "args": [
+      "nobody"
+     ],
+     "op": "PhonePairingsForProfile"
     },
     {
-     "op": "PhonePushKey",
+     "answer": {
+      "id": "id-1",
+      "key": "key-1"
+     },
      "args": [
       "a",
       "profile-00000000-0000-0000-0000-000000000000",
@@ -4822,13 +4852,13 @@
        "Key": "key-1"
       }
      ],
+     "op": "PhonePushKey"
+    },
+    {
      "answer": {
       "id": "id-1",
       "key": "key-1"
-     }
-    },
-    {
-     "op": "PhonePushKey",
+     },
      "args": [
       "a",
       "profile-00000000-0000-0000-0000-000000000000",
@@ -4837,13 +4867,12 @@
        "Key": "key-2"
       }
      ],
-     "answer": {
-      "id": "id-1",
-      "key": "key-1"
-     }
+     "op": "PhonePushKey"
     },
     {
-     "op": "PhonePushKey",
+     "answer": {
+      "error": "sql: no rows in result set"
+     },
      "args": [
       "nobody",
       "profile-00000000-0000-0000-0000-000000000000",
@@ -4852,30 +4881,28 @@
        "Key": "key-3"
       }
      ],
-     "answer": {
-      "error": "sql: no rows in result set"
-     }
+     "op": "PhonePushKey"
     },
     {
-     "op": "SetPhonePairingAPI",
+     "answer": null,
      "args": [
       "a",
       "profile-00000000-0000-0000-0000-000000000000",
       7
      ],
-     "answer": null
+     "op": "SetPhonePairingAPI"
     },
     {
-     "op": "SetPhonePairingAPI",
+     "answer": null,
      "args": [
       "nobody",
       "profile-00000000-0000-0000-0000-000000000000",
       7
      ],
-     "answer": null
+     "op": "SetPhonePairingAPI"
     },
     {
-     "op": "SetPhonePairingPushPrefs",
+     "answer": true,
      "args": [
       "a",
       "profile-00000000-0000-0000-0000-000000000000",
@@ -4887,10 +4914,10 @@
        "subject": "p"
       }
      ],
-     "answer": true
+     "op": "SetPhonePairingPushPrefs"
     },
     {
-     "op": "SetPhonePairingPushPrefs",
+     "answer": true,
      "args": [
       "b",
       "profile-00000000-0000-0000-0000-000000000000",
@@ -4902,10 +4929,10 @@
        "subject": "p"
       }
      ],
-     "answer": true
+     "op": "SetPhonePairingPushPrefs"
     },
     {
-     "op": "SetPhonePairingPushPrefs",
+     "answer": true,
      "args": [
       "a",
       "profile-work",
@@ -4917,10 +4944,10 @@
        "subject": "p"
       }
      ],
-     "answer": true
+     "op": "SetPhonePairingPushPrefs"
     },
     {
-     "op": "SetPhonePairingPushPrefs",
+     "answer": false,
      "args": [
       "nobody",
       "profile-00000000-0000-0000-0000-000000000000",
@@ -4932,10 +4959,12 @@
        "subject": "p"
       }
      ],
-     "answer": false
+     "op": "SetPhonePairingPushPrefs"
     },
     {
-     "op": "SetPhonePairingPushPrefs",
+     "answer": {
+      "error": "invalid push level \"loud <1>\""
+     },
      "args": [
       "a",
       "profile-00000000-0000-0000-0000-000000000000",
@@ -4947,15 +4976,90 @@
        "subject": "p"
       }
      ],
-     "answer": {
-      "error": "invalid push level \"loud <1>\""
-     }
+     "op": "SetPhonePairingPushPrefs"
     },
     {
-     "op": "ActivePhonePairings",
+     "answer": [
+      {
+       "api": 0,
+       "created_at": null,
+       "last_seen_at": null,
+       "name": "no time",
+       "phone_id": "z",
+       "phone_noise_pub": "noise-z",
+       "phone_sign_pub": "sign-z",
+       "profile_id": "profile-work",
+       "push_default": "all",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      },
+      {
+       "api": 7,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
+       "name": "iPhone",
+       "phone_id": "a",
+       "phone_noise_pub": "noise-a",
+       "phone_sign_pub": "sign-a",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "push_default": "attention",
+       "push_key": {
+        "id": "id-1",
+        "key": "key-1"
+       },
+       "push_paused": true,
+       "push_paused_until": "2025-01-01T00:30:00.250000000Z"
+      },
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
+       "name": "iPhone",
+       "phone_id": "a",
+       "phone_noise_pub": "noise-a",
+       "phone_sign_pub": "sign-a",
+       "profile_id": "profile-work",
+       "push_default": "all",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      },
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
+       "name": "n",
+       "phone_id": "x",
+       "phone_noise_pub": "noise-x",
+       "phone_sign_pub": "sign-x",
+       "profile_id": "nobody",
+       "push_default": "all",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      },
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:30:00.250000000Z",
+       "last_seen_at": "2025-01-01T00:30:00.250000000Z",
+       "name": "iPad <1>",
+       "phone_id": "b",
+       "phone_noise_pub": "noise-b",
+       "phone_sign_pub": "sign-b",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "push_default": "none",
+       "push_key": null,
+       "push_paused": true,
+       "push_paused_until": null
+      }
+     ],
      "args": [
       "2025-01-01T00:00:00Z"
      ],
+     "op": "ActivePhonePairings"
+    },
+    {
      "answer": [
       {
        "api": 0,
@@ -5030,103 +5134,21 @@
        "push_paused": true,
        "push_paused_until": null
       }
-     ]
-    },
-    {
-     "op": "ActivePhonePairings",
+     ],
      "args": [
       ""
      ],
-     "answer": [
-      {
-       "api": 0,
-       "created_at": null,
-       "last_seen_at": null,
-       "name": "no time",
-       "phone_id": "z",
-       "phone_noise_pub": "noise-z",
-       "phone_sign_pub": "sign-z",
-       "profile_id": "profile-work",
-       "push_default": "all",
-       "push_key": null,
-       "push_paused": false,
-       "push_paused_until": null
-      },
-      {
-       "api": 7,
-       "created_at": "2025-01-01T00:00:00.000000000Z",
-       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
-       "name": "iPhone",
-       "phone_id": "a",
-       "phone_noise_pub": "noise-a",
-       "phone_sign_pub": "sign-a",
-       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
-       "push_default": "attention",
-       "push_key": {
-        "id": "id-1",
-        "key": "key-1"
-       },
-       "push_paused": true,
-       "push_paused_until": "2025-01-01T00:30:00.250000000Z"
-      },
-      {
-       "api": 0,
-       "created_at": "2025-01-01T00:00:00.000000000Z",
-       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
-       "name": "iPhone",
-       "phone_id": "a",
-       "phone_noise_pub": "noise-a",
-       "phone_sign_pub": "sign-a",
-       "profile_id": "profile-work",
-       "push_default": "all",
-       "push_key": null,
-       "push_paused": false,
-       "push_paused_until": null
-      },
-      {
-       "api": 0,
-       "created_at": "2025-01-01T00:00:00.000000000Z",
-       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
-       "name": "n",
-       "phone_id": "x",
-       "phone_noise_pub": "noise-x",
-       "phone_sign_pub": "sign-x",
-       "profile_id": "nobody",
-       "push_default": "all",
-       "push_key": null,
-       "push_paused": false,
-       "push_paused_until": null
-      },
-      {
-       "api": 0,
-       "created_at": "2025-01-01T00:30:00.250000000Z",
-       "last_seen_at": "2025-01-01T00:30:00.250000000Z",
-       "name": "iPad <1>",
-       "phone_id": "b",
-       "phone_noise_pub": "noise-b",
-       "phone_sign_pub": "sign-b",
-       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
-       "push_default": "none",
-       "push_key": null,
-       "push_paused": true,
-       "push_paused_until": null
-      }
-     ]
+     "op": "ActivePhonePairings"
     },
     {
-     "op": "ActivePhonePairingsForProfile",
+     "answer": [],
      "args": [
       "",
       "2025-01-01T01:00:00Z"
      ],
-     "answer": []
+     "op": "ActivePhonePairingsForProfile"
     },
     {
-     "op": "ActivePhonePairingsForProfile",
-     "args": [
-      "profile-work",
-      "2025-01-01T01:00:00Z"
-     ],
      "answer": [
       {
        "api": 0,
@@ -5156,11 +5178,14 @@
        "push_paused": false,
        "push_paused_until": null
       }
-     ]
+     ],
+     "args": [
+      "profile-work",
+      "2025-01-01T01:00:00Z"
+     ],
+     "op": "ActivePhonePairingsForProfile"
     },
     {
-     "op": "PhonePairings",
-     "args": [],
      "answer": [
       {
        "api": 0,
@@ -5235,14 +5260,11 @@
        "push_paused": true,
        "push_paused_until": null
       }
-     ]
+     ],
+     "args": [],
+     "op": "PhonePairings"
     },
     {
-     "op": "ActivePhonePairingsForProfile",
-     "args": [
-      "profile-00000000-0000-0000-0000-000000000000",
-      "2025-01-01T00:30:00.25Z"
-     ],
      "answer": [
       {
        "api": 7,
@@ -5275,11 +5297,14 @@
        "push_paused": true,
        "push_paused_until": null
       }
-     ]
+     ],
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000",
+      "2025-01-01T00:30:00.25Z"
+     ],
+     "op": "ActivePhonePairingsForProfile"
     },
     {
-     "op": "PhonePairings",
-     "args": [],
      "answer": [
       {
        "api": 0,
@@ -5354,10 +5379,12 @@
        "push_paused": true,
        "push_paused_until": null
       }
-     ]
+     ],
+     "args": [],
+     "op": "PhonePairings"
     },
     {
-     "op": "SetPhonePairingPushPrefs",
+     "answer": true,
      "args": [
       "a",
       "profile-00000000-0000-0000-0000-000000000000",
@@ -5365,13 +5392,90 @@
       true,
       "2025-01-01T00:00:00Z"
      ],
-     "answer": true
+     "op": "SetPhonePairingPushPrefs"
     },
     {
-     "op": "ActivePhonePairings",
+     "answer": [
+      {
+       "api": 0,
+       "created_at": null,
+       "last_seen_at": null,
+       "name": "no time",
+       "phone_id": "z",
+       "phone_noise_pub": "noise-z",
+       "phone_sign_pub": "sign-z",
+       "profile_id": "profile-work",
+       "push_default": "all",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      },
+      {
+       "api": 7,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
+       "name": "iPhone",
+       "phone_id": "a",
+       "phone_noise_pub": "noise-a",
+       "phone_sign_pub": "sign-a",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "push_default": "all",
+       "push_key": {
+        "id": "id-1",
+        "key": "key-1"
+       },
+       "push_paused": false,
+       "push_paused_until": null
+      },
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
+       "name": "iPhone",
+       "phone_id": "a",
+       "phone_noise_pub": "noise-a",
+       "phone_sign_pub": "sign-a",
+       "profile_id": "profile-work",
+       "push_default": "all",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      },
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
+       "name": "n",
+       "phone_id": "x",
+       "phone_noise_pub": "noise-x",
+       "phone_sign_pub": "sign-x",
+       "profile_id": "nobody",
+       "push_default": "all",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      },
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:30:00.250000000Z",
+       "last_seen_at": "2025-01-01T00:30:00.250000000Z",
+       "name": "iPad <1>",
+       "phone_id": "b",
+       "phone_noise_pub": "noise-b",
+       "phone_sign_pub": "sign-b",
+       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
+       "push_default": "none",
+       "push_key": null,
+       "push_paused": true,
+       "push_paused_until": null
+      }
+     ],
      "args": [
       "2025-01-01T01:00:00Z"
      ],
+     "op": "ActivePhonePairings"
+    },
+    {
      "answer": [
       {
        "api": 0,
@@ -5446,89 +5550,12 @@
        "push_paused": true,
        "push_paused_until": null
       }
-     ]
-    },
-    {
-     "op": "PhonePairings",
+     ],
      "args": [],
-     "answer": [
-      {
-       "api": 0,
-       "created_at": null,
-       "last_seen_at": null,
-       "name": "no time",
-       "phone_id": "z",
-       "phone_noise_pub": "noise-z",
-       "phone_sign_pub": "sign-z",
-       "profile_id": "profile-work",
-       "push_default": "all",
-       "push_key": null,
-       "push_paused": false,
-       "push_paused_until": null
-      },
-      {
-       "api": 7,
-       "created_at": "2025-01-01T00:00:00.000000000Z",
-       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
-       "name": "iPhone",
-       "phone_id": "a",
-       "phone_noise_pub": "noise-a",
-       "phone_sign_pub": "sign-a",
-       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
-       "push_default": "all",
-       "push_key": {
-        "id": "id-1",
-        "key": "key-1"
-       },
-       "push_paused": false,
-       "push_paused_until": null
-      },
-      {
-       "api": 0,
-       "created_at": "2025-01-01T00:00:00.000000000Z",
-       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
-       "name": "iPhone",
-       "phone_id": "a",
-       "phone_noise_pub": "noise-a",
-       "phone_sign_pub": "sign-a",
-       "profile_id": "profile-work",
-       "push_default": "all",
-       "push_key": null,
-       "push_paused": false,
-       "push_paused_until": null
-      },
-      {
-       "api": 0,
-       "created_at": "2025-01-01T00:00:00.000000000Z",
-       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
-       "name": "n",
-       "phone_id": "x",
-       "phone_noise_pub": "noise-x",
-       "phone_sign_pub": "sign-x",
-       "profile_id": "nobody",
-       "push_default": "all",
-       "push_key": null,
-       "push_paused": false,
-       "push_paused_until": null
-      },
-      {
-       "api": 0,
-       "created_at": "2025-01-01T00:30:00.250000000Z",
-       "last_seen_at": "2025-01-01T00:30:00.250000000Z",
-       "name": "iPad <1>",
-       "phone_id": "b",
-       "phone_noise_pub": "noise-b",
-       "phone_sign_pub": "sign-b",
-       "profile_id": "profile-00000000-0000-0000-0000-000000000000",
-       "push_default": "none",
-       "push_key": null,
-       "push_paused": true,
-       "push_paused_until": null
-      }
-     ]
+     "op": "PhonePairings"
     },
     {
-     "op": "TouchPhonePairing",
+     "answer": null,
      "args": [
       "a",
       "profile-00000000-0000-0000-0000-000000000000",
@@ -5538,10 +5565,10 @@
        "subject": "p"
       }
      ],
-     "answer": null
+     "op": "TouchPhonePairing"
     },
     {
-     "op": "TouchPhonePairing",
+     "answer": null,
      "args": [
       "nobody",
       "profile-00000000-0000-0000-0000-000000000000",
@@ -5551,10 +5578,10 @@
        "subject": "p"
       }
      ],
-     "answer": null
+     "op": "TouchPhonePairing"
     },
     {
-     "op": "TouchPhonePairing",
+     "answer": null,
      "args": [
       "b",
       "profile-00000000-0000-0000-0000-000000000000",
@@ -5564,10 +5591,10 @@
        "subject": "p"
       }
      ],
-     "answer": null
+     "op": "TouchPhonePairing"
     },
     {
-     "op": "AddPhonePairing",
+     "answer": null,
      "args": [
       {
        "CreatedAt": "2025-01-01T01:00:00Z",
@@ -5578,13 +5605,9 @@
        "ProfileID": "profile-00000000-0000-0000-0000-000000000000"
       }
      ],
-     "answer": null
+     "op": "AddPhonePairing"
     },
     {
-     "op": "PhonePairingsForProfile",
-     "args": [
-      "profile-00000000-0000-0000-0000-000000000000"
-     ],
      "answer": [
       {
        "api": 0,
@@ -5614,13 +5637,13 @@
        "push_paused": false,
        "push_paused_until": null
       }
-     ]
+     ],
+     "args": [
+      "profile-00000000-0000-0000-0000-000000000000"
+     ],
+     "op": "PhonePairingsForProfile"
     },
     {
-     "op": "Rows",
-     "args": [
-      "home.bus_events"
-     ],
      "answer": [
       {
        "carried_id": null,
@@ -5676,9 +5699,14 @@
        "source": "",
        "subject": "p"
       }
-     ]
+     ],
+     "args": [
+      "home.bus_events"
+     ],
+     "op": "Rows"
     }
    ],
+   "name": "phones of two profiles",
    "rows": {
     "home.bus_events": [
      {
@@ -5827,24 +5855,17 @@
       "seq": 0
      }
     ]
-   }
-  },
-  {
-   "name": "damaged phones",
+   },
    "seeds": [
     {
      "file": "home",
      "sql": "INSERT INTO profiles (id, name, current_desktop_id, last_used_at, created_at) VALUES ('profile-work', 'Work', '', '', '2025-01-01T00:00:00Z')"
-    },
-    {
-     "file": "home",
-     "sql": "INSERT INTO phone_pairings (device_id, profile_id, device_sign_pub, device_noise_pub, name, created_at, last_seen_at, push_default, push_paused, push_paused_until, push_key_id)\n\t\t\t\tVALUES ('d', 'profile-work', X'41', X'42', 'n', 'x', '', 'loud', 1, 'soon', X'43'), ('e', 'profile-work', X'41', X'42', 'n', '2025-01-01T02:00:00+02:00', '2025-01-01T00:00:00Z', 'none', 0, 'soon', NULL)"
     }
-   ],
+   ]
+  },
+  {
    "calls": [
     {
-     "op": "PhonePairings",
-     "args": [],
      "answer": [
       {
        "api": 0,
@@ -5877,97 +5898,97 @@
        "push_paused": true,
        "push_paused_until": null
       }
-     ]
+     ],
+     "args": [],
+     "op": "PhonePairings"
     },
     {
-     "op": "PhonePairingsForProfile",
+     "answer": [
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
+       "name": "n",
+       "phone_id": "e",
+       "phone_noise_pub": "B",
+       "phone_sign_pub": "A",
+       "profile_id": "profile-work",
+       "push_default": "none",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      },
+      {
+       "api": 0,
+       "created_at": null,
+       "last_seen_at": null,
+       "name": "n",
+       "phone_id": "d",
+       "phone_noise_pub": "B",
+       "phone_sign_pub": "A",
+       "profile_id": "profile-work",
+       "push_default": "all",
+       "push_key": {
+        "id": "C",
+        "key": ""
+       },
+       "push_paused": true,
+       "push_paused_until": null
+      }
+     ],
      "args": [
       "profile-work"
      ],
-     "answer": [
-      {
-       "api": 0,
-       "created_at": "2025-01-01T00:00:00.000000000Z",
-       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
-       "name": "n",
-       "phone_id": "e",
-       "phone_noise_pub": "B",
-       "phone_sign_pub": "A",
-       "profile_id": "profile-work",
-       "push_default": "none",
-       "push_key": null,
-       "push_paused": false,
-       "push_paused_until": null
-      },
-      {
-       "api": 0,
-       "created_at": null,
-       "last_seen_at": null,
-       "name": "n",
-       "phone_id": "d",
-       "phone_noise_pub": "B",
-       "phone_sign_pub": "A",
-       "profile_id": "profile-work",
-       "push_default": "all",
-       "push_key": {
-        "id": "C",
-        "key": ""
-       },
-       "push_paused": true,
-       "push_paused_until": null
-      }
-     ]
+     "op": "PhonePairingsForProfile"
     },
     {
-     "op": "ActivePhonePairingsForProfile",
+     "answer": [],
      "args": [
       "profile-00000000-0000-0000-0000-000000000000",
       "2025-01-01T00:00:00Z"
      ],
-     "answer": []
+     "op": "ActivePhonePairingsForProfile"
     },
     {
-     "op": "ActivePhonePairings",
+     "answer": [
+      {
+       "api": 0,
+       "created_at": "2025-01-01T00:00:00.000000000Z",
+       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
+       "name": "n",
+       "phone_id": "e",
+       "phone_noise_pub": "B",
+       "phone_sign_pub": "A",
+       "profile_id": "profile-work",
+       "push_default": "none",
+       "push_key": null,
+       "push_paused": false,
+       "push_paused_until": null
+      },
+      {
+       "api": 0,
+       "created_at": null,
+       "last_seen_at": null,
+       "name": "n",
+       "phone_id": "d",
+       "phone_noise_pub": "B",
+       "phone_sign_pub": "A",
+       "profile_id": "profile-work",
+       "push_default": "all",
+       "push_key": {
+        "id": "C",
+        "key": ""
+       },
+       "push_paused": false,
+       "push_paused_until": null
+      }
+     ],
      "args": [
       "2025-01-01T00:00:00Z"
      ],
-     "answer": [
-      {
-       "api": 0,
-       "created_at": "2025-01-01T00:00:00.000000000Z",
-       "last_seen_at": "2025-01-01T00:00:00.000000000Z",
-       "name": "n",
-       "phone_id": "e",
-       "phone_noise_pub": "B",
-       "phone_sign_pub": "A",
-       "profile_id": "profile-work",
-       "push_default": "none",
-       "push_key": null,
-       "push_paused": false,
-       "push_paused_until": null
-      },
-      {
-       "api": 0,
-       "created_at": null,
-       "last_seen_at": null,
-       "name": "n",
-       "phone_id": "d",
-       "phone_noise_pub": "B",
-       "phone_sign_pub": "A",
-       "profile_id": "profile-work",
-       "push_default": "all",
-       "push_key": {
-        "id": "C",
-        "key": ""
-       },
-       "push_paused": false,
-       "push_paused_until": null
-      }
-     ]
+     "op": "ActivePhonePairings"
     },
     {
-     "op": "PhonePairings",
-     "args": [],
      "answer": [
       {
        "api": 0,
@@ -6000,9 +6021,12 @@
        "push_paused": false,
        "push_paused_until": null
       }
-     ]
+     ],
+     "args": [],
+     "op": "PhonePairings"
     }
    ],
+   "name": "damaged phones",
    "rows": {
     "home.phone_pairings": [
      {
@@ -6036,19 +6060,22 @@
       "push_paused_until": ""
      }
     ]
-   }
-  },
-  {
-   "name": "bells",
+   },
    "seeds": [
     {
      "file": "home",
      "sql": "INSERT INTO profiles (id, name, current_desktop_id, last_used_at, created_at) VALUES ('profile-work', 'Work', '', '', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO phone_pairings (device_id, profile_id, device_sign_pub, device_noise_pub, name, created_at, last_seen_at, push_default, push_paused, push_paused_until, push_key_id)\n\t\t\t\tVALUES ('d', 'profile-work', X'41', X'42', 'n', 'x', '', 'loud', 1, 'soon', X'43'), ('e', 'profile-work', X'41', X'42', 'n', '2025-01-01T02:00:00+02:00', '2025-01-01T00:00:00Z', 'none', 0, 'soon', NULL)"
     }
-   ],
+   ]
+  },
+  {
    "calls": [
     {
-     "op": "SetPhonePushBell",
+     "answer": null,
      "args": [
       {
        "DeviceID": "",
@@ -6057,10 +6084,10 @@
        "SessionID": "s-1"
       }
      ],
-     "answer": null
+     "op": "SetPhonePushBell"
     },
     {
-     "op": "SetPhonePushBell",
+     "answer": null,
      "args": [
       {
        "DeviceID": "a",
@@ -6070,10 +6097,10 @@
        "Until": "2025-01-01T00:30:00.25Z"
       }
      ],
-     "answer": null
+     "op": "SetPhonePushBell"
     },
     {
-     "op": "SetPhonePushBell",
+     "answer": null,
      "args": [
       {
        "DeviceID": "b",
@@ -6083,10 +6110,10 @@
        "Until": "2025-01-01T01:00:00Z"
       }
      ],
-     "answer": null
+     "op": "SetPhonePushBell"
     },
     {
-     "op": "SetPhonePushBell",
+     "answer": null,
      "args": [
       {
        "DeviceID": "",
@@ -6096,10 +6123,10 @@
        "Until": "2025-01-01T00:00:00Z"
       }
      ],
-     "answer": null
+     "op": "SetPhonePushBell"
     },
     {
-     "op": "SetPhonePushBell",
+     "answer": null,
      "args": [
       {
        "DeviceID": "a",
@@ -6108,10 +6135,10 @@
        "SessionID": "s-3"
       }
      ],
-     "answer": null
+     "op": "SetPhonePushBell"
     },
     {
-     "op": "SetPhonePushBell",
+     "answer": null,
      "args": [
       {
        "DeviceID": "",
@@ -6120,10 +6147,10 @@
        "SessionID": "s-3"
       }
      ],
-     "answer": null
+     "op": "SetPhonePushBell"
     },
     {
-     "op": "SetPhonePushBell",
+     "answer": null,
      "args": [
       {
        "DeviceID": "",
@@ -6132,10 +6159,12 @@
        "SessionID": "s-1"
       }
      ],
-     "answer": null
+     "op": "SetPhonePushBell"
     },
     {
-     "op": "SetPhonePushBell",
+     "answer": {
+      "error": "invalid push level \"loud\""
+     },
      "args": [
       {
        "DeviceID": "",
@@ -6144,12 +6173,12 @@
        "SessionID": "s-1"
       }
      ],
-     "answer": {
-      "error": "invalid push level \"loud\""
-     }
+     "op": "SetPhonePushBell"
     },
     {
-     "op": "SetPhonePushBell",
+     "answer": {
+      "error": "profile_id and session_id are required"
+     },
      "args": [
       {
        "DeviceID": "",
@@ -6158,12 +6187,12 @@
        "SessionID": "s-1"
       }
      ],
-     "answer": {
-      "error": "profile_id and session_id are required"
-     }
+     "op": "SetPhonePushBell"
     },
     {
-     "op": "SetPhonePushBell",
+     "answer": {
+      "error": "profile_id and session_id are required"
+     },
      "args": [
       {
        "DeviceID": "",
@@ -6172,16 +6201,9 @@
        "SessionID": ""
       }
      ],
-     "answer": {
-      "error": "profile_id and session_id are required"
-     }
+     "op": "SetPhonePushBell"
     },
     {
-     "op": "LivePhonePushBells",
-     "args": [
-      "profile-00000000-0000-0000-0000-000000000000",
-      "2025-01-01T00:00:00Z"
-     ],
      "answer": [
       {
        "device_id": "",
@@ -6204,14 +6226,14 @@
        "session_id": "s-1",
        "until": "2025-01-01T01:00:00.000000000Z"
       }
-     ]
-    },
-    {
-     "op": "LivePhonePushBells",
+     ],
      "args": [
       "profile-00000000-0000-0000-0000-000000000000",
-      "2025-01-01T00:30:00.25Z"
+      "2025-01-01T00:00:00Z"
      ],
+     "op": "LivePhonePushBells"
+    },
+    {
      "answer": [
       {
        "device_id": "",
@@ -6227,15 +6249,14 @@
        "session_id": "s-1",
        "until": "2025-01-01T01:00:00.000000000Z"
       }
-     ]
-    },
-    {
-     "op": "LiveSessionPhonePushBells",
+     ],
      "args": [
       "profile-00000000-0000-0000-0000-000000000000",
-      "s-1",
-      "2025-01-01T01:00:00Z"
+      "2025-01-01T00:30:00.25Z"
      ],
+     "op": "LivePhonePushBells"
+    },
+    {
      "answer": [
       {
        "device_id": "",
@@ -6244,15 +6265,15 @@
        "session_id": "s-1",
        "until": null
       }
-     ]
-    },
-    {
-     "op": "LiveSessionPhonePushBells",
+     ],
      "args": [
-      "profile-work",
-      "s-3",
+      "profile-00000000-0000-0000-0000-000000000000",
+      "s-1",
       "2025-01-01T01:00:00Z"
      ],
+     "op": "LiveSessionPhonePushBells"
+    },
+    {
      "answer": [
       {
        "device_id": "",
@@ -6268,21 +6289,23 @@
        "session_id": "s-3",
        "until": null
       }
-     ]
+     ],
+     "args": [
+      "profile-work",
+      "s-3",
+      "2025-01-01T01:00:00Z"
+     ],
+     "op": "LiveSessionPhonePushBells"
     },
     {
-     "op": "LivePhonePushBells",
+     "answer": [],
      "args": [
       "nobody",
       "2025-01-01T00:00:00Z"
      ],
-     "answer": []
+     "op": "LivePhonePushBells"
     },
     {
-     "op": "LiveAllPhonesSessionBells",
-     "args": [
-      "2025-01-01T00:00:00Z"
-     ],
      "answer": {
       "s-1": {
        "device_id": "",
@@ -6298,10 +6321,14 @@
        "session_id": "s-3",
        "until": null
       }
-     }
+     },
+     "args": [
+      "2025-01-01T00:00:00Z"
+     ],
+     "op": "LiveAllPhonesSessionBells"
     },
     {
-     "op": "SetPhonePushBell",
+     "answer": null,
      "args": [
       {
        "DeviceID": "",
@@ -6311,13 +6338,9 @@
        "Until": "2025-01-01T00:30:00.25Z"
       }
      ],
-     "answer": null
+     "op": "SetPhonePushBell"
     },
     {
-     "op": "LiveAllPhonesSessionBells",
-     "args": [
-      "2025-01-01T01:00:00Z"
-     ],
      "answer": {
       "s-1": {
        "device_id": "",
@@ -6333,44 +6356,49 @@
        "session_id": "s-3",
        "until": null
       }
-     }
+     },
+     "args": [
+      "2025-01-01T01:00:00Z"
+     ],
+     "op": "LiveAllPhonesSessionBells"
     },
     {
-     "op": "LivePhonePushBells",
+     "answer": [],
      "args": [
       "profile-00000000-0000-0000-0000-000000000000",
       ""
      ],
-     "answer": []
+     "op": "LivePhonePushBells"
     },
     {
-     "op": "ClearPhonePushBell",
+     "answer": true,
      "args": [
       "profile-work",
       "a",
       "s-3"
      ],
-     "answer": true
+     "op": "ClearPhonePushBell"
     },
     {
-     "op": "ClearPhonePushBell",
+     "answer": false,
      "args": [
       "profile-work",
       "a",
       "s-3"
      ],
-     "answer": false
+     "op": "ClearPhonePushBell"
     },
     {
-     "op": "ClearPhonePushBell",
+     "answer": false,
      "args": [
       "profile-00000000-0000-0000-0000-000000000000",
       "",
       "nobody"
      ],
-     "answer": false
+     "op": "ClearPhonePushBell"
     }
    ],
+   "name": "bells",
    "rows": {
     "home.phone_push_bells": [
      {
@@ -6388,24 +6416,17 @@
       "until": ""
      }
     ]
-   }
-  },
-  {
-   "name": "a damaged bell",
+   },
    "seeds": [
     {
      "file": "home",
-     "sql": "INSERT INTO phone_push_bells VALUES ('profile-work', '', 's', 'loud', 'soon'), ('profile-work', 'a', 's', 'loud', '')"
+     "sql": "INSERT INTO profiles (id, name, current_desktop_id, last_used_at, created_at) VALUES ('profile-work', 'Work', '', '', '2025-01-01T00:00:00Z')"
     }
-   ],
+   ]
+  },
+  {
    "calls": [
     {
-     "op": "LiveSessionPhonePushBells",
-     "args": [
-      "profile-work",
-      "s",
-      "2025-01-01T00:00:00Z"
-     ],
      "answer": [
       {
        "device_id": "a",
@@ -6414,13 +6435,15 @@
        "session_id": "s",
        "until": null
       }
-     ]
+     ],
+     "args": [
+      "profile-work",
+      "s",
+      "2025-01-01T00:00:00Z"
+     ],
+     "op": "LiveSessionPhonePushBells"
     },
     {
-     "op": "Rows",
-     "args": [
-      "home.phone_push_bells"
-     ],
      "answer": [
       {
        "device_id": "a",
@@ -6429,9 +6452,14 @@
        "session_id": "s",
        "until": ""
       }
-     ]
+     ],
+     "args": [
+      "home.phone_push_bells"
+     ],
+     "op": "Rows"
     }
    ],
+   "name": "a damaged bell",
    "rows": {
     "home.phone_push_bells": [
      {
@@ -6442,19 +6470,18 @@
       "until": ""
      }
     ]
-   }
-  },
-  {
-   "name": "what was sent to phones",
+   },
    "seeds": [
     {
      "file": "home",
-     "sql": "INSERT INTO profiles (id, name, current_desktop_id, last_used_at, created_at) VALUES ('profile-work', 'Work', '', '', '2025-01-01T00:00:00Z')"
+     "sql": "INSERT INTO phone_push_bells VALUES ('profile-work', '', 's', 'loud', 'soon'), ('profile-work', 'a', 's', 'loud', '')"
     }
-   ],
+   ]
+  },
+  {
    "calls": [
     {
-     "op": "AddPhonePairing",
+     "answer": null,
      "args": [
       {
        "CreatedAt": "2025-01-01T00:00:00Z",
@@ -6465,10 +6492,10 @@
        "ProfileID": "profile-00000000-0000-0000-0000-000000000000"
       }
      ],
-     "answer": null
+     "op": "AddPhonePairing"
     },
     {
-     "op": "SetPhonePushBell",
+     "answer": null,
      "args": [
       {
        "DeviceID": "a",
@@ -6477,10 +6504,10 @@
        "SessionID": "s-1"
       }
      ],
-     "answer": null
+     "op": "SetPhonePushBell"
     },
     {
-     "op": "SetPhonePushBell",
+     "answer": null,
      "args": [
       {
        "DeviceID": "a",
@@ -6489,10 +6516,10 @@
        "SessionID": "s-1"
       }
      ],
-     "answer": null
+     "op": "SetPhonePushBell"
     },
     {
-     "op": "RecordSentPhonePush",
+     "answer": null,
      "args": [
       {
        "ID": "s:one",
@@ -6503,10 +6530,10 @@
        "SessionID": "one"
       }
      ],
-     "answer": null
+     "op": "RecordSentPhonePush"
     },
     {
-     "op": "RecordSentPhonePush",
+     "answer": null,
      "args": [
       {
        "ID": "s:one",
@@ -6517,10 +6544,10 @@
        "SessionID": "one"
       }
      ],
-     "answer": null
+     "op": "RecordSentPhonePush"
     },
     {
-     "op": "RecordSentPhonePush",
+     "answer": null,
      "args": [
       {
        "ID": "a:ask",
@@ -6531,10 +6558,10 @@
        "SessionID": "one"
       }
      ],
-     "answer": null
+     "op": "RecordSentPhonePush"
     },
     {
-     "op": "RecordSentPhonePush",
+     "answer": null,
      "args": [
       {
        "ID": "s:two",
@@ -6545,10 +6572,10 @@
        "SessionID": "two"
       }
      ],
-     "answer": null
+     "op": "RecordSentPhonePush"
     },
     {
-     "op": "RecordSentPhonePush",
+     "answer": null,
      "args": [
       {
        "ID": "s:stale",
@@ -6559,10 +6586,10 @@
        "SessionID": "stale"
       }
      ],
-     "answer": null
+     "op": "RecordSentPhonePush"
     },
     {
-     "op": "RecordSentPhonePush",
+     "answer": null,
      "args": [
       {
        "ID": "s;no",
@@ -6573,10 +6600,10 @@
        "SessionID": "x"
       }
      ],
-     "answer": null
+     "op": "RecordSentPhonePush"
     },
     {
-     "op": "RecordSentPhonePush",
+     "answer": null,
      "args": [
       {
        "ID": "s:one",
@@ -6587,13 +6614,9 @@
        "SessionID": "one <2>"
       }
      ],
-     "answer": null
+     "op": "RecordSentPhonePush"
     },
     {
-     "op": "SentPhonePushesForID",
-     "args": [
-      "s:one"
-     ],
      "answer": [
       {
        "id": "s:one",
@@ -6611,18 +6634,20 @@
        "sent_at_ms": 1000,
        "session_id": "one"
       }
-     ]
+     ],
+     "args": [
+      "s:one"
+     ],
+     "op": "SentPhonePushesForID"
     },
     {
-     "op": "SentPhonePushesForID",
+     "answer": [],
      "args": [
       "nobody"
      ],
-     "answer": []
+     "op": "SentPhonePushesForID"
     },
     {
-     "op": "SentSessionPhonePushes",
-     "args": [],
      "answer": [
       {
        "id": "s:one",
@@ -6656,18 +6681,18 @@
        "sent_at_ms": 2000,
        "session_id": "two"
       }
-     ]
+     ],
+     "args": [],
+     "op": "SentSessionPhonePushes"
     },
     {
-     "op": "PruneSentPhonePushesBefore",
+     "answer": null,
      "args": [
       1000
      ],
-     "answer": null
+     "op": "PruneSentPhonePushesBefore"
     },
     {
-     "op": "SentSessionPhonePushes",
-     "args": [],
      "answer": [
       {
        "id": "s:one",
@@ -6693,10 +6718,12 @@
        "sent_at_ms": 2000,
        "session_id": "two"
       }
-     ]
+     ],
+     "args": [],
+     "op": "SentSessionPhonePushes"
     },
     {
-     "op": "RemovePhonePairing",
+     "answer": true,
      "args": [
       "a",
       "profile-00000000-0000-0000-0000-000000000000",
@@ -6705,10 +6732,10 @@
        "subject": "p"
       }
      ],
-     "answer": true
+     "op": "RemovePhonePairing"
     },
     {
-     "op": "RemovePhonePairing",
+     "answer": false,
      "args": [
       "a",
       "profile-00000000-0000-0000-0000-000000000000",
@@ -6717,28 +6744,24 @@
        "subject": "p"
       }
      ],
-     "answer": false
+     "op": "RemovePhonePairing"
     },
     {
-     "op": "RemovePhonePairing",
+     "answer": false,
      "args": [
       "b",
       "profile-00000000-0000-0000-0000-000000000000"
      ],
-     "answer": false
+     "op": "RemovePhonePairing"
     },
     {
-     "op": "SentPhonePushesForID",
+     "answer": [],
      "args": [
       "s:one"
      ],
-     "answer": []
+     "op": "SentPhonePushesForID"
     },
     {
-     "op": "SentPhonePushesForID",
-     "args": [
-      "s:two"
-     ],
      "answer": [
       {
        "id": "s:two",
@@ -6748,34 +6771,39 @@
        "sent_at_ms": 2000,
        "session_id": "two"
       }
-     ]
+     ],
+     "args": [
+      "s:two"
+     ],
+     "op": "SentPhonePushesForID"
     },
     {
-     "op": "DeleteSentPhonePush",
+     "answer": null,
      "args": [
       "s:one",
       "profile-00000000-0000-0000-0000-000000000000",
       "b"
      ],
-     "answer": null
+     "op": "DeleteSentPhonePush"
     },
     {
-     "op": "DeleteSentPhonePush",
+     "answer": null,
      "args": [
       "s:one",
       "profile-00000000-0000-0000-0000-000000000000",
       "b"
      ],
-     "answer": null
+     "op": "DeleteSentPhonePush"
     },
     {
-     "op": "SentPhonePushesForID",
+     "answer": [],
      "args": [
       "s:one"
      ],
-     "answer": []
+     "op": "SentPhonePushesForID"
     }
    ],
+   "name": "what was sent to phones",
    "rows": {
     "home.bus_events": [
      {
@@ -6821,19 +6849,23 @@
       "seq": 0
      }
     ]
-   }
+   },
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO profiles (id, name, current_desktop_id, last_used_at, created_at) VALUES ('profile-work', 'Work', '', '', '2025-01-01T00:00:00Z')"
+    }
+   ]
   },
   {
-   "name": "held pushes",
-   "seeds": null,
    "calls": [
     {
-     "op": "HeldPhonePushes",
+     "answer": [],
      "args": [],
-     "answer": []
+     "op": "HeldPhonePushes"
     },
     {
-     "op": "HoldPhonePush",
+     "answer": null,
      "args": [
       {
        "Episode": "e-1",
@@ -6844,10 +6876,10 @@
        "TurnOpenedAt": "2025-01-01T00:00:00Z"
       }
      ],
-     "answer": null
+     "op": "HoldPhonePush"
     },
     {
-     "op": "HoldPhonePush",
+     "answer": null,
      "args": [
       {
        "Episode": "",
@@ -6856,10 +6888,10 @@
        "Subject": "a-1"
       }
      ],
-     "answer": null
+     "op": "HoldPhonePush"
     },
     {
-     "op": "HoldPhonePush",
+     "answer": null,
      "args": [
       {
        "Episode": "e-2",
@@ -6869,10 +6901,10 @@
        "TurnOpenedAt": "2025-01-01T02:00:00.5+02:00"
       }
      ],
-     "answer": null
+     "op": "HoldPhonePush"
     },
     {
-     "op": "HoldPhonePush",
+     "answer": null,
      "args": [
       {
        "Episode": "e-3",
@@ -6882,11 +6914,9 @@
        "Subject": "s-1"
       }
      ],
-     "answer": null
+     "op": "HoldPhonePush"
     },
     {
-     "op": "HeldPhonePushes",
-     "args": [],
      "answer": [
       {
        "episode": "e-3",
@@ -6912,27 +6942,27 @@
        "subject": "s-2",
        "turn_opened_at": "2025-01-01T00:00:00.500000000Z"
       }
-     ]
-    },
-    {
-     "op": "ForgetHeldPhonePush",
-     "args": [
-      "state",
-      "s-2"
      ],
-     "answer": null
-    },
-    {
-     "op": "ForgetHeldPhonePush",
-     "args": [
-      "state",
-      "s-2"
-     ],
-     "answer": null
-    },
-    {
-     "op": "HeldPhonePushes",
      "args": [],
+     "op": "HeldPhonePushes"
+    },
+    {
+     "answer": null,
+     "args": [
+      "state",
+      "s-2"
+     ],
+     "op": "ForgetHeldPhonePush"
+    },
+    {
+     "answer": null,
+     "args": [
+      "state",
+      "s-2"
+     ],
+     "op": "ForgetHeldPhonePush"
+    },
+    {
      "answer": [
       {
        "episode": "e-3",
@@ -6950,33 +6980,28 @@
        "subject": "a-1",
        "turn_opened_at": null
       }
-     ]
+     ],
+     "args": [],
+     "op": "HeldPhonePushes"
     },
     {
-     "op": "ForgetHeldPhonePushes",
+     "answer": null,
      "args": [],
-     "answer": null
+     "op": "ForgetHeldPhonePushes"
     },
     {
-     "op": "HeldPhonePushes",
+     "answer": [],
      "args": [],
-     "answer": []
+     "op": "HeldPhonePushes"
     }
    ],
-   "rows": {}
+   "name": "held pushes",
+   "rows": {},
+   "seeds": null
   },
   {
-   "name": "a damaged held push",
-   "seeds": [
-    {
-     "file": "home",
-     "sql": "INSERT INTO held_phone_pushes VALUES ('f', 's', 'k', '', 'soon', '')"
-    }
-   ],
    "calls": [
     {
-     "op": "HeldPhonePushes",
-     "args": [],
      "answer": [
       {
        "episode": "",
@@ -6986,130 +7011,124 @@
        "subject": "s",
        "turn_opened_at": null
       }
-     ]
+     ],
+     "args": [],
+     "op": "HeldPhonePushes"
     }
    ],
-   "rows": {}
-  },
-  {
-   "name": "secrets without a keychain",
+   "name": "a damaged held push",
+   "rows": {},
    "seeds": [
     {
      "file": "home",
-     "sql": "INSERT INTO outpost_outbox (host, tbl, key) VALUES ('box', 'settings', 'x')"
-    },
-    {
-     "file": "home",
-     "sql": "INSERT INTO machines (id, name, transport, destination, added_at) VALUES ('box', 'box', 'ssh', 'me@box', '2025-01-01T00:00:00Z')"
+     "sql": "INSERT INTO held_phone_pushes VALUES ('f', 's', 'k', '', 'soon', '')"
     }
-   ],
+   ]
+  },
+  {
    "calls": [
     {
-     "op": "KeychainDaemonID",
+     "answer": "",
      "args": [],
-     "answer": ""
+     "op": "KeychainDaemonID"
     },
     {
-     "op": "Secret",
+     "answer": "",
      "args": [
       "brout.secrets"
      ],
-     "answer": ""
+     "op": "Secret"
     },
     {
-     "op": "SetSecret",
+     "answer": "",
      "args": [
       "brout.secrets",
       ""
      ],
-     "answer": ""
+     "op": "SetSecret"
     },
     {
-     "op": "SetSecret",
+     "answer": "set (attn database)",
      "args": [
       "brout.secrets",
       "s <1>&"
      ],
-     "answer": "set (attn database)"
+     "op": "SetSecret"
     },
     {
-     "op": "GetSetting",
+     "answer": "set (attn database)",
      "args": [
       "brout.secrets"
      ],
-     "answer": "set (attn database)"
+     "op": "GetSetting"
     },
     {
-     "op": "Secret",
+     "answer": "s <1>&",
      "args": [
       "brout.secrets"
      ],
-     "answer": "s <1>&"
+     "op": "Secret"
     },
     {
-     "op": "SetSecret",
+     "answer": "set (attn database)",
      "args": [
       "attnx.openai_key",
       "o"
      ],
-     "answer": "set (attn database)"
+     "op": "SetSecret"
     },
     {
-     "op": "SetSecret",
+     "answer": "set (attn database)",
      "args": [
       "brout.secrets",
       "again"
      ],
-     "answer": "set (attn database)"
+     "op": "SetSecret"
     },
     {
-     "op": "Secret",
+     "answer": "again",
      "args": [
       "brout.secrets"
      ],
-     "answer": "again"
+     "op": "Secret"
     },
     {
-     "op": "Secret",
+     "answer": "o",
      "args": [
       "attnx.openai_key"
      ],
-     "answer": "o"
+     "op": "Secret"
     },
     {
-     "op": "Secret",
+     "answer": "",
      "args": [
       "nothing"
      ],
-     "answer": ""
+     "op": "Secret"
     },
     {
-     "op": "SetSecret",
+     "answer": "",
      "args": [
       "brout.secrets",
       ""
      ],
-     "answer": ""
+     "op": "SetSecret"
     },
     {
-     "op": "Secret",
+     "answer": "",
      "args": [
       "brout.secrets"
      ],
-     "answer": ""
+     "op": "Secret"
     },
     {
-     "op": "GetSetting",
+     "answer": "",
      "args": [
       "brout.secrets"
      ],
-     "answer": ""
+     "op": "GetSetting"
     },
     {
-     "op": "Rows",
-     "args": [
-      "home.outpost_outbox"
-     ],
      "answer": [
       {
        "host": "box",
@@ -7129,9 +7148,14 @@
        "key": "brout.secrets",
        "tbl": "settings"
       }
-     ]
+     ],
+     "args": [
+      "home.outpost_outbox"
+     ],
+     "op": "Rows"
     }
    ],
+   "name": "secrets without a keychain",
    "rows": {
     "home.outpost_outbox": [
      {
@@ -7179,73 +7203,82 @@
       "seq": 6
      }
     ]
-   }
+   },
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO outpost_outbox (host, tbl, key) VALUES ('box', 'settings', 'x')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO machines (id, name, transport, destination, added_at) VALUES ('box', 'box', 'ssh', 'me@box', '2025-01-01T00:00:00Z')"
+    }
+   ]
   },
   {
-   "name": "secrets while the home is fenced",
-   "seeds": null,
    "calls": [
     {
-     "op": "SetSecret",
+     "answer": "set (attn database)",
      "args": [
       "brout.secrets",
       "kept"
      ],
-     "answer": "set (attn database)"
+     "op": "SetSecret"
     },
     {
-     "op": "Home.Fence",
+     "answer": null,
      "args": [],
-     "answer": null
+     "op": "Home.Fence"
     },
     {
-     "op": "SetSecret",
+     "answer": {
+      "error": "the home is moving; this database takes no writes until the move ends"
+     },
      "args": [
       "brout.secrets",
       "new"
      ],
-     "answer": {
-      "error": "the home is moving; this database takes no writes until the move ends"
-     }
+     "op": "SetSecret"
     },
     {
-     "op": "SetSecret",
+     "answer": {
+      "error": "the home is moving; this database takes no writes until the move ends"
+     },
      "args": [
       "brout.secrets",
       ""
      ],
-     "answer": {
-      "error": "the home is moving; this database takes no writes until the move ends"
-     }
+     "op": "SetSecret"
     },
     {
-     "op": "Secret",
+     "answer": "kept",
      "args": [
       "brout.secrets"
      ],
-     "answer": "kept"
+     "op": "Secret"
     },
     {
-     "op": "Lift",
+     "answer": null,
      "args": [],
-     "answer": null
+     "op": "Lift"
     },
     {
-     "op": "SetSecret",
+     "answer": "set (attn database)",
      "args": [
       "brout.secrets",
       "new"
      ],
-     "answer": "set (attn database)"
+     "op": "SetSecret"
     },
     {
-     "op": "Secret",
+     "answer": "new",
      "args": [
       "brout.secrets"
      ],
-     "answer": "new"
+     "op": "Secret"
     }
    ],
+   "name": "secrets while the home is fenced",
    "rows": {
     "home.secrets": [
      {
@@ -7259,72 +7292,72 @@
       "value": "set (attn database)"
      }
     ]
-   }
+   },
+   "seeds": null
   },
   {
-   "name": "secrets in a keychain that is not there",
-   "seeds": null,
    "calls": [
     {
-     "op": "SetSettingChecked",
+     "answer": null,
      "args": [
       "brout.secrets",
       "set (keychain)"
      ],
-     "answer": null
+     "op": "SetSettingChecked"
     },
     {
-     "op": "Secret",
+     "answer": {
+      "error": "brout.secrets is in the keychain, and attn finds no keychain on this machine"
+     },
      "args": [
       "brout.secrets"
      ],
-     "answer": {
-      "error": "brout.secrets is in the keychain, and attn finds no keychain on this machine"
-     }
+     "op": "Secret"
     },
     {
-     "op": "SetSecret",
+     "answer": {
+      "error": "brout.secrets is in the keychain, and attn finds no keychain on this machine to delete it from"
+     },
      "args": [
       "brout.secrets",
       ""
      ],
-     "answer": {
-      "error": "brout.secrets is in the keychain, and attn finds no keychain on this machine to delete it from"
-     }
+     "op": "SetSecret"
     },
     {
-     "op": "SetSecret",
+     "answer": {
+      "error": "brout.secrets is in the keychain, and attn finds no keychain on this machine to replace it"
+     },
      "args": [
       "brout.secrets",
       "v"
      ],
-     "answer": {
-      "error": "brout.secrets is in the keychain, and attn finds no keychain on this machine to replace it"
-     }
+     "op": "SetSecret"
     },
     {
-     "op": "GetSetting",
+     "answer": "set (keychain)",
      "args": [
       "brout.secrets"
      ],
-     "answer": "set (keychain)"
+     "op": "GetSetting"
     },
     {
-     "op": "SetSettingChecked",
+     "answer": null,
      "args": [
       "brout.secrets",
       "set (attn database)"
      ],
-     "answer": null
+     "op": "SetSettingChecked"
     },
     {
-     "op": "Secret",
+     "answer": "",
      "args": [
       "brout.secrets"
      ],
-     "answer": ""
+     "op": "Secret"
     }
    ],
+   "name": "secrets in a keychain that is not there",
    "rows": {
     "home.settings": [
      {
@@ -7332,24 +7365,23 @@
       "value": "set (attn database)"
      }
     ]
-   }
+   },
+   "seeds": null
   },
   {
-   "name": "an update and who asked for it",
-   "seeds": null,
    "calls": [
     {
-     "op": "LatestUpdateRun",
+     "answer": null,
      "args": [],
-     "answer": null
+     "op": "LatestUpdateRun"
     },
     {
-     "op": "PendingUpdateRequests",
+     "answer": [],
      "args": [],
-     "answer": []
+     "op": "PendingUpdateRequests"
     },
     {
-     "op": "AddUpdateRequest",
+     "answer": null,
      "args": [
       {
        "ID": "r-2",
@@ -7362,10 +7394,10 @@
       "",
       "2025-01-01T00:30:00.000000001Z"
      ],
-     "answer": null
+     "op": "AddUpdateRequest"
     },
     {
-     "op": "AddUpdateRequest",
+     "answer": null,
      "args": [
       {
        "ID": "r-1",
@@ -7378,10 +7410,10 @@
       "",
       "2025-01-01T00:00:00Z"
      ],
-     "answer": null
+     "op": "AddUpdateRequest"
     },
     {
-     "op": "AddUpdateRequest",
+     "answer": null,
      "args": [
       {
        "ID": "r-3",
@@ -7394,10 +7426,10 @@
       "",
       "2025-01-01T00:00:00Z"
      ],
-     "answer": null
+     "op": "AddUpdateRequest"
     },
     {
-     "op": "AddUpdateRequest",
+     "answer": null,
      "args": [
       {
        "ID": "r-4",
@@ -7410,10 +7442,10 @@
       "",
       "2025-01-01T00:00:00Z"
      ],
-     "answer": null
+     "op": "AddUpdateRequest"
     },
     {
-     "op": "AddUpdateRequest",
+     "answer": null,
      "args": [
       {
        "ID": "r-5",
@@ -7426,10 +7458,12 @@
       "",
       "2025-01-01T00:00:00Z"
      ],
-     "answer": null
+     "op": "AddUpdateRequest"
     },
     {
-     "op": "AddUpdateRequest",
+     "answer": {
+      "error": "store: add update request: UNIQUE constraint failed: update_requests.id"
+     },
      "args": [
       {
        "ID": "r-1",
@@ -7442,13 +7476,9 @@
       "",
       "2025-01-01T00:00:00Z"
      ],
-     "answer": {
-      "error": "store: add update request: UNIQUE constraint failed: update_requests.id"
-     }
+     "op": "AddUpdateRequest"
     },
     {
-     "op": "PendingUpdateRequests",
-     "args": [],
      "answer": [
       {
        "id": "r-1",
@@ -7478,25 +7508,25 @@
        "reason": "why <r-2>",
        "requester": "s-b"
       }
-     ]
+     ],
+     "args": [],
+     "op": "PendingUpdateRequests"
     },
     {
-     "op": "DeclinePendingUpdateRequests",
+     "answer": null,
      "args": [
       "nobody"
      ],
-     "answer": null
+     "op": "DeclinePendingUpdateRequests"
     },
     {
-     "op": "DeclinePendingUpdateRequests",
+     "answer": null,
      "args": [
       "profile-00000000-0000-0000-0000-000000000000"
      ],
-     "answer": null
+     "op": "DeclinePendingUpdateRequests"
     },
     {
-     "op": "PendingUpdateRequests",
-     "args": [],
      "answer": [
       {
        "id": "r-3",
@@ -7512,10 +7542,23 @@
        "reason": "why <r-4>",
        "requester": ""
       }
-     ]
+     ],
+     "args": [],
+     "op": "PendingUpdateRequests"
     },
     {
-     "op": "CreateUpdateRun",
+     "answer": {
+      "created_at": "2025-01-01T00:00:00.000000000Z",
+      "finished_at": null,
+      "id": "u-1",
+      "install_kind": "app",
+      "log_path": "/log <1>",
+      "outcome": "",
+      "outposts": [],
+      "phase": "checking",
+      "requesters": [],
+      "target_build": ""
+     },
      "args": [
       "u-1",
       "app",
@@ -7523,21 +7566,12 @@
       "/log <1>",
       "2025-01-01T00:00:00Z"
      ],
-     "answer": {
-      "created_at": "2025-01-01T00:00:00.000000000Z",
-      "finished_at": null,
-      "id": "u-1",
-      "install_kind": "app",
-      "log_path": "/log <1>",
-      "outcome": "",
-      "outposts": [],
-      "phase": "checking",
-      "requesters": [],
-      "target_build": ""
-     }
+     "op": "CreateUpdateRun"
     },
     {
-     "op": "CreateUpdateRun",
+     "answer": {
+      "error": "store: create update run: UNIQUE constraint failed: update_runs.id"
+     },
      "args": [
       "u-1",
       "app",
@@ -7545,13 +7579,9 @@
       "/log",
       "2025-01-01T00:00:00Z"
      ],
-     "answer": {
-      "error": "store: create update run: UNIQUE constraint failed: update_runs.id"
-     }
+     "op": "CreateUpdateRun"
     },
     {
-     "op": "LatestUpdateRun",
-     "args": [],
      "answer": {
       "created_at": "2025-01-01T00:00:00.000000000Z",
       "finished_at": null,
@@ -7563,54 +7593,56 @@
       "phase": "checking",
       "requesters": [],
       "target_build": ""
-     }
+     },
+     "args": [],
+     "op": "LatestUpdateRun"
     },
     {
-     "op": "AttachPendingUpdateRequests",
+     "answer": null,
      "args": [
       "u-1"
      ],
-     "answer": null
+     "op": "AttachPendingUpdateRequests"
     },
     {
-     "op": "PendingUpdateRequests",
+     "answer": [],
      "args": [],
-     "answer": []
+     "op": "PendingUpdateRequests"
     },
     {
-     "op": "SetUpdateRunPhase",
+     "answer": null,
      "args": [
       "u-1",
       "building"
      ],
-     "answer": null
+     "op": "SetUpdateRunPhase"
     },
     {
-     "op": "SetUpdateRunPhase",
+     "answer": null,
      "args": [
       "nobody",
       "building"
      ],
-     "answer": null
+     "op": "SetUpdateRunPhase"
     },
     {
-     "op": "SetUpdateRunTarget",
+     "answer": null,
      "args": [
       "u-1",
       "1.2.3"
      ],
-     "answer": null
+     "op": "SetUpdateRunTarget"
     },
     {
-     "op": "SetUpdateRunTarget",
+     "answer": null,
      "args": [
       "nobody",
       "1"
      ],
-     "answer": null
+     "op": "SetUpdateRunTarget"
     },
     {
-     "op": "SetUpdateRunOutpost",
+     "answer": null,
      "args": [
       "u-1",
       {
@@ -7624,10 +7656,10 @@
        "State": "staging"
       }
      ],
-     "answer": null
+     "op": "SetUpdateRunOutpost"
     },
     {
-     "op": "SetUpdateRunOutpost",
+     "answer": null,
      "args": [
       "u-1",
       {
@@ -7641,10 +7673,10 @@
        "State": "staged"
       }
      ],
-     "answer": null
+     "op": "SetUpdateRunOutpost"
     },
     {
-     "op": "SetUpdateRunOutpost",
+     "answer": null,
      "args": [
       "u-1",
       {
@@ -7658,10 +7690,10 @@
        "State": "done"
       }
      ],
-     "answer": null
+     "op": "SetUpdateRunOutpost"
     },
     {
-     "op": "SetUpdateRunOutpost",
+     "answer": null,
      "args": [
       "u-1",
       {
@@ -7675,10 +7707,10 @@
        "State": "staged"
       }
      ],
-     "answer": null
+     "op": "SetUpdateRunOutpost"
     },
     {
-     "op": "SetUpdateRunOutpost",
+     "answer": null,
      "args": [
       "u-1",
       {
@@ -7692,10 +7724,10 @@
        "State": "switching"
       }
      ],
-     "answer": null
+     "op": "SetUpdateRunOutpost"
     },
     {
-     "op": "SetUpdateRunOutpost",
+     "answer": null,
      "args": [
       "u-1",
       {
@@ -7709,11 +7741,9 @@
        "State": "failed"
       }
      ],
-     "answer": null
+     "op": "SetUpdateRunOutpost"
     },
     {
-     "op": "LatestUpdateRun",
-     "args": [],
      "answer": {
       "created_at": "2025-01-01T00:00:00.000000000Z",
       "finished_at": null,
@@ -7778,31 +7808,31 @@
        "s-a"
       ],
       "target_build": "1.2.3"
-     }
+     },
+     "args": [],
+     "op": "LatestUpdateRun"
     },
     {
-     "op": "FinishUpdateRun",
+     "answer": null,
      "args": [
       "u-1",
       "done",
       "ok",
       "2025-01-01T00:30:00.000000001Z"
      ],
-     "answer": null
+     "op": "FinishUpdateRun"
     },
     {
-     "op": "FinishUpdateRun",
+     "answer": null,
      "args": [
       "nobody",
       "done",
       "ok",
       "2025-01-01T00:30:00.000000001Z"
      ],
-     "answer": null
+     "op": "FinishUpdateRun"
     },
     {
-     "op": "LatestUpdateRun",
-     "args": [],
      "answer": {
       "created_at": "2025-01-01T00:00:00.000000000Z",
       "finished_at": "2025-01-01T00:30:00.000000001Z",
@@ -7867,10 +7897,23 @@
        "s-a"
       ],
       "target_build": "1.2.3"
-     }
+     },
+     "args": [],
+     "op": "LatestUpdateRun"
     },
     {
-     "op": "CreateUpdateRun",
+     "answer": {
+      "created_at": "2025-01-01T00:30:00.000000001Z",
+      "finished_at": null,
+      "id": "u-0",
+      "install_kind": "source",
+      "log_path": "",
+      "outcome": "",
+      "outposts": [],
+      "phase": "checking",
+      "requesters": [],
+      "target_build": ""
+     },
      "args": [
       "u-0",
       "source",
@@ -7878,6 +7921,9 @@
       "",
       "2025-01-01T00:30:00.000000001Z"
      ],
+     "op": "CreateUpdateRun"
+    },
+    {
      "answer": {
       "created_at": "2025-01-01T00:30:00.000000001Z",
       "finished_at": null,
@@ -7889,15 +7935,15 @@
       "phase": "checking",
       "requesters": [],
       "target_build": ""
-     }
-    },
-    {
-     "op": "LatestUpdateRun",
+     },
      "args": [],
+     "op": "LatestUpdateRun"
+    },
+    {
      "answer": {
       "created_at": "2025-01-01T00:30:00.000000001Z",
       "finished_at": null,
-      "id": "u-0",
+      "id": "u-9",
       "install_kind": "source",
       "log_path": "",
       "outcome": "",
@@ -7905,10 +7951,7 @@
       "phase": "checking",
       "requesters": [],
       "target_build": ""
-     }
-    },
-    {
-     "op": "CreateUpdateRun",
+     },
      "args": [
       "u-9",
       "source",
@@ -7916,22 +7959,9 @@
       "",
       "2025-01-01T00:30:00.000000001Z"
      ],
-     "answer": {
-      "created_at": "2025-01-01T00:30:00.000000001Z",
-      "finished_at": null,
-      "id": "u-9",
-      "install_kind": "source",
-      "log_path": "",
-      "outcome": "",
-      "outposts": [],
-      "phase": "checking",
-      "requesters": [],
-      "target_build": ""
-     }
+     "op": "CreateUpdateRun"
     },
     {
-     "op": "LatestUpdateRun",
-     "args": [],
      "answer": {
       "created_at": "2025-01-01T00:30:00.000000001Z",
       "finished_at": null,
@@ -7943,9 +7973,12 @@
       "phase": "checking",
       "requesters": [],
       "target_build": ""
-     }
+     },
+     "args": [],
+     "op": "LatestUpdateRun"
     }
    ],
+   "name": "an update and who asked for it",
    "rows": {
     "home.update_requests": [
      {
@@ -8088,20 +8121,12 @@
       "target_build": ""
      }
     ]
-   }
+   },
+   "seeds": null
   },
   {
-   "name": "a run with damaged times",
-   "seeds": [
-    {
-     "file": "home",
-     "sql": "INSERT INTO update_runs (id, install_kind, phase, created_at, finished_at) VALUES ('u', 'app', 'p', '2025-01-01T00:00:00Z', 'soon')"
-    }
-   ],
    "calls": [
     {
-     "op": "LatestUpdateRun",
-     "args": [],
      "answer": {
       "created_at": null,
       "finished_at": null,
@@ -8113,27 +8138,23 @@
       "phase": "p",
       "requesters": [],
       "target_build": ""
-     }
+     },
+     "args": [],
+     "op": "LatestUpdateRun"
     }
    ],
-   "rows": {}
-  },
-  {
-   "name": "what another program said that is not text",
+   "name": "a run with damaged times",
+   "rows": {},
    "seeds": [
     {
      "file": "home",
-     "sql": "INSERT INTO update_runs (id, install_kind, phase, created_at) VALUES ('u', 'app', 'p', '2025-01-01T00:00:00Z')"
-    },
-    {
-     "file": "home",
-     "sql": "INSERT INTO update_run_outposts (run_id, outpost_id, name, state, detail, reason) VALUES ('u', 'o', 'box', 'failed', CAST(x'737368ff' AS TEXT), CAST(x'67697420e280' AS TEXT))"
+     "sql": "INSERT INTO update_runs (id, install_kind, phase, created_at, finished_at) VALUES ('u', 'app', 'p', '2025-01-01T00:00:00Z', 'soon')"
     }
-   ],
+   ]
+  },
+  {
    "calls": [
     {
-     "op": "LatestUpdateRun",
-     "args": [],
      "answer": {
       "created_at": null,
       "finished_at": null,
@@ -8145,10 +8166,10 @@
        {
         "action": "",
         "build": "",
-        "detail": "ssh�",
+        "detail": "ssh\ufffd",
         "id": "o",
         "name": "box",
-        "reason": "git ��",
+        "reason": "git \ufffd\ufffd",
         "role": "outpost",
         "state": "failed"
        }
@@ -8156,10 +8177,23 @@
       "phase": "p",
       "requesters": [],
       "target_build": ""
-     }
+     },
+     "args": [],
+     "op": "LatestUpdateRun"
     }
    ],
-   "rows": {}
+   "name": "what another program said that is not text",
+   "rows": {},
+   "seeds": [
+    {
+     "file": "home",
+     "sql": "INSERT INTO update_runs (id, install_kind, phase, created_at) VALUES ('u', 'app', 'p', '2025-01-01T00:00:00Z')"
+    },
+    {
+     "file": "home",
+     "sql": "INSERT INTO update_run_outposts (run_id, outpost_id, name, state, detail, reason) VALUES ('u', 'o', 'box', 'failed', CAST(x'737368ff' AS TEXT), CAST(x'67697420e280' AS TEXT))"
+    }
+   ]
   }
  ]
 }

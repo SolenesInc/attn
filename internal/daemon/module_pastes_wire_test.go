@@ -29,7 +29,6 @@ func TestAPicturePastedIntoAModuleLandsInItsFilesFolderForADayAndGoesWithTheModu
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "modules_enabled", "true")
 	mark := len(app.Log())
 	newFeedModule(t, w, cli)
 	awaitModuleSource(app, 0, "feed", 1)

@@ -21,6 +21,9 @@ pub(crate) fn request(state: &mut State, desktop_id: &str, tx: &mut Tx) {
     let Some(desktop) = state.facts.desktops.iter().find(|d| d.id == desktop_id) else {
         return;
     };
+    if desktop.is_home() {
+        return;
+    }
     let protected: Vec<String> = desktop
         .panes
         .iter()

@@ -262,7 +262,6 @@ func TestModulesCardPlacedInARunThatEndsWithNoWordsStillShows(t *testing.T) {
 	requireModuleChecker(t)
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
-	setSetting(t, app, "modules_enabled", "true")
 	registerSessions(t, w, cli, "lead")
 	session := chatAtRest(t, w, app, fakeagent.Claude)
 	notesModule(t, cli, session)

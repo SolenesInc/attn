@@ -14,8 +14,6 @@ use attn_testworld::{App, CLAUDE, World};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-const MODULES: &str = "modules_enabled";
-
 const TAKES_MANIFEST: &str = r#"name  = "takes"
 title = "Takes"
 
@@ -235,7 +233,6 @@ fn commands_resolve_files_and_folders_enforce_where_and_stamp_program_outputs() 
         .clone()
         .expect("home_machine_id");
     let profile_id = app.initial.selected_profile_id.clone().unwrap();
-    app.set(MODULES, "true");
 
     let home_shop = home.write_folder("shop", &[("home.mp4", "home-bytes"), ("b.mp4", "b")]);
     let home_sub = home_shop.join("sub");
@@ -254,6 +251,7 @@ fn commands_resolve_files_and_folders_enforce_where_and_stamp_program_outputs() 
         &[("module.toml", TAKES_MANIFEST), ("worker.py", TAKES_WORKER)],
     );
 
+    app.leave_home();
     let session = home.spawn(&app, CLAUDE, &home_shop, |_| {});
     let cli = home.client();
     let started_marker = home
@@ -797,7 +795,6 @@ fn examples_files_and_table_browse_home_and_outpost_folders() {
         .home_machine_id
         .clone()
         .expect("home_machine_id");
-    app.set(MODULES, "true");
 
     let examples = examples_dir();
     let cli = home.client();

@@ -186,10 +186,10 @@ drive "The shortcut, the palette command, and the title bar button open or go to
 drive "The Machines button names each machine that is not ok, and hovering over it lists those machines"
   away
   WITHIN=20 named titlebar.machines "Machines: *away-box unreachable*"
-  hover sidebar.home
+  hover sidebar.overview
   hover titlebar.machines
   WITHIN=20 holds "titlebar.machines.card.$AWAY" "unreachable"
-  hover sidebar.home
+  hover sidebar.overview
   hides titlebar.machines.card
   forget
   WITHIN=20 named titlebar.machines "Machines: !(*away-box*)"
@@ -337,7 +337,7 @@ drive "The sort key and the switch rank by memory or CPU, in the list and in the
   starts "$S" drive-spins "&"
   tile
   finds "${S:0:8}" "$(row "$FILLS")"
-  hover sidebar.home
+  hover sidebar.overview
   WITHIN=40 above "$(row "$PID")" "$(row "$FILLS")"
   holds "machines.card.$HERE" " cores"
   key machines.sort
@@ -345,7 +345,7 @@ drive "The sort key and the switch rank by memory or CPU, in the list and in the
   holds "machines.card.$HERE" "cores free"
   WITHIN=40 above "$(row "$FILLS")" "$(row "$PID")"
   press machines.sort.cpu
-  hover sidebar.home
+  hover sidebar.overview
   is machines.sort.cpu checked
   omits "machines.card.$HERE" "cores free"
   WITHIN=40 above "$(row "$PID")" "$(row "$FILLS")"
@@ -357,11 +357,11 @@ drive "The Left arrow and dragging move the river back in time, and hovering rea
   ends() { bridge tree | jq -r '[.. | objects | select(.key? == "machines.times") | .children[1].name] | "[\(.[0])]"'; }
   tile
   lists "machines.river.$HERE.name.rest"
-  hover sidebar.home
+  hover sidebar.overview
   becomes "[now]" ends
   hover "machines.river.$HERE.water"
   becomes " ago]" ends
-  hover sidebar.home
+  hover sidebar.overview
   becomes "[now]" ends
   text "@"
   key left

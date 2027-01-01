@@ -16,7 +16,6 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 const BOARD: &str = "board_enabled";
-const MODULES: &str = "modules_enabled";
 
 fn has_board(cli: &Client) -> bool {
     let listed: ModuleListResult = cli.run("module ls", json!({}));
@@ -61,10 +60,9 @@ fn drawings(cli: &Client) -> Value {
 }
 
 #[test]
-fn the_board_is_off_in_a_new_home_and_needs_its_switch_and_modules() {
+fn the_board_is_off_in_a_new_home_and_needs_its_switch() {
     let mut w = World::new(&[]);
     let (app, cli) = (w.app(), w.client());
-    app.set(MODULES, "true");
     assert!(!has_board(&cli));
     let refusal = cli.refusal("module show", json!({"module": "draw"}));
     assert!(refusal.message.contains(BOARD), "{refusal:?}");
@@ -72,17 +70,12 @@ fn the_board_is_off_in_a_new_home_and_needs_its_switch_and_modules() {
     app.set(BOARD, "true");
     assert_eq!(await_board(&app).built_in, Some(true));
     assert!(has_board(&cli));
-
-    app.set(MODULES, "false");
-    let refusal = cli.refusal("module show", json!({"module": "draw"}));
-    assert!(refusal.message.contains(MODULES), "{refusal:?}");
 }
 
 #[test]
 fn drawings_of_a_person_and_an_agent_outlive_a_restart_and_the_switch() {
     let mut w = World::new(&[]);
     let (app, cli) = (w.app(), w.client());
-    app.set(MODULES, "true");
     app.set(BOARD, "true");
     await_board(&app);
     let api = json!({"type": "box", "x": 0, "y": 0, "w": 160, "h": 80, "text": "API", "z": 1});
@@ -119,7 +112,6 @@ fn item_files(folder: &Path) -> Vec<Value> {
 fn a_board_from_before_pages_opens_and_each_page_is_then_saved_apart() {
     let mut w = World::new(&[]);
     let (app, cli) = (w.app(), w.client());
-    app.set(MODULES, "true");
     app.set(BOARD, "true");
     await_board(&app);
     let saved = (w.data().join("modules")).join(app.selected_profile());

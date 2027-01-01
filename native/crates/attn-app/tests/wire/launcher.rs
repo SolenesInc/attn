@@ -869,14 +869,12 @@ fn three_desktops() -> Vec<Desktop> {
 fn on_empty_desktop(settings: &[(String, String)]) -> World {
     let mut state_desktops = three_desktops();
     state_desktops.rotate_left(1);
-    let mut world = World::start(machine(
+    World::start(machine(
         &[REPO],
         shop("origin/main"),
         settings,
         state_desktops,
-    ));
-    world.open_desktop();
-    world
+    ))
 }
 
 /// What the empty desktop's launcher hints.

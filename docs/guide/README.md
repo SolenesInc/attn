@@ -28,6 +28,7 @@ the app still shows an older word, the page tells you which label to look for.
 | [annotations](reference/annotations.md) | Comments on what an agent wrote, sent back as one message |
 | [code-review](reference/code-review.md) | An agent presents its change as a review you read, mark and send back with a verdict |
 | [colors](reference/colors.md) | Color schemes, and overriding single colors on top of one |
+| [modules](reference/modules.md) | Customize built-in parts of Attn like Home, the sidebar, and file openers, or add your own tiles, workflows, and surfaces |
 | [quick-capture](reference/quick-capture.md) | Send a message and files to the Chief or a crew member from any Mac app |
 | [callouts](reference/callouts.md) | Agents pointing at parts of the app, one step at a time |
 | [phone-app](reference/phone-app.md) | Experimental: install the phone app on an iPhone or an Android phone and pair it with a profile |

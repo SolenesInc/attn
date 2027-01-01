@@ -132,7 +132,7 @@ func TestACommandAndItsRowBehindASettingAreOfferedOnlyWhileItIsOn(t *testing.T) 
 
 func TestAChatOnlyMapAppearsOnlyInChatInstructions(t *testing.T) {
 	c, err := Load(catalogFS(map[string]string{
-		"chat.yaml": "groups:\n  - name: chat\n    usage: place\n    summary: chat cards\n    map:\n      setting: modules_enabled\n      chat_only: true\n      rows:\n        - {need: Put a card in your chat, tools: [chat_place]}\ncommands:\n  - {name: chat place, summary: place a card, runs: home, grant: own, effect: read, doc: Places a card.}\n",
+		"chat.yaml": "groups:\n  - name: chat\n    usage: place\n    summary: chat cards\n    map:\n      setting: cards_enabled\n      chat_only: true\n      rows:\n        - {need: Put a card in your chat, tools: [chat_place]}\ncommands:\n  - {name: chat place, summary: place a card, runs: home, grant: own, effect: read, doc: Places a card.}\n",
 	}))
 	if err != nil {
 		t.Fatal(err)

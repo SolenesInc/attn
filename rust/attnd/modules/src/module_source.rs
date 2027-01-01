@@ -12,7 +12,7 @@ use attn_foundation::command::{
 };
 use attn_foundation::config;
 use attn_foundation::setting::{
-    BOARD_ENABLED, BOTS_ENABLED, CHAT_AGENTS_ENABLED, MODULES_ENABLED, SHELF_SCREEN, SIDEBAR_SCREEN,
+    BOARD_ENABLED, BOTS_ENABLED, CHAT_AGENTS_ENABLED, SHELF_SCREEN, SIDEBAR_SCREEN,
 };
 use attn_garden::profiles;
 use attn_modules::modules::{
@@ -467,7 +467,7 @@ impl Daemon {
 
     /// Starts saved programs for every module in every profile without holding up the caller.
     pub async fn start_saved_module_programs(self: &Arc<Self>) {
-        if self.life.ended() || !self.role.active() || !self.on(&MODULES_ENABLED) {
+        if self.life.ended() || !self.role.active() {
             return;
         }
         let profiles = match self.store.list_profiles(false).await {
@@ -569,9 +569,6 @@ impl Daemon {
         session: &str,
         named: &ProfileRef,
     ) -> Result<ProfileID, HandlerError> {
-        if !self.on(&MODULES_ENABLED) {
-            return Err(MODULES_ENABLED.refusal().into());
-        }
         let profile = self.resolve_garden_profile(session, named, "");
         Ok(profile.await?.id)
     }
@@ -598,9 +595,6 @@ impl Daemon {
         _: Caller,
         a: ModuleGuideArgs,
     ) -> Result<Then, HandlerError> {
-        if !self.on(&MODULES_ENABLED) {
-            return Err(MODULES_ENABLED.refusal().into());
-        }
         match a.part.as_str() {
             "" => Then::teach(modules::GUIDE),
             "luau" => Then::teach(modules::LUAU_GUIDE),
@@ -963,21 +957,15 @@ impl Daemon {
             return;
         }
         let failed = |err: Error| self.logf(&format!("modules of profile {profile}: {err}"));
-        let mut sources = Vec::new();
-        if self.on(&MODULES_ENABLED) {
-            let of = profile.clone();
-            let read = self
-                .modules
-                .on_disk(move |store, fs| store.sources(fs, &of));
-            sources = match read.await {
-                Ok(sources) => sources,
-                Err(err) => return failed(err),
-            };
-        }
+        let of = profile.clone();
+        let read = self
+            .modules
+            .on_disk(move |store, fs| store.sources(fs, &of));
+        let sources = match read.await {
+            Ok(sources) => sources,
+            Err(err) => return failed(err),
+        };
         self.send_every_module(client, &profile, sources).await;
-        if !self.on(&MODULES_ENABLED) {
-            return;
-        }
         let of = profile.clone();
         let listed = self.modules.on_disk(move |store, fs| {
             let modules = store.list(fs, &of)?;
@@ -1010,20 +998,8 @@ impl Daemon {
         }
     }
 
-    async fn send_module_sources_to_all(self: &Arc<Self>) {
-        self.hub
-            .for_each_shown_profile(|_, clients| async move {
-                for client in clients {
-                    self.send_module_sources(&client).await;
-                }
-            })
-            .await;
-    }
-
     async fn built_in_module_changed(self: &Arc<Self>, name: &str) {
-        if self.on(&MODULES_ENABLED) {
-            self.show_or_remove_built_in(name).await;
-        }
+        self.show_or_remove_built_in(name).await;
         self.card_module_changed(name);
     }
 
@@ -1062,18 +1038,6 @@ impl Daemon {
             })
             .await;
         if is_on {
-            self.start_saved_module_programs().await;
-        }
-    }
-
-    async fn modules_turned(self: &Arc<Self>, on: bool) {
-        if !on {
-            self.stop_modules().await;
-            self.close_surfaces(|_, _| true).await;
-        }
-        self.send_module_sources_to_all().await;
-        self.every_card_module_changed();
-        if on {
             self.start_saved_module_programs().await;
         }
     }
@@ -1144,17 +1108,8 @@ impl Daemon {
         }
     }
 
-    pub fn needs_modules(&self, tile: &str) -> Result<(), StoreError> {
-        if self.on(&MODULES_ENABLED) {
-            return Ok(());
-        }
-        let reason = format!("a {tile} tile needs the setting {} on", MODULES_ENABLED.key);
-        Err(profiles::Error::new(ProfileErrorCode::Invalid, reason).into())
-    }
-
     /// The params that a module's tile keeps. A tile opens on a screen that no module has yet, as in Go.
     pub fn module_tile_params(&self, params: &str) -> Result<String, StoreError> {
-        self.needs_modules("module")?;
         let invalid = |reason: String| {
             StoreError::from(profiles::Error::new(ProfileErrorCode::Invalid, reason))
         };
@@ -1206,9 +1161,6 @@ pub fn register(f: &mut Features) {
             }
         });
     }
-    f.setting_changed([&MODULES_ENABLED], |d, _| async move {
-        d.modules_turned(d.on(&MODULES_ENABLED)).await;
-    });
     f.setting_changed([&BOTS_ENABLED, &CHAT_AGENTS_ENABLED], |d, _| async move {
         d.built_in_module_changed("bots").await;
     });

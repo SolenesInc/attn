@@ -135,7 +135,6 @@ fn programs_map(cli: &Client) -> BTreeMap<String, attn_protocol::ModuleProgramLi
 fn a_started_program_runs_the_new_files_after_an_install_and_an_undo() {
     let mut w = World::new(&[]);
     let (app, cli) = (w.app(), w.client());
-    app.set("modules_enabled", "true");
 
     let ctl = w.path("adapter-control");
     fs::create_dir_all(&ctl).unwrap();
@@ -300,7 +299,6 @@ fn modules_start_a_new_program_in_the_version_that_adds_it_and_leave_a_stopped_o
     write_program(&checker, "#!/bin/sh\nexit 0\n", 0o755);
     let mut w = World::with_env(&[], &[("ATTN_MODULE_CHECK_BIN", checker.to_str().unwrap())]);
     let (app, cli) = (w.app(), w.client());
-    app.set("modules_enabled", "true");
 
     let src = w.write_folder(
         "pair",

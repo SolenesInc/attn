@@ -472,8 +472,12 @@ fn go_to_from_details_the_keyboard_opened_gives_the_keyboard_to_the_blockers_ter
     work.panes[0].runtime_id = attn_protocol::TerminalID::new("r-fix-auth");
     work.active_pane_id = "p0".into();
     state.desktops = Some(vec![work, desktop("s1", "side")]);
+    let state = super::queue::from_home(state);
+    let desktops = state.desktops.clone().unwrap();
+    let daemon = scripted_from(state);
+    super::queue::answer_shows(&daemon, profile("work", "Work", "d1"), desktops);
     let dir = tempfile::tempdir().unwrap();
-    let mut world = launch(scripted_from(state), &dir.path().join("prefs.json"));
+    let mut world = launch(daemon, &dir.path().join("prefs.json"));
     world.gesture(|app| app.runtime.set_full_keyboard_access(true));
     let details = format!("{BAND}.details");
     for _ in 0..40 {

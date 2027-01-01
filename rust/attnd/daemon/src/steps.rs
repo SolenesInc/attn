@@ -36,7 +36,6 @@ pub const BEFORE_HOME: Order = &[
 pub const START: Order = &[
     (FenceHome, Always),
     (ListenForEmptyDesktops, Always),
-    (ListHomeDesktops, AtHome),
     (SweepOrphanSurfaceTiles, AtHome),
     (RemoveLegacyStateFile, Always),
     (EnsurePluginSupervisor, Always),
@@ -67,7 +66,6 @@ pub const START: Order = &[
     (EnsureCrewCollections, AtHome),
     (ImportCrewHomes, AtHome),
     (EnsureChiefs, AtHome),
-    (SettleHiddenHomeDesktops, AtHome),
     (RemoveEmptyDesktops, AtHome),
     (RememberPreviousRun, Always),
     (NoticeCommandsCutByRestart, NotIdle),
@@ -134,7 +132,6 @@ pub const AFTER_RECOVERY: Order = &[(SettleEndedMove, Always), (ReadNewMessages,
 pub const AFTER_START: Order = &[(ReconcileSeedFileObservations, AtHome)];
 
 pub const PREPARE_HOME: Order = &[
-    (HomeDesktopsListingChanged, AtHome),
     (EnsureGardenCollections, AtHome),
     (EnsureCrewCollections, AtHome),
     (ImportCrewHomes, AtHome),

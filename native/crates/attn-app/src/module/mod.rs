@@ -18,7 +18,6 @@ use attn_ui::blocks::{Block, Reader, cut_past_badge};
 use rune::{El, Tx, col};
 
 use crate::State;
-use crate::setting;
 
 mod app_data;
 pub(crate) mod editor;
@@ -59,7 +58,6 @@ use crate::sidebar::{actions, snooze};
 pub(crate) use pastes::{Pastes, pasted};
 
 pub(crate) const KIND: &str = "module";
-pub(crate) const ENABLED: &str = "modules_enabled";
 pub(crate) const SIDEBAR_SETTING: &str = "sidebar.screen";
 const SIDEBAR: &str = "module.sidebar";
 pub(crate) const SHELF_SETTING: &str = "shelf.screen";
@@ -82,10 +80,6 @@ impl At {
             _ => At::End,
         }
     }
-}
-
-pub(crate) fn enabled(facts: &Facts) -> bool {
-    setting::on(&facts.settings, ENABLED)
 }
 
 #[derive(Clone)]
@@ -157,9 +151,6 @@ impl Screen {
 }
 
 pub(crate) fn screens(facts: &Facts) -> Vec<Screen> {
-    if !enabled(facts) {
-        return Vec::new();
-    }
     (facts.modules.iter())
         .flat_map(|(module, source)| {
             source.screens.iter().filter_map(|screen| {
@@ -473,7 +464,7 @@ fn popover_screens(state: &State) -> Vec<TileKey> {
 
 /// Those of `open` that the person sees.
 fn in_view(state: &State, mut open: Vec<TileKey>) -> Vec<TileKey> {
-    if open.is_empty() || !enabled(&state.facts) {
+    if open.is_empty() {
         return Vec::new();
     }
     let seen = seen(state);
@@ -579,9 +570,6 @@ fn tile_module(params: &str) -> Option<String> {
 }
 
 fn tile_screen(facts: &Facts, params: &str) -> Result<Screen, String> {
-    if !enabled(facts) {
-        return Err(format!("Module screens show while {ENABLED} is on"));
-    }
     let named: serde_json::Value = serde_json::from_str(params).unwrap_or_default();
     let field = |name: &str| {
         named
@@ -732,8 +720,7 @@ fn body(state: &State, key: TileKey, params: &str, last: escape::Last, t: &Token
             file_drop::taken(state, body, key, &screen, t)
         }
         Err(why) => {
-            if enabled(&state.facts)
-                && let Some(module) = tile_module(params)
+            if let Some(module) = tile_module(params)
                 && let Some(notice) = problems::module(state, &module, leaf, t)
             {
                 return col()
@@ -780,9 +767,8 @@ fn in_profile(facts: &Facts, profile_id: &str) -> bool {
 }
 
 fn module_tiles(facts: &Facts) -> impl Iterator<Item = (TileKey, &str)> + '_ {
-    let on = enabled(facts);
     (facts.desktops.iter())
-        .filter(move |d| on && in_profile(facts, d.profile_id.as_str()))
+        .filter(move |d| in_profile(facts, d.profile_id.as_str()) && d.has_tile_of(KIND))
         .flat_map(|d| d.leaves().into_iter().map(move |leaf| (d, leaf)))
         .filter_map(|(d, leaf)| {
             let (kind, params) = leaf.tile()?;
@@ -801,9 +787,6 @@ fn module_tiles(facts: &Facts) -> impl Iterator<Item = (TileKey, &str)> + '_ {
 /// The places of module screens to keep.
 pub(crate) fn places(state: &State) -> Vec<TileKey> {
     let facts = &state.facts;
-    if !enabled(facts) {
-        return Vec::new();
-    }
     (sidebar_screen(facts).map(|s| sidebar_key(&s)).into_iter())
         .chain(
             [At::Start, At::Middle, At::End]
@@ -855,7 +838,7 @@ pub(crate) fn card_key(session: &str, card: &str) -> TileKey {
 }
 
 /// The screen `named` drawn as the card at `key` in the chat in `pane`, opened for `subject`:
-/// none while modules are off, no running module has that screen with place chat, or the screen's
+/// none when no running module has that screen with place chat, or the screen's
 /// render returned nil.
 pub(crate) fn card(
     state: &State,
@@ -897,33 +880,31 @@ pub(crate) fn running_at(state: &State, key: &TileKey) -> Option<(Screen, i64)> 
 
 pub(crate) fn shown(state: &State, vis: &crate::visibility::SurfaceVisibility) -> HashSet<TileKey> {
     let mut shown: HashSet<TileKey> = HashSet::new();
-    if enabled(&state.facts) {
-        shown.extend(sidebar_in_view(state, vis).map(|s| sidebar_key(&s)));
-        if vis.window_visible && crate::connection::shows_desktops(&state.facts.connection) {
-            shown.extend(title_bar_keys(state));
-        }
-        if let Some((desktop, leaves)) = vis.bodies(&state.facts) {
-            shown.extend(
-                module_tiles(&state.facts)
-                    .filter(|(key, _)| key.desktop == desktop.id && leaves.contains(&key.tile))
-                    .filter(|(_, params)| tile_screen(&state.facts, params).is_ok())
-                    .map(|(key, _)| key),
-            );
-            shown.extend(
-                crate::surface::tiles(&state.facts)
-                    .filter(|(key, _)| key.desktop == desktop.id && leaves.contains(&key.tile))
-                    .map(|(key, _)| key),
-            );
-        }
-        if vis.window_visible
-            && let Some((place, _)) = crate::asks::panel::shown_screen(state)
-            && opened_at(state, &place).is_some()
-        {
-            shown.insert(place);
-        }
-        if let Some((place, _)) = crate::asks::panel::shown_surface(state) {
-            shown.insert(place);
-        }
+    shown.extend(sidebar_in_view(state, vis).map(|s| sidebar_key(&s)));
+    if vis.window_visible && crate::connection::shows_desktops(&state.facts.connection) {
+        shown.extend(title_bar_keys(state));
+    }
+    if let Some((desktop, leaves)) = vis.bodies(&state.facts) {
+        shown.extend(
+            module_tiles(&state.facts)
+                .filter(|(key, _)| key.desktop == desktop.id && leaves.contains(&key.tile))
+                .filter(|(_, params)| tile_screen(&state.facts, params).is_ok())
+                .map(|(key, _)| key),
+        );
+        shown.extend(
+            crate::surface::tiles(&state.facts)
+                .filter(|(key, _)| key.desktop == desktop.id && leaves.contains(&key.tile))
+                .map(|(key, _)| key),
+        );
+    }
+    if vis.window_visible
+        && let Some((place, _)) = crate::asks::panel::shown_screen(state)
+        && opened_at(state, &place).is_some()
+    {
+        shown.insert(place);
+    }
+    if let Some((place, _)) = crate::asks::panel::shown_surface(state) {
+        shown.insert(place);
     }
     shown.extend(
         (crate::chat::cards_shown(state, vis).into_iter())
@@ -1000,7 +981,7 @@ pub(crate) struct Feed {
     phones_at: usize,
     phones_asked: bool,
     programs_at: usize,
-    pull_requests_at: (usize, usize),
+    pull_requests_at: (usize, usize, usize),
     keymap_at: usize,
     drag: Option<Option<(String, Option<String>)>>,
     following: Option<bool>,
@@ -1021,6 +1002,7 @@ pub(crate) struct Seen<'a> {
     home_open: bool,
     now_ms: i64,
     bots: &'a crate::sidebar::bots::ProfileState,
+    merged: &'a HashSet<String>,
 }
 
 fn at<T>(arc: &Arc<T>) -> usize {
@@ -1271,12 +1253,16 @@ impl Feed {
             self.programs_at = at(&facts.module_programs);
             self.slice("programs", app_data::programs(facts), &mut changes);
         }
-        let pull_requests_at = (at(&facts.pull_requests), at(&facts.github));
+        let pull_requests_at = (
+            at(&facts.pull_requests),
+            at(&facts.github),
+            seen.merged.len(),
+        );
         if pull_requests_at != self.pull_requests_at {
             self.pull_requests_at = pull_requests_at;
             self.slice(
                 "pull_requests",
-                app_data::pull_requests(facts),
+                app_data::pull_requests(facts, seen.merged),
                 &mut changes,
             );
             self.slice(
@@ -1548,7 +1534,7 @@ pub(crate) fn feed(
     (state.modules.skills_asked).retain(|id, _| is_there(id));
     (state.modules.memory_asked).retain(|id, _| is_there(id));
     (state.modules.skill_changes_asked).retain(|change, _| is_there(&change.bot));
-    if !enabled(&state.facts) {
+    if state.facts.profiles.selected.is_empty() {
         return false;
     }
     let at_home = crate::machine::Machines::of(&state.facts).on_app_machine(None);
@@ -1619,6 +1605,7 @@ pub(crate) fn feed(
         chats,
         chief: crate::chief::view(state),
         bots: &state.window.profile.bots,
+        merged: &state.window.pull_requests.merged,
     };
     let changes = state.modules.feed(&state.facts, seen);
     state.modules.chats_global_at = chats_global_key;

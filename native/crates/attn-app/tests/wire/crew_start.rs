@@ -9,7 +9,7 @@ use attn_testkit::{Daemon, Request, Target, World, message};
 use rune::{Key, KeyEvent, Mods, Pixels};
 use serde_json::{Value, json};
 
-use super::queue::{crew, one_desktop, queue};
+use super::queue::{crew, from_home, one_desktop, queue};
 use super::sidebar::session;
 
 fn member(id: &str) -> CrewMember {
@@ -335,7 +335,7 @@ fn a_member_in_session_shows_its_own_icon_in_place_of_its_harness_mark() {
             ..member("trellis")
         },
     ]);
-    let world = start(state);
+    let world = start(from_home(state));
     let width = |member: &str| world.screen().bounds(Target::key(row(member))).unwrap()[2];
     assert!(shows(&world, &format!("{}.state", row("keel"))));
     assert_eq!(width("keel"), width("trellis"));

@@ -1765,7 +1765,7 @@ model HomeGatewaySurfaceChanged {
   nodes?: Record<unknown>;
   // The profile has no such surface: it closed, or it never was.
   closed?: boolean;
-  // The setting modules_enabled is off on this home.
+  // An older home runs no surfaces. Homes of this version never send it.
   off?: boolean;
   // The size of the surface's message, which is too large to send.
   too_large_bytes?: int32;
@@ -1849,7 +1849,7 @@ model HomeGatewayModuleChanged {
   source?: HomeGatewayCardSource;
   reset: boolean;
   changes: HomeGatewayDataChange[];
-  // No version of the module runs: it is gone or stopped, or modules_enabled is off.
+  // No version of the module runs: it is gone or stopped.
   gone?: boolean;
 }
 

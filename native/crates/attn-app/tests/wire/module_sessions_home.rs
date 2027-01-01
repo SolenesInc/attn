@@ -98,9 +98,7 @@ fn opened(sessions: Vec<Session>, seeds: Vec<Seed>) -> World {
 
 pub(super) fn opened_with(mut state: InitialStateMessage, seeds: Vec<Seed>) -> World {
     let settings = state.settings.get_or_insert_with(BTreeMap::new);
-    for key in ["modules_enabled", "asks_enabled"] {
-        settings.insert(key.into(), "true".into());
-    }
+    settings.insert("asks_enabled".into(), "true".into());
     let desktop = &mut state.desktops.as_mut().expect("desktops")[0];
     let tile = json!({
         "type": "tile",
@@ -273,6 +271,26 @@ fn homes_sessions_screen_lists_asks_turns_settled_agents_waits_and_snoozes_as_th
     for gone in ["ASKS", "YOUR TURN", "WAITING"] {
         assert!(!shown.contains(gone), "{gone} is empty in: {shown}");
     }
+
+    // With queue mode off (desktop flow), owed turns group by state with no YOUR TURN or Follow.
+    changes(&mut world, turn("api", 5));
+    world.daemon.emit(attn_protocol::SettingsUpdatedMessage {
+        settings: Some(std::collections::BTreeMap::from([(
+            "queue_mode_enabled".into(),
+            "false".into(),
+        )])),
+        ..attn_protocol::SettingsUpdatedMessage::new()
+    });
+    world.settle();
+    let desktop_flow = words(&world);
+    assert!(
+        !desktop_flow.contains("YOUR TURN") && !desktop_flow.contains("Take me to the next"),
+        "desktop flow omits YOUR TURN and Follow: {desktop_flow}"
+    );
+    assert!(
+        desktop_flow.contains("WAITING FOR INPUT") && desktop_flow.contains("api"),
+        "owed agent groups under its state in desktop flow: {desktop_flow}"
+    );
 }
 
 #[test]
@@ -475,12 +493,7 @@ fn a_bots_turn_its_routine_chat_and_its_worker_show_on_homes_sessions_screen_onl
         says_in_order(&world, &["YOUR TURN", name]);
     }
     let mut settings = BTreeMap::new();
-    for key in [
-        "queue_mode_enabled",
-        "modules_enabled",
-        "bots_enabled",
-        "chat_agents_enabled",
-    ] {
+    for key in ["queue_mode_enabled", "bots_enabled", "chat_agents_enabled"] {
         settings.insert(key.to_owned(), "true".to_owned());
     }
     world.daemon.emit(attn_protocol::SettingsUpdatedMessage {

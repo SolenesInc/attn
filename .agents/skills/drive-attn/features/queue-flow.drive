@@ -166,8 +166,8 @@ drive "Settling a turn by key, row, or palette moves the user to the turn after 
   pick "settle this agent" settle-active-session
   state window '.view == "Home"'
   not_owed "$A"
-  shows home.all-settled
-  is home.follow checked
+  shows tile.tile-module-sessions-home:all-settled
+  is tile.tile-module-sessions-home:follow checked
 
 drive "A priority turn comes next after a settle, wherever the settled one stood"
   owe "$A" "$B" "$C"
@@ -199,26 +199,26 @@ drive "The settle key on an agent that is owed nothing goes to the head of the q
   settles "$C"
   onscreen "$B"
   settles "$B"
-  shows home.all-settled
+  shows tile.tile-module-sessions-home:all-settled
   press "queue-settled.$A"
   onscreen "$A"
   key session.settle
   state window '.view == "Home"'
-  is home.follow checked
+  is tile.tile-module-sessions-home:follow checked
   key sidebar.agentList
 
 drive "Home takes the user to the next turn when a settle brought them there, and not when they went by themselves"
   owe "$A"
   opens "$A"
   key session.settle
-  shows home.all-settled
-  is home.follow checked
+  shows tile.tile-module-sessions-home:all-settled
+  is tile.tile-module-sessions-home:follow checked
   say "$B" "question"
   becomes working session "$B" .state
   becomes waiting_input session "$B" .state
   onscreen "$B"
   key session.settle
-  shows home.all-settled
+  shows tile.tile-module-sessions-home:all-settled
   key sidebar.agentList
   press "queue-settled.$C"
   onscreen "$C"

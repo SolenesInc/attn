@@ -7,7 +7,8 @@ use attn_foundation::protocol::{CourierFrame, FRAME_CHAT_ROWS, RequestFrame};
 use attn_machine::courier::inflate;
 use attn_protocol::{
     AttachResultMessage, AttachSessionMessage, BusStatusGetMessage, ClientHelloMessage, Desktop,
-    InitialStateMessage, Profile, PtyInputMessage, ReloadSessionMessage,
+    DesktopKind, DesktopSetCurrentMessage, InitialStateMessage, Profile,
+    ProfileActionResultMessage, ProfileRef, PtyInputMessage, ReloadSessionMessage,
     ReloadSessionResultMessage, Session,
 };
 use jiff::Timestamp;
@@ -182,6 +183,16 @@ impl App {
         })
     }
 
+    /// Whether anything that the daemon has sent this app mentions the text.
+    pub fn was_told_of(&self, text: &str) -> bool {
+        self.received.change(|received| {
+            received
+                .frames
+                .iter()
+                .any(|frame| frame.text.contains(text))
+        })
+    }
+
     pub fn session_history(&self, id: &str) -> Vec<Session> {
         self.received.change(|received| {
             received
@@ -323,6 +334,25 @@ impl App {
             Some(first) if selected.is_empty() => first.id.to_string(),
             _ => selected.into_inner(),
         }
+    }
+
+    /// Leaves Home, where a new profile starts, for the profile's first ordinary desktop.
+    pub fn leave_home(&self) {
+        let mut desktops = self.initial.desktops.iter().flatten();
+        let first = desktops.find(|desktop| desktop.kind != DesktopKind::Home);
+        let to = first.expect("an ordinary desktop").id.clone();
+        let go = DesktopSetCurrentMessage {
+            desktop_id: to.clone(),
+            profile_id: ProfileRef::new(self.selected_profile()),
+            request_id: to,
+            ..DesktopSetCurrentMessage::new()
+        };
+        let went: ProfileActionResultMessage = self.request(
+            &go,
+            "profile_action_result",
+            |told: &ProfileActionResultMessage| told.request_id == go.request_id,
+        );
+        assert!(went.success, "leave Home: {:?}", went.error);
     }
 
     /// Returns once every event that the daemon queued for this app before the call has arrived.

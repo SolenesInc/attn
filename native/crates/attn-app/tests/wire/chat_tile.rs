@@ -287,12 +287,12 @@ fn a_working_chat_moves_unless_motion_is_reduced_and_counts_its_seconds_while_it
         "a working chat holds still for someone who asked for less motion"
     );
 
-    world.gesture(|app| app.click(Target::key("sidebar.home")));
+    current(&mut world, "work/desktop_2", 2);
     world.advance(Duration::from_secs(1));
 
     assert!(
         world.runtime_rests_for(Duration::from_secs(2)),
-        "nothing counts a strip that Home covers"
+        "nothing counts a strip on another desktop"
     );
 }
 
@@ -310,7 +310,10 @@ fn a_working_chat_rests_while_covered_and_moves_and_counts_again_once_its_tile_s
         (vec![Action::UiOpenSettings], Some("escape"), None),
         (vec![Action::SessionGoToDashboard], None, Some(desktop())),
     ] {
-        let mut world = start_with(Daemon::scripted(), chat_session(None), |state| state);
+        let mut world = World::start_sized(
+            super::queue::with_home_switching(Daemon::scripted(), chat_state(chat_session(None))),
+            (1400.0, 900.0),
+        );
         world.open_desktop();
         emit(&mut world, 1, true, timeline(rows(), idle()));
         let ops = json!([
@@ -910,14 +913,14 @@ fn a_chat_tile_brought_back_from_its_own_window_keeps_watching_its_chat() {
 }
 
 #[test]
-fn home_lets_go_of_the_chat_it_covers_and_coming_back_shows_its_words_and_draft_at_once() {
+fn switching_desktops_lets_go_of_the_chat_and_coming_back_shows_its_words_and_draft_at_once() {
     let mut world = opened(Daemon::scripted());
     world.gesture(|app| app.click(Target::key(COMPOSER)));
     world.gesture(|app| app.type_text("half a thought"));
     world.settle();
     let watched = world.daemon.sent_of("chat_watch").len();
 
-    world.gesture(|app| app.click(Target::key("sidebar.home")));
+    current(&mut world, "work/desktop_2", 2);
     world.settle();
     assert_eq!(
         world.daemon.sent_of("courier_close"),
@@ -926,85 +929,28 @@ fn home_lets_go_of_the_chat_it_covers_and_coming_back_shows_its_words_and_draft_
     world.advance(Duration::from_secs(1));
     assert!(world.runtime_is_at_rest());
 
-    world.open_desktop();
+    current(&mut world, DESKTOP, 3);
+    world.settle();
     assert_eq!(world.daemon.sent_of("chat_watch").len(), watched + 1);
     assert_eq!(shown(&world), ["u1", "w1", "a1"]);
     assert_eq!(composed(&world), "half a thought");
 
-    let late = json!([{"_tag": "assistant", "id": "a2", "entry": 5, "text": "Said while Home covered it"}]);
+    let late = json!([{"_tag": "assistant", "id": "a2", "entry": 5, "text": "Said while away"}]);
     emit(&mut world, 1, true, timeline(late, idle()));
-    assert!(says(&world, "Said while Home covered it"));
-}
-
-/// A window on the old Home, over a desktop whose chat it follows, beside a second desktop.
-fn on_home_over_a_chat(asks: &str) -> World {
-    let mut world = opened(Daemon::scripted());
-    current(&mut world, DESKTOP, 2);
-    world.gesture(|app| app.click(Target::key("sidebar.home")));
-    world.settle();
-    world.daemon.answer_in_turn(asks, [Answer::Hold]);
-    world
-}
-
-fn reply_to_last(world: &mut World, cmd: &str, outcome: Value) {
-    let asked = world.daemon.sent_of(cmd).pop().expect("the window asked");
-    let mut reply = json!({"event": "profile_action_result", "action": cmd});
-    reply
-        .as_object_mut()
-        .unwrap()
-        .extend(outcome.as_object().unwrap().clone());
-    world.daemon.reply_to(&asked, reply);
-    world.settle();
+    assert!(says(&world, "Said while away"));
 }
 
 #[test]
-fn a_chat_home_covers_is_not_followed_on_the_way_from_home_to_another_desktop() {
-    use attn_app::Action;
-    for (way, asks) in [
-        (Action::DesktopSelect2, "desktop_set_current"),
-        (Action::DesktopSelect4, "desktop_create"),
-        (Action::DesktopSend2, "desktop_move_leaf"),
-    ] {
-        let mut world = on_home_over_a_chat(asks);
-        let watched = world.daemon.sent_of("chat_watch").len();
-        let asked = world.daemon.sent_of(asks).len();
-
-        super::keys::press(&mut world, &way);
-        world.settle();
-        assert_eq!(world.daemon.sent_of(asks).len(), asked + 1, "{asks}");
-        current(&mut world, "work/desktop_2", 3);
-        reply_to_last(&mut world, asks, json!({"success": true}));
-
-        assert_eq!(world.daemon.sent_of("chat_watch").len(), watched, "{asks}");
-        assert!(world.screen().find(Target::key(VIEW)).is_none(), "{asks}");
-    }
-}
-
-#[test]
-fn a_chat_left_on_screen_by_a_refused_switch_from_home_is_followed_again() {
-    let mut world = on_home_over_a_chat("desktop_set_current");
-    let watched = world.daemon.sent_of("chat_watch").len();
-
-    super::keys::press(&mut world, &attn_app::Action::DesktopSelect2);
-    world.settle();
-    let refusal = json!({"success": false, "error": "the desktop is gone"});
-    reply_to_last(&mut world, "desktop_set_current", refusal);
-
-    assert_eq!(world.daemon.sent_of("chat_watch").len(), watched + 1);
-    assert_eq!(shown(&world), ["u1", "w1", "a1"]);
-}
-
-#[test]
-fn a_chat_in_its_own_window_stays_live_while_home_covers_the_desktop_it_left() {
+fn a_chat_in_its_own_window_stays_live_while_another_desktop_is_shown() {
     let mut world = opened(Daemon::scripted());
     let mut popped = pane("c");
     popped["window"] = json!({"x": 60.0, "y": 60.0, "width": 900.0, "height": 700.0});
-    arrange(&mut world, split(vec![pane("a"), popped]), 2);
+    let tree = split(vec![pane("a"), popped]);
+    arrange(&mut world, tree.clone(), 2);
     let window = world.tile_windows()[0].key.clone();
     let closed = world.daemon.sent_of("courier_close").len();
 
-    world.gesture(|app| app.click(Target::key("sidebar.home")));
-    world.settle();
+    current_beside(&mut world, "work/desktop_2", tree, 3);
 
     assert_eq!(world.daemon.sent_of("courier_close").len(), closed);
     let rows = json!([{"_tag": "assistant", "id": "a1", "entry": 4, "text": "Still live"}]);
@@ -1019,7 +965,6 @@ fn a_chat_on_the_home_desktop_in_front_is_followed() {
         for desktop in state.desktops.iter_mut().flatten() {
             desktop.kind = attn_protocol::DesktopKind::Home;
         }
-        state.settings = Some([("modules_enabled".to_owned(), "true".to_owned())].into());
         state
     });
 
@@ -1821,6 +1766,11 @@ fn a_stop_whose_answer_the_dropped_link_lost_gets_its_words_from_the_chats_draft
 
 /// Makes `desktop_id` the profile's current desktop, beside the chat's own desktop and a second one.
 pub(super) fn current(world: &mut World, desktop_id: &str, revision: i64) {
+    current_beside(world, desktop_id, pane("c"), revision);
+}
+
+/// Shows `desktop_id` while the chat's desktop holds `tree`.
+fn current_beside(world: &mut World, desktop_id: &str, tree: Value, revision: i64) {
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
             id: ProfileID::new("work"),
@@ -1829,7 +1779,7 @@ pub(super) fn current(world: &mut World, desktop_id: &str, revision: i64) {
             ..Profile::default()
         },
         desktops: vec![
-            desktop(pane("c"), revision),
+            desktop(tree, revision),
             Desktop {
                 id: "work/desktop_2".into(),
                 profile_id: ProfileID::new("work"),
@@ -3601,20 +3551,6 @@ fn the_palette_shows_compact_this_chat_only_while_a_chat_tile_is_active_and_send
         "the palette must not show Compact this chat while a terminal tile is active"
     );
     press(&mut world, Key::Escape);
-
-    world.gesture(|app| app.click(Target::key("sidebar.home")));
-    world.settle();
-    world.gesture(|app| app.key(super::palette::chord(attn_app::Action::UiCommandPalette)));
-    world.settle();
-    world.gesture(|app| app.type_text("Compact this chat"));
-    world.settle();
-    assert!(
-        world
-            .screen()
-            .find(Target::key("palette.row.command:chat-compact"))
-            .is_none(),
-        "the palette must not show Compact this chat on Home"
-    );
 }
 
 #[test]

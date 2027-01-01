@@ -440,7 +440,7 @@ fn shown_script(state: &State) -> Option<TileKey> {
 fn runs(state: &State, place: &TileKey) -> bool {
     match shown_screen(state) {
         Some((screen, _)) if screen == *place => crate::module::running_at(state, place).is_some(),
-        _ => crate::module::enabled(&state.facts),
+        _ => true,
     }
 }
 

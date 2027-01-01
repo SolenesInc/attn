@@ -744,7 +744,6 @@ func TestAnAgentStartedByRepositoryIsNamedAfterItBeforeItsFolderIsKnown(t *testi
 		if failed.Label != "shop" {
 			t.Errorf("the failed start of %s shows as %q, want shop", routedRepository, failed.Label)
 		}
-		setSetting(t, app, "modules_enabled", "true")
 		var listed protocol.TileListResult
 		if err := w.Client().RunCommand("tile ls", "", command.TileLsArgs{}, &listed); err != nil {
 			t.Fatal(err)

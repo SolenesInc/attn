@@ -30,8 +30,6 @@ pub(super) fn about_module() -> ModuleSourceEvent {
 
 fn open_about() -> World {
     let mut state = one_desktop(vec![session("a1", "working")]);
-    let settings = state.settings.get_or_insert_with(BTreeMap::new);
-    settings.insert("modules_enabled".into(), "true".into());
     let desktop = &mut state.desktops.as_mut().expect("desktops")[0];
     let tile = json!({
         "type": "tile",
@@ -49,7 +47,7 @@ fn open_about() -> World {
     world.daemon.on("set_setting", |r| {
         let key = r["key"].as_str().unwrap_or_default().to_owned();
         let value = r["value"].as_str().unwrap_or_default().to_owned();
-        let mut settings = BTreeMap::from([("modules_enabled".to_owned(), "true".to_owned())]);
+        let mut settings = BTreeMap::new();
         settings.insert(key.clone(), value);
         vec![
             message(SettingsUpdatedMessage {

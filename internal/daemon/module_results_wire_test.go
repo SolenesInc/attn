@@ -80,7 +80,6 @@ func newMailWorld(t *testing.T, manifest string) *mailWorld {
 	w := newWorld(t, fakeagent.Claude)
 	m := &mailWorld{world: w, app: w.App(), cli: w.Client()}
 	placeSessions(t, w, m.app, m.cli, "s1")
-	setSetting(t, m.app, "modules_enabled", "true")
 	ctl := w.Path("mail-control")
 	if err := os.MkdirAll(ctl, 0o755); err != nil {
 		t.Fatal(err)

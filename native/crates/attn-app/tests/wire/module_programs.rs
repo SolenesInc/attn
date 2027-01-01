@@ -192,7 +192,6 @@ fn the_notice_s_tone_is_its_strongest_state_and_the_sidebar_and_title_bar_show_n
 fn a_module_s_sidebar_and_title_bar_screens_show_no_notice() {
     let mut state = one_desktop(vec![session("a1", "working")]);
     let settings = state.settings.get_or_insert_with(BTreeMap::new);
-    settings.insert("modules_enabled".into(), "true".into());
     settings.insert("queue_mode_enabled".into(), "true".into());
     settings.insert("sidebar.screen".into(), "watch/watch".into());
     let mut world = World::start(Daemon::scripted().state(state));

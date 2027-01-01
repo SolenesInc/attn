@@ -190,7 +190,5 @@ fn a_tile_out_of_view_that_cannot_be_drawn_is_refused_with_the_reason() {
 
     narrow.gesture(|app| app.press("escape"));
     assert_eq!(shot(&mut narrow, "d1", "p0")["refused"], "terminal");
-    narrow.gesture(|app| app.click(attn_testkit::Target::key("sidebar.home")));
-    assert_eq!(shot(&mut narrow, "d1", "p0")["refused"], "covered");
     assert_eq!(shot(&mut narrow, "d2", "m1")["refused"], "other_desktop");
 }

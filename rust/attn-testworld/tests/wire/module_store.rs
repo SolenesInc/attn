@@ -64,8 +64,7 @@ fn listed(cli: &attn_testworld::Client, name: &str) -> Option<ModuleListing> {
 #[test]
 fn local_module_new_writes_starter_files_without_registering_until_install() {
     let (mut w, _guard) = world_with_checker(ok_checker());
-    let (app, cli) = (w.app(), w.client());
-    app.set("modules_enabled", "true");
+    let (_app, cli) = (w.app(), w.client());
 
     let target = w.path("my-demo");
     let made: ModuleNewResult = cli.run("module new", json!({"module": "demo", "to": target}));
@@ -125,7 +124,6 @@ fn local_module_new_writes_starter_files_without_registering_until_install() {
 fn legacy_home_module_folder_is_preserved_untouched_across_lifecycle() {
     let (mut w, _guard) = world_with_checker(ok_checker());
     let app = w.app();
-    app.set("modules_enabled", "true");
     let profile = app.selected_profile();
 
     let modules_root = w.data().join("modules").join(&profile);
@@ -180,7 +178,6 @@ fn legacy_home_module_folder_is_preserved_untouched_across_lifecycle() {
 fn undo_goes_back_and_forth_and_refuses_invalid_targets() {
     let (mut w, _guard) = world_with_checker(ok_checker());
     let (app, cli) = (w.app(), w.client());
-    app.set("modules_enabled", "true");
 
     let src = w.path("board-src");
     let _: ModuleNewResult = cli.run("module new", json!({"module": "board", "to": src}));
@@ -229,7 +226,6 @@ fn undo_goes_back_and_forth_and_refuses_invalid_targets() {
 fn restore_keeps_the_profiles_versions() {
     let (mut w, _guard) = world_with_checker(ok_checker());
     let (app, cli) = (w.app(), w.client());
-    app.set("modules_enabled", "true");
     let sources = app.await_event("module_sources", |event: &ModuleSourcesEvent| {
         event.modules.iter().any(|m| m.module == "sessions")
     });
@@ -302,8 +298,7 @@ fn while_a_module_is_checked_others_answer_and_its_undo_waits() {
         released.display()
     );
     let (mut w, _guard) = world_with_checker(&checker_script);
-    let (app, cli) = (w.app(), w.client());
-    app.set("modules_enabled", "true");
+    let (_app, cli) = (w.app(), w.client());
 
     let board = w.path("board-src");
     let other = w.path("other-src");
@@ -346,8 +341,7 @@ fn while_a_module_is_checked_others_answer_and_its_undo_waits() {
 #[test]
 fn modules_run_a_whole_installed_folder_or_change_nothing() {
     let (mut w, _guard) = world_with_checker(rejecting_bad_checker());
-    let (app, cli) = (w.app(), w.client());
-    app.set("modules_enabled", "true");
+    let (_app, cli) = (w.app(), w.client());
     register_sessions(&w, &cli, &["s1"]);
 
     let kept = w.write_folder(
@@ -450,7 +444,6 @@ fn applied_module_reaches_app_stays_in_profile_and_ignores_dotfiles_except_luaur
     let (mut w, _guard) = world_with_checker(ok_checker());
     let (app, cli) = (w.app(), w.client());
     register_sessions(&w, &cli, &["s1"]);
-    app.set("modules_enabled", "true");
 
     let src = w.write_folder("notes-src", &[("module.toml", NOTES_MANIFEST)]);
     let v1: ModuleInstallResult = cli.run_as("s1", "module install", json!({"source": src}));

@@ -28,7 +28,7 @@ drive "A row opens its agent, a desktop's row opens the desktop, and Home goes h
   onscreen "$A"
   press "sidebar.desktop.$D2"
   state window ".current_desktop == \"$D2\" and .view == \"Desktop\""
-  press sidebar.home
+  press "sidebar.desktop.${D2%/*}/home"
   state window '.view == "Home"'
 
 drive "The key and the title bar button collapse the sidebar to the rail and back"

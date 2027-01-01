@@ -708,8 +708,7 @@ impl Window {
     }
 
     pub(crate) fn focus_inline_if_empty(&self, tx: &mut Tx) {
-        if self.view == crate::shell::View::Desktop
-            && self.layer().is_none()
+        if self.layer().is_none()
             && !self.drawer_has_keyboard(tx)
             && let Some(launcher) = self.launching.shown_inline()
         {

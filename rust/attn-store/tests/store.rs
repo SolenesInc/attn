@@ -480,7 +480,6 @@ async fn a_home_desktop_that_cannot_be_put_first_keeps_its_tiles() {
     let (dir, world) = a_folder();
     let store = &world.store;
     let (profile, desktop) = store.create_profile("Work", "").await.unwrap();
-    store.list_home_desktop(true);
     let statements = [
         "UPDATE desktops SET tree_json = '' WHERE kind = 'home'".to_string(),
         format!(

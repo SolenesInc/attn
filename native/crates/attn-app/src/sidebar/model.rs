@@ -715,7 +715,6 @@ pub fn desktop_lines(
     garden: Option<&crate::garden::ProfileState>,
     notebook: Option<&crate::notebook::Notebook>,
     artifacts: Option<&crate::AppStore>,
-    home: bool,
     on_screen: &[SessionID],
     crew_entries: &[super::crew::DesktopEntry],
     folds: &TabFolds,
@@ -751,7 +750,7 @@ pub fn desktop_lines(
         if is_automation_desktop(desktop, &by_id) {
             continue;
         }
-        let shown = !home && current == Some(desktop.id.as_str());
+        let shown = current == Some(desktop.id.as_str());
         if !shown && is_empty_ephemeral_desktop(desktop) {
             continue;
         }
@@ -936,7 +935,6 @@ fn agent_line(
 
 pub fn desktop_automations(
     facts: &Facts,
-    home: bool,
     on_screen: &[SessionID],
     now_ms: i64,
 ) -> AutomationSection {
@@ -956,7 +954,7 @@ pub fn desktop_automations(
         if !is_automation_desktop(desktop, &by_id) {
             continue;
         }
-        let shown = !home && current == Some(desktop.id.as_str());
+        let shown = current == Some(desktop.id.as_str());
         let active_session = desktop
             .panes
             .iter()

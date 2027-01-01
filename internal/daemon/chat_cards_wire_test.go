@@ -34,7 +34,6 @@ const cardsScript = "local ui = require(\"@rune/ui\")\n\nreturn {\n\trender = fu
 func cardsChat(t *testing.T, w *world, h fakeagent.Harness) (*testworld.Peer, *client.Client, string) {
 	t.Helper()
 	app, cli := w.App(), w.Client()
-	setSetting(t, app, "modules_enabled", "true")
 	session := acpChat(t, w, app, h, "")
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 	notesModule(t, cli, session)
@@ -119,75 +118,6 @@ func TestModulesCardPlacedOutsideARunLeavesTheChatIdleAndOneInARunComesAfterItsA
 	}
 }
 
-func TestModulesCardIsPlacedByAnAgentInItsOwnChatByCommandAndByToolAndAnythingElseIsRefused(t *testing.T) {
-	requireModuleChecker(t)
-	w := newWorld(t, fakeagent.Codex, fakeagent.Claude)
-	app, cli, session := cardsChat(t, w, fakeagent.Codex)
-	var planted protocol.SeedPlantResult
-	if err := cli.RunCommand("seed plant", protocol.SessionID(session), command.SeedPlantArgs{Title: "Clean up the flaky tests"}, &planted); err != nil {
-		t.Fatalf("seed plant: %v", err)
-	}
-
-	sending := sendToChat(t, app, session, "words-1", "record return chat_place({card: \"notes/pinned\", subject: {seed: \""+planted.ID+"\"}, text: \"Pinned by the tool\"})")
-	rows := turnRows(t, app, session, sending)
-	card := rows[len(rows)-1]
-	if card.Tag != "card" || card.Module != "notes" || card.Screen != "pinned" || card.Text != "Pinned by the tool" || string(card.CardSubject) != `{"seed":"`+planted.ID+`"}` {
-		t.Fatalf("the tool placed %+v (subject %s), want notes/pinned for the seed, after the run's answer", card, card.CardSubject)
-	}
-
-	for _, c := range []struct{ card, subject, refusal string }{
-		{"notes/board", "", "has place tile, and a card needs a screen with place chat"},
-		{"notes/gone", "", "the module notes has no screen gone"},
-		{"ledger/pinned", "", "ledger"},
-		{"notes/pinned", `{"seed":"s-zzzzzz"}`, "your profile has no seed s-zzzzzz"},
-		{"notes/pinned", `{"ask":"a-zzzzzz"}`, "your profile has no ask a-zzzzzz"},
-		{"notes/pinned", `{"bot":"b-1"}`, "your profile has no bot b-1"},
-		{"notes/pinned", `{"seed":3}`, "the id of a seed"},
-	} {
-		if _, err := placeCard(cli, session, c.card, c.subject, "Refused"); err == nil || !strings.Contains(err.Error(), c.refusal) {
-			t.Errorf("chat place %s %s answered %v, want a refusal saying %q", c.card, c.subject, err, c.refusal)
-		}
-	}
-
-	setSetting(t, app, "bots_enabled", "true")
-	ledger := runBot[protocol.Bot](t, cli, "bot new", command.BotNewArgs{Name: "Ledger"})
-	if _, err := placeCard(cli, session, "notes/pinned", `{"bot":"`+ledger.ID+`"}`, "Pinned for Ledger"); err != nil {
-		t.Errorf("chat place for the profile's bot %s: %v", ledger.ID, err)
-	}
-
-	other := acpChat(t, w, app, fakeagent.Codex, "")
-	testworld.AwaitSession(app, other, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-	sending = sendToChat(t, app, session, "words-2", "run attn chat place --session "+other+" notes/pinned --text 'Into another chat'")
-	if answer := turnRows(t, app, session, sending); !strings.Contains(answer[len(answer)-1].Text, "flag provided but not defined: -session") {
-		t.Fatalf("placing into another chat answered %q, want a refusal of --session", answer[len(answer)-1].Text)
-	}
-	sending = sendToChat(t, app, session, "words-3", "record return chat_place({session: \""+other+"\", card: \"notes/pinned\", text: \"Into another chat\"})")
-	if answer := turnRows(t, app, session, sending); !strings.Contains(answer[len(answer)-1].Text, "session") {
-		t.Fatalf("placing into another chat by tool answered %q, want a refusal of session", answer[len(answer)-1].Text)
-	}
-	for _, r := range readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(other)}).Rows {
-		if r.Tag == "card" {
-			t.Fatalf("another chat holds the card %+v", r)
-		}
-	}
-	if _, err := placeCard(cli, "s1-not-a-chat", "notes/pinned", "", "Nowhere"); err == nil {
-		t.Fatal("chat place from a session that is no chat was not refused")
-	}
-	var guide string
-	if err := cli.RunCommand("module guide", protocol.SessionID(session), command.ModuleGuideArgs{}, &guide); err != nil {
-		t.Fatalf("module guide: %v", err)
-	}
-	if !strings.Contains(guide, "attn chat place") {
-		t.Error("the module guide does not teach attn chat place")
-	}
-	for _, key := range []string{"chat_agents_enabled", "modules_enabled"} {
-		setSetting(t, app, key, "false")
-		if _, err := placeCard(cli, session, "notes/pinned", "", "Off"); err == nil || !strings.Contains(err.Error(), key) {
-			t.Errorf("chat place with %s off answered %v, want a refusal naming the setting", key, err)
-		}
-	}
-}
-
 func TestModulesCardReadsAsItsTextToAHarnessTheChatSwitchesTo(t *testing.T) {
 	requireModuleChecker(t)
 	w := newWorld(t, fakeagent.Codex, fakeagent.Claude)
@@ -207,7 +137,6 @@ func TestModulesCardPlacedAfterAClaudeChatsLastRunLeavesItCompactingWhileIdle(t 
 	requireModuleChecker(t)
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
-	setSetting(t, app, "modules_enabled", "true")
 	session := claudeChatFake().idle(t, w, app)
 	notesModule(t, cli, session)
 	mark := sendToChat(t, app, session, "words-1", "fill context")

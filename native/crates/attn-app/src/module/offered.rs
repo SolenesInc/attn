@@ -36,9 +36,6 @@ pub(crate) struct Acted {
 }
 
 pub(crate) fn offers(facts: &Facts) -> Vec<Offer> {
-    if !super::enabled(facts) {
-        return Vec::new();
-    }
     let profile = &facts.profiles.selected;
     (facts.modules.iter())
         .flat_map(|(module, source)| {
@@ -75,10 +72,7 @@ pub(crate) fn stored_keymap(facts: &Facts) -> Keymap {
 
 pub(crate) fn acted(state: &State, module: &str) -> Option<Acted> {
     let window = &state.window;
-    let in_view = window.view == crate::shell::View::Desktop
-        || window.tile.is_some()
-        || window.acting_for().is_some();
-    let (desktop, active) = window.acting(&state.facts).filter(|_| in_view)?;
+    let (desktop, active) = window.acting(&state.facts)?;
     let mut tiles = super::module_tiles(&state.facts)
         .filter(|(tile, params)| {
             tile.desktop == desktop.id

@@ -69,7 +69,6 @@ exec cat
 fn unsupported_api_is_refused_on_install_and_plugin_while_keeping_prior_version_and_data() {
     let mut w = World::new(&[]);
     let (app, cli) = (w.app(), w.client());
-    app.set("modules_enabled", "true");
 
     let src = w.write_folder(
         "src",
@@ -195,8 +194,7 @@ fn install_plugin(app: &App, dir: &Path) {
 #[test]
 fn a_broken_running_module_fails_alone_and_recovers_with_saved_data() {
     let mut w = World::new(&[]);
-    let (app, cli) = (w.app(), w.client());
-    app.set("modules_enabled", "true");
+    let (_app, cli) = (w.app(), w.client());
 
     w.install_module(
         "feed",

@@ -116,6 +116,13 @@ impl Node {
         }
     }
 
+    pub fn has_tile_of(&self, kind: &str) -> bool {
+        match self {
+            Node::Leaf(leaf) => leaf.tile().is_some_and(|(k, _)| k == kind),
+            Node::Split(split) => split.children.iter().any(|c| c.has_tile_of(kind)),
+        }
+    }
+
     pub fn has_leaf(&self, id: &str) -> bool {
         self.find_leaf(id).is_some()
     }

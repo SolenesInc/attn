@@ -400,7 +400,7 @@ fn an_agents_press_and_hover_on_a_bar_part_out_of_view_leave_the_list_the_person
         let mut world = beside_the_view_of(A_BAR_PART.replace("PART", part));
         world.daemon.emit(SettingsUpdatedMessage {
             settings: Some(BTreeMap::from(
-                ["modules_enabled", "queue_mode_enabled"].map(|on| (on.into(), "true".into())),
+                ["queue_mode_enabled"].map(|on| (on.into(), "true".into())),
             )),
             ..SettingsUpdatedMessage::new()
         });

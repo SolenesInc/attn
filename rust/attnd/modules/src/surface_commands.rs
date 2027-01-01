@@ -7,7 +7,6 @@ use attn_foundation::command::{
     SurfaceCloseArgs, SurfaceGuideArgs, SurfaceLsArgs, SurfaceOpenArgs, SurfacePressArgs,
     SurfaceReadArgs, SurfaceShotArgs, Then, TilePressArgs, refuse, usage,
 };
-use attn_foundation::setting::MODULES_ENABLED;
 use attn_garden::layouttree::{TILE_KIND_MODULE, TILE_KIND_SURFACE};
 use attn_modules::modules::{Error, Place};
 use attn_modules::surface;
@@ -90,9 +89,6 @@ impl Daemon {
         _: Caller,
         a: SurfaceGuideArgs,
     ) -> Result<Then, HandlerError> {
-        if !self.on(&MODULES_ENABLED) {
-            return Err(MODULES_ENABLED.refusal().into());
-        }
         match a.part.as_str() {
             "" => Then::teach(surface::guide()),
             "kinds" => Then::teach(surface::reference()),

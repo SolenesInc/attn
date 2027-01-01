@@ -109,12 +109,12 @@ try {
     await driver.click({ key: 'snooze.menu.snooze.30m' });
     await waitForTurns([], 'alpha snoozed', { gone: [alpha] });
     await waitForShown(null);
-    await driver.waitFor({ key: 'home.all-settled' });
+    await driver.waitFor({ key: 'tile.tile-module-sessions-home:all-settled' });
   });
 
   await runner.step('waking_returns_the_agent_to_the_queue', async () => {
-    await driver.click({ key: 'home.group.snoozed.toggle' });
-    await pressRowControl(`home.session.${alpha}`, 'unsnooze', 'the press lands on alpha\'s wake control');
+    await driver.click({ key: 'tile.tile-module-sessions-home:snoozed.head' });
+    await pressRowControl(`tile.tile-module-sessions-home:agent.${alpha}`, 'unsnooze', 'the press lands on alpha\'s wake control');
     await waitForTurns([alpha], 'alpha woke');
   });
 

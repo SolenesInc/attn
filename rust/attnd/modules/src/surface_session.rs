@@ -6,7 +6,6 @@ use std::sync::Arc;
 
 use attn_asks::ask::link_targets;
 use attn_foundation::command::{CODE_NOT_FOUND, Caller, HandlerError, refuse};
-use attn_foundation::setting::MODULES_ENABLED;
 use attn_garden::inbox::{Item, SURFACE_ANSWERS};
 use attn_garden::layouttree::{Node, TILE_KIND_SURFACE, TileLeaf};
 use attn_garden::profiles::{Desktop, Profile};
@@ -208,7 +207,6 @@ fn format_surface_answers(recorded: &Map<String, Json>) -> String {
 impl Daemon {
     /// The params that the tile of a surface keeps.
     pub fn surface_tile_params(&self, profile: &str, params: &str) -> Result<String, StoreError> {
-        self.needs_modules("surface")?;
         let tile = parse_surface_tile_params(params)
             .map_err(|reason| profiles::Error::new(ProfileErrorCode::Invalid, reason))?;
         let id = &tile.surface;
@@ -222,9 +220,6 @@ impl Daemon {
     }
 
     pub(super) async fn surfaces_profile(&self, caller: &Caller) -> Result<Profile, HandlerError> {
-        if !self.on(&MODULES_ENABLED) {
-            return Err(MODULES_ENABLED.refusal().into());
-        }
         let named = ProfileRef::new(&caller.profile);
         let profile = self.resolve_garden_profile(&caller.session, &named, "");
         Ok(profile.await?)
@@ -288,7 +283,7 @@ impl Daemon {
 
     pub(super) fn send_session_surfaces(&self, client: &Arc<WsClient>) {
         let profile = client.selected_profile();
-        if profile.is_empty() || !self.on(&MODULES_ENABLED) {
+        if profile.is_empty() {
             return;
         }
         let mut changes = Vec::new();
@@ -516,9 +511,6 @@ impl Daemon {
         self: &Arc<Self>,
         a: SurfaceAction,
     ) -> Result<CallOutcome, HandlerError> {
-        if !self.on(&MODULES_ENABLED) {
-            return Err(MODULES_ENABLED.refusal().into());
-        }
         let key = SurfaceKey {
             profile: a.profile.clone(),
             id: a.surface.clone(),

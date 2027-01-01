@@ -280,7 +280,7 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
         None => memo("tiles.area", reads, drawn),
     };
     let tabs = desktop.and_then(|d| review_tabs(d, desk.row(&d.id).view.clone(), t));
-    let islands = desktop.is_some_and(|d| super::lays_out_islands(d, &facts.settings));
+    let islands = desktop.is_some_and(super::lays_out_islands);
     let tiles = col()
         .key(TILES)
         .on_drag(|state: &mut State, d: &mut rune::Drag, tx: &mut Tx| {
@@ -870,7 +870,7 @@ fn screen(
                     mark_anchor: desk.header_pop.mark_anchor(),
                     hints,
                     screen: super::tile_look::Screen {
-                        islands: super::lays_out_islands(desktop, &facts.settings),
+                        islands: super::lays_out_islands(desktop),
                         marking: (rendered.leaves().len() > 1).then_some(focus_style),
                         zoomed: view == super::layout::View::Zoomed,
                         focus: matches!(view, super::layout::View::Focused(_)),

@@ -8,7 +8,6 @@ use super::queue::{self, Entry, QUEUE_MODE, Turn};
 use super::{keyboard_to_screen, open_agent, show_agent};
 use crate::State;
 use crate::setting;
-use crate::shell::View;
 
 pub(crate) fn queue_flow(state: &State) -> bool {
     setting::on(&state.facts.settings, QUEUE_MODE)
@@ -299,10 +298,7 @@ pub(crate) fn snooze_key(state: &mut State, tx: &mut Tx) {
 }
 
 pub(crate) fn cancel_countdown(state: &State) {
-    let on_screen = match state.window.view {
-        View::Desktop => crate::desktop::on_screen_sessions(state),
-        _ => Vec::new(),
-    };
+    let on_screen = crate::desktop::on_screen_sessions(state);
     let reachable = |id: &SessionID| {
         session(state, id).is_some_and(|s| !crate::outpost::offline(s, &state.facts))
     };
@@ -422,9 +418,8 @@ pub(crate) fn advance(state: &mut State, tx: &mut Tx) {
     let runs = queue::automation_bands(&state.facts, state.window.now_ms);
     let previous = std::mem::replace(&mut state.window.queue_turns, bands.seen());
     let previous_runs = std::mem::replace(&mut state.window.automation_turns, runs.seen());
-    let following = state.window.follow_next_turn
-        && (state.window.view == View::Home
-            || crate::home::shows_sessions(state.facts.current_desktop()));
+    let following =
+        state.window.follow_next_turn && crate::home::shows_sessions(state.facts.current_desktop());
     let head = || bands.head().map(|h| Entry::Agent(h.id.clone()));
     let unseen = &mut state.window.turns_ended_unseen;
     let stays = on_screen.as_ref().is_some_and(|id| unseen.contains(id));
@@ -435,9 +430,10 @@ pub(crate) fn advance(state: &mut State, tx: &mut Tx) {
         };
         owed(&state.window.queue_turns) || owed(&state.window.automation_turns)
     });
-    let (reason, to) = match state.window.view {
-        _ if following => ("follow", head().map(Some)),
-        View::Desktop if !stays => (
+    let (reason, to) = if following {
+        ("follow", head().map(Some))
+    } else if !stays {
+        (
             "turn_closed",
             bands
                 .advance_after_turn_closed(&previous, on_screen.as_ref())
@@ -445,8 +441,9 @@ pub(crate) fn advance(state: &mut State, tx: &mut Tx) {
                     runs.advance_after_turn_closed(&previous_runs, on_screen.as_ref())
                         .map(|next| back_to_the_queue(next, &bands))
                 }),
-        ),
-        _ => ("", None),
+        )
+    } else {
+        ("", None)
     };
     if let Some(to) = &to {
         record_advance(state, reason, to.as_ref(), state.wall_ms());

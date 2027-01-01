@@ -13,32 +13,22 @@ use attn_testworld::{App, CLAUDE, World};
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
-const MODULES: &str = "modules_enabled";
 const RECORDINGS: [&str; 3] = ["m4v", "mov", "mp4"];
 
 #[test]
-fn recordings_open_in_the_video_module_while_modules_are_on() {
+fn recordings_open_in_the_video_module_by_default() {
     let mut w = World::new(&[]);
     let (app, cli) = (w.app(), w.client());
-    assert!(loaded(&app).is_empty());
-    let by_the_module = RECORDINGS.map(|of| (of.to_owned(), "video/player".to_owned()));
-    assert!(openers(&app, MODULES, "true").eq(&by_the_module.into()));
+    let by_the_module: std::collections::BTreeMap<String, String> = RECORDINGS
+        .map(|of| (of.to_owned(), "video/player".to_owned()))
+        .into();
+    assert_eq!(initial_openers(&app), by_the_module);
     let running = loaded(&app);
     assert!(running.iter().any(|module| module.module == "video"));
     let refusal = cli.refusal("module open", json!({"module": "video"}));
     assert!(refusal.message.contains("needs a file"), "{refusal:?}");
     let chosen = openers(&app, "file_openers", r#"{"mp4":"system"}"#);
     assert_eq!(chosen["mp4"], "");
-
-    assert!(openers(&app, MODULES, "false").is_empty());
-    assert!(loaded(&app).is_empty());
-    for (command, args) in [
-        ("module open", json!({"module": "video"})),
-        ("tile ls", json!({})),
-    ] {
-        let refusal = cli.refusal(command, args);
-        assert!(refusal.message.contains(MODULES), "{command}: {refusal:?}");
-    }
 }
 
 #[test]
@@ -46,8 +36,8 @@ fn an_agent_opens_a_recording_in_a_tile_that_keeps_its_file_over_a_restart() {
     let mut w = World::with_fake_terminals();
     let app = w.app();
     let cli = w.client();
+    app.leave_home();
     let session = w.spawn(&app, CLAUDE, &w.path("shop"), |_| {});
-    app.set(MODULES, "true");
     let folder = w.write_folder("shop", &[("a.mp4", "a"), ("b.mp4", "b")]);
     let open = |name: &str| {
         let path = json!({"path": folder.join(name)});
@@ -114,6 +104,7 @@ fn an_agent_opens_a_recording_in_a_tile_that_keeps_its_file_over_a_restart() {
 fn a_desktop_saved_with_a_tile_of_the_former_player_opens_with_its_other_tiles() {
     let mut w = World::with_fake_terminals();
     let app = w.app();
+    app.leave_home();
     w.spawn(&app, CLAUDE, &w.path("shop"), |_| {});
     let app = w.app();
     let desktop = only_desktop(&app);
@@ -143,6 +134,17 @@ fn a_desktop_saved_with_a_tile_of_the_former_player_opens_with_its_other_tiles()
     assert_eq!(ids, ["tile-former", "tile-machines"]);
 }
 
+/// Gives what currently opens each file type from initial settings, "" being the system's app.
+fn initial_openers(app: &App) -> BTreeMap<String, String> {
+    parse_openers(
+        app.initial
+            .settings
+            .as_ref()
+            .and_then(|s| s.get("file_openers.effective"))
+            .map(String::as_str),
+    )
+}
+
 /// Sets the setting and gives what then opens each file type, "" being the system's app.
 fn openers(app: &App, setting: &str, value: &str) -> BTreeMap<String, String> {
     app.take_events::<SettingsUpdatedMessage>("settings_updated");
@@ -155,8 +157,12 @@ fn openers(app: &App, setting: &str, value: &str) -> BTreeMap<String, String> {
         .settings
         .unwrap_or_default()
         .remove("file_openers.effective");
+    parse_openers(of.as_deref())
+}
+
+fn parse_openers(raw: Option<&str>) -> BTreeMap<String, String> {
     let of: BTreeMap<String, Value> =
-        serde_json::from_str(&of.unwrap_or_default()).unwrap_or_default();
+        serde_json::from_str(raw.unwrap_or_default()).unwrap_or_default();
     (of.into_iter())
         .map(|(file_type, of)| {
             (

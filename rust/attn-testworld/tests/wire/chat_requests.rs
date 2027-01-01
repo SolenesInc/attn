@@ -1143,7 +1143,7 @@ fn refused_switch_and_go_back_commands_store_refusal_and_replay_on_retry() {
     let mut w = World::new(&[CODEX, OPENCODE]);
     let repo = git_repository(&w, "shop");
     let app = w.app();
-    for setting in ["chat_agents_enabled", "modules_enabled", "bots_enabled"] {
+    for setting in ["chat_agents_enabled", "bots_enabled"] {
         app.set(setting, "true");
     }
     app.set("new_chat_harness", CODEX);

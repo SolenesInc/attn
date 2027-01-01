@@ -69,7 +69,6 @@ impl Launch {
             ("asks_enabled", flag(self.asks)),
             ("vent_enabled", flag(self.vent)),
             ("tool_vents_enabled", flag(self.tool_vents)),
-            ("modules_enabled", flag(self.on("modules_enabled"))),
             ("artifacts_enabled", flag(self.on("artifacts_enabled"))),
             ("chat_session", flag(self.chat)),
             ("bot_instructions_cleared", flag(self.bot.cleared)),

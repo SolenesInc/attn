@@ -219,15 +219,6 @@ fn a_document_is_where_it_was_left_in_the_first_frame_that_shows_it_again() {
 
     let mut world = start();
     read_down(&mut world);
-    world.gesture(|d| d.click(Target::key("sidebar.home")));
-    world.settle();
-    assert_eq!(scrolled(&world), None, "Home");
-    world.gesture(|d| d.click(Target::key("sidebar.desktop.work/desktop_1")));
-    world.settle();
-    assert_eq!(scrolled(&world), Some(1510.0), "after Home");
-
-    let mut world = start();
-    read_down(&mut world);
     press(&mut world, Action::TerminalToggleMaximize);
     assert_eq!(scrolled(&world), None, "the agent alone");
     press(&mut world, Action::TerminalToggleMaximize);

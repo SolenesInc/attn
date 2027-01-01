@@ -2,7 +2,7 @@ use attn_client::{Desktop, Facts};
 use rune::Tx;
 
 use crate::State;
-use crate::shell::{Layer, Palette, View};
+use crate::shell::{Layer, Palette};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Covered {
@@ -266,9 +266,7 @@ pub(crate) fn callout_blocked(state: &State) -> bool {
 }
 
 pub(crate) fn tiles_show(state: &State, window_visible: bool) -> bool {
-    window_visible
-        && !tiles_obscured(state)
-        && (state.window.tile.is_some() || state.window.view == View::Desktop)
+    window_visible && !tiles_obscured(state)
 }
 
 pub(crate) fn covered(state: &State, tx: &Tx) -> Covered {
@@ -477,9 +475,6 @@ fn visible_leaves(
             screen,
         );
     }
-    if state.window.view != View::Desktop {
-        return (None, false, Vec::new(), Vec::new(), Vec::new());
-    }
     let Some(desktop) = state.facts.current_desktop() else {
         return (None, false, Vec::new(), Vec::new(), Vec::new());
     };
@@ -568,7 +563,6 @@ mod tests {
     #[test]
     fn occlusion_derives_from_focus_stack_and_layers() {
         let mut state = state_with_terminal();
-        state.window.view = View::Desktop;
         assert_eq!(
             covered_layout(&state),
             Covered {
@@ -616,11 +610,6 @@ mod tests {
     #[test]
     fn drawn_terminals_and_visibility_key_follow_surface_visibility() {
         let mut state = state_with_terminal();
-        state.window.view = View::Home;
-        let home_vis = SurfaceVisibility::layout(&state);
-        assert!(drawn_terminals(&state, &state.facts, &home_vis).is_empty());
-
-        state.window.view = View::Desktop;
         let desk_vis = SurfaceVisibility::layout(&state);
         let drawn = drawn_terminals(&state, &state.facts, &desk_vis);
         assert_eq!(drawn.len(), 1);

@@ -116,8 +116,6 @@ fn open_chat_on(script: &str, asks: Vec<Ask>, kept: Vec<Ask>, rows: Value) -> Wo
         chat_session(None),
         |mut state: InitialStateMessage| {
             state.asks = Some(asks);
-            let settings = state.settings.get_or_insert_with(BTreeMap::new);
-            settings.insert("modules_enabled".into(), "true".into());
             state
         },
     );

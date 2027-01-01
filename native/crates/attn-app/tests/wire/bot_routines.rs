@@ -156,11 +156,11 @@ fn start(home: &Home, cards: Value) -> World {
     );
     let daemon = Daemon::scripted().state(initial);
     home.serve(&daemon);
-    let mut world = World::start_sized(daemon, (1600.0, 1200.0));
-    world.daemon.on(
+    daemon.on(
         "bot_versions_get",
         |_| json!({"event": "bot_versions", "bot": "ledger", "versions": []}),
     );
+    let mut world = World::start_sized(daemon, (1600.0, 1200.0));
     world.daemon.emit(the_bots_module());
     world.open_desktop();
     world.daemon.deliver(

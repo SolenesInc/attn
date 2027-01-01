@@ -20,9 +20,7 @@ pub(crate) const REMOVE_CONFIRM: &str = "remove_bot.confirm";
 pub(crate) const REMOVE_CANCEL: &str = "remove_bot.cancel";
 
 pub(crate) fn enabled(facts: &Facts) -> bool {
-    setting::on(&facts.settings, ENABLED)
-        && setting::on(&facts.settings, "chat_agents_enabled")
-        && setting::on(&facts.settings, crate::module::ENABLED)
+    setting::on(&facts.settings, ENABLED) && setting::on(&facts.settings, "chat_agents_enabled")
 }
 
 pub(crate) fn is_worker(facts: &Facts, session: &Session) -> bool {

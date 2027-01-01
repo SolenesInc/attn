@@ -114,7 +114,6 @@ func TestModulesRunAShownProgramAtItsIntervalWhileATileShowsThemAndOnceMoreWhenT
 	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
-		setSetting(t, app, "modules_enabled", "true")
 		m := newWatchedModule(t, w, cli)
 		show := func(runs bool) { t.Helper(); m.report(app, "desktop-1", "tile-1", runs) }
 
@@ -156,7 +155,6 @@ func TestModulesRunAShownProgramForTheSidebarAndForAnyAppButNotForATitleBarOrIts
 	inWorld(t, func(t *testing.T, w *world) {
 		first, second, cli := w.App(), w.App(), w.Client()
 		placeSessions(t, w, first, cli, "s1")
-		setSetting(t, first, "modules_enabled", "true")
 		m := newWatchedModule(t, w, cli)
 		m.apply(watchManifest + "\n[program.steady]\nrun   = [\"./watch\"]\nevery = \"10s\"\n")
 		m.ran("steady", 1, "started with nothing shown")
@@ -189,7 +187,6 @@ func TestModulesRunNoShownProgramAfterTheHomeRestartsUntilAnAppShowsThem(t *test
 	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
-		setSetting(t, app, "modules_enabled", "true")
 		m := newWatchedModule(t, w, cli)
 		m.report(app, "desktop-1", "tile-1", true)
 		m.ran("watch", 1, "started while its module is shown")
@@ -208,7 +205,6 @@ func TestModulesListAShownProgramAsWaitingWhileItIsDueAndFollowAChangeOfItsLine(
 	inWorld(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
-		setSetting(t, app, "modules_enabled", "true")
 		mark := len(app.Log())
 		m := newWatchedModule(t, w, cli)
 		awaitScreenPrograms(app, mark, screenPrograms{"watch": protocol.ModuleProgramStatusStarted})

@@ -148,11 +148,10 @@ fn in_queue_flow(
     message
 }
 
-pub(super) fn with_modules(
+pub(super) fn with_notes_sidebar(
     mut message: attn_protocol::InitialStateMessage,
 ) -> attn_protocol::InitialStateMessage {
     let settings = message.settings.get_or_insert_with(BTreeMap::new);
-    settings.insert("modules_enabled".into(), "true".into());
     settings.insert("sidebar.screen".into(), "notes/notes".into());
     message
 }
@@ -285,7 +284,9 @@ fn replying_in(world: &World, chat: u32) -> bool {
 #[test]
 fn a_screen_hands_the_keyboard_to_a_field_its_handler_reveals_and_the_field_binds_keys_of_its_own()
 {
-    let mut message = in_queue_flow(with_modules(one_desktop(vec![session("a1", "working")])));
+    let mut message = in_queue_flow(with_notes_sidebar(one_desktop(vec![session(
+        "a1", "working",
+    )])));
     (message.settings.as_mut().expect("settings"))
         .insert("sidebar.screen".into(), "reply/reply".into());
     let mut world = World::start(Daemon::scripted().state(message));
@@ -381,7 +382,9 @@ fn inked(world: &World, ink: rune::Color) -> bool {
 
 #[test]
 fn a_module_screen_draws_in_the_persons_colour_scheme_and_its_overrides_and_follows_a_change() {
-    let mut message = in_queue_flow(with_modules(one_desktop(vec![session("a1", "working")])));
+    let mut message = in_queue_flow(with_notes_sidebar(one_desktop(vec![session(
+        "a1", "working",
+    )])));
     let settings = message.settings.as_mut().expect("settings");
     settings.insert("sidebar.screen".into(), "inked/inked".into());
     settings.insert("theme".into(), "dark".into());
@@ -433,7 +436,7 @@ fn a_module_screen_draws_in_the_persons_colour_scheme_and_its_overrides_and_foll
 /// The reply screen in the tile that holds the keyboard as its desktop first shows, its module
 /// arriving before the desktop shows or after.
 fn reply_holding_the_keyboard(arrives_after_the_desktop: bool) -> World {
-    let mut message = with_modules(one_desktop(vec![session("a1", "working")]));
+    let mut message = with_notes_sidebar(one_desktop(vec![session("a1", "working")]));
     (message.settings.as_mut().expect("settings")).remove("sidebar.screen");
     let desktop = (message.desktops.as_mut().and_then(|d| d.first_mut())).expect("one desktop");
     let named = serde_json::json!({"module": "reply", "screen": "reply"});
@@ -507,7 +510,7 @@ fn in_a_window_with_tile_params(
     settings: &[(&str, &str)],
     size: (f32, f32),
 ) -> World {
-    let mut message = with_modules(one_desktop(vec![session("a1", "working")]));
+    let mut message = with_notes_sidebar(one_desktop(vec![session("a1", "working")]));
     let all = message.settings.as_mut().expect("settings");
     all.remove("sidebar.screen");
     all.extend(
@@ -520,7 +523,10 @@ fn in_a_window_with_tile_params(
         "tile_params": named.to_string()});
     desktop.tree_json = row([pane("p0"), tile]).to_string();
     desktop.active_pane_id = "p0".into();
-    let mut world = World::start_sized(Daemon::scripted().state(message), size);
+    let mut world = World::start_sized(
+        super::queue::with_home_switching(Daemon::scripted(), message),
+        size,
+    );
     world.daemon.emit(module);
     world.settle();
     world.open_desktop();
@@ -601,7 +607,7 @@ fn reply_beside_an_agent() -> World {
 
 #[test]
 fn a_screen_the_home_opens_draws_in_its_tile_and_leaves_the_keyboard_and_the_palette_goes_to_it() {
-    let mut message = with_modules(one_desktop(vec![session("a1", "working")]));
+    let mut message = with_notes_sidebar(one_desktop(vec![session("a1", "working")]));
     (message.settings.as_mut().expect("settings")).remove("sidebar.screen");
     let mut desktop = (message.desktops.as_mut().and_then(|d| d.first_mut()))
         .expect("one desktop")
@@ -823,11 +829,9 @@ fn an_open_menu_in_a_module_screens_tile_takes_escape_before_the_tile_does() {
 
 #[test]
 fn a_second_module_s_title_bar_button_runs_its_command_and_its_field_outlasts_a_new_source() {
-    let world = World::start(
-        Daemon::scripted().state(in_queue_flow(with_modules(one_desktop(vec![session(
-            "a1", "working",
-        )])))),
-    );
+    let world = World::start(Daemon::scripted().state(in_queue_flow(with_notes_sidebar(
+        one_desktop(vec![session("a1", "working")]),
+    ))));
     world.daemon.emit(the_notes_module(0, "one"));
     world.daemon.on("run_module_command", |request| {
         let run = &request["run_id"];
@@ -1110,9 +1114,9 @@ fn typing_after_a_picture_is_pasted_into_a_module_screens_field_goes_on_into_the
 fn at_the_notes_field() -> World {
     let world = World::start(
         Daemon::scripted()
-            .state(in_queue_flow(with_modules(one_desktop(vec![session(
-                "a1", "working",
-            )]))))
+            .state(in_queue_flow(with_notes_sidebar(one_desktop(vec![
+                session("a1", "working"),
+            ]))))
             .relaying_to("mac-1", "oma"),
     );
     world.daemon.emit(the_notes_module(0, "one"));
@@ -1353,7 +1357,9 @@ fn side_reports(world: &World) -> Vec<(i64, bool, Option<String>, Option<i64>)> 
 
 #[test]
 fn the_home_hears_a_module_screen_s_handler_error_with_its_line_and_each_version_the_screen_runs() {
-    let mut message = in_queue_flow(with_modules(one_desktop(vec![session("a1", "working")])));
+    let mut message = in_queue_flow(with_notes_sidebar(one_desktop(vec![session(
+        "a1", "working",
+    )])));
     (message.settings.as_mut().expect("settings"))
         .insert("sidebar.screen".into(), "probe/side".into());
     let mut world = World::start(Daemon::scripted().state(message));
@@ -1456,7 +1462,7 @@ fn a_module_whose_next_version_renames_a_screen_is_not_shown_by_the_tile_that_he
 
 /// Puts the module's tile in a window of its own, or back on its desktop.
 fn move_the_tile(world: &mut World, out: bool) -> attn_protocol::InitialStateMessage {
-    let mut arrangement = with_modules(one_desktop(vec![session("a1", "working")]));
+    let mut arrangement = with_notes_sidebar(one_desktop(vec![session("a1", "working")]));
     (arrangement.settings.as_mut().expect("settings")).remove("sidebar.screen");
     let desktop = (arrangement.desktops.as_mut().and_then(|d| d.first_mut())).expect("one desktop");
     let mut tile = json!({"type": "tile", "tile_id": "module-tile", "tile_kind": "module",
@@ -1466,9 +1472,25 @@ fn move_the_tile(world: &mut World, out: bool) -> attn_protocol::InitialStateMes
     }
     desktop.tree_json = row([pane("p0"), tile]).to_string();
     desktop.active_pane_id = "p0".into();
+    arrangement
+        .desktops
+        .as_mut()
+        .expect("desktops")
+        .insert(0, super::queue::home_desktop());
+    let on_home = world.automate("state", json!({"of": "window"})).unwrap()["view"] == "Home";
+    if on_home {
+        arrangement.profiles.as_mut().expect("profiles")[0].current_desktop_id = "work/home".into();
+    }
+    let profile_saved = arrangement.profiles.clone().expect("profiles").remove(0);
+    let desktops_saved = arrangement.desktops.clone().expect("desktops");
+    super::queue::answer_desktop_switches(
+        &world.daemon,
+        profile_saved.clone(),
+        desktops_saved.clone(),
+    );
     world.daemon.emit(ProfileArrangementChangedMessage {
-        profile: arrangement.profiles.clone().expect("profiles").remove(0),
-        desktops: arrangement.desktops.clone().expect("desktops"),
+        profile: profile_saved,
+        desktops: desktops_saved,
         ..ProfileArrangementChangedMessage::new()
     });
     world.settle();
@@ -1793,7 +1815,9 @@ fn the_runs_module() -> ModuleSourceEvent {
 #[test]
 fn a_module_command_s_outcome_names_its_run_whether_the_home_answered_or_the_connection_dropped() {
     let mut world = World::start(
-        Daemon::scripted().state(with_modules(one_desktop(vec![session("a1", "working")]))),
+        Daemon::scripted().state(with_notes_sidebar(one_desktop(vec![session(
+            "a1", "working",
+        )]))),
     );
     world.daemon.emit(the_runs_module());
     world.daemon.on("run_module_command", |request| {
@@ -2047,7 +2071,7 @@ pub(super) fn stage_tile() -> serde_json::Value {
 
 /// The window on a desktop of the profile `work` that holds [`stage_tile`], drawn by `source`.
 pub(super) fn in_a_profile(source: ModuleSourceEvent) -> World {
-    let settings = BTreeMap::from([("modules_enabled".to_owned(), "true".to_owned())]);
+    let settings = BTreeMap::new();
     let mut world = super::markdown::start_with_state(
         row([pane("a"), stage_tile()]),
         InitialStateMessage {

@@ -486,8 +486,8 @@ fn focusing_the_machines_button_shows_the_machines_not_ok_worst_first_and_pressi
             sandbox_ok_named("studio"),
             oma_strained(),
         ],
-        vec![desktop(without_tile())],
-        DESKTOP,
+        vec![super::queue::home_desktop(), desktop(without_tile())],
+        "work/home",
     );
     assert!(
         world.screen().find(Target::key(CARD)).is_none(),
@@ -517,7 +517,7 @@ fn focusing_the_machines_button_shows_the_machines_not_ok_worst_first_and_pressi
         .expect("the button docked no tile");
     assert_eq!(dock["tile_kind"], "machines");
     assert_eq!(dock["edge"], "right");
-    assert_eq!(dock["desktop_id"], DESKTOP);
+    assert_eq!(dock["desktop_id"], "work/home");
 }
 
 #[test]

@@ -5,13 +5,13 @@ var (
 	askVisualsModule   = Use("ask.visuals-module", "content/agents/ask/visuals-module.md")
 	askVisuals         = Use("ask.visuals", "content/agents/ask/visuals.md",
 		Bind("artifact", When(Enabled(artifactsEnabled), Use("ask.visuals-artifact", "content/agents/ask/visuals-artifact.md"))),
-		Bind("module", When(Enabled(modulesEnabled), askVisualsModule)),
-		Bind("surface", When(Enabled(modulesEnabled), Use("ask.visuals-surface", "content/agents/ask/visuals-surface.md"))),
+		Bind("module", askVisualsModule),
+		Bind("surface", Use("ask.visuals-surface", "content/agents/ask/visuals-surface.md")),
 		Bind("commands", askVisualsCommands))
 	askVisualsChat = Use("ask.visuals-chat", "content/agents/ask/visuals-chat.md",
 		Bind("artifact", When(Enabled(artifactsEnabled), Use("ask.visuals-chat-artifact", "content/agents/ask/visuals-chat-artifact.md"))),
-		Bind("module", When(Enabled(modulesEnabled), askVisualsModule)),
-		Bind("surface", When(Enabled(modulesEnabled), Use("ask.visuals-chat-surface", "content/agents/ask/visuals-chat-surface.md"))),
+		Bind("module", askVisualsModule),
+		Bind("surface", Use("ask.visuals-chat-surface", "content/agents/ask/visuals-chat-surface.md")),
 		Bind("commands", askVisualsCommands))
 	askQuestion   = Use("ask.example-question", "content/agents/ask/example-question.md")
 	askExample    = Use("ask.example", "content/agents/ask/example.md", Bind("question", askQuestion))

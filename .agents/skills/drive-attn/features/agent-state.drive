@@ -24,8 +24,13 @@ cat > "$W/.attn-mock-agent.json" <<'E'
 E
 in_state() { becomes "state: $2" ./attn agent peek "$1"; }
 row_says() { named "sidebar.session.$1.state" "$2"; }
-_is_in_group() { _bridge tree && jq -e --arg group "home.group.$1" --arg row "home.session.$2" 'any(.. | objects | select(.key? == $group) | .. | objects; .key? == $row)' <<< "$OUT" > /dev/null; }
-in_group() { WITHIN=${WITHIN:-5} _until _is_in_group "$1" "$2" || _fail "$2 is not in the group $1" "$(jq -c '[.. | objects | .key? // empty | select(startswith("home.group.") or startswith("home.session."))]' <<< "$OUT")"; }
+SESSIONS=tile.tile-module-sessions-home
+_is_under() {
+  _bridge tree && jq -e --arg head "$SESSIONS:$1" --arg row "$SESSIONS:$2" --arg tile "$SESSIONS:" '
+    [.. | objects | .key? // empty | select(startswith($tile) and (endswith(".head") or . == $row))] as $keys
+    | ($keys | index($row)) as $at | $at != null and ($keys[:$at] | map(select(endswith(".head"))) | last) == $head' <<< "$OUT" > /dev/null
+}
+under() { WITHIN=${WITHIN:-5} _until _is_under "$1" "$2" || _fail "$2 is not under $1" "$(jq -c --arg tile "$SESSIONS:" '[.. | objects | .key? // empty | select(startswith($tile))]' <<< "$OUT")"; }
 terminal_of() { wsctl list 2> /dev/null | jq -r --arg id "$1" '.terminal_bindings[] | select(.session_id == $id) | .terminal_id'; }
 hook() {
   run eval "printf '%s' '$3' | ./attn $1 $(terminal_of "$2") ${4:-}"
@@ -48,10 +53,10 @@ drive "An agent shows as launching while its harness starts, waiting while the h
   in_state "$A" launching
   row_says "$A" "Claude Code · launching"
   key session.goToDashboard
-  in_group launching "$A"
+  under group.launching.head "agent.$A"
   WITHIN=20 in_state "$A" "waiting_input (folder_trust_question)"
   row_says "$A" "Claude Code · waiting input"
-  in_group waiting "$A"
+  under group.waiting_input.head "agent.$A"
   touch "$D/go"
   in_state "$A" idle
   row_says "$A" "Claude Code · idle"
@@ -65,13 +70,13 @@ drive "On Claude Code and Codex, an agent shows as working during a turn and the
     in_state "$A" working
     row_says "$A" "$NAME · working"
     key session.goToDashboard
-    in_group working "$A"
+    under group.working.head "agent.$A"
     touch "$W/go-$harness"
     in_state "$A" waiting_input
     prints "turn: owed to this session"
     prints "let go"
     row_says "$A" "$NAME · waiting input"
-    in_group waiting "$A"
+    under group.waiting_input.head "agent.$A"
     becomes "waiting_input owed" eval "./attn agent list | grep 'state-$harness ' | tr -s ' '"
   done
 
@@ -84,7 +89,7 @@ drive "An agent whose turn ends without a reply shows as idle"
   in_state "$A" idle
   row_says "$A" "Claude Code · idle"
   key session.goToDashboard
-  in_group idle "$A"
+  under group.idle.head "agent.$A"
 
 drive "When a permission prompt blocks a turn, the agent shows as needs approval everywhere until the prompt is answered"
   A=$(agent state-permit "$W")
@@ -92,7 +97,7 @@ drive "When a permission prompt blocks a turn, the agent shows as needs approval
   in_state "$A" "pending_approval (program_blocked)"
   row_says "$A" "Claude Code · pending approval"
   key session.goToDashboard
-  in_group pending "$A"
+  under group.pending_approval.head "agent.$A"
   key ui.actionMenu
   text state-permit
   named "palette.row.agent:$A.status" approval
@@ -170,6 +175,7 @@ drive "A shell shows as working while a command runs, and as needs approval whil
 
 drive "A chat shows as working while its turn runs, and as idle after the turn is stopped"
   setting chat_agents_enabled true
+  leave_home
   OUT=$(wsctl add-session --label state-chat --cwd "$W" --agent claude --chat 2>&1)
   A=$(id_in '[0-9a-f]{8}-[0-9a-f-]{27}')
   closes "$A"
@@ -328,7 +334,7 @@ drive "An agent that reports nothing for 90 seconds during a turn shows as unkno
   [ "$SILENT" -ge 89 ] || _fail "the agent became unknown after $SILENT seconds of silence"
   row_says "$STUCK" "Claude Code · Stuck — *"
   key session.goToDashboard
-  in_group unknown "$STUCK"
+  under group.unknown.head "agent.$STUCK"
   say "$STUCK" hello
   in_state "$STUCK" waiting_input
 
@@ -369,7 +375,7 @@ E
   in_state "$A" working
   in_state "$A" "waiting_input (classifier_verdict)"
   key session.goToDashboard
-  WITHIN=50 named "home.session.$A.activity" "Greeting the user"
+  WITHIN=50 named "$SESSIONS:agent.$A.under" "Greeting the user"
   attn activity
   prints "Greeting the user (just now)"
   echo "Second look" > "$D/line"

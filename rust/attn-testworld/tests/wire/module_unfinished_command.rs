@@ -36,7 +36,6 @@ fn names_previews_missing_program(text: &str) -> bool {
 fn a_command_without_a_program_never_replaces_the_running_module() {
     let mut w = World::new(&[]);
     let (app, cli) = (w.app(), w.client());
-    app.set("modules_enabled", "true");
 
     let copied = w.path("desk-copy");
     fs::create_dir_all(&copied).unwrap();
@@ -103,8 +102,7 @@ fn a_command_without_a_program_never_replaces_the_running_module() {
 #[test]
 fn a_module_running_a_command_without_a_program_stays_across_an_upgrade() {
     let mut w = World::new(&[]);
-    let (app, cli) = (w.app(), w.client());
-    app.set("modules_enabled", "true");
+    let (_app, cli) = (w.app(), w.client());
 
     let copied = w.write_folder("desk-copy", &[("module.toml", HANDLED_MANIFEST)]);
     let _: ModuleInstallResult = cli.run("module install", json!({"source": copied}));

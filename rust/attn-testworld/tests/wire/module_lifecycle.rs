@@ -20,9 +20,8 @@ use attn_protocol::{
     ModuleDataChangedEvent, ModuleForkResult, ModuleInstallResult, ModuleListResult,
     ModuleNewResult, ModuleOpenResult, ModuleProgramsResult, ModuleRefreshMessage,
     ModuleRefreshResultEvent, ModuleRemoveResult, ModuleShowResult, ModuleSourceEvent,
-    ModuleSourcesEvent, ModuleUndoResult, PluginActionResultMessage, ProfileActionResultMessage,
-    ProfileCreateMessage, ProfileID, ProfileSelectMessage, SurfaceShotResult, TileRequestMessage,
-    TileResultMessage,
+    ModuleUndoResult, PluginActionResultMessage, ProfileActionResultMessage, ProfileCreateMessage,
+    ProfileID, ProfileSelectMessage, SurfaceShotResult, TileRequestMessage, TileResultMessage,
 };
 use attn_test_programs::write_program;
 use attn_testworld::{App, CLAUDE, World, can_be_run, git, register_sessions};
@@ -286,8 +285,7 @@ fn current_desktop(w: &mut World) -> Desktop {
 #[test]
 fn an_install_and_reload_name_the_programs_started_and_those_that_stay_stopped() {
     let mut w = World::new(&[]);
-    let (app, cli) = (w.app(), w.client());
-    app.set("modules_enabled", "true");
+    let (_app, cli) = (w.app(), w.client());
 
     let manifest = r#"name = "feed"
 title = "Feed"
@@ -343,7 +341,6 @@ fn modules_open_a_screen_on_the_current_desktop_once() {
     let app = w.trusted_app();
     let cli = w.client();
     register_sessions(&w, &cli, &["s1"]);
-    app.set("modules_enabled", "true");
     let here = current_desktop(&mut w);
 
     let one_manifest = r#"name = "one"
@@ -531,53 +528,9 @@ place = "tile"
 }
 
 #[test]
-fn module_commands_are_refused_while_modules_are_off() {
-    let mut w = World::new(&[]);
-    let (app, cli) = (w.app(), w.client());
-    register_sessions(&w, &cli, &["s1"]);
-
-    for (name, args) in [
-        ("module guide", json!({})),
-        ("module ls", json!({})),
-        ("module new", json!({"module": "notes"})),
-        ("module fork", json!({"module": "sessions"})),
-        ("module install", json!({"source": "sessions"})),
-        ("module update", json!({"module": "sessions"})),
-        ("module reload", json!({"module": "sessions"})),
-        ("module programs", json!({})),
-        ("module run", json!({"module": "notes", "command": "go"})),
-        (
-            "module data get",
-            json!({"module": "notes", "path": ["cards"]}),
-        ),
-    ] {
-        let refused = cli.refusal(name, args);
-        assert!(
-            refused.message.contains("modules_enabled"),
-            "{name}: {:?}",
-            refused.message
-        );
-    }
-
-    app.set("modules_enabled", "true");
-    app.await_event("module_sources", |event: &ModuleSourcesEvent| {
-        event
-            .modules
-            .iter()
-            .any(|m| m.module == "sessions" && m.version == 0)
-    });
-
-    app.set("modules_enabled", "false");
-    app.await_event("module_sources", |event: &ModuleSourcesEvent| {
-        event.modules.is_empty()
-    });
-}
-
-#[test]
 fn the_module_guide_teaches_screens_and_the_types_of_what_they_read() {
     let mut w = World::new(&[CLAUDE]);
     let (app, cli) = (w.app(), w.client());
-    app.set("modules_enabled", "true");
 
     let guide: String = cli.run("module guide", json!({}));
     for want in [
@@ -660,7 +613,6 @@ fn an_agent_on_an_outpost_creates_installs_reloads_and_forks_a_module() {
     let mut outpost = World::new(&[CLAUDE]);
     let app = home.app();
     let paired = home.pair_outpost(&app, "studio", &outpost);
-    app.set("modules_enabled", "true");
 
     let manifest = "name = \"feed\"\ntitle = \"Feed\"\n\n[data.inbox]\n\n[data.kept]\nsaved = true\n\n[program.fetch]\nrun = [\"bin/fetch\"]\nwhen = \"on-call\"\n";
     let home_src = home.path("source");
@@ -883,7 +835,6 @@ fn an_agent_on_an_outpost_creates_installs_reloads_and_forks_a_module() {
 fn module_install_update_fork_and_restore_from_git_repositories() {
     let mut w = World::new(&[]);
     let (app, cli) = (w.app(), w.client());
-    app.set("modules_enabled", "true");
 
     let git_root = w.path("git-repos");
     fs::create_dir_all(&git_root).unwrap();
@@ -1164,7 +1115,6 @@ fn module_install_update_fork_and_restore_from_git_repositories() {
 fn module_and_plugin_install_refuse_each_others_repositories() {
     let mut w = World::new(&[]);
     let (app, cli) = (w.app(), w.client());
-    app.set("modules_enabled", "true");
 
     let plugin_toml = "name = \"kit\"\nversion = \"0.1.0\"\nattn_api_version = 7\n";
     let module_toml = "name = \"tilemod\"\ntitle = \"Tile Mod\"\n";
@@ -1243,7 +1193,6 @@ fn module_reload_fork_source_replacement_undo_and_restore_edge_cases() {
     write_program(&checker, "#!/bin/sh\nexit 0\n", 0o755);
     let mut w = World::with_env(&[], &[("ATTN_MODULE_CHECK_BIN", checker.to_str().unwrap())]);
     let (app, cli) = (w.app(), w.client());
-    app.set("modules_enabled", "true");
 
     let starter = w.path("notes");
     let made: ModuleNewResult = cli.run("module new", json!({"module": "notes", "to": starter}));
@@ -1413,7 +1362,6 @@ fn module_refresh_reloads_folder_updates_git_and_refuses_errors() {
     write_program(&checker, "#!/bin/sh\nexit 0\n", 0o755);
     let mut w = World::with_env(&[], &[("ATTN_MODULE_CHECK_BIN", checker.to_str().unwrap())]);
     let (app, cli) = (w.app(), w.client());
-    app.set("modules_enabled", "true");
 
     let demo = w.write_folder(
         "demo",
