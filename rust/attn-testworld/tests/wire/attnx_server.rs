@@ -7,12 +7,13 @@ use std::fs;
 use std::time::Duration;
 
 use attn_protocol::{
-    ChatApprovalChoice, ChatApproveMessage, ChatResultMessage, ChatStatus, DraftUpdatedMessage,
-    Profile, ProfileID, Session, SessionKind, SessionState,
+    AttachResultMessage, AttachSessionMessage, ChatApprovalChoice, ChatApproveMessage,
+    ChatResultMessage, ChatStatus, DraftUpdatedMessage, Profile, ProfileID, Session,
+    SessionExitedMessage, SessionKind, SessionState,
 };
 use attn_test_programs::write_program;
 use attn_testworld::{
-    App, ChatScreen, PairedOutpost, Reply, ScriptedAttnx, World, called, pinned_attnx, said,
+    App, CLAUDE, ChatScreen, PairedOutpost, Reply, ScriptedAttnx, World, called, pinned_attnx, said,
 };
 use rusqlite::Connection;
 use serde_json::{Value, json};
@@ -775,4 +776,33 @@ fn a_call_waits_for_the_person_also_when_the_server_ends_meanwhile() {
     assert!(approved.success, "{approved:?}");
     rests(&app, &asks);
     assert_eq!(fs::read_to_string(counted).unwrap(), "forty\n");
+}
+
+#[test]
+fn another_agents_screen_stays_after_it_ended() {
+    let mut w = World::with_attnx_providers_beside(&[CLAUDE]);
+    let app = with_server(&mut w);
+    told(&app, &idle_attnx_chat(&w, &app), "how many?", "Fine.");
+    let session = w.spawn(&app, CLAUDE, &w.path("shop"), |_| {});
+    let terminal = app.terminal(&session);
+    let run = w.launched(&session);
+    app.type_line(&session, "push the image");
+    run.prompted();
+    run.reply("The registry refused the push. <!-- attn:state=idle -->");
+    run.exit(1);
+    app.await_event("session_exited", |e: &SessionExitedMessage| {
+        e.session_id.as_str() == session
+    });
+    w.settle();
+
+    let attach = AttachSessionMessage {
+        id: terminal.clone(),
+        ..AttachSessionMessage::new()
+    };
+    let shown: AttachResultMessage =
+        app.request(&attach, "attach_result", |r: &AttachResultMessage| {
+            r.id == terminal
+        });
+    let screen = shown.screen.map(|screen| screen.text).unwrap_or_default();
+    assert!(screen.contains("refused the push"), "{screen:?}");
 }

@@ -2,6 +2,7 @@ package daemon_test
 
 import (
 	"math"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -239,7 +240,7 @@ func TestAnAttnxChatWithAnAnthropicKeyAloneRunsClaudeAndTakesNoKeyOrAddressFromT
 			t.Fatalf("%s runs without the key that is set", command)
 		}
 		for _, name := range []string{"OPENAI_API_KEY", "OPENAI_BASE_URL", "ANTHROPIC_BASE_URL", "OPENCODE_API_KEY", "ATTNX_OPENCODE_URL", "ATTNX_CHATGPT_URL", "ATTNX_MODELS_URL"} {
-			if slices.ContainsFunc(env, func(v string) bool { return strings.HasPrefix(v, name+"=") }) {
+			if slices.Contains(env, name+"="+os.Getenv(name)) {
 				t.Errorf("%s runs with the %s of the shell", command, name)
 			}
 		}

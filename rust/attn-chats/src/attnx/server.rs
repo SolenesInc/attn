@@ -853,6 +853,9 @@ impl ProfileServers {
     }
 
     pub(super) async fn terminal_exited(self: &Arc<Self>, terminal: &str, exited: Exited) {
+        if !self.servers.runs_terminal(terminal) {
+            return;
+        }
         if let Some(server) = self.servers.by_terminal(terminal) {
             server.state.seen.lock().exit = Some(exited.code);
         }
