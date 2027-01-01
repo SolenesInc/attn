@@ -634,6 +634,8 @@ fn a_held_verdict_persisted_before_restart_opens_the_turn_once_without_rejudging
     );
 
     w.kill();
+    let daemon_log = w.data().join("daemon.log");
+    let logged_before_restart = std::fs::read_to_string(&daemon_log).unwrap().len();
     w.end_hosts();
     w.elapse(Duration::from_secs(5));
     w.start();
@@ -645,13 +647,11 @@ fn a_held_verdict_persisted_before_restart_opens_the_turn_once_without_rejudging
     });
     assert_eq!(revived.turn_owed, Some(true), "{revived:?}");
     w.advance(Duration::from_secs(10));
-    let log = std::fs::read_to_string(w.data().join("daemon.log")).unwrap();
-    let judged_count = log
-        .matches("classifySessionState: calling classifier")
-        .count();
-    assert_eq!(
-        judged_count, 1,
-        "reply must not be judged again after restart (judged {judged_count} times)"
+    let log = std::fs::read_to_string(&daemon_log).unwrap();
+    let logged_since_restart = &log[logged_before_restart..];
+    assert!(
+        !logged_since_restart.contains("classifySessionState: calling classifier"),
+        "reply must not be judged again after restart"
     );
     assert_eq!(queried_session(&after_cli, &session).turn_owed, Some(true));
     settle_turn(&after, &session);
