@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: desktop tests and Chief setup keyboard after Home became the default desktop",
+  "at": "2027-01-01T06:04:35.309Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/53095712432",
+  "repairs": "2d0f998588"
+}
