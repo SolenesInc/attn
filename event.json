@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Chief setup ignored Escape and Enter on first start",
+  "at": "2027-01-01T06:04:39.618Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/53090623239",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "2d0f998588c09815b956407309e26c14d74118fa"
+}
