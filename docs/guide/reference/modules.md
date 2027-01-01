@@ -221,11 +221,12 @@ guide` to build one.
 Agents can also inspect and interact with tiles on your desktops, whether a tile
 shows a terminal, a browser, a document, a surface, or a module screen. Using
 `attn tile`, an agent can list open tiles, see what actions a tile supports,
-take a screenshot to check a layout, run a module command on a specific tile, or
-wait for an event from a module tile, such as when you select a row or a file.
+take a screenshot to check a layout, run a module command on a specific tile, move
+a tile to another desktop, or wait for an event from a module tile, such as when
+you select a row or a file.
 
 Run `attn tile --help` in a terminal to see the commands (`ls`, `show`, `call`,
-`wait`, `shot`, `press`, and `close`).
+`wait`, `shot`, `press`, `move`, and `close`).
 
 ## Details
 

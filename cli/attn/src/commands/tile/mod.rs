@@ -5,8 +5,8 @@ use super::{Run, Stop, print_stdout};
 use crate::client::Reply;
 use crate::command::{self, Command, Family, Parsed};
 use attn_protocol::{
-    TileCloseResult, TileListResult, TileListing, TileMethod, TilePressResult, TileShotResult,
-    TileShowResult,
+    TileCloseResult, TileListResult, TileListing, TileMethod, TileMoveResult, TilePressResult,
+    TileShotResult, TileShowResult,
 };
 use std::fmt::Write as _;
 
@@ -41,6 +41,16 @@ impl Family for Tile {
         help_generated::usage(verb)
     }
 
+    fn before_send(&self, cmd: &Command, parsed: &mut Parsed) -> Result<(), Stop> {
+        if cmd.name == "move"
+            && !parsed.has("desktop")
+            && let Some(only) = parsed.args.remove("tile")
+        {
+            parsed.args.insert("desktop".to_string(), only);
+        }
+        Ok(())
+    }
+
     fn present(
         &self,
         run: &mut Run<'_>,
@@ -73,6 +83,14 @@ impl Family for Tile {
                         format!("missed: {}\n", missed.join(", "))
                     }
                     _ => "ok\n".to_string(),
+                }
+            }
+            "move" => {
+                let moved: TileMoveResult = command::decode(run, self, cmd, &result)?;
+                let (tile, desktop) = (&moved.tile, &moved.desktop);
+                match moved.unchanged {
+                    Some(true) => format!("{tile} is on {desktop} already\n"),
+                    _ => format!("moved {tile} to {desktop} ({})\n", moved.desktop_id),
                 }
             }
             "close" => {

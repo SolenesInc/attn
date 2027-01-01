@@ -242,6 +242,15 @@ impl Daemon {
         let session = self.terminal_session(caller, named).await?;
         let session = session.ok_or_else(|| refusal("not_found", format!("target rule: terminal {} not found in the caller's profile; `{{attn terminal ls --all}}` lists its terminals", golang::quote(named))))?;
         let mut terminals = self.terminals.of(session.id.as_str());
+        if terminals.is_empty() {
+            return Err(refusal(
+                "invalid_input",
+                format!(
+                    "target rule: session {} shows in no terminal; a chat has none. `{{attn tile move}}` moves a chat, and `{{attn agent msg}}` and `{{attn agent peek}}` reach one",
+                    session.id
+                ),
+            ));
+        }
         if terminals.len() != 1 {
             return Err(refusal(
                 "invalid_input",

@@ -1144,7 +1144,7 @@ drive "A saved width gives way when there is less room, and an old one without i
   saved 400 0
   shows "tile.$left"
 
-drive "Any tile is listed, called, pictured and closed"
+drive "Any tile is listed, called, pictured, moved and closed, and its desktop named"
   row left right
   attn seed plant "Desktops drive"
   SEED=tile-seed-$(id_in 's-[a-z0-9]{6}')
@@ -1175,9 +1175,27 @@ drive "Any tile is listed, called, pictured and closed"
   attn tile press "$SEED" --at 10,10
   exits 1
   prints "attn tile call"
-  attn tile close "$SEED"
+  remove_slot 9
+  attn desktop rename "$D" "Drive work" --session "$left_id"
+  exits 0
+  state desktops "any(.[]; .id == \"$D\" and .name == \"Drive work\")"
+  attn tile move "$SEED" 9 --session "$left_id"
   exits 0
   hides "shelf.entry.$SEED"
+  current "$D"
+  NINE=$(slot 9)
+  attn tile ls
+  prints "$SEED  seed  Desktops drive  (Desktop 9)"
+  prints "$left  terminal  left  (Drive work)"
+  attn desktop rename 9 Seeds --session "$left_id"
+  exits 1
+  prints "shows neither"
+  attn desktop rename "drive work" --clear --session "$left_id"
+  exits 0
+  state desktops "any(.[]; .id == \"$D\" and .name == \"\")"
+  attn tile close "$SEED"
+  exits 0
+  remove "$NINE"
 
 drive "An ID copies from a tile's header and from a seed's page, and the tile stays"
   row left right

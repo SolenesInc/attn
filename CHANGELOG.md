@@ -8,6 +8,14 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
 
 ## [2027-01-01]
 
+### Added
+
+- **Ask an agent to sort your desktops.** An agent can now move chats, seeds,
+  documents, browser pages and module tiles to another desktop, not only
+  terminals, and give a desktop a name. The Chief can arrange every desktop, and
+  other agents the ones they work on. You stay on the desktop you are on. The
+  commands are `attn tile move` and `attn desktop rename`.
+
 ### Changed
 
 - **A bot's chat shows only the conversation.** It no longer names the agent or

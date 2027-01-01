@@ -7,7 +7,7 @@ use crate::wire_types::{wire_enum, wire_scalar};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "b1971be8f2e2";
+pub const PROTOCOL_VERSION: &str = "2c928758f6e4";
 pub const MODULE_API_OLDEST: i64 = 1;
 pub const MODULE_API_NEWEST: i64 = 5;
 
@@ -10474,6 +10474,13 @@ impl DesktopRenameMessage {
 impl Command for DesktopRenameMessage {
     const CMD: &'static str = "desktop_rename";
 }
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct DesktopRenameResult {
+    pub desktop: String,
+    pub desktop_id: String,
+}
+
+read_object!(DesktopRenameResult requires [0, 1] reads [0 "desktop" desktop required, 1 "desktop_id" desktop_id required]);
 #[derive(Debug, Clone, Serialize)]
 pub struct DesktopReorderMessage {
     pub cmd: String,
@@ -31096,6 +31103,20 @@ wire_enum!(TileMethodEffect {
     Record => "record",
     Act => "act",
 });
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct TileMoveResult {
+    pub desktop: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub desktop_created: Option<bool>,
+    pub desktop_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub from_desktop_id: Option<String>,
+    pub tile: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unchanged: Option<bool>,
+}
+
+read_object!(TileMoveResult requires [0, 2, 4] reads [0 "desktop" desktop required, 1 "desktop_created" desktop_created plain, 2 "desktop_id" desktop_id required, 3 "from_desktop_id" from_desktop_id plain, 4 "tile" tile required, 5 "unchanged" unchanged plain]);
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct TilePoint {
     pub x: f64,

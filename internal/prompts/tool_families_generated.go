@@ -32,6 +32,7 @@ var catalogFamilies = map[string]bool{
 	"db":                 false,
 	"debug":              false,
 	"delegate":           true,
+	"desktop":            true,
 	"doc":                true,
 	"enrollment":         false,
 	"guide":              true,

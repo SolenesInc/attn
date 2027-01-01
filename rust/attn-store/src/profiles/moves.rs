@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use attn_garden::layouttree::{self, DIRECTION_VERTICAL, RowMove};
-use attn_garden::profiles::{self, Desktop, PANE_STATUS_READY, Pane};
+use attn_garden::profiles::{self, Desktop, PANE_STATUS_READY, Pane, Profile};
 use attn_protocol::{LeafMoved, ProfileErrorCode};
 use attn_rt::golang::quote;
 use rusqlite::{Connection, OptionalExtension};
@@ -75,9 +75,9 @@ impl LeafMoveRequest {
     }
 }
 
-/// Where a terminal went, and whether it had no tile before, or its desktop was not there.
+/// Where a tile went, and whether its terminal had none before, or its desktop was not there.
 #[derive(Debug, Clone, Default)]
-pub struct SessionDesktopMove {
+pub struct DesktopMove {
     pub leaf_move: LeafMove,
     pub placed: bool,
     pub created: bool,
@@ -368,23 +368,34 @@ fn followers_of_leaf(
     followers
 }
 
+/// The desktop that what moves goes to, and whether it was made now. Only a numbered one is made.
+fn desktop_in_profile(
+    at: &Arranging,
+    profile_id: &str,
+    id: &str,
+    moving: &str,
+) -> Result<(Desktop, bool)> {
+    let (desktop, created) = load_or_create_numbered_desktop(at.tx, at.now, profile_id, id)?;
+    if desktop.profile_id.as_str() != profile_id {
+        let reason = format!(
+            "desktop {} belongs to profile {}, and {moving} to profile {profile_id}; a move between desktops cannot change membership",
+            desktop.id, desktop.profile_id
+        );
+        return Err(refused(ProfileErrorCode::CrossProfile, reason));
+    }
+    Ok((desktop, created))
+}
+
 fn move_terminal(
     at: &Arranging,
     terminal: String,
     session_id: String,
     target_desktop_id: &str,
     title: String,
-) -> Result<SessionDesktopMove> {
+) -> Result<DesktopMove> {
     let profile_id = open_session_profile_id(at.tx, &session_id)?;
-    let (target, created) =
-        load_or_create_numbered_desktop(at.tx, at.now, &profile_id, target_desktop_id)?;
-    if target.profile_id.as_str() != profile_id {
-        let reason = format!(
-            "desktop {} belongs to profile {}, and session {session_id} to profile {profile_id}; a move between desktops cannot change membership",
-            target.id, target.profile_id
-        );
-        return Err(refused(ProfileErrorCode::CrossProfile, reason));
-    }
+    let moving = format!("session {session_id}");
+    let (target, created) = desktop_in_profile(at, &profile_id, target_desktop_id, &moving)?;
     let profile = load_live_profile(at.tx, &profile_id)?;
     let Some((desktop_id, tile_id)) = terminal_tile(at.tx, &terminal)? else {
         let pane_id = new_profile_entity_id("pane");
@@ -397,7 +408,7 @@ fn move_terminal(
             ..SessionPlacementRequest::default()
         };
         let placed = place_session_in_tree(at.tx, target, &request, &pane_id)?;
-        return Ok(SessionDesktopMove {
+        return Ok(DesktopMove {
             leaf_move: LeafMove {
                 target: write_arrangement(at.tx, at.now, placed, &HashMap::new())?,
                 final_leaf_id: pane_id,
@@ -407,17 +418,48 @@ fn move_terminal(
             created,
         });
     };
-    if desktop_id == target.id {
-        return Ok(SessionDesktopMove {
-            leaf_move: LeafMove {
-                target,
-                final_leaf_id: tile_id,
-                ..LeafMove::default()
-            },
-            ..SessionDesktopMove::default()
+    Ok(DesktopMove {
+        leaf_move: move_beside_active(at, &desktop_id, tile_id, target, &profile)?,
+        placed: false,
+        created,
+    })
+}
+
+fn move_tile(
+    at: &Arranging,
+    source_desktop_id: &str,
+    tile_id: String,
+    target_desktop_id: &str,
+) -> Result<DesktopMove> {
+    let source = load_desktop(at.tx, source_desktop_id)?;
+    let profile = load_live_profile(at.tx, source.profile_id.as_str())?;
+    let moving = format!("tile {tile_id}");
+    let (target, created) =
+        desktop_in_profile(at, profile.id.as_str(), target_desktop_id, &moving)?;
+    Ok(DesktopMove {
+        leaf_move: move_beside_active(at, source_desktop_id, tile_id, target, &profile)?,
+        placed: false,
+        created,
+    })
+}
+
+/// Takes the tile beside the target's active one. The desktop that the user sees keeps its active tile. No source and
+/// nothing moved when the tile is on the target already.
+fn move_beside_active(
+    at: &Arranging,
+    source_desktop_id: &str,
+    tile_id: String,
+    target: Desktop,
+    profile: &Profile,
+) -> Result<LeafMove> {
+    if source_desktop_id == target.id {
+        return Ok(LeafMove {
+            target,
+            final_leaf_id: tile_id,
+            ..LeafMove::default()
         });
     }
-    let source = load_desktop(at.tx, &desktop_id)?;
+    let source = load_desktop(at.tx, source_desktop_id)?;
     let request = LeafMoveRequest {
         activate: source.active_pane_id == tile_id && target.id != profile.current_desktop_id,
         leaf_id: tile_id,
@@ -425,11 +467,7 @@ fn move_terminal(
         direction: DIRECTION_VERTICAL.into(),
         ..LeafMoveRequest::default()
     };
-    Ok(SessionDesktopMove {
-        leaf_move: move_between_desktops(at, source, target, &request, &[])?,
-        placed: false,
-        created,
-    })
+    move_between_desktops(at, source, target, &request, &[])
 }
 
 impl Store {
@@ -455,11 +493,25 @@ impl Store {
         session_id: &str,
         target_desktop_id: &str,
         title: &str,
-    ) -> Result<SessionDesktopMove> {
+    ) -> Result<DesktopMove> {
         require_terminal(terminal)?;
         let [terminal, session, target, title] =
             [terminal, session_id, target_desktop_id, title].map(str::to_string);
         let to_desktop = move |at: &Arranging| move_terminal(at, terminal, session, &target, title);
+        self.0
+            .profiles_move_tx(|done| Some(&done.leaf_move), to_desktop)
+            .await
+    }
+
+    pub(crate) async fn move_tile_to_desktop(
+        &self,
+        source_desktop_id: &str,
+        tile_id: &str,
+        target_desktop_id: &str,
+    ) -> Result<DesktopMove> {
+        let [source, tile, target] =
+            [source_desktop_id, tile_id, target_desktop_id].map(str::to_string);
+        let to_desktop = move |at: &Arranging| move_tile(at, &source, tile, &target);
         self.0
             .profiles_move_tx(|done| Some(&done.leaf_move), to_desktop)
             .await

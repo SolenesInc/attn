@@ -8064,6 +8064,14 @@ type DesktopRenameMessage struct {
 	RequestID string `json:"request_id"`
 }
 
+type DesktopRenameResult struct {
+	// Desktop corresponds to the JSON schema field "desktop".
+	Desktop string `json:"desktop"`
+
+	// DesktopID corresponds to the JSON schema field "desktop_id".
+	DesktopID string `json:"desktop_id"`
+}
+
 type DesktopReorderMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -23773,6 +23781,26 @@ type TileMethodEffect string
 const TileMethodEffectAct TileMethodEffect = "act"
 const TileMethodEffectRead TileMethodEffect = "read"
 const TileMethodEffectRecord TileMethodEffect = "record"
+
+type TileMoveResult struct {
+	// Desktop corresponds to the JSON schema field "desktop".
+	Desktop string `json:"desktop"`
+
+	// DesktopCreated corresponds to the JSON schema field "desktop_created".
+	DesktopCreated *bool `json:"desktop_created,omitempty,omitzero"`
+
+	// DesktopID corresponds to the JSON schema field "desktop_id".
+	DesktopID string `json:"desktop_id"`
+
+	// FromDesktopID corresponds to the JSON schema field "from_desktop_id".
+	FromDesktopID *string `json:"from_desktop_id,omitempty,omitzero"`
+
+	// Tile corresponds to the JSON schema field "tile".
+	Tile string `json:"tile"`
+
+	// Unchanged corresponds to the JSON schema field "unchanged".
+	Unchanged *bool `json:"unchanged,omitempty,omitzero"`
+}
 
 type TilePoint struct {
 	// X corresponds to the JSON schema field "x".

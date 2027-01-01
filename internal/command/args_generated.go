@@ -274,6 +274,7 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"delegate roles disable":  {needsSession: true, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"no_role": "Use a role id that delegate_roles_show lists.", "conflict": "The table changed while the command ran; run it again."}},
 		"delegate roles apply":    {needsSession: true, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_a_table": "Pass the table delegate_roles_show returns, with only its fields.", "conflict": "Export the table again with delegate_roles_show, change it, and apply that."}},
 		"delegate roles rollback": {needsSession: true, anyone: true, sessionFlag: true, runsWithoutDaemon: false},
+		"desktop rename":          {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Pass a desktop that the message lists. Moving a tile to a free digit creates that desktop.", "not_allowed": "Ask the user or the profile's chief to name it."}},
 		"doc read":                {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"section_not_found": "Read the document with {attn doc read} and pass an existing heading title or block ID."}},
 		"doc edit":                {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_collaborator": "Ask the user to invite this session via Collab on the document, or use your normal file tools outside Collab.", "passage_not_found": "Read the document again and copy {old} exactly as it holds it.", "passage_not_unique": "Include more of the surrounding text in {old}, so it appears once.", "stale_stamp": "Re-read the document with {attn doc read} and retry with its latest {stamp}.", "rich_block_delete_refused": "Keep the rich block intact, or pass {allow_delete} if removing it is intentional."}},
 		"doc patch":               {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"stale_stamp": "Re-read the document with {attn doc read} and retry with its latest {stamp}.", "rich_block_delete_refused": "Keep the rich block intact, or pass {allow_delete} if removing it is intentional.", "invalid_patch": "Pass a valid JSON array of block patch ops in {ops} targeting existing block IDs without move cycles."}},
@@ -421,6 +422,7 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"tile wait":               {needsSession: false, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"no_event": "Wait for an event that {attn tile show} lists for the tile.", "timeout": "Read the current value with a tile method, or wait again.", "tile_closed": "Find the tile again with {attn tile ls}.", "not_running": "Start the module's program with {attn module start}."}},
 		"tile shot":               {needsSession: true, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_shown": "Do what the message says.", "app_unavailable": "Try again when the user has attn's window on screen.", "refused": "Do what the message says.", "bad_capture": "Take the picture again.", "write_failed": "Pass a {to} in a folder you can write to."}},
 		"tile press":              {needsSession: true, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_shown": "Do what the message says.", "app_unavailable": "Try again when the user has attn's window on screen.", "unknown_key": "Use a key name the message lists.", "refused": "Do what the message says."}},
+		"tile move":               {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a tile that {attn tile ls} lists and a desktop that the message lists, or the digit of a new desktop.", "ambiguous_session": "Pass the tile's id from {attn tile ls}.", "not_allowed": "Ask the user or the profile's chief to move it."}},
 		"tile close":              {needsSession: true, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"refused": "Do what the message says."}},
 		"turn open":               {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"turn settle":             {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
@@ -990,6 +992,12 @@ type DelegateRolesRollbackArgs struct {
 	Render   bool   `json:"render,omitempty"`
 	Revision *int64 `json:"revision,omitempty"`
 	Message  string `json:"message,omitempty"`
+}
+
+type DesktopRenameArgs struct {
+	Desktop string `json:"desktop,omitempty"`
+	Name    string `json:"name,omitempty"`
+	Clear   bool   `json:"clear,omitempty"`
 }
 
 type DocReadArgs struct {
@@ -1842,6 +1850,11 @@ type TilePressArgs struct {
 	At    string   `json:"at,omitempty"`
 	From  string   `json:"from,omitempty"`
 	To    string   `json:"to,omitempty"`
+}
+
+type TileMoveArgs struct {
+	Tile    string `json:"tile,omitempty"`
+	Desktop string `json:"desktop,omitempty"`
 }
 
 type TileCloseArgs struct {

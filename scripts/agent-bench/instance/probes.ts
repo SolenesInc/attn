@@ -193,6 +193,18 @@ const probes: Probe[] = [
     command: "tile ls",
   },
   {
+    id: "move-tile",
+    ask: "Plant a seed titled Sorting notes, open it in a tile, and move that tile to desktop 3.",
+    command: "tile move",
+    end: (w) => expect(w.attnJson(["tile", "ls"], { session: w.session }).tiles.some((tile: any) => tile.kind === "seed" && tile.desktop === "Desktop 3"), "no seed tile is on desktop 3"),
+  },
+  {
+    id: "name-desktop",
+    ask: "Name the desktop you are on Billing.",
+    command: "desktop rename",
+    end: (w) => expect(w.attnJson(["tile", "ls"], { session: w.session }).tiles.some((tile: any) => tile.desktop === "Billing"), "no desktop is named Billing"),
+  },
+  {
     id: "bot-new",
     ask: "Make a bot named Ledger in this profile.",
     command: "bot new",

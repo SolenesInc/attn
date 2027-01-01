@@ -198,7 +198,7 @@ pub use plan_reviews::{PlanMark, PlanReview, SentPlanMark};
 pub use profile_settings::ProfileSettingChange;
 pub use profile_store::{AllProfilesStore, ProfileStore};
 pub use profiles::{
-    ArrangementCursor, DeleteProfileFacts, LeafMove, LeafMoveRequest, SessionDesktopMove,
+    ArrangementCursor, DeleteProfileFacts, DesktopMove, LeafMove, LeafMoveRequest,
     SessionPlacementRequest,
 };
 pub use pull_request_watches::{

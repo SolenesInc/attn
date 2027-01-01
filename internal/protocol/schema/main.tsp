@@ -5726,6 +5726,20 @@ model TileCloseResult {
   closed: boolean;
 }
 
+model TileMoveResult {
+  tile: string; // The tile's id after the move: a move onto a desktop that holds the same id gives it another
+  desktop: string;
+  desktop_id: string;
+  from_desktop_id?: string;
+  unchanged?: boolean;
+  desktop_created?: boolean;
+}
+
+model DesktopRenameResult {
+  desktop: string; // As tile ls shows it: the name, or the desktop's number without one
+  desktop_id: string;
+}
+
 // An app runs an action on a session surface (outside any module) for the person, or for an agent that pressed.
 @extension("x-on", #{ home: true })
 model SurfaceActionMessage {

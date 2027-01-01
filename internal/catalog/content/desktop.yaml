@@ -1,0 +1,37 @@
+# The desktop family: what an agent changes about a desktop itself. Tiles move with the tile family.
+groups:
+  - name: desktop
+    usage: "rename"
+    summary: "name a desktop"
+    map:
+      rows:
+        - {need: "Name a desktop", tools: [desktop_rename]}
+    doc: |
+      `tile_ls` lists the tiles of every desktop with the desktop's name and id, and `tile_move` moves a tile to another one.
+    flags:
+      - {name: profile, placeholder: "<name|id>", doc: "the desktops of this profile; required outside attn when several profiles exist"}
+      - {name: session, placeholder: "<id>", doc: "the session asking (defaults to the current session)"}
+    sections:
+      - title: Names
+        commands: [desktop rename]
+
+commands:
+  - name: desktop rename
+    summary: name a desktop, or take its name away
+    runs: home
+    grant: full
+    effect: act
+    doc: |
+      Gives `desktop` the name that the user sees in the sidebar and that every command takes for it. With `clear` the desktop goes back to its number, such as Desktop 2. Home keeps its name. You may name a desktop that shows you or an agent below you in your delegation chain. The profile's chief may name every desktop. attn removes an unnamed desktop that stays empty, and keeps one with a name.
+    args:
+      - {name: desktop, type: text, required: true, cli: pos, placeholder: "<desktop>", doc: "its shortcut digit, its name as tile_ls shows it, or its id"}
+      - {name: name, type: name, cli: pos, one_of: change, placeholder: "<name>", doc: "the new name; quote it when it has spaces"}
+      - {name: clear, type: bool, cli: "--clear", one_of: change, doc: "take the name away"}
+    result: DesktopRenameResult
+    receipt: [desktop, desktop_id]
+    errors:
+      - {code: not_found, fix: "Pass a desktop that the message lists. Moving a tile to a free digit creates that desktop."}
+      - {code: not_allowed, fix: "Ask the user or the profile's chief to name it."}
+    examples:
+      - {desktop: "2", name: Billing}
+      - {desktop: Billing, clear: true}

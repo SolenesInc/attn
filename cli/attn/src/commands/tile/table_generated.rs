@@ -74,6 +74,16 @@ pub const COMMANDS: &[Command] = &[
         ],
     },
     Command {
+        name: "move",
+        result: true,
+        runs_without_daemon: false,
+        usage: &[],
+        args: &[
+            Arg { name: "tile", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: false, list: false },
+            Arg { name: "desktop", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
+        ],
+    },
+    Command {
         name: "close",
         result: true,
         runs_without_daemon: false,

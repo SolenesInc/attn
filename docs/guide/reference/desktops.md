@@ -401,7 +401,7 @@ that box, your words bring it back.
 Your drawings stay when you turn **Board** off. You can also [draw on the Board in
 the phone app](phone-app.md#draw-on-the-board).
 
-## Moving agents
+## Moving tiles and naming desktops
 
 Cmd+Option+1–9 (Ctrl+Alt+1–9 on Linux) moves the active tile to that desktop and
 takes you with it. Add Shift to send it away and stay where you are.
@@ -417,9 +417,15 @@ When an agent has delegated work, its delegates can move with it: run "Move with
 delegates to…" from the command palette, or hold Option (Alt on Linux) when you
 drop the agent on a desktop in the sidebar.
 
-You can ask agents to move themselves, their delegates or any shell, and the
-Chief can move any agent. A delegate opens at the end of the row on the desktop
-of the agent that started it, unless you ask for another desktop ("put it on desktop 7").
+You can also ask an agent to sort your desktops. An agent can move itself, its
+delegates and any shell to another desktop. It can move another tile, such as a
+seed, only off a desktop that shows the agent or one of its delegates. It can
+name that desktop, or take the name away. The Chief can move any tile, and name
+any desktop except Home. You stay on the desktop you are on. From a terminal, the
+commands are `attn tile move` and `attn desktop rename`.
+
+A delegate opens at the end of the row on the desktop of the agent that started
+it, unless you ask for another desktop ("put it on desktop 7").
 
 ## The row and the shelf
 

@@ -138,10 +138,10 @@ The new agent opens at the end of your desktop's row without changing what the u
 attn delegate --seed s-example --role builder --cwd /notes --desktop ops
 ```
 
-To move a terminal later, run `attn terminal move <desktop>` for yourself, or
-`attn terminal move <terminal> <desktop>` for a shell or an agent below you in
-the delegation chain. Terminals (`attn skill --reference terminal`) covers targeting, placement,
-and what a move changes.
+To move an agent later, whether it runs in a terminal or a chat, run
+`attn tile move <desktop>` for yourself, or `attn tile move <session> <desktop>`
+for an agent below you in the delegation chain. `attn tile move --help` covers
+what else you can move and what a move changes.
 
 ## Choose the role and model
 

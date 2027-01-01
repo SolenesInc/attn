@@ -2,10 +2,10 @@
 groups:
   - name: tile
     usage: "<command>"
-    summary: "list, show, call, wait for, picture, press, or close a tile"
+    summary: "list, show, call, wait for, picture, press, move, or close a tile"
     map:
       rows:
-        - {need: "List, call or picture any tile", tools: [tile_ls, tile_show, tile_call], cli_note: "A terminal, a browser page and a module's screen are tiles too."}
+        - {need: "List, call, picture or move any tile", tools: [tile_ls, tile_show, tile_call, tile_move], cli_note: "A terminal, a browser page and a module's screen are tiles too."}
     doc: |
       A tile is one frame on a desktop: a terminal, chat, browser page, document, seed, surface, or module screen. `tile_ls` gives every tile an id accepted by the other tile commands. `tile_show` lists a tile's methods and events; `tile_call` runs a method; `tile_wait` waits for a module tile's event.
 
@@ -17,7 +17,7 @@ groups:
       - title: Finding a tile and its methods
         commands: [tile ls, tile show]
       - title: Acting on a tile
-        commands: [tile call, tile shot, tile press, tile close]
+        commands: [tile call, tile shot, tile press, tile move, tile close]
       - title: Waiting for a tile
         commands: [tile wait]
 
@@ -131,6 +131,26 @@ commands:
       - {code: app_unavailable, fix: "Try again when the user has attn's window on screen."}
       - {code: unknown_key, fix: "Use a key name the message lists."}
       - {code: refused, fix: "Do what the message says."}
+
+  - name: tile move
+    summary: move a tile to another desktop
+    runs: home
+    grant: full
+    effect: act
+    doc: |
+      Moves `tile`, or your own, to `desktop`, beside that desktop's active tile, and returns its id there. What the tile shows keeps running. A missing numbered desktop is created. The user stays on their desktop, and a tile that arrives there does not take the focus. Anyone may move a shell. You may move an agent or a chat when it is you or below you in your delegation chain, and any other tile from a desktop that shows you or an agent below you. The profile's chief may move every tile.
+    args:
+      - {name: tile, type: name, cli: pos, placeholder: "<tile>", doc: "tile id from tile_ls, or the name or id of the session that the tile shows; yours by default"}
+      - {name: desktop, type: text, required: true, cli: pos, placeholder: "<desktop>", doc: "where it goes: a shortcut digit, a name as tile_ls shows it, or an id"}
+    result: TileMoveResult
+    receipt: [tile, desktop, desktop_id, from_desktop_id, desktop_created, unchanged]
+    errors:
+      - {code: not_found, fix: "Name a tile that {attn tile ls} lists and a desktop that the message lists, or the digit of a new desktop."}
+      - {code: ambiguous_session, fix: "Pass the tile's id from {attn tile ls}."}
+      - {code: not_allowed, fix: "Ask the user or the profile's chief to move it."}
+    examples:
+      - {desktop: "8"}
+      - {tile: tile-seed-s-7k3f9m, desktop: Billing}
 
   - name: tile close
     summary: close a tile

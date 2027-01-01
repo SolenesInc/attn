@@ -18,6 +18,7 @@
 //!   and only then does everybody else hear of the change.
 
 mod agent_tiles;
+mod arrange_commands;
 mod browser;
 mod caller_paths;
 mod callouts;
@@ -109,6 +110,7 @@ const ANSWERS_A_REQUEST: &str = "request-correlated reply from the connected app
 pub fn register(f: &mut Features) {
     desktops::register(f);
     desktop_tiles::register(f);
+    arrange_commands::register(f);
     browser::register(f);
     caller_paths::register(f);
     callouts::register(f);

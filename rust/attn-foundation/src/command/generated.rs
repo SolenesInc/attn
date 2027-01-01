@@ -626,6 +626,7 @@ pub(super) static SPECS: &[Spec] = &[
     Spec { name: "delegate roles set", needs_session: true, anyone: true, session_flag: true, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("no_role", "Use a role id that delegate_roles_show lists."), ("no_alternative", "Use an alternative that delegate_roles_show lists for the role."), ("fallback_with_target", "Pass a role or {fallback}, not both."), ("conflict", "The table changed while the command ran; run it again.")] },
     Spec { name: "delegate roles show", needs_session: false, anyone: true, session_flag: true, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("no_role", "Use a role id that delegate_roles_show lists.")] },
     Spec { name: "delegate status", needs_session: false, anyone: false, session_flag: true, runs_without_daemon: false, runs_here: false, external: true, caller: "", session_target: false, fixes: &[] },
+    Spec { name: "desktop rename", needs_session: true, anyone: false, session_flag: true, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("not_found", "Pass a desktop that the message lists. Moving a tile to a free digit creates that desktop."), ("not_allowed", "Ask the user or the profile's chief to name it.")] },
     Spec { name: "doc comment", needs_session: true, anyone: false, session_flag: true, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("not_collaborator", "Ask the user to invite this session via Collab on the document."), ("passage_not_found", "Read the document again and copy {quote} exactly as it holds it, or omit {quote} for an overall note."), ("passage_not_unique", "Include more surrounding text in {quote} so it matches one passage.")] },
     Spec { name: "doc edit", needs_session: true, anyone: false, session_flag: true, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("not_collaborator", "Ask the user to invite this session via Collab on the document, or use your normal file tools outside Collab."), ("passage_not_found", "Read the document again and copy {old} exactly as it holds it."), ("passage_not_unique", "Include more of the surrounding text in {old}, so it appears once."), ("stale_stamp", "Re-read the document with {attn doc read} and retry with its latest {stamp}."), ("rich_block_delete_refused", "Keep the rich block intact, or pass {allow_delete} if removing it is intentional.")] },
     Spec { name: "doc patch", needs_session: true, anyone: false, session_flag: true, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("stale_stamp", "Re-read the document with {attn doc read} and retry with its latest {stamp}."), ("rich_block_delete_refused", "Keep the rich block intact, or pass {allow_delete} if removing it is intentional."), ("invalid_patch", "Pass a valid JSON array of block patch ops in {ops} targeting existing block IDs without move cycles.")] },
@@ -771,6 +772,7 @@ pub(super) static SPECS: &[Spec] = &[
     Spec { name: "tile call", needs_session: true, anyone: true, session_flag: true, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("no_method", "Call a method that {attn tile show} lists for the tile."), ("run_refused", "The module's program refused; the message says why."), ("run_unknown", "It may have acted. Check the tile before calling again; passing the run id returns the same answer without running again."), ("not_allowed", "Call a method that {attn tile show} lists for the tile."), ("not_running", "Start the module's program with {attn module start}."), ("bad_value", "Pass the arguments {attn tile show} gives for the method.")] },
     Spec { name: "tile close", needs_session: true, anyone: true, session_flag: true, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("refused", "Do what the message says.")] },
     Spec { name: "tile ls", needs_session: false, anyone: true, session_flag: true, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[] },
+    Spec { name: "tile move", needs_session: true, anyone: false, session_flag: true, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("not_found", "Name a tile that {attn tile ls} lists and a desktop that the message lists, or the digit of a new desktop."), ("ambiguous_session", "Pass the tile's id from {attn tile ls}."), ("not_allowed", "Ask the user or the profile's chief to move it.")] },
     Spec { name: "tile press", needs_session: true, anyone: true, session_flag: true, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("not_shown", "Do what the message says."), ("app_unavailable", "Try again when the user has attn's window on screen."), ("unknown_key", "Use a key name the message lists."), ("refused", "Do what the message says.")] },
     Spec { name: "tile shot", needs_session: true, anyone: true, session_flag: true, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("not_shown", "Do what the message says."), ("app_unavailable", "Try again when the user has attn's window on screen."), ("refused", "Do what the message says."), ("bad_capture", "Take the picture again."), ("write_failed", "Pass a {to} in a folder you can write to.")] },
     Spec { name: "tile show", needs_session: false, anyone: true, session_flag: true, runs_without_daemon: false, runs_here: false, external: false, caller: "", session_target: false, fixes: &[("no_method", "Name a method that {attn tile show} lists for the tile.")] },
@@ -1736,6 +1738,17 @@ pub struct DelegateStatusArgs {
     pub id: String,
     #[serde(deserialize_with = "zero_if_null")]
     pub wait_past: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct DesktopRenameArgs {
+    #[serde(deserialize_with = "zero_if_null")]
+    pub desktop: String,
+    #[serde(deserialize_with = "zero_if_null")]
+    pub name: String,
+    #[serde(deserialize_with = "zero_if_null")]
+    pub clear: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -3256,6 +3269,15 @@ pub struct TileCloseArgs {
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct TileLsArgs {
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct TileMoveArgs {
+    #[serde(deserialize_with = "zero_if_null")]
+    pub tile: String,
+    #[serde(deserialize_with = "zero_if_null")]
+    pub desktop: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]

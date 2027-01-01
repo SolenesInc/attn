@@ -1,7 +1,7 @@
 use crate::commands::{
     Run, Stop, activity, agent, artifact, ask, automation, bot, brout, browser, callout, chat,
-    client, codex, connections, conversation, crew, delegate, doc, enrollment, guide, handoff,
-    home, instance_env, instance_resolve, journal, list, machine, mcp, model, module, nav,
+    client, codex, connections, conversation, crew, delegate, desktop, doc, enrollment, guide,
+    handoff, home, instance_env, instance_resolve, journal, list, machine, mcp, model, module, nav,
     onboarding, open, pr, presence, print_stdout, review, routine, seed, send, session, settings,
     skill, state, surface, tell, terminal, ticket, tile, top_level, turn, vent, workflow, worktree,
 };
@@ -84,6 +84,7 @@ fn native_command(name: &str, verb: Option<&str>, argv: &[OsString]) -> Option<N
         ("ticket", _) => native(ticket::run, true),
         ("turn", _) => native(turn::run, true),
         ("chat", _) => native(chat::run, true),
+        ("desktop", _) => native(desktop::run, true),
         ("vent", _) => native(vent::run, true),
         ("workflow", _) => native(workflow::run, true),
         ("onboarding", _) => native(onboarding::run, true),

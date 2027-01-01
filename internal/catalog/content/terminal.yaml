@@ -36,7 +36,7 @@ groups:
           - `ls` shows your desktop. `--all` shows all desktops in your profile.
           - `read` and `wait` can inspect any terminal in your profile. `move` also reaches every desktop without `--desktop`.
           - `terminal_open`, `run`, `send` and `close` on another desktop require an explicit `--desktop <ref>`. A refusal prints the value to pass.
-          - Any agent can type into or move a shell. You can type into or move an agent only when the agent is you or below you in your delegation chain, including delegates' delegates. Your profile's chief can type into or move any agent in the profile.
+          - Any agent can type into or move a shell. You can type into or move an agent only when the agent is you or below you in your delegation chain, including delegates' delegates. Your profile's chief can type into or move the terminal of any agent in the profile.
           - `close` closes shells. Use `attn agent close` to close an agent.
 
           Typing goes straight to the terminal, as keyboard input does. `send --text` writes literal bytes and does not press Enter for you. To submit text, use `send --keys Enter`. To run a shell command, use `run`. `send --keys C-c` interrupts the foreground program.
@@ -45,7 +45,7 @@ groups:
         commands: [terminal ls, terminal send]
       - title: Move
         text: |
-          `move` moves one terminal and keeps the terminal's process running. Without a target, the command moves your session's terminal. A session shown in several terminals needs an explicit terminal id.
+          `move` moves one terminal and keeps the terminal's process running. Without a target, the command moves your session's terminal. A session shown in several terminals needs an explicit terminal id. A chat has no terminal. `tile_move` moves chats and every other kind of tile.
 
           A `<desktop>` is the desktop's shortcut digit, its name as shown (case-insensitive), or its id. attn creates a missing numbered desktop on its shortcut slot. Listing, typing, and closing with `--desktop` require an existing desktop.
 

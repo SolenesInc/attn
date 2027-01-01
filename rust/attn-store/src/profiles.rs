@@ -30,7 +30,7 @@ use crate::store::{Shared, Store};
 pub(crate) use arrange::{checked_edit, pane_creation_times, write_arrangement};
 pub use delete::DeleteProfileFacts;
 pub(crate) use desktops::order_desktops;
-pub use moves::{LeafMove, LeafMoveRequest, SessionDesktopMove};
+pub use moves::{DesktopMove, LeafMove, LeafMoveRequest};
 pub use place::SessionPlacementRequest;
 pub(crate) use place::{
     load_launch_desktop, open_session_profile_id, place_session_in_tree, remove_session_placement,

@@ -14,6 +14,7 @@ pub mod connections;
 pub mod conversation;
 pub mod crew;
 pub mod delegate;
+pub mod desktop;
 pub mod doc;
 pub mod enrollment;
 pub mod guide;

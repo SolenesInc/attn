@@ -16,7 +16,7 @@ use crate::error::{Kind, Result, StoreError};
 use crate::file_activity::FileActivity;
 use crate::launch_desktops::{LaunchDesktopItem, LaunchDesktopSetting};
 use crate::profile_settings::ProfileSettingChange;
-use crate::profiles::{ArrangementCursor, LeafMove, LeafMoveRequest, refused};
+use crate::profiles::{ArrangementCursor, DesktopMove, LeafMove, LeafMoveRequest, refused};
 use crate::saved_checkouts::SavedCheckout;
 use crate::session_exit_screens::SessionExitScreen;
 use crate::session_ledger::{SessionLedgerPage, SessionLedgerQuery};
@@ -595,6 +595,19 @@ impl ProfileStore {
         self.require_desktop(&request.source_desktop_id).await?;
         self.require_desktop(&request.target_desktop_id).await?;
         self.store.move_leaf_group(request, dispatchers).await
+    }
+
+    /// Takes the tile beside the active one of the target, and makes a numbered target that is not there.
+    pub async fn move_tile_to_desktop(
+        &self,
+        source_desktop_id: &str,
+        tile_id: &str,
+        target_desktop_id: &str,
+    ) -> Result<DesktopMove> {
+        self.require_desktop(source_desktop_id).await?;
+        self.store
+            .move_tile_to_desktop(source_desktop_id, tile_id, target_desktop_id)
+            .await
     }
 
     pub async fn launch_desktop_items(&self) -> Result<Vec<LaunchDesktopItem>> {
