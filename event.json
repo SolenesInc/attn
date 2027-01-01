@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: worker chat log test hung waiting for the bot to rest",
+  "at": "2027-01-01T22:31:03.919Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/53201760432",
+  "repairs": "cf52ce3e5656aabd0ba8b042caac7f353e7ea914"
+}
