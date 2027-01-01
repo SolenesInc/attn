@@ -258,11 +258,12 @@ fn a_chat_goes_on_from_its_log_when_the_database_is_damaged() {
     let chat = told(&app, &idle_attnx_chat(&w, &app), "count the rows", "Forty.");
     stop_server(&w);
     let database = &w.attnx_databases()[0];
-    fs::write(
-        database,
-        "not a database, but long enough to be read as one",
-    )
-    .unwrap();
+    for of_database in fs::read_dir(database.parent().unwrap()).unwrap() {
+        let file = of_database.unwrap().path();
+        if file.to_str().unwrap().contains("attnx.db") {
+            fs::write(file, "not a database, but long enough to be read as one").unwrap();
+        }
+    }
 
     told(&app, &chat, "and now?", "The same.");
     let kept = fs::read_dir(database.parent().unwrap()).unwrap();
