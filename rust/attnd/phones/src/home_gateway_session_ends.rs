@@ -65,9 +65,7 @@ impl Daemon {
     async fn close_from_phone(self: &Arc<Self>, profile: &str, id: &str) -> Result<(), String> {
         let open = self.store.for_profile(profile).session(id).await;
         if open.is_none() {
-            return Err(format!(
-                "session {id} is not an open session of this pairing's profile"
-            ));
+            return Err("This agent is already closed.".into());
         }
         let closed = SessionClose {
             by: Some(Actor::USER),

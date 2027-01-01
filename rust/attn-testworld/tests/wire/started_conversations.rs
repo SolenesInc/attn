@@ -258,7 +258,7 @@ fn a_phone_sees_who_started_an_agent_and_closes_and_reopens_one_alone() {
     assert_eq!(above["dispatcher_session_id"], main.id.as_str());
     assert!(shown(&told, &main.id).is_some());
     let again = ends("session_close", agent.id.as_str());
-    assert!(again.as_str().unwrap().contains("is not an open session"));
+    assert_eq!(again.as_str(), Some("This agent is already closed."));
     assert!(ends("session_reopen", "s-elsewhere").is_string());
 
     assert!(ends("session_reopen", agent.id.as_str()).is_null());

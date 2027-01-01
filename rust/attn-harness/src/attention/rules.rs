@@ -169,7 +169,7 @@ const RULES: [Rule; 10] = [
         decider: RULE_REPORTED_ABOVE,
         kind: Kind::Quiet,
         label: None,
-        reason: "the agent above started it and has its result",
+        reason: "the agent above started this agent and has the result",
         holds: reported_above,
     },
 ];
