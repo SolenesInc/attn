@@ -378,14 +378,17 @@ impl StreamStep<'_> {
         for id in calls {
             let entry = call_id(self.ctx.session, id);
             let call = self.known(&entry).await.unwrap_or_default();
-            if self.is_in_server() && call.name == CODEMODE {
-                self.offer(&entry, vec![CallAct::STOP]).await;
+            let is_program = self.is_in_server() && call.name == CODEMODE;
+            let can = Vec::from_iter(is_program.then_some(CallAct::STOP));
+            if is_program {
+                self.offer(&entry, can.clone()).await;
             }
             running.push(BackgroundTask {
                 id: entry,
                 kind: BackgroundKind::COMMAND,
                 description: command_label(&call),
                 started: call.started,
+                can,
             });
         }
         let before = std::mem::replace(&mut self.state.background, running);

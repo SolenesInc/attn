@@ -414,6 +414,7 @@ impl Tail {
                     false => call.title.clone(),
                 },
                 started: call.started,
+                can: Vec::new(),
             })
             .collect();
         tasks.sort_by(|a, b| a.started.cmp(&b.started).then_with(|| a.id.cmp(&b.id)));

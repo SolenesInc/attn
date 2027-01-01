@@ -14601,6 +14601,10 @@ model ChatBackgroundTask {
   description?: string;
   // When it began, in ms since the epoch.
   since?: safeint;
+  // What the user can do with this task now, as in ChatCallRow.can. Pass the
+  // task's id as the call field. Present even when the call row is folded or
+  // outside the chat's window.
+  can?: ChatCallAct[];
 }
 
 // How the chat stands, beside its rows.

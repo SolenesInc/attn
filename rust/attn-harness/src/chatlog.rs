@@ -245,6 +245,8 @@ pub struct BackgroundTask {
     pub description: String,
     #[serde(skip_serializing_if = "is_default")]
     pub started: i64,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub can: Vec<CallAct>,
 }
 
 #[derive(Clone, Debug, Default)]

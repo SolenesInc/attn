@@ -1,9 +1,9 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use attn_protocol::{
-    ChatAssistantRow, ChatAttnRow, ChatAuthor, ChatCallApproval, ChatCallRow, ChatEndRow,
-    ChatNoticeRow, ChatRateLimit, ChatReasoningRow, ChatRestored, ChatTurnRow, ChatUserRow,
-    ChatWithdrawnInput, ChatWorkRow,
+    ChatAssistantRow, ChatAttnRow, ChatAuthor, ChatCallAct, ChatCallApproval, ChatCallRow,
+    ChatEndRow, ChatNoticeRow, ChatRateLimit, ChatReasoningRow, ChatRestored, ChatTurnRow,
+    ChatUserRow, ChatWithdrawnInput, ChatWorkRow,
 };
 use serde::Serialize;
 use serde_json::value::{RawValue, to_raw_value};
@@ -12,9 +12,9 @@ use super::present::{one_line, optional, present_command, present_diff, present_
 use super::{Row, nonzero};
 use crate::RawJson;
 use crate::chatlog::{
-    self, Approval, ApprovalChoice, ApprovalState, Author, Call, CallStatus, Card, CompactTrigger,
-    Compaction, Data, End, Entry, EntryMeta, Failure, FailureKind, Kind, Notice, NoticeEvent,
-    Outcome, Speech, Texts, ToolKind,
+    self, Approval, ApprovalChoice, ApprovalState, Author, Call, CallAct, CallStatus, Card,
+    CompactTrigger, Compaction, Data, End, Entry, EntryMeta, Failure, FailureKind, Kind, Notice,
+    NoticeEvent, Outcome, Speech, Texts, ToolKind,
 };
 use crate::names::Named;
 
@@ -395,6 +395,12 @@ fn hold_call(parent: &mut ChatCallRow, call: &Call, seq: i64) {
     }
 }
 
+/// What the person can do with a call, and nothing where no act is offered.
+pub(super) fn offered(can: &[CallAct]) -> Option<Vec<ChatCallAct>> {
+    let acts = can.iter().map(|act| ChatCallAct::from_wire(act.as_str()));
+    Some(acts.collect()).filter(|acts: &Vec<_>| !acts.is_empty())
+}
+
 pub(super) fn call_row(entry: &Entry, call: &Call, run_over: bool) -> ChatCallRow {
     let status = match call.status == CallStatus::RUNNING && run_over {
         true => &CallStatus::INTERRUPTED,
@@ -410,11 +416,8 @@ pub(super) fn call_row(entry: &Entry, call: &Call, run_over: bool) -> ChatCallRo
         true => &[][..],
         false => &call.can,
     };
-    let can = can
-        .iter()
-        .map(|act| attn_protocol::ChatCallAct::from_wire(act.as_str()));
     ChatCallRow {
-        can: Some(can.collect()).filter(|can: &Vec<_>| !can.is_empty()),
+        can: offered(can),
         id: entry.id.clone(),
         entry: entry.seq,
         kind: attn_protocol::ChatToolKind::from_wire(call.tool.as_str()),

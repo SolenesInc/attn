@@ -3908,6 +3908,9 @@ type ChatBackgroundTask struct {
 	// Call corresponds to the JSON schema field "call".
 	Call *string `json:"call,omitempty,omitzero"`
 
+	// Can corresponds to the JSON schema field "can".
+	Can []ChatCallAct `json:"can,omitempty,omitzero"`
+
 	// Description corresponds to the JSON schema field "description".
 	Description *string `json:"description,omitempty,omitzero"`
 

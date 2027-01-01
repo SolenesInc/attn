@@ -158,6 +158,7 @@ impl Fx<'_> {
                 kind: kind_of(&task.task_type),
                 description: first_line(&task.description),
                 started: task.start_time,
+                can: Vec::new(),
             })
             .collect();
         running.sort_by_key(|task| task.started);

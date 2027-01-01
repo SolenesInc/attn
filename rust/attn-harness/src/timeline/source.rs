@@ -10,7 +10,7 @@ use attn_rt::CancelCtx;
 use tokio::sync::{Mutex, watch};
 
 use super::present::{optional, truthy};
-use super::project::{Hiding, MetaEntry, RunStart, TextsMeta, author, shown_silent_meta};
+use super::project::{Hiding, MetaEntry, RunStart, TextsMeta, author, offered, shown_silent_meta};
 use super::{
     Options, Timeline, WINDOW_MAX, WINDOW_MIN, change, conversation, diff, nonzero, rows, start,
 };
@@ -834,6 +834,7 @@ impl View {
             kind: ChatBackgroundKind::from_wire(task.kind.as_str()),
             description: optional(&task.description),
             since: nonzero(task.started),
+            can: offered(&task.can),
         });
         state.background = some(tasks.collect());
         state.pick_failure = self.pick_failure.as_ref().map(Failure::wire);

@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use attn_protocol::{
-    ChatBackgroundMessage, ChatResultMessage, ChatStopMessage, Session, SessionID,
+    ChatBackgroundMessage, ChatCallAct, ChatResultMessage, ChatStopMessage, Session, SessionID,
 };
 use attn_testworld::{App, Reply, World, called, said};
 use serde::Serialize;
@@ -94,7 +94,8 @@ fn a_person_moves_one_program_to_the_background_and_stops_it_there() {
     assert_eq!(late.as_deref(), Some(OVER));
     screen.await_state(|state| {
         let tasks = state.background.iter().flatten();
-        tasks.map(|task| &task.id).eq([&build])
+        let offered = tasks.map(|task| (&task.id, task.can.as_deref()));
+        offered.eq([(&build, Some(&[ChatCallAct::Stop][..]))])
     });
 
     assert_eq!(stops(&app, &chat, &build, "stop-build"), None);

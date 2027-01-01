@@ -7,7 +7,7 @@ use crate::wire_types::{wire_enum, wire_scalar};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "71bc3b75eed2";
+pub const PROTOCOL_VERSION: &str = "687fd1197dc9";
 pub const MODULE_API_OLDEST: i64 = 1;
 pub const MODULE_API_NEWEST: i64 = 5;
 
@@ -5084,6 +5084,8 @@ pub struct ChatBackgroundTask {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub call: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub can: Option<Vec<ChatCallAct>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     pub id: String,
     pub kind: ChatBackgroundKind,
@@ -5091,7 +5093,7 @@ pub struct ChatBackgroundTask {
     pub since: Option<i64>,
 }
 
-read_object!(ChatBackgroundTask requires [2, 3] reads [0 "call" call plain, 1 "description" description plain, 2 "id" id required, 3 "kind" kind required, 4 "since" since plain]);
+read_object!(ChatBackgroundTask requires [3, 4] reads [0 "call" call plain, 1 "can" can many_or_none, 2 "description" description plain, 3 "id" id required, 4 "kind" kind required, 5 "since" since plain]);
 wire_enum!(ChatCallAct {
     Stop => "stop",
     Background => "background",
