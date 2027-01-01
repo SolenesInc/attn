@@ -2808,11 +2808,13 @@ pub(crate) fn overlay(state: &State, t: &Tokens, scale: f32, layers: &mut Vec<El
                     .unwrap_or_else(|| p.target.chip_key()),
             ),
     );
+    let chip_shows = crate::chat::session_of_target(&p.target.id)
+        .is_none_or(|session| crate::chat::shows_its_model(state, session));
     let above_draft = p
         .opener
         .as_ref()
         .filter(|key| {
-            !o.connections.is_empty()
+            (!o.connections.is_empty() || !chip_shows)
                 && key.ends_with(".chat.composer")
                 && p.anchor.as_ref() == Some(&p.target.chip_key())
         })

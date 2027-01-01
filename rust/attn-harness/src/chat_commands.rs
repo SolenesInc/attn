@@ -49,6 +49,10 @@ pub fn is_builtin_command(name: &str) -> bool {
     BUILTIN_NAMES.contains(&name)
 }
 
+pub fn changes_the_model(name: &str) -> bool {
+    [EFFORT, MODEL].contains(&name)
+}
+
 pub fn parse_builtin_chat_command(
     text: &str,
 ) -> Result<Option<BuiltinChatCommand<'_>>, InvalidBuiltinChatCommand> {

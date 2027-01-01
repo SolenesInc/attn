@@ -53,14 +53,7 @@ impl Step {
     fn take(self, state: &mut State, (pane, session): (&str, &str), tx: &mut Tx) {
         match self {
             Step::Compact => talk::compact(state, session, tx),
-            Step::ChooseModel => {
-                crate::settings::open_route_picker(
-                    state,
-                    talk::model_target(session),
-                    talk::composer_key(pane),
-                    tx,
-                );
-            }
+            Step::ChooseModel => talk::choose_model(state, (pane, session), tx),
             Step::SignIn | Step::Connect | Step::ReplaceKey | Step::Install => {
                 if matches!(self, Step::Connect | Step::ReplaceKey)
                     && let Some(provider) = failed_provider(state, session)

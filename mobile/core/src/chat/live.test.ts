@@ -48,3 +48,18 @@ it.each(cases)('folds and counts as the desktop does: $id', ({ rows, state, live
   expect(tasks.at(-1) && taskSaid(tasks.at(-1)!)).toEqual(background?.newest)
   if (background?.count !== undefined) expect(backgroundCount(tasks)).toBe(background.count)
 })
+
+it('tells nothing of what a bot does in its own chat', () => {
+  const call: ChatRow = {
+    _tag: 'call',
+    id: 'c1',
+    entry: 2,
+    kind: 'execute',
+    name: 'Bash',
+    status: 'running',
+    approval: { state: 'waiting' },
+  }
+  const state: ChatState = { status: 'working', bot: true }
+  const work = liveWork({ rows: [call], state, waiting: waiting([call]) })
+  expect([liveCount(work), work.current]).toEqual(['', undefined])
+})

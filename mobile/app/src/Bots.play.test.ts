@@ -3,6 +3,7 @@ import { assert, describe, it } from '@effect/vitest'
 import type { PhoneAsk } from 'attn-phone-core/asks/ask'
 import type { ChatView } from 'attn-phone-core/chat/chat'
 import type { ChatRow } from 'attn-phone-core/chat/rows'
+import { homeModelsApi } from 'attn-phone-core/link'
 import type { QueueSession } from 'attn-phone-core/queue'
 import { Effect } from 'effect'
 import { TestClock } from 'effect/testing'
@@ -368,6 +369,18 @@ describe('the chat of a bot', () => {
         assert.strictEqual(yield* count(w, light), 1)
         yield* w.press(role('button', 'Back'))
         assert.strictEqual(yield* w.screenHeader(), 'Queue')
+      }),
+    ),
+  )
+
+  it.effect('has no model button, also when its home can change models', () =>
+    atHome(homeModelsApi, (w) =>
+      Effect.gen(function* () {
+        yield* w.home(personal).sessions([bot('iris', 'Iris')])
+        yield* w.press(role('button', 'Open Iris'))
+        yield* w.showChat(chatOf([], { state: { status: 'idle', bot: true } }))
+        yield* w.expect(testId('chat')).toExist()
+        yield* w.expect(testId('chat-model')).toBeAbsent()
       }),
     ),
   )

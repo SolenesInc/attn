@@ -56,7 +56,7 @@ const staysInTranscript = (call: ChatCallRow): boolean =>
   call.approval?.state === 'waiting' || holdsRows(call) || madeRules(call) || heldBack(call)
 
 export const liveWork = (chat: Chat): LiveWork => {
-  if (!works(chat)) return nothing
+  if (!works(chat) || chat.state?.bot === true) return nothing
   const { rows, state } = chat
   const background = new Set(state?.background?.map(({ call }) => call))
   const firstCall = callsFrom(chat)

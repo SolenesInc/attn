@@ -1788,3 +1788,130 @@ fn three_dots_stand_below_a_bots_last_words_until_it_is_done_with_the_persons_me
         "no line counts the seconds of a bot's work"
     );
 }
+
+#[test]
+fn a_bots_chat_has_no_model_selector_and_its_ways_to_one_lead_to_the_bots_page() {
+    let mut ledger = bot("ledger", "Ledger", "s-ledger");
+    ledger.instructions = "Keep totals concise.".into();
+    let initial = |failure: Option<&str>| {
+        with_bots(
+            InitialStateMessage {
+                selected_profile_id: Some(ProfileID::new("work")),
+                profiles: Some(vec![Profile {
+                    id: ProfileID::new("work"),
+                    name: "Work".into(),
+                    current_desktop_id: "work/desktop_1".into(),
+                    ..Profile::default()
+                }]),
+                desktops: Some(vec![bot_desktop("s-ledger", "Ledger", &[], 1)]),
+                sessions: Some(vec![Session {
+                    failure: failure.map(attn_protocol::ChatFailureKind::from_wire),
+                    ..bot_session("s-ledger", "ledger", "Ledger", "idle")
+                }]),
+                bots: Some(vec![ledger.clone()]),
+                ..InitialStateMessage::new()
+            },
+            true,
+        )
+    };
+    let start = |failure: Option<&str>| {
+        let mut world =
+            World::start_sized(Daemon::scripted().state(initial(failure)), (1600.0, 900.0));
+        world.daemon.emit(HarnessCatalogMessage {
+            harnesses: attn_testkit::built_in_harnesses(),
+            ..HarnessCatalogMessage::new()
+        });
+        world.daemon.emit(the_bots_module());
+        world.daemon.on("desktop_dock_tile", |request| {
+            let tile = json!({
+                "type": "tile",
+                "tile_id": request["tile_id"],
+                "tile_kind": request["tile_kind"],
+                "tile_params": request["tile_params"],
+            });
+            arrangement(bot_desktop("s-ledger", "Ledger", &[tile], 2))
+        });
+        world.open_desktop();
+        shows(
+            &mut world,
+            1,
+            json!("idle"),
+            json!([
+                {"_tag": "user", "id": "u1", "entry": 1, "text": "Add the rent"},
+                {"_tag": "end", "id": "e1", "entry": 2, "outcome": "failed", "harness": "claude",
+                 "failure": {"kind": "rate_limited", "model": "claude-sonnet-4-6"}},
+            ]),
+        );
+        world
+    };
+    fn shows(world: &mut World, seq: i64, status: Value, rows: Value) {
+        let model = json!({"harness": "claude", "model": "claude-sonnet-4-6"});
+        let state = json!({"status": status, "bot": true, "model": model,
+                           "stopTarget": {"conversation": "c1", "entry": 1}});
+        world.daemon.deliver(
+            "wire-client/s-ledger",
+            seq,
+            true,
+            &json!([{"_tag": "timeline",
+                     "timeline": {"conversation": "c1", "rows": rows, "state": state}}]),
+        );
+        world.settle();
+    }
+    let chord = |key: &str| {
+        let chord = rune::Chord::parse(key).expect("a chord");
+        key_event(&chord)
+    };
+    type Way<'a> = (&'a str, &'a dyn Fn(&mut World));
+    let ways: [Way; 3] = [
+        ("the failure's step", &|world| {
+            world.gesture(|app| app.click(Target::role("button").name("Choose another model")));
+        }),
+        ("the model's key", &|world| {
+            world.gesture(|app| app.key(chord("mod+shift+m")));
+        }),
+        ("/model", &|world| {
+            world.gesture(|app| app.type_text("/model"));
+            world.gesture(|app| app.key(chord("enter")));
+        }),
+    ];
+    for (name, go) in ways {
+        let mut world = start(Some("rate_limited"));
+        assert!(
+            (world.screen())
+                .find(Target::key("settings.route.chat.s-ledger"))
+                .is_none(),
+            "the message box names no model"
+        );
+        assert_eq!(
+            world
+                .screen()
+                .focused()
+                .and_then(|node| node.key)
+                .as_deref(),
+            Some("tile.p-bot.chat.composer"),
+            "typing goes to the bot"
+        );
+        go(&mut world);
+        world.settle_until(name, |world| {
+            (world.screen())
+                .find(Target::role("button").name("Chat model: claude-sonnet-4-6"))
+                .is_some()
+        });
+        assert!(!picker_open(&world), "{name} opens no model picker");
+    }
+
+    let mut world = start(None);
+    shows(
+        &mut world,
+        2,
+        json!("working"),
+        json!([
+            {"_tag": "user", "id": "u1", "entry": 1, "text": "Add the rent"},
+            {"_tag": "call", "id": "c1", "entry": 2, "kind": "execute", "name": "Bash",
+             "subject": "ls", "status": "running", "approval": {"state": "waiting"}},
+        ]),
+    );
+    let screen = world.screen().to_string();
+    assert!(screen.contains("Needs your OK"), "{screen}");
+    assert!(!screen.contains("1 call"), "{screen}");
+}

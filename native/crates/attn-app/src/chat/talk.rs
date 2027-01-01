@@ -988,13 +988,10 @@ fn say(state: &mut State, session: &str, send: Send, tx: &mut Tx) {
         && let Some(pane) = pane_of(state, session)
     {
         clear_draft(state, session, tx);
-        let target = model_target(session);
         match command {
-            BareCommand::Model => {
-                crate::settings::open_route_picker(state, target, composer_key(&pane), tx);
-            }
-            BareCommand::Effort if can_open_effort_picker(state, &target) => {
-                crate::settings::open_route_picker_effort(state, target, composer_key(&pane), tx);
+            BareCommand::Model => choose_model(state, (&pane, session), tx),
+            BareCommand::Effort if can_open_effort_picker(state, &model_target(session)) => {
+                choose_effort(state, (&pane, session), tx);
             }
             BareCommand::Effort => {
                 refuse(
@@ -1754,6 +1751,32 @@ fn set_up(state: &mut State, session: &str, tx: &mut Tx) -> bool {
         _ => {}
     }
     open_picker(state, session, &harness, tx);
+    true
+}
+
+pub(super) fn choose_model(state: &mut State, (pane, session): (&str, &str), tx: &mut Tx) {
+    if !opened_where_a_bot_is_set_up(state, session, tx) {
+        let target = model_target(session);
+        crate::settings::open_route_picker(state, target, composer_key(pane), tx);
+    }
+}
+
+fn choose_effort(state: &mut State, (pane, session): (&str, &str), tx: &mut Tx) {
+    if !opened_where_a_bot_is_set_up(state, session, tx) {
+        let target = model_target(session);
+        crate::settings::open_route_picker_effort(state, target, composer_key(pane), tx);
+    }
+}
+
+fn opened_where_a_bot_is_set_up(state: &mut State, session: &str, tx: &mut Tx) -> bool {
+    let Some(bot) = super::bot_of(&state.facts, session).map(|bot| bot.id.clone()) else {
+        return false;
+    };
+    clear_refused(state, session);
+    if let Err(why) = crate::sidebar::bots::open_page(state, &bot, Some("profile"), tx) {
+        refuse(state, session, why, "");
+        state.tick(tx);
+    }
     true
 }
 
@@ -2763,21 +2786,11 @@ pub(super) fn run_scoped(
             true
         }
         crate::keymap::ScopedCommand::ChatModel if super::state_line::names_a_model(chat) => {
-            crate::settings::open_route_picker(
-                state,
-                model_target(session),
-                composer_key(pane),
-                tx,
-            );
+            choose_model(state, (pane, session), tx);
             true
         }
         crate::keymap::ScopedCommand::ChatEffort if super::state_line::names_a_model(chat) => {
-            crate::settings::open_route_picker_effort(
-                state,
-                model_target(session),
-                composer_key(pane),
-                tx,
-            );
+            choose_effort(state, (pane, session), tx);
             true
         }
         crate::keymap::ScopedCommand::ChatPermissionMode

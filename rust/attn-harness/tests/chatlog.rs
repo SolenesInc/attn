@@ -618,6 +618,24 @@ async fn a_page_of_a_bots_own_chat_reads_on_past_work_to_what_was_said() {
 }
 
 #[tokio::test]
+async fn a_bots_own_chat_offers_no_command_that_changes_its_model() {
+    let (_folder, log) = new_log();
+    let chat = run_of(&log, "commands", true, vec![], Some(Outcome::ANSWERED)).await;
+    let harnesses = Harnesses {
+        builtin_commands: Some(Arc::new(|_, _| {
+            builtin_chat_commands(true, EffortAvailability::Unknown)
+        })),
+        ..Harnesses::default()
+    };
+    let mut watching = source(chat, "c", harnesses);
+    let load = watching(CancelCtx::background()).await.unwrap();
+    let load: Value = serde_json::from_slice(&load.bytes).unwrap();
+    let commands = load[0]["timeline"]["state"]["commands"].as_array().unwrap();
+    let names: Vec<_> = commands.iter().map(|command| &command["name"]).collect();
+    assert_eq!(names, ["compact"]);
+}
+
+#[tokio::test]
 async fn timeline_projects_builtin_commands_deduplicates_and_stays_quiet_while_idle() {
     let (_folder, log) = new_log();
     let chat = log.chat("cmds");

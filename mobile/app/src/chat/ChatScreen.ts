@@ -634,6 +634,9 @@ const readsOlderWithin = 10
 // The distance the approved page calls the end.
 const nearEnd = 28
 
+const canPickModels = (home: Home, session: QueueSession): boolean =>
+  home.api >= homeModelsApi && session.bot === null
+
 const BotHeader = (
   h: H,
   palette: ChatPalette,
@@ -1358,9 +1361,10 @@ export const ChatScreen = Native.component({
     }
     const readsModels =
       home !== undefined &&
-      home.api >= homeModelsApi &&
+      session !== undefined &&
+      canPickModels(home, session) &&
       home.status === 'online' &&
-      session?.offline === false
+      !session.offline
     const showModels = (modelSheet: ModelSheet) => {
       if (!readsModels) return $.evolve({ modelSheet })
       const { modelReads, run } = readModels(model.modelReads, [modelSheet.agent], true)
@@ -2158,7 +2162,7 @@ export const ChatScreen = Native.component({
       words.pictures.length > 0 || activePendingPictures(draft).length > 0 || activeFiles.length > 0
     const hasDraftContent = words.text.trim() !== '' || pictured
     const returned = look?.edits ? 0 : draft.returned
-    const picksModels = home.api >= homeModelsApi
+    const picksModels = canPickModels(home, session)
     const on = chatOn(local.view, session)
     const agentName = session.agentName ?? session.agent
     const fits = fieldFits(local.permission, {

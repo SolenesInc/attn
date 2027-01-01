@@ -305,7 +305,7 @@ const withReactions = (items: ReadonlyArray<ChatItem>): ReadonlyArray<ChatItem> 
 export const chatItems = (shown: Shown, opened: ReadonlySet<string>): ReadonlyArray<ChatItem> => {
   const items: Array<ChatItem> = []
   let day: number | undefined
-  const liveCardIsClosed = !isBotsOwn(shown) && !opened.has(liveKey) && shown.waiting.calls.length === 0
+  const liveCardIsClosed = !opened.has(liveKey) && shown.waiting.calls.length === 0
   const inLiveCard = liveCardIsClosed ? liveWork(shown).folded : new Set<string>()
   for (const run of runsOf(shown.rows)) {
     const { items: drawn, start } = runItems(run, shown, opened, inLiveCard)

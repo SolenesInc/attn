@@ -1244,7 +1244,9 @@ fn on_agent(
                 let anchor = match menu_anchor(state, press.tile, args) {
                     Spot::Beside(part, _) => Some(part),
                     Spot::Over(_) => {
-                        crate::chat::chip_mounted(state, id.as_str()).then(|| target.chip_key())
+                        let chip_shows = crate::chat::shows_its_model(state, id.as_str())
+                            && crate::chat::composer_mounted(state, id.as_str());
+                        chip_shows.then(|| target.chip_key())
                     }
                 };
                 crate::settings::open_route_picker_at(state, target, anchor, None, tx);

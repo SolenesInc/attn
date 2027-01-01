@@ -278,6 +278,10 @@ impl LiveCalls {
     }
 }
 
+fn is_bots_own(chat: &Chat) -> bool {
+    (chat.state()).is_some_and(|state| state.get("bot").and_then(Value::as_bool) == Some(true))
+}
+
 /// Where the rows since a working chat's last message start.
 fn live_from(chat: &Chat) -> usize {
     if chat.looked().is_some() {
@@ -556,7 +560,7 @@ impl Tile {
         let chat = &*chat;
         let live = LiveCalls::of(
             chat,
-            self.works(chat),
+            self.works(chat) && !is_bots_own(chat),
             self.open.contains(&live_key(session)),
         );
         let held: HashMap<&str, &Item> = self
@@ -1018,7 +1022,7 @@ pub(crate) fn write_when_held(state: &mut State, tx: &mut Tx) -> bool {
     if chats.reading.is_some()
         || chats.pressing.as_deref() == Some(pane.as_str())
         || chats.tiles.get(&session).is_none_or(approval::waits)
-        || !chip_mounted(state, &session)
+        || !composer_mounted(state, &session)
     {
         return false;
     }
@@ -1324,11 +1328,17 @@ pub(crate) struct Chip {
     warning: Option<failure::Failure>,
 }
 
+pub(crate) fn shows_its_model(state: &State, session: &str) -> bool {
+    bot_of(&state.facts, session).is_none()
+}
+
 pub(crate) fn chips(state: &State) -> Vec<Chip> {
     (state.window.desk.chats.tiles.keys())
         .map(|session| Chip {
             session: session.clone(),
-            words: crate::settings::route::chip_words_of(state, &talk::model_target(session)),
+            words: shows_its_model(state, session)
+                .then(|| crate::settings::route::chip_words_of(state, &talk::model_target(session)))
+                .flatten(),
             failure: failure::standing(state, session),
             pick_failure: failure::pick(state, session),
             warning: failure::warning(state, session),
@@ -1336,7 +1346,7 @@ pub(crate) fn chips(state: &State) -> Vec<Chip> {
         .collect()
 }
 
-pub(crate) fn chip_mounted(state: &State, session: &str) -> bool {
+pub(crate) fn composer_mounted(state: &State, session: &str) -> bool {
     crate::visibility::SurfaceVisibility::layout(state)
         .visible_panes(&state.facts)
         .iter()

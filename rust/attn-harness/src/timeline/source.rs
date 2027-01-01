@@ -15,7 +15,7 @@ use super::{
     Options, Timeline, WINDOW_MAX, WINDOW_MIN, change, conversation, diff, nonzero, rows, start,
 };
 use crate::Error;
-use crate::chat_commands::is_builtin_command;
+use crate::chat_commands::{changes_the_model, is_builtin_command};
 use crate::chatlog::{
     self, Applied, BackgroundTask, Card, Chat, CompactTrigger, Data, Desired, End, Entry,
     EntryMeta, Failure, Input, Kind, NEWEST, Notice, NoticeEvent, Outcome, PageView, Read,
@@ -626,6 +626,9 @@ impl View {
         let merged = match &self.harnesses.builtin_commands {
             Some(builtin) => {
                 let mut merged = builtin(self.active_harness(), self.active_model());
+                if self.desired.bot {
+                    merged.retain(|command| !changes_the_model(&command.name));
+                }
                 merged.extend(
                     self.harness_commands
                         .iter()
