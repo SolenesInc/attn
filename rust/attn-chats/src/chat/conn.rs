@@ -4,8 +4,8 @@ use attn_adapters::chatdef::Protocol;
 use attn_foundation::crashpoint;
 use attn_foundation::launchmodel::LaunchModel;
 use attn_harness::chatlog::{
-    self, Add, Applied, Author, BackgroundTask, Batch, Change, CompactTrigger, Conflict, Data,
-    Desired, Ending, Head, Hold, Input, InputChange, InputState, MAX_BATCH_LINES, Mark, Next,
+    self, Add, Applied, Author, BackgroundTask, Batch, CallAct, Change, CompactTrigger, Conflict,
+    Data, Desired, Ending, Head, Hold, Input, InputChange, InputState, MAX_BATCH_LINES, Mark, Next,
     Outcome, Place, SessionRef, SettleModel, Still, TaskStep, Wait, is_storage_failure,
 };
 use attn_harness::harness::{self, CompactionResult, ModelCall, TurnUse};
@@ -18,7 +18,7 @@ use super::beside::Question;
 use super::deadlines::{Due, Waited};
 use super::spent::spent_beside;
 use super::transport::{LiveAgent, TransportEvent, TransportLine, TransportRead, Written};
-use super::{Chat, at_millis, millis_of};
+use super::{Acted, Chat, at_millis, millis_of};
 use crate::points;
 
 /// Identity and credential generation of the agent that a step runs for.
@@ -74,6 +74,17 @@ pub trait Mapper: Send + Sync {
         _at: &'a str,
         _again: bool,
     ) -> BoxFuture<'a, Result<SessionRef, Error>> {
+        Box::pin(async { Err(NotSupported.into()) })
+    }
+
+    /// Does that with one call that the agent said it can be done with, and answers once the agent has.
+    fn act_on_call<'a>(
+        &'a mut self,
+        _ctx: &'a CancelCtx,
+        _request: &'a str,
+        _call: &'a str,
+        _act: CallAct,
+    ) -> BoxFuture<'a, Result<Acted, Error>> {
         Box::pin(async { Err(NotSupported.into()) })
     }
 

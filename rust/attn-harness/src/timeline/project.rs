@@ -406,7 +406,15 @@ pub(super) fn call_row(entry: &Entry, call: &Call, run_over: bool) -> ChatCallRo
         true => nonzero(call.ended - call.started),
         false => None,
     };
+    let can = match *status == CallStatus::INTERRUPTED {
+        true => &[][..],
+        false => &call.can,
+    };
+    let can = can
+        .iter()
+        .map(|act| attn_protocol::ChatCallAct::from_wire(act.as_str()));
     ChatCallRow {
+        can: Some(can.collect()).filter(|can: &Vec<_>| !can.is_empty()),
         id: entry.id.clone(),
         entry: entry.seq,
         kind: attn_protocol::ChatToolKind::from_wire(call.tool.as_str()),

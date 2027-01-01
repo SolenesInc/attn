@@ -4,16 +4,18 @@ use std::sync::Arc;
 use attn_foundation::launchmodel::LaunchModel;
 use attn_harness::Error;
 use attn_harness::chatlog::{
-    Add, Change, Data, FailureKind, Input, Notice, NoticeEvent, SessionRef,
+    Add, CallAct, Change, Data, FailureKind, Input, Notice, NoticeEvent, SessionRef,
 };
-use attn_rt::{CancelCtx, gojson, golang, pausepoint};
+use attn_rt::{CancelCtx, gojson, golang, pausepoint, random};
 use futures_util::future::BoxFuture;
 
 use super::Attnx;
+use super::server::{self, ProgramAct};
 use super::state::{Config, Offered, Saved, is_in_server};
 use super::stream::{Stream, StreamContext, StreamStep};
+use super::transport::profile_of;
 use super::wire::{Command, Message, PROTOCOL_VERSION};
-use crate::chat::{self, Asked, Chat, Exit, Got, Spawn, Spawning, Step};
+use crate::chat::{self, Acted, Asked, Chat, Exit, Got, Spawn, Spawning, Step, call_id};
 use crate::{approval, points};
 
 /// How often in a row attn starts an attnx again that ends in the middle of a run and stores nothing. Receipt: attnx itself
@@ -148,6 +150,41 @@ impl chat::Mapper for Mapper {
             at: at.into(),
         };
         Box::pin(ready(Ok(cut)))
+    }
+
+    fn act_on_call<'a>(
+        &'a mut self,
+        ctx: &'a CancelCtx,
+        request: &'a str,
+        call: &'a str,
+        act: CallAct,
+    ) -> BoxFuture<'a, Result<Acted, Error>> {
+        Box::pin(async move {
+            let chat = &self.main.chat;
+            let head = chat.log().head().await?;
+            let of_session = call_id(&head.agent_session, "");
+            let (Some(servers), Some(call)) =
+                (self.attnx.servers(), call.strip_prefix(&of_session))
+            else {
+                return Ok(Acted::Nothing);
+            };
+            let request = match request {
+                "" => random::hex(8),
+                request => request.into(),
+            };
+            let asked = ProgramAct {
+                request: &format!("attn/{}/{act}/{request}", chat.id()),
+                call,
+                op: match act == CallAct::STOP {
+                    true => server::STOP,
+                    false => server::MOVE,
+                },
+            };
+            let conversation = Config::at(&head).stream.conversation;
+            let server = servers.server(&profile_of(chat).await?);
+            let acted = servers.act_on_program(ctx, &server, conversation, asked);
+            acted.await
+        })
     }
 
     fn offered(&self, _: &str) -> chat::Offered {

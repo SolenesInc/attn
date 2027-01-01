@@ -8,6 +8,7 @@ use futures_util::future::BoxFuture;
 use serde::{Deserialize, Serialize};
 
 use super::{Adapter, ID, SessionID};
+use crate::chatlog::CallAct;
 use crate::error::errors;
 use crate::names::names;
 use crate::{Error, RawJson};
@@ -75,6 +76,16 @@ pub trait ChatPart: Send + Sync {
         session: &'a str,
         request: &'a str,
         target: Option<&'a ChatStopTarget>,
+    ) -> BoxFuture<'a, Result<(), Error>>;
+
+    /// Does that with one call of the chat and with nothing else, or refuses it when the call's row does not offer it.
+    fn act_on_call<'a>(
+        &'a self,
+        ctx: &'a CancelCtx,
+        session: &'a str,
+        request: &'a str,
+        call: &'a str,
+        act: CallAct,
     ) -> BoxFuture<'a, Result<(), Error>>;
 
     fn continue_run<'a>(

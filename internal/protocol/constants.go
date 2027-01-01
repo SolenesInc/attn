@@ -123,6 +123,7 @@ const (
 	CmdChatTree                   = "chat_tree"
 	CmdChatFileDiff               = "chat_file_diff"
 	CmdChatStop                   = "chat_stop"
+	CmdChatBackground             = "chat_background"
 	CmdChatApprove                = "chat_approve"
 	CmdApprovalRules              = "approval_rules"
 	CmdApprovalRuleRevoke         = "approval_rule_revoke"

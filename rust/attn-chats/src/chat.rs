@@ -3,6 +3,7 @@
 
 mod adapter;
 mod beside;
+mod call_acts;
 mod calls;
 mod catchup;
 mod checkout;
@@ -38,6 +39,7 @@ mod words;
 
 pub use adapter::*;
 pub use beside::Question;
+pub use call_acts::Acted;
 pub use calls::*;
 pub use catchup::*;
 pub use compaction::*;

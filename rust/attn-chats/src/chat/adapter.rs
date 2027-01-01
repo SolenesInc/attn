@@ -1,6 +1,7 @@
 use std::future::ready;
 use std::sync::Arc;
 
+use attn_harness::chatlog::CallAct;
 use attn_harness::harness::{
     Accounts, Adapter, AdapterFacts, Approval, CallerResolver, Card, ChatPart, Choice, Command,
     Conversation, ConversationStore, Ending, FilesOf, Health, LaunchRequest, ModelGiven, Models,
@@ -196,6 +197,26 @@ impl ChatPart for Chats {
             chats
                 .interrupt(&ctx, &session, &request, target.as_ref())
                 .await
+        })
+    }
+
+    fn act_on_call<'a>(
+        &'a self,
+        ctx: &'a CancelCtx,
+        session: &'a str,
+        request: &'a str,
+        call: &'a str,
+        act: CallAct,
+    ) -> BoxFuture<'a, Result<(), Error>> {
+        let (ctx, session, request, call) = (
+            ctx.clone(),
+            session.to_string(),
+            request.to_string(),
+            call.to_string(),
+        );
+        self.0.chats().to_the_end(|chats| async move {
+            let chat = chats.held_chat(&session).await?;
+            chat.act_on_call(&ctx, &request, &call, act).await
         })
     }
 

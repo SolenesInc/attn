@@ -1604,6 +1604,30 @@
     ],
     "type": "object"
   },
+  "HomeGatewayChatBackground": {
+    "properties": {
+      "call": {
+        "type": "string"
+      },
+      "cmd": {
+        "const": "chat_background",
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "session_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "session_id",
+      "call"
+    ],
+    "type": "object"
+  },
   "HomeGatewayChatBringBack": {
     "properties": {
       "cmd": {
@@ -1625,6 +1649,30 @@
       "request_id",
       "session_id",
       "go_back"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayChatCallStop": {
+    "properties": {
+      "call": {
+        "type": "string"
+      },
+      "cmd": {
+        "const": "chat_call_stop",
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "session_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "session_id",
+      "call"
     ],
     "type": "object"
   },

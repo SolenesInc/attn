@@ -392,6 +392,26 @@
    {}
   ]
  },
+ "chat_background": {
+  "Call": [
+   {
+    "call": "",
+    "cmd": "",
+    "request_id": "",
+    "session_id": ""
+   },
+   {
+    "call": "a <b> & é ",
+    "cmd": "a <b> & é ",
+    "request_id": "a <b> & é ",
+    "session_id": "a <b> & é "
+   }
+  ],
+  "Answer": [
+   {},
+   {}
+  ]
+ },
  "chat_continue": {
   "Call": [
    {
@@ -1222,6 +1242,7 @@
     "session_id": ""
    },
    {
+    "call": "a <b> & é ",
     "cmd": "a <b> & é ",
     "request_id": "a <b> & é ",
     "session_id": "a <b> & é ",

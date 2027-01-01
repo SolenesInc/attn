@@ -211,7 +211,7 @@ async fn fence(
     })
 }
 
-async fn profile_of(chat: &Chat) -> Result<String, Error> {
+pub(super) async fn profile_of(chat: &Chat) -> Result<String, Error> {
     let session = chat.host().sessions().get(chat.id()).await;
     let session = session.ok_or_else(|| format!("chat {} has no session", chat.id()))?;
     Ok(session.profile_id.to_string())

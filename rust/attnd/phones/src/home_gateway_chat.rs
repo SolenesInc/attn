@@ -6,10 +6,10 @@ use attn_documents::livedoc::Time;
 use attn_foundation::command::HandlerError;
 use attn_links::homegateway::*;
 use attn_protocol::{
-    ApprovalRule, ChatApproveMessage, ChatContinueMessage, ChatDismissFailureMessage, ChatFailure,
-    ChatFileDiffMessage, ChatModelMessage, ChatNoteMessage, ChatNoteResult, ChatPointFilesMessage,
-    ChatRowsMessage, ChatStopMessage, ChatStopTarget, ChatTreeMessage, ChatWatchMessage, Command,
-    SessionID,
+    ApprovalRule, ChatApproveMessage, ChatBackgroundMessage, ChatContinueMessage,
+    ChatDismissFailureMessage, ChatFailure, ChatFileDiffMessage, ChatModelMessage, ChatNoteMessage,
+    ChatNoteResult, ChatPointFilesMessage, ChatRowsMessage, ChatStopMessage, ChatStopTarget,
+    ChatTreeMessage, ChatWatchMessage, Command, SessionID,
 };
 use attn_rt::files;
 use attn_rt::golang::parse_rfc3339;
@@ -162,6 +162,46 @@ pub fn register(f: &mut Features) {
                 ..ChatStopMessage::new()
             };
             d.home_gateway_answer_chat(conn, session_id, request_id, stop)
+                .await
+        },
+    );
+    f.gateway(
+        "chat_call_stop",
+        chat_result_unread,
+        |d, conn, asked| async move {
+            let HomeGatewayChatCallStop {
+                request_id,
+                session_id,
+                call,
+                ..
+            } = asked;
+            let stop = ChatStopMessage {
+                request_id: request_id.clone(),
+                session_id: SessionID::new(&session_id),
+                call: Some(call),
+                ..ChatStopMessage::new()
+            };
+            d.home_gateway_answer_chat(conn, session_id, request_id, stop)
+                .await
+        },
+    );
+    f.gateway(
+        "chat_background",
+        chat_result_unread,
+        |d, conn, asked| async move {
+            let HomeGatewayChatBackground {
+                request_id,
+                session_id,
+                call,
+                ..
+            } = asked;
+            let background = ChatBackgroundMessage {
+                request_id: request_id.clone(),
+                session_id: SessionID::new(&session_id),
+                call,
+                ..ChatBackgroundMessage::new()
+            };
+            d.home_gateway_answer_chat(conn, session_id, request_id, background)
                 .await
         },
     );

@@ -14326,7 +14326,12 @@ model ChatCallRow {
   // Set when its agent asked before running it: waiting while the chat
   // holds the request, then how it was answered.
   approval?: ChatCallApproval;
+  // What the user can do with this one call now: chat_stop with its id stops it,
+  // chat_background lets the agent go on while it runs. Absent when nothing.
+  can?: ChatCallAct[];
 }
+
+enum ChatCallAct { stop, background }
 
 // waiting: the agent waits for the user's answer, which chat_approve gives.
 // allowed: the user answered with choice, or rule allowed it with no answer.
@@ -14779,13 +14784,27 @@ model ChatNoteResult { note: string; }
 // Stops the run of a chat. What it said stays. The chat's interrupted row names
 // the stop by request_id, with the inputs it took back. With a target, the stop
 // is refused and changes nothing unless that is what runs when it arrives;
-// without one, it stops whatever runs.
+// without one, it stops whatever runs. With a call, it stops that call alone,
+// also in the background, and the run goes on: it is refused and changes nothing
+// unless the call's row says stop in can.
 @extension("x-on", #{ session: "session_id" })
 model ChatStopMessage {
   cmd: "chat_stop";
   request_id: string;
   session_id: SessionID;
   target?: ChatStopTarget;
+  call?: string;                       // the ChatCallRow's id, without target
+}
+
+// Moves one call to the background, so that the chat's agent goes on while it
+// runs. Refused, and changes nothing, unless the call's row says background in
+// can. Answered as chat_stop is.
+@extension("x-on", #{ session: "session_id" })
+model ChatBackgroundMessage {
+  cmd: "chat_background";
+  request_id: string;
+  session_id: SessionID;
+  call: string;                        // the ChatCallRow's id
 }
 
 // Answers the request a chat's agent sent before it runs the call: now lets

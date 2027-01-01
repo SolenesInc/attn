@@ -7,6 +7,7 @@ mod arranged_desktops;
 mod attnx_agents;
 mod attnx_chat;
 mod attnx_keys;
+mod attnx_programs;
 mod attnx_server;
 mod automations_after_stop;
 mod board_on_phone;

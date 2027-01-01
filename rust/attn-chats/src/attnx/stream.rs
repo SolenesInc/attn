@@ -418,6 +418,7 @@ impl StreamStep<'_> {
         let interrupted = self.state.background.clone();
         for task in &interrupted {
             self.command_ended(&task.id, CallStatus::INTERRUPTED).await;
+            self.offer(&task.id, Vec::new()).await;
         }
         self.state.background.clear();
         if self.st.ending() {

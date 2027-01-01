@@ -36,6 +36,7 @@ export interface ChatCallRow {
     readonly _tag:      ChatCallRowTag;
     readonly approval?: Approval;
     readonly calls?:    { [key: string]: number };
+    readonly can?:      ChatCallAct[];
     readonly command?:  Command;
     readonly diff?:     Diff;
     readonly entry:     number;
@@ -83,6 +84,8 @@ export interface Rule {
 export type Scope = "session" | "always";
 
 export type State = "waiting" | "allowed" | "refused" | "cancelled";
+
+export type ChatCallAct = "stop" | "background";
 
 export interface Command {
     readonly text:       string;

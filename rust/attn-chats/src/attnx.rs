@@ -89,6 +89,10 @@ impl Attnx {
         self.tell_servers().await;
     }
 
+    fn servers(&self) -> Option<Arc<ProfileServers>> {
+        self.servers.get().and_then(Weak::upgrade)
+    }
+
     fn tell_servers_soon(self: &Arc<Self>) {
         let attnx = self.clone();
         self.host.life().go("attnxServerTools", async move {
@@ -99,7 +103,7 @@ impl Attnx {
     /// Hands the servers of the profiles the keys, models and tools as they are now.
     fn tell_servers(&self) -> BoxFuture<'_, ()> {
         Box::pin(async {
-            if let Some(servers) = self.servers.get().and_then(Weak::upgrade) {
+            if let Some(servers) = self.servers() {
                 servers.config_changed(self.host.life().ctx()).await;
             }
         })

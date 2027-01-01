@@ -21,8 +21,8 @@ use attn_rt::golang::filepath::{join, mkdir_all};
 use attn_rt::{CancelCtx, CtxError, files, gojson, pausepoint, random};
 use futures_util::future::BoxFuture;
 use parking_lot::Mutex;
-use serde_json::{Map, Value};
-use tokio::sync::watch;
+use serde_json::{Map, Value, json};
+use tokio::sync::{oneshot, watch};
 
 use super::Attnx;
 use super::accounts::ReadAccount;
@@ -37,7 +37,7 @@ use super::wire_v2::{
     Auth, EXIT_CORRUPT, EXIT_NEWER_SCHEMA, EXIT_USAGE, Mcp, PROTOCOL_V2, RELOAD_CATALOG,
     ServerCommand, ServerConfig, ServerMessage, Subject,
 };
-use crate::chat::{self, Tools, doing, exists, plugin_servers, remove_folder};
+use crate::chat::{self, Acted, Tools, doing, exists, plugin_servers, remove_folder};
 use crate::points;
 
 const NAME: &str = "attnx server";
@@ -52,6 +52,7 @@ const DATABASE_NAME: &str = "name";
 const IDLE_TIMER: &str = "attnx-server-idle";
 const HELLO_TIMER: &str = "attnx-server-hello";
 const STOP_TIMER: &str = "attnx-server-stop";
+const ACT_TIMER: &str = "attnx-server-act";
 const SETTLE_TIMER: &str = "attnx-server-settle";
 
 /// Receipt s-bp96d3: 77% of 4,915 follow-up prompts came within 15 minutes.
@@ -70,6 +71,12 @@ const SETTLE_AGAIN_WITHIN: Duration = Duration::from_mins(15);
 const MAX_CRASHES: u32 = 10;
 /// The server ended as often again before it had stopped such a chat, so attn starts it only when it is asked to.
 const MAX_CRASHES_TO_STOP: u32 = 2 * MAX_CRASHES;
+
+pub(super) const STOP: &str = "stop";
+pub(super) const MOVE: &str = "move";
+
+const NOT_CONNECTED: &str = "attn is not connected to Attnx at the moment. Try again.";
+const NO_ANSWER: &str = "Attnx did not answer. Try again.";
 
 const LAUNCH: &str = r#"
 errors=$1
@@ -119,6 +126,8 @@ struct Seen {
     agents: HashMap<String, Arc<ServerAgent>>,
     /// The conversations to stop, each by its request, until the server says that it has.
     owed_stops: HashMap<i64, OwedStop>,
+    /// Who waits for what the server did with a program, each by its request.
+    acts: HashMap<String, oneshot::Sender<Result<(), String>>>,
     crashes: HashMap<i64, Crashes>,
     starts: u64,
     /// attn has started the server and not configured it yet.
@@ -184,6 +193,13 @@ enum Handshake {
     Waiting,
     Ready,
     Refused(String),
+}
+
+/// What to do with the program that a call started.
+pub(super) struct ProgramAct<'a> {
+    pub(super) request: &'a str,
+    pub(super) call: &'a str,
+    pub(super) op: &'static str,
 }
 
 struct Quiet {
@@ -847,6 +863,14 @@ impl ProfileServers {
                         return state.changed();
                     }
                 }
+                let waiting = state.seen.lock().acts.remove(&message.request);
+                if let Some(waiting) = waiting {
+                    let _ = waiting.send(match message.accepted {
+                        true => Ok(()),
+                        false => Err(message.reason),
+                    });
+                    return;
+                }
                 for agent in state.agents() {
                     agent.answered(link, &message.request, message.accepted, &message.reason);
                 }
@@ -1078,6 +1102,55 @@ impl ProfileServers {
             NotStopped::Refused(why) => why.into(),
             NotStopped::Unanswered(err) => doing("stop the run on the attnx server", err),
         })
+    }
+
+    /// Stops one program, or lets its conversation go on while it runs. The same request again does nothing more.
+    pub(super) async fn act_on_program(
+        &self,
+        ctx: &CancelCtx,
+        server: &Running,
+        conversation: i64,
+        asked: ProgramAct<'_>,
+    ) -> Result<Acted, Error> {
+        let state = &server.state;
+        let Some(link) = state.link() else {
+            return Err(NOT_CONNECTED.into());
+        };
+        let runs = || state.registry(|registry| registry.program_of(conversation, asked.call));
+        let program = runs();
+        let Some(program) = program.ok_or(NOT_CONNECTED)? else {
+            return Ok(Acted::Nothing);
+        };
+        let operation = match asked.op {
+            STOP => json!({"op": STOP, "expectedRun": program}),
+            op => json!({"op": op}),
+        };
+        let work = ServerCommand::Work {
+            subject: Subject::Program(program),
+            request: asked.request,
+            operation: operation.as_object().expect("it is an object"),
+        };
+        let (done, answer) = oneshot::channel();
+        state.seen.lock().acts.insert(asked.request.into(), done);
+        link.send(work.encode());
+        let clock = self.host().clock();
+        let (within, _limit) = clock.with_timeout(ctx, ACT_TIMER, CALL_LIMIT);
+        let answered = tokio::select! {
+            answer = answer => answer.ok(),
+            _ = within.done() => None,
+        };
+        state.seen.lock().acts.remove(asked.request);
+        match answered {
+            Some(Ok(())) => Ok(Acted::Done),
+            Some(Err(why)) => {
+                self.logf(&format!("it did not {} a program: {why}", asked.op));
+                Ok(match runs().flatten() {
+                    Some(_) if asked.op == MOVE => Acted::InBackground,
+                    _ => Acted::Nothing,
+                })
+            }
+            None => Err(NO_ANSWER.into()),
+        }
     }
 
     pub(super) async fn are_on(&self) -> bool {

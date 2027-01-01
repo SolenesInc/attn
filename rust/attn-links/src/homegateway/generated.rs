@@ -9,7 +9,7 @@ use attn_rt::gojson;
 use serde::Serialize;
 use serde_json::Value;
 
-pub const API_VERSION: i64 = 68;
+pub const API_VERSION: i64 = 69;
 pub const OLDEST_API_VERSION: i64 = 10;
 
 pub type HomeGatewayActionOutcome = String;
@@ -800,11 +800,27 @@ gojson::from_json! {
         pub request_id: String,
     }
 
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayChatBackground {
+        pub call: String,
+        pub cmd: String,
+        pub request_id: String,
+        pub session_id: String,
+    }
+
     #[deprecated(note = "old phones only, until api 45; use place; do not replicate")]
     #[derive(Clone, PartialEq, Serialize)]
     pub struct HomeGatewayChatBringBack {
         pub cmd: String,
         pub go_back: i64,
+        pub request_id: String,
+        pub session_id: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayChatCallStop {
+        pub call: String,
+        pub cmd: String,
         pub request_id: String,
         pub session_id: String,
     }
@@ -2568,7 +2584,9 @@ gojson::to_json!(HomeGatewayCardWatch);
 gojson::to_json!(HomeGatewayChatAgent);
 gojson::to_json!(HomeGatewayChatApprove);
 gojson::to_json!(HomeGatewayChatApproveResult);
+gojson::to_json!(HomeGatewayChatBackground);
 gojson::to_json!(HomeGatewayChatBringBack);
+gojson::to_json!(HomeGatewayChatCallStop);
 gojson::to_json!(HomeGatewayChatContinue);
 gojson::to_json!(HomeGatewayChatDismissFailure);
 gojson::to_json!(HomeGatewayChatDraft);
@@ -3091,6 +3109,17 @@ impl HomeGatewayChatApproveResult {
     }
 }
 
+impl HomeGatewayChatBackground {
+    pub const CMD: &'static str = "chat_background";
+
+    pub fn new() -> HomeGatewayChatBackground {
+        HomeGatewayChatBackground {
+            cmd: HomeGatewayChatBackground::CMD.into(),
+            ..HomeGatewayChatBackground::default()
+        }
+    }
+}
+
 impl HomeGatewayChatBringBack {
     pub const CMD: &'static str = "chat_bring_back";
 
@@ -3098,6 +3127,17 @@ impl HomeGatewayChatBringBack {
         HomeGatewayChatBringBack {
             cmd: HomeGatewayChatBringBack::CMD.into(),
             ..HomeGatewayChatBringBack::default()
+        }
+    }
+}
+
+impl HomeGatewayChatCallStop {
+    pub const CMD: &'static str = "chat_call_stop";
+
+    pub fn new() -> HomeGatewayChatCallStop {
+        HomeGatewayChatCallStop {
+            cmd: HomeGatewayChatCallStop::CMD.into(),
+            ..HomeGatewayChatCallStop::default()
         }
     }
 }

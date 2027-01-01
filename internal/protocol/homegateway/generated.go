@@ -949,12 +949,40 @@ type HomeGatewayChatApproveResult struct {
 	RequestID string `json:"request_id"`
 }
 
+type HomeGatewayChatBackground struct {
+	// Call corresponds to the JSON schema field "call".
+	Call string `json:"call"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID string `json:"session_id"`
+}
+
 type HomeGatewayChatBringBack struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
 
 	// GoBack corresponds to the JSON schema field "go_back".
 	GoBack int `json:"go_back"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID string `json:"session_id"`
+}
+
+type HomeGatewayChatCallStop struct {
+	// Call corresponds to the JSON schema field "call".
+	Call string `json:"call"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`

@@ -94,10 +94,12 @@ using TypeSpec.JsonSchema;
 // Since api 67, sessions says whether the profile's queue is folded, and the
 // phone folds it with queue_fold_set.
 // Since api 68, the phone draws modules that need module API 5.
+// Since api 69, a chat's call row says what the person can do with the call, and
+// the phone stops one call or moves it to the background.
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 68;
+const HOME_GATEWAY_API_VERSION = 69;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -642,6 +644,24 @@ model HomeGatewayChatStop {
   request_id: string;
   session_id: string;
   target: HomeGatewayChatStopTarget;
+}
+
+// Since api 69: stops one call of a chat, whose row says stop in can. The run
+// goes on. Answers with chat_result.
+model HomeGatewayChatCallStop {
+  cmd: "chat_call_stop";
+  request_id: string;
+  session_id: string;
+  call: string;
+}
+
+// Since api 69: lets the chat's agent go on while the call runs, whose row says
+// background in can. Answers with chat_result.
+model HomeGatewayChatBackground {
+  cmd: "chat_background";
+  request_id: string;
+  session_id: string;
+  call: string;
 }
 
 model HomeGatewayChatStopTarget {

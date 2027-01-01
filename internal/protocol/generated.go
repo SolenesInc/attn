@@ -3890,6 +3890,20 @@ const ChatBackgroundKindAgent ChatBackgroundKind = "agent"
 const ChatBackgroundKindCommand ChatBackgroundKind = "command"
 const ChatBackgroundKindOther ChatBackgroundKind = "other"
 
+type ChatBackgroundMessage struct {
+	// Call corresponds to the JSON schema field "call".
+	Call string `json:"call"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID SessionID `json:"session_id"`
+}
+
 type ChatBackgroundTask struct {
 	// Call corresponds to the JSON schema field "call".
 	Call *string `json:"call,omitempty,omitzero"`
@@ -3906,6 +3920,11 @@ type ChatBackgroundTask struct {
 	// Since corresponds to the JSON schema field "since".
 	Since *int `json:"since,omitempty,omitzero"`
 }
+
+type ChatCallAct string
+
+const ChatCallActBackground ChatCallAct = "background"
+const ChatCallActStop ChatCallAct = "stop"
 
 type ChatCallApproval struct {
 	// Choice corresponds to the JSON schema field "choice".
@@ -3985,6 +4004,9 @@ type ChatCallRow struct {
 
 	// Calls corresponds to the JSON schema field "calls".
 	Calls RecordInt32 `json:"calls,omitempty,omitzero"`
+
+	// Can corresponds to the JSON schema field "can".
+	Can []ChatCallAct `json:"can,omitempty,omitzero"`
 
 	// Command corresponds to the JSON schema field "command".
 	Command *ChatCallCommand `json:"command,omitempty,omitzero"`
@@ -5244,6 +5266,9 @@ const ChatStatusIdle ChatStatus = "idle"
 const ChatStatusWorking ChatStatus = "working"
 
 type ChatStopMessage struct {
+	// Call corresponds to the JSON schema field "call".
+	Call *string `json:"call,omitempty,omitzero"`
+
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
 

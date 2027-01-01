@@ -18,6 +18,7 @@ pub(super) const NO_ENTRY: EntryId = EntryId(0);
 pub enum RequestCommand {
     Send,
     Stop,
+    Background,
     Compact,
     Approve,
     DismissFailure,
@@ -31,6 +32,7 @@ impl RequestCommand {
         match self {
             RequestCommand::Send => "send",
             RequestCommand::Stop => "stop",
+            RequestCommand::Background => "background",
             RequestCommand::Compact => "compact",
             RequestCommand::Approve => "approve",
             RequestCommand::DismissFailure => "dismiss_failure",

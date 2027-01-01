@@ -158,6 +158,13 @@ pub(super) struct HoldRef {
     pub(super) task: i64,
 }
 
+/// The call that started a program.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub(super) struct Origin {
+    pub(super) generation: i64,
+    pub(super) call: String,
+}
+
 /// A conversation or a program as the server's registry has it.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -170,6 +177,8 @@ pub(super) struct Work {
     pub(super) session: Option<String>,
     /// The conversation that started this one, or that a program belongs to.
     pub(super) owner: i64,
+    #[serde(default)]
+    pub(super) origin: Option<Origin>,
     #[serde(default)]
     pub(super) title: String,
     #[serde(default)]

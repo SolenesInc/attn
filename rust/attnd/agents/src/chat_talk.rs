@@ -9,7 +9,7 @@ use attn_harness::chat_commands::{
     BuiltinChatCommand, normalize_effort, parse_builtin_chat_command,
 };
 use attn_harness::chatlog::{
-    self, AdmitRequest, RequestCommand, StoredRequest, is_storage_failure,
+    self, AdmitRequest, CallAct, RequestCommand, StoredRequest, is_storage_failure,
 };
 use attn_harness::harness::{Approval, ApprovalChoice, Choice, Kind, ModelGiven};
 use attn_harness::timeline::current_model;
@@ -18,11 +18,11 @@ use attn_machine::courier::{Inflater, Message as CourierMessage, Screen};
 use attn_modules::modules::RESERVED_NAME;
 use attn_protocol::go_values::REFUSAL_INVALID_INPUT;
 use attn_protocol::{
-    AgentCatalogMessage, AgentCatalogResult, ChatApproveMessage, ChatContinueMessage,
-    ChatDismissFailureMessage, ChatFileDiffMessage, ChatModelMessage, ChatModelSelection,
-    ChatNoteMessage, ChatNoteResult, ChatPermissionModeMessage, ChatPointFilesMessage,
-    ChatSendMessage, ChatStopMessage, ChatTreeMessage, ChatWatchMessage, Command, HarnessModel,
-    ProfileID, SessionID, SpawnSessionMessage,
+    AgentCatalogMessage, AgentCatalogResult, ChatApproveMessage, ChatBackgroundMessage,
+    ChatContinueMessage, ChatDismissFailureMessage, ChatFileDiffMessage, ChatModelMessage,
+    ChatModelSelection, ChatNoteMessage, ChatNoteResult, ChatPermissionModeMessage,
+    ChatPointFilesMessage, ChatSendMessage, ChatStopMessage, ChatTreeMessage, ChatWatchMessage,
+    Command, HarnessModel, ProfileID, SessionID, SpawnSessionMessage,
 };
 use attn_rt::CancelCtx;
 use attn_rt::golang::quote;
@@ -77,6 +77,7 @@ macro_rules! to_chat {
 
 to_chat! {
     ChatApproveMessage;
+    ChatBackgroundMessage;
     ChatContinueMessage;
     ChatDismissFailureMessage;
     ChatFileDiffMessage, page;
@@ -130,6 +131,7 @@ pub fn register(f: &mut Features) {
     app(f, Daemon::receive_chat_tree);
     app(f, Daemon::receive_chat_file_diff);
     app(f, Daemon::receive_to_chat::<ChatStopMessage>);
+    app(f, Daemon::receive_to_chat::<ChatBackgroundMessage>);
     app(f, Daemon::receive_to_chat::<ChatContinueMessage>);
     app(f, Daemon::receive_to_chat::<ChatDismissFailureMessage>);
     app_that_goes(
@@ -141,6 +143,7 @@ pub fn register(f: &mut Features) {
     );
     app(f, Daemon::receive_to_chat::<ChatPermissionModeMessage>);
     f.commands.machine(false, Daemon::stop_chat);
+    f.commands.machine(false, Daemon::background_chat_call);
     f.commands.machine(false, Daemon::approve_chat_call);
     f.commands.machine(false, Daemon::continue_chat);
     f.commands.machine(false, Daemon::dismiss_chat_failure);
@@ -407,6 +410,12 @@ impl Daemon {
         m: ChatStopMessage,
     ) -> Result<Nothing, PartError> {
         let chat = self.chat_of(m.session_id.as_str()).await?;
+        if let Some(call) = &m.call {
+            let (session, request) = (m.session_id.as_str(), &m.request_id);
+            let stopped = chat.act_on_call(&ctx, session, request, call, CallAct::STOP);
+            stopped.await?;
+            return Ok(Nothing {});
+        }
         chat.interrupt(
             &ctx,
             m.session_id.as_str(),
@@ -414,6 +423,18 @@ impl Daemon {
             m.target.as_ref(),
         )
         .await?;
+        Ok(Nothing {})
+    }
+
+    async fn background_chat_call(
+        self: Arc<Self>,
+        ctx: CancelCtx,
+        m: ChatBackgroundMessage,
+    ) -> Result<Nothing, PartError> {
+        let chat = self.chat_of(m.session_id.as_str()).await?;
+        let (session, request) = (m.session_id.as_str(), &m.request_id);
+        let moved = chat.act_on_call(&ctx, session, request, &m.call, CallAct::BACKGROUND);
+        moved.await?;
         Ok(Nothing {})
     }
 

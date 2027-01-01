@@ -225,6 +225,12 @@ stored_names! {
         INTERRUPTED = "interrupted",
     }
 
+    /// What the person can do with one call while it runs.
+    pub struct CallAct {
+        STOP = "stop",
+        BACKGROUND = "background",
+    }
+
     pub struct ApprovalState {
         WAITING = "waiting",
         ALLOWED = "allowed",
@@ -314,6 +320,8 @@ pub struct Call {
     /// The id of the call entry whose subagent or program made this call.
     #[serde(skip_serializing_if = "is_default")]
     pub parent: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub can: Vec<CallAct>,
 }
 
 impl Call {

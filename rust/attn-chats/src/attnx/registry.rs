@@ -144,6 +144,20 @@ impl Registry {
             .collect()
     }
 
+    /// The program of the conversation that the call started, while it runs.
+    pub(super) fn program_of(&self, conversation: i64, call: &str) -> Option<i64> {
+        let owned = self.work.values().filter(|work| work.owner == conversation);
+        owned
+            .filter(|work| {
+                let origin = work.origin.as_ref();
+                origin.is_some_and(|of| format!("{}/{}", of.generation, of.call) == call)
+            })
+            .find_map(|work| match work.subject {
+                Subject::Program(program) => Some(program),
+                Subject::Conversation(_) => None,
+            })
+    }
+
     /// Who waits for the decision on that call, of the conversation and its programs, and with which task.
     pub(super) fn holder(&self, conversation: i64, call: &str) -> Option<(Subject, i64)> {
         let own = Subject::Conversation(conversation);

@@ -2,9 +2,9 @@ use attn_adapters::chatdef::ServerTool;
 use attn_claude_sdk::approvaljudge;
 use attn_harness::RawJson;
 use attn_harness::chatlog::{
-    self, Add, Approval, ApprovalState, Attn, BackgroundKind, BackgroundTask, Call, CallInput,
-    CallStatus, Change, Data, Diff, End, Failure, FailureKind, Notice, NoticeEvent, Outcome,
-    ToolKind,
+    self, Add, Approval, ApprovalState, Attn, BackgroundKind, BackgroundTask, Call, CallAct,
+    CallInput, CallStatus, Change, Data, Diff, End, Failure, FailureKind, Notice, NoticeEvent,
+    Outcome, ToolKind,
 };
 use attn_protocol::{ChatFrom, ChatFromKind};
 use attn_rt::gojson::{self, from_json};
@@ -31,6 +31,7 @@ pub(super) const STOP_TOOL: &str = "stop";
 pub(super) const EVERY_TOOL: &str = "*";
 pub(super) const FILE_TOOLS: [&str; 3] = [READ, WRITE, EDIT];
 
+const RUNNING: &str = "running";
 const DONE: &str = "done";
 const ABORTED: &str = "aborted";
 const INTERRUPTED: &str = "interrupted";
@@ -317,6 +318,13 @@ impl StreamStep<'_> {
         } else {
             call.output = bound(&item.text, true);
         }
+        let runs_alone = self.is_in_server() && item.tool == CODEMODE && item.by.is_empty();
+        call.can = match &item.status[..] {
+            _ if !runs_alone => Vec::new(),
+            _ if self.state.background.iter().any(|task| task.id == entry) => vec![CallAct::STOP],
+            RUNNING => vec![CallAct::STOP, CallAct::BACKGROUND],
+            _ => Vec::new(),
+        };
         self.put(&entry, call.clone(), is_known);
         if item.status == "asking" {
             self.ask(id, &entry, &call).await;
@@ -370,6 +378,9 @@ impl StreamStep<'_> {
         for id in calls {
             let entry = call_id(self.ctx.session, id);
             let call = self.known(&entry).await.unwrap_or_default();
+            if self.is_in_server() && call.name == CODEMODE {
+                self.offer(&entry, vec![CallAct::STOP]).await;
+            }
             running.push(BackgroundTask {
                 id: entry,
                 kind: BackgroundKind::COMMAND,
@@ -377,7 +388,20 @@ impl StreamStep<'_> {
                 started: call.started,
             });
         }
-        self.state.background = running;
+        let before = std::mem::replace(&mut self.state.background, running);
+        for task in before {
+            if !self.state.background.iter().any(|now| now.id == task.id) {
+                self.offer(&task.id, Vec::new()).await;
+            }
+        }
+    }
+
+    /// Has the call's row say what the person can do with the call now.
+    pub(super) async fn offer(&mut self, entry: &str, can: Vec<CallAct>) {
+        let call = self.known(entry).await;
+        if let Some(call) = call.filter(|call| call.can != can) {
+            self.put(entry, Call { can, ..call }, true);
+        }
     }
 
     /// Notes once how a command ended that ran in the background.

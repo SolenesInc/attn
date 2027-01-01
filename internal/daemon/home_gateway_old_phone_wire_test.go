@@ -152,6 +152,8 @@ var oldPhoneSteps = []oldPhoneStep{
 	{66, `{"cmd":"session_reopen","session_id":"$session","request_id":"reopen"}`, []string{"session_reopen_result"}},
 	{66, `{"cmd":"session_close","session_id":"no-such-session","request_id":"close"}`, []string{"session_close_result"}},
 	{67, `{"cmd":"queue_fold_set","fold":false,"request_id":"fold"}`, []string{"queue_fold_set_result"}},
+	{69, `{"cmd":"chat_call_stop","session_id":"$session","call":"no-such-call","request_id":"call-stop"}`, []string{"chat_result"}},
+	{69, `{"cmd":"chat_background","session_id":"$session","call":"no-such-call","request_id":"background"}`, []string{"chat_result"}},
 	{13, `{"cmd":"plant_seed_from_the_future","request_id":"future"}`, []string{"unserved"}},
 }
 
