@@ -20,7 +20,6 @@ pub const CLAUDE_MOD_POLL_HOLD: &str = "claude-mod-poll-hold";
 pub struct Clock {
     state: Arc<Watched<State>>,
     firing: Arc<Mutex<()>>,
-    _door: Arc<Door>,
 }
 
 #[derive(Default)]
@@ -67,15 +66,15 @@ enum Answer {
 }
 
 impl Clock {
-    pub fn listen(socket: &Path) -> Clock {
+    pub fn listen(socket: &Path) -> (Clock, Door) {
         let state = Arc::new(Watched::<State>::default());
         let serving = state.clone();
         let door = Door::open(socket, move |conn| serve(&serving, conn));
-        Clock {
+        let clock = Clock {
             state,
             firing: Arc::default(),
-            _door: Arc::new(door),
-        }
+        };
+        (clock, door)
     }
 
     /// Real time moved by the steps so far, as every process on the clock reads its wall.

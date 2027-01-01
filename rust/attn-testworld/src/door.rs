@@ -1,25 +1,35 @@
 use std::fmt::Display;
 use std::io::{self, Write};
-use std::os::fd::AsRawFd;
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 
 /// A socket of the test. Each caller gets a thread, and nobody is let in once this is dropped.
-pub struct Door(Arc<UnixListener>);
+pub struct Door {
+    socket: PathBuf,
+    closed: Arc<AtomicBool>,
+}
 
 impl Door {
     pub fn open(socket: &Path, greet: impl Fn(UnixStream) + Send + Sync + 'static) -> Door {
-        let listener = Arc::new(UnixListener::bind(socket).unwrap());
-        let (listening, greet) = (listener.clone(), Arc::new(greet));
+        let listener = UnixListener::bind(socket).unwrap();
+        let closed = Arc::new(AtomicBool::new(false));
+        let (closing, greet) = (closed.clone(), Arc::new(greet));
         thread::spawn(move || {
-            while let Ok((caller, _)) = listening.accept() {
+            while let Ok((caller, _)) = listener.accept() {
+                if closing.load(Ordering::Acquire) {
+                    return;
+                }
                 let greet = greet.clone();
                 thread::spawn(move || greet(caller));
             }
         });
-        Door(listener)
+        Door {
+            socket: socket.into(),
+            closed,
+        }
     }
 }
 
@@ -30,6 +40,7 @@ pub fn send_line(mut to: &UnixStream, line: impl Display) -> io::Result<()> {
 
 impl Drop for Door {
     fn drop(&mut self) {
-        unsafe { libc::shutdown(self.0.as_raw_fd(), libc::SHUT_RDWR) };
+        self.closed.store(true, Ordering::Release);
+        let _ = UnixStream::connect(&self.socket);
     }
 }

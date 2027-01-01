@@ -17,6 +17,7 @@ use uuid::Uuid;
 
 use crate::agents::Transcript;
 use crate::door::send_line;
+use crate::watched::HANG_GUARD;
 
 /// The CLI's end of the daemon's socket. Each request has a connection of its own: the daemon reads one JSON value from it
 /// and may answer and close before it has read a newline sent apart from the value.
@@ -43,6 +44,7 @@ impl Client {
 
     fn ended(&self, message: &impl Serialize) -> Option<serde_json::Result<Response>> {
         let conn = UnixStream::connect(&self.socket).unwrap();
+        conn.set_read_timeout(Some(HANG_GUARD)).unwrap();
         let request = serde_json::to_string(message).unwrap();
         send_line(&conn, &request).unwrap();
         let mut answers = Deserializer::from_reader(BufReader::new(conn)).into_iter::<Response>();
@@ -296,6 +298,7 @@ impl Client {
 
     pub fn pair_sender(&self, name: &str, allow: impl FnOnce(SenderPairingRequest)) -> String {
         let conn = UnixStream::connect(&self.socket).unwrap();
+        conn.set_read_timeout(Some(HANG_GUARD)).unwrap();
         let pair = SenderPairMessage {
             name: name.into(),
             ..SenderPairMessage::new()

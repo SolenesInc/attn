@@ -27,6 +27,7 @@ use crate::client::Client;
 use crate::clock::Clock;
 use crate::cloud::Cloud;
 use crate::daemon::{Daemon, end_hosts};
+use crate::door::Door;
 use crate::faults::{Fault, Faults};
 use crate::model::Model;
 use crate::pauses::{Pause, Pauses};
@@ -97,6 +98,7 @@ pub struct World {
     vars: Vec<(String, String)>,
     listener: TcpListener,
     clock: Clock,
+    _clock_door: Door,
     pauses: Pauses,
     faults: Faults,
     agents: Agents,
@@ -243,7 +245,7 @@ impl World {
         agents::install(&bin, &PROGRAMS.fake_agent, attn, harnesses, &dirs);
         write_program(bin.join("login-shell"), LOGIN_SHELL, 0o555);
 
-        let clock = Clock::listen(&data.join("clock.sock"));
+        let (clock, clock_door) = Clock::listen(&data.join("clock.sock"));
         let pauses = Pauses::listen(&data.join("pause.sock"));
         let faults = Faults::listen(&data.join("fault.sock"));
         let agents = Agents::listen(&dirs.control, &clock);
@@ -272,6 +274,7 @@ impl World {
             vars,
             listener,
             clock,
+            _clock_door: clock_door,
             pauses,
             faults,
             agents,
