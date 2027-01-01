@@ -893,7 +893,7 @@ pub(super) fn words_field(
     area_box(area, FieldState::Ready, t).into()
 }
 
-fn line_breaks(body: &str) -> String {
+pub(crate) fn line_breaks(body: &str) -> String {
     let mut fence: Option<&str> = None;
     let lines: Vec<&str> = body.lines().collect();
     let mut out = String::with_capacity(body.len() + lines.len() * 2);

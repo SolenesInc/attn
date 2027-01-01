@@ -1,3 +1,4 @@
+mod found;
 mod mark;
 pub(crate) mod query;
 pub(crate) mod reopen;
@@ -8,8 +9,8 @@ use std::collections::HashMap;
 
 use attn_protocol::session_id::short;
 use attn_protocol::{
-    KeptConversationKeepMessage, SessionID, SessionLedgerEntry, SessionLedgerFacets,
-    SessionListResultMessage, SetSettingMessage,
+    KeptConversationKeepMessage, SaidConversation, SessionID, SessionLedgerEntry,
+    SessionLedgerFacets, SessionListResultMessage, SetSettingMessage,
 };
 use rune::{TextEdit, Tx};
 
@@ -55,6 +56,37 @@ impl Tab {
     }
 }
 
+/// A row of the Sessions tab. One session can have two: one for its name, and one for what was said in it.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Chosen {
+    Named(SessionID),
+    Said(SessionID),
+}
+
+const SAID_ROW: &str = "said.";
+
+impl Chosen {
+    fn key(&self) -> String {
+        match self {
+            Chosen::Named(id) => id.to_string(),
+            Chosen::Said(id) => format!("{SAID_ROW}{id}"),
+        }
+    }
+
+    fn of_key(key: &str) -> Chosen {
+        match key.strip_prefix(SAID_ROW) {
+            Some(id) => Chosen::Said(SessionID::new(id)),
+            None => Chosen::Named(SessionID::new(key)),
+        }
+    }
+
+    fn session(&self) -> &SessionID {
+        match self {
+            Chosen::Named(id) | Chosen::Said(id) => id,
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Ledger {
     pub tab: Tab,
@@ -73,8 +105,11 @@ pub struct Ledger {
     epoch: u64,
     seen_closes: u64,
     priced_with: String,
-    pub selected: Option<SessionID>,
-    pub menu: Option<SessionID>,
+    pub selected: Option<Chosen>,
+    pub menu: Option<Chosen>,
+    found: found::Shown,
+    /// What a Forget did, until the next key.
+    told: Option<String>,
     attempts: HashMap<SessionID, Attempt>,
     keep_notes: HashMap<SessionID, Note>,
     seen_kept: u64,
@@ -110,6 +145,7 @@ pub enum Verb {
     ShowWorktree,
     Keep(bool),
     CloseSession,
+    Forget,
 }
 
 impl Verb {
@@ -122,6 +158,7 @@ impl Verb {
             Verb::Keep(true) => "Keep conversation".into(),
             Verb::Keep(false) => "Unkeep".into(),
             Verb::CloseSession => "Close session".into(),
+            Verb::Forget => "Forget…".into(),
         }
     }
 }
@@ -169,6 +206,25 @@ pub(crate) fn open(state: &mut State, tab: Tab, tx: &mut Tx) {
     );
     state.window.profile.worktrees = worktrees::reset(state, None, None);
     open_on(state, tab, filters, None, tx);
+}
+
+/// The Sessions tab with a search for what was said, on one of the conversations it finds.
+pub(crate) fn open_search(
+    state: &mut State,
+    query: &str,
+    conversation: Option<SessionID>,
+    tx: &mut Tx,
+) {
+    state.window.profile.worktrees = worktrees::reset(state, None, None);
+    open_on(state, Tab::Sessions, Filters::default(), None, tx);
+    let ledger = &mut state.window.ledger;
+    ledger.query = TextEdit::new(query);
+    ledger.selected = conversation.map(Chosen::Said);
+    query_edited(state, tx);
+}
+
+pub(crate) fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
+    shows_sessions(state) && found::poll(state, now, tx)
 }
 
 /// The Worktrees tab for one machine, the home when none is named, on the sought worktree.
@@ -225,7 +281,7 @@ fn open_on(
         conversations,
         seen_kept: state.facts.kept_conversations,
         query: TextEdit::new(query),
-        selected: sought.as_ref().map(|entry| entry.id.clone()),
+        selected: sought.as_ref().map(|entry| Chosen::Named(entry.id.clone())),
         sought,
         filters,
         named_with,
@@ -255,6 +311,7 @@ fn leave_for(state: &mut State, tab: Tab, tx: &mut Tx) {
     ledger.legend = false;
     ledger.conversations.leave();
     tx.focus_and_reveal(LIST, false);
+    found::follow(state, tx);
 }
 
 fn show_worktree(state: &mut State, path: String, tx: &mut Tx) {
@@ -293,6 +350,7 @@ pub(crate) fn close(state: &mut State, tx: &mut Tx) {
     }
     forget_reads(state);
     crate::focus::close_layer(state, Layer::Ledger, tx);
+    found::follow(state, tx);
 }
 
 pub(crate) fn follow(state: &mut State, was_connected: bool, tx: &mut Tx) {
@@ -328,9 +386,16 @@ pub(crate) fn follow(state: &mut State, was_connected: bool, tx: &mut Tx) {
         ledger.named_with = names;
         reread = true;
     }
+    let mut reread_said = reread;
     let closes = &state.facts.closes;
     match closes.since(ledger.seen_closes) {
         Some(new) => {
+            if new
+                .iter()
+                .any(|entry| state.window.profile.said.holds(&entry.id))
+            {
+                reread_said = true;
+            }
             for entry in new {
                 take_close(ledger, entry.clone(), &selected);
             }
@@ -343,7 +408,10 @@ pub(crate) fn follow(state: &mut State, was_connected: bool, tx: &mut Tx) {
     } else if state.window.ledger.tab == Tab::Worktrees {
         worktrees::follow(state, tx);
     }
-    keep_selection(state);
+    if reread_said {
+        crate::said::again(state, tx);
+    }
+    found::follow(state, tx);
 }
 
 fn forget_reads(state: &mut State) {
@@ -400,6 +468,7 @@ fn read(state: &mut State, tx: &mut Tx) {
     ledger.omitted = 0;
     let filters = ledger.filters.clone();
     ledger.window = filters.window(now_ms).ok();
+    found::follow(state, tx);
     state.tick(tx);
     let ledger = &mut state.window.ledger;
     let Some(request) = ledger.window.as_ref().map(|w| filters.request(w)) else {
@@ -534,6 +603,7 @@ pub(crate) fn query_edited(state: &mut State, tx: &mut Tx) {
         facets,
         &profiles,
         &ledger.filters.repository,
+        crate::said::is_on(state),
     );
     let next = query::applied(&ledger.filters, &parsed, facets.is_some());
     let chosen = profiles
@@ -544,6 +614,7 @@ pub(crate) fn query_edited(state: &mut State, tx: &mut Tx) {
     if chosen.is_some() {
         state.window.ledger.chosen_profile = chosen;
     }
+    found::follow(state, tx);
 }
 
 pub(crate) fn set_scope(state: &mut State, scope: Scope, tx: &mut Tx) {
@@ -669,15 +740,25 @@ pub(crate) struct Row<'a> {
     pub title: String,
     pub live: bool,
     pub verbs: Vec<Verb>,
+    pub said: Option<&'a SaidConversation>,
+}
+
+impl Row<'_> {
+    pub fn chosen(&self) -> Chosen {
+        match self.said {
+            Some(_) => Chosen::Said(self.entry.id.clone()),
+            None => Chosen::Named(self.entry.id.clone()),
+        }
+    }
 }
 
 pub(crate) fn rows(state: &State) -> Vec<Row<'_>> {
     let ledger = &state.window.ledger;
-    let parsed = query::parse(&ledger.query.text, None, &[], "");
+    let parsed = query::parse(&ledger.query.text, None, &[], "", crate::said::is_on(state));
     ledger
         .entries()
         .iter()
-        .filter(|e| query::matches_dir(e.directory.as_unverified_str(), &parsed.dir))
+        .filter(|e| e.directory.is_within(&parsed.dir))
         .filter(|e| {
             let short = attn_protocol::session_id::short(e.id.as_str());
             query::matches_words(
@@ -740,6 +821,7 @@ fn row<'a>(state: &State, entry: &'a SessionLedgerEntry) -> Row<'a> {
         title: title(&state.facts, entry),
         live,
         verbs,
+        said: None,
     }
 }
 
@@ -778,69 +860,79 @@ pub(crate) fn keeps_conversation(
             .is_some_and(|o| o.keeps_conversations)
 }
 
+/// The rows that the keys walk: the sessions found by name, and then the conversations.
+pub(crate) fn shown(state: &State) -> Vec<Row<'_>> {
+    let mut rows = found::names(state, rows(state));
+    rows.extend(found::conversations(state));
+    rows
+}
+
 pub(crate) fn selected<'a>(state: &State, rows: &'a [Row<'a>]) -> Option<&'a Row<'a>> {
     let chosen = state.window.ledger.selected.as_ref();
     rows.iter()
-        .find(|r| Some(&r.entry.id) == chosen)
+        .find(|r| Some(&r.chosen()) == chosen)
         .or_else(|| rows.first())
 }
 
 fn keep_selection(state: &mut State) {
-    let ids: Vec<SessionID> = rows(state).iter().map(|r| r.entry.id.clone()).collect();
+    let held: Vec<Chosen> = shown(state).iter().map(Row::chosen).collect();
+    let searching = !state.window.profile.said.is_settled();
     let ledger = &mut state.window.ledger;
-    if ledger.selected.as_ref().is_some_and(|s| !ids.contains(s)) {
+    let gone = |of: &Option<Chosen>| match of {
+        Some(Chosen::Said(_)) if searching => false,
+        Some(chosen) => !held.contains(chosen),
+        None => false,
+    };
+    if gone(&ledger.selected) {
         ledger.selected = None;
     }
-    if ledger.menu.as_ref().is_some_and(|m| !ids.contains(m)) {
+    if gone(&ledger.menu) {
         ledger.menu = None;
     }
 }
 
-pub(crate) fn select(state: &mut State, id: &SessionID) {
+pub(crate) fn select(state: &mut State, chosen: Chosen, tx: &mut Tx) {
     let ledger = &mut state.window.ledger;
-    if ledger.selected.as_ref() != Some(id) {
+    if ledger.selected.as_ref() != Some(&chosen) {
         ledger.menu = None;
     }
-    ledger.selected = Some(id.clone());
+    ledger.selected = Some(chosen);
+    found::follow_reader(state, tx);
 }
 
-pub(crate) fn step(state: &mut State, by: isize) {
-    let ids: Vec<SessionID> = rows(state).iter().map(|r| r.entry.id.clone()).collect();
-    if ids.is_empty() {
+pub(crate) fn step(state: &mut State, by: isize, tx: &mut Tx) {
+    let rows: Vec<Chosen> = shown(state).iter().map(Row::chosen).collect();
+    if rows.is_empty() {
         return;
     }
-    let current = state
-        .window
-        .ledger
-        .selected
-        .as_ref()
-        .and_then(|s| ids.iter().position(|i| i == s))
+    let chosen = state.window.ledger.selected.as_ref();
+    let current = chosen
+        .and_then(|chosen| rows.iter().position(|row| row == chosen))
         .unwrap_or(0);
-    let next = current.saturating_add_signed(by).min(ids.len() - 1);
-    let ledger = &mut state.window.ledger;
-    ledger.selected = Some(ids[next].clone());
-    ledger.menu = None;
+    let next = current.saturating_add_signed(by).min(rows.len() - 1);
+    state.window.ledger.menu = None;
+    select(state, rows[next].clone(), tx);
 }
 
-pub(crate) fn run(state: &mut State, id: &str, verb: Verb, tx: &mut Tx) {
-    let Some(entry) = state
-        .window
-        .ledger
-        .entries()
-        .iter()
-        .find(|e| e.id.as_str() == id)
-        .cloned()
-    else {
+pub(crate) fn run(state: &mut State, row: &str, verb: Verb, tx: &mut Tx) {
+    let chosen = Chosen::of_key(row);
+    let named = state.window.ledger.entries().iter();
+    let entry = named
+        .chain(found::entries(state))
+        .find(|e| &e.id == chosen.session())
+        .cloned();
+    let Some(entry) = entry else {
         return;
     };
     let ledger = &mut state.window.ledger;
-    ledger.selected = Some(entry.id.clone());
     ledger.menu = None;
     let busy = match verb {
         Verb::Keep(_) => ledger.keep_notes.get(&entry.id),
         _ => ledger.attempt(&entry).and_then(|a| a.note.as_ref()),
     };
-    if matches!(busy, Some(Note::Busy(_))) {
+    let busy = matches!(busy, Some(Note::Busy(_)));
+    select(state, chosen, tx);
+    if busy {
         return;
     }
     match verb {
@@ -852,6 +944,7 @@ pub(crate) fn run(state: &mut State, id: &str, verb: Verb, tx: &mut Tx) {
         Verb::ShowWorktree => show_worktree(state, entry.directory.into_unverified_string(), tx),
         Verb::Keep(keep) => keep_conversation(state, entry.id, keep, tx),
         Verb::CloseSession => crate::sidebar::session_menu::close_session(state, &entry.id, tx),
+        Verb::Forget => found::ask_to_forget(state, entry.id, tx),
         Verb::Reopen(action) => {
             state.window.ledger.keep_notes.remove(&entry.id);
             reopen(state, entry, action, tx)
@@ -889,13 +982,13 @@ fn keep_conversation(state: &mut State, id: SessionID, keep: bool, tx: &mut Tx) 
     );
 }
 
-pub(crate) fn run_nth(state: &mut State, id: &SessionID, index: usize, tx: &mut Tx) {
-    let verb = rows(state)
+pub(crate) fn run_nth(state: &mut State, chosen: &Chosen, index: usize, tx: &mut Tx) {
+    let verb = shown(state)
         .iter()
-        .find(|r| &r.entry.id == id)
+        .find(|r| &r.chosen() == chosen)
         .and_then(|r| r.verbs.get(index).cloned());
     if let Some(verb) = verb {
-        run(state, id.as_str(), verb, tx);
+        run(state, &chosen.key(), verb, tx);
     }
 }
 

@@ -7,9 +7,11 @@ use std::fs;
 use std::time::Duration;
 
 use attn_protocol::{
-    HomeMoveMessage, HomeMoveResultMessage, KeptConversationForgetMessage,
-    KeptConversationForgetResult, Profile, ProfileActionResultMessage, ProfileCreateMessage,
-    ProfileDeleteMessage, ProfileID, ProfileSelectMessage, SaidConversation, SessionClosedMessage,
+    ConversationReadMessage, ConversationReadResultMessage, ConversationScope,
+    ConversationSearchMessage, ConversationSearchResultMessage, HomeMoveMessage,
+    HomeMoveResultMessage, KeptConversationForgetMessage, KeptConversationForgetResult, Profile,
+    ProfileActionResultMessage, ProfileCreateMessage, ProfileDeleteMessage, ProfileID,
+    ProfileSelectMessage, SaidConversation, SaidMessage, SessionClosedMessage, SessionID,
     SessionSearchResult,
 };
 use attn_testworld::{App, CLAUDE, CODEX, World, git_repository};
@@ -55,6 +57,44 @@ fn forget_from_the_app(app: &App, id: &str) -> Value {
     };
     let answers = |answer: &Value| answer["request_id"] == format!("forget-{id}");
     app.request(&asked, "kept_conversation_forget_result", answers)
+}
+
+fn search_from_the_app(
+    app: &App,
+    query: &str,
+    with: impl FnOnce(&mut ConversationSearchMessage),
+) -> ConversationSearchResultMessage {
+    let mut asked = ConversationSearchMessage {
+        request_id: Uuid::new_v4().to_string(),
+        query: query.into(),
+        scope: ConversationScope::All,
+        limit: 60,
+        ..ConversationSearchMessage::new()
+    };
+    with(&mut asked);
+    app.request(
+        &asked,
+        "conversation_search_result",
+        |r: &ConversationSearchResultMessage| r.request_id == asked.request_id,
+    )
+}
+
+fn read_from_the_app(
+    app: &App,
+    session: &str,
+    query: Option<&str>,
+) -> ConversationReadResultMessage {
+    let asked = ConversationReadMessage {
+        request_id: Uuid::new_v4().to_string(),
+        session_id: SessionID::new(session),
+        query: query.map(String::from),
+        ..ConversationReadMessage::new()
+    };
+    app.request(
+        &asked,
+        "conversation_read_result",
+        |r: &ConversationReadResultMessage| r.request_id == asked.request_id,
+    )
 }
 
 fn is_closed(of: &SaidConversation) -> bool {
@@ -495,6 +535,112 @@ fn the_command_finds_by_scope_repository_and_limit() {
         forgotten.stdout
     );
     assert_eq!(searched(&["--closed"]), [""; 0]);
+}
+
+#[test]
+fn the_app_finds_by_every_filter_of_sessions_before_the_limit_and_the_totals() {
+    let stage = Stage::new(Place::Home, Shown::Terminal, CLAUDE);
+    stage.turn("marzipan");
+    let profile = ProfileID::new(stage.app.selected_profile());
+    let work = git_repository(&stage.home, "work");
+    stage.close();
+    stage.home.advance(HOUR);
+    let between = stage.home.wall().to_string();
+    stage.home.advance(HOUR);
+    let at_work = "marzipan among many more words that make it rank below the other one";
+    let there = say_in(&stage, &stage.app, &profile, at_work);
+    let here = stage.session.clone();
+
+    let searched = |with: &dyn Fn(&mut ConversationSearchMessage)| {
+        let answer = search_from_the_app(&stage.app, "marzipan", |m| {
+            m.limit = 1;
+            with(m);
+        });
+        assert!(answer.success, "{answer:?}");
+        let result = answer.result.unwrap();
+        let [best] = &result.conversations[..] else {
+            panic!("{result:?}");
+        };
+        (best.session.id.to_string(), result.total_conversations)
+    };
+    let folder = work.to_str().unwrap();
+    assert_eq!(searched(&|_| {}), (here.clone(), 2));
+    for (narrow, only) in [
+        (
+            &(|m: &mut ConversationSearchMessage| m.scope = ConversationScope::Closed)
+                as &dyn Fn(&mut ConversationSearchMessage),
+            &here,
+        ),
+        (&|m| m.scope = ConversationScope::Live, &there),
+        (&|m| m.repository = Some(folder.into()), &there),
+        (&|m| m.directory = Some(folder.into()), &there),
+        (&|m| m.since = Some(between.clone()), &there),
+        (&|m| m.until = Some(between.clone()), &here),
+    ] {
+        assert_eq!(searched(narrow), (only.clone(), 1));
+    }
+    let start_of_a_name = folder.trim_end_matches('k');
+    let none = search_from_the_app(&stage.app, "marzipan", |m| {
+        m.directory = Some(start_of_a_name.into());
+    });
+    assert_eq!(none.result.unwrap().total_messages, 0);
+}
+
+#[test]
+fn the_app_reads_a_whole_conversation_of_its_profile_with_the_matches_marked() {
+    let mut stage = Stage::new(Place::Home, Shown::Terminal, CLAUDE);
+    stage.turn("🍬 marzipan, and marzipans again");
+    for text in ["nougat", "nougat and brittle"] {
+        let said = json!([{"type": "text", "text": text}]);
+        stage.claude_writes("assistant", said, false);
+    }
+    stage.close();
+    stage.settle();
+    let read = |query: Option<&str>| -> Vec<(String, Vec<(i64, i64)>)> {
+        let answer = read_from_the_app(&stage.app, &stage.session, query);
+        assert!(answer.success, "{answer:?}");
+        let marks = |of: &SaidMessage| of.marks.iter().map(|m| (m.start, m.end)).collect();
+        let said = answer.messages.iter();
+        said.map(|of| (of.text.clone(), marks(of))).collect()
+    };
+    let marked = read(Some("marzipan"));
+    assert_eq!(marked.len(), 4, "{marked:?}");
+    assert_eq!(
+        marked[0],
+        (
+            "🍬 marzipan, and marzipans again".into(),
+            vec![(2, 10), (16, 25)]
+        )
+    );
+    assert_eq!(marked[2], ("nougat".into(), vec![]));
+    let none_has_every_word = read(Some("nougat brittle truffle"));
+    assert_eq!(none_has_every_word[2].1, []);
+    assert_eq!(none_has_every_word[3].1, [(0, 6), (11, 18)]);
+    assert!(read(None).iter().all(|(_, marks)| marks.is_empty()));
+
+    let found = search_from_the_app(&stage.app, "nougat", |_| {});
+    let best = found.result.unwrap().conversations.remove(0);
+    assert_eq!(best.opening, best.best.text);
+    let whole = read_from_the_app(&stage.app, &stage.session, Some("nougat"));
+    assert!(
+        whole
+            .messages
+            .iter()
+            .any(|of| of.cursor == best.best.cursor)
+    );
+
+    let (there, _) = app_in_new_profile(&mut stage, "Work");
+    let elsewhere = search_from_the_app(&there, "marzipan", |_| {});
+    assert_eq!(elsewhere.result.unwrap().total_messages, 0);
+    let refused = read_from_the_app(&there, &stage.session, None);
+    assert!(
+        !refused.success && refused.messages.is_empty(),
+        "{refused:?}"
+    );
+
+    stage.app.set(SETTING, "false");
+    assert!(!search_from_the_app(&stage.app, "marzipan", |_| {}).success);
+    assert!(!read_from_the_app(&stage.app, &stage.session, None).success);
 }
 
 #[test]

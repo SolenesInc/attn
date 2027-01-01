@@ -6,8 +6,8 @@ use rune::{Cx, El, KeyEvent, Playground, Story, TextEdit, Tx, col, el};
 use crate::Tokens;
 use crate::blocks::inspector::{aside, lines, value};
 use crate::blocks::{
-    Actions, AskTrack, Block, Facts, Field, Inline, Inspector, List, Notice, Prose, Refusal,
-    SettleButton, Sheet, TrackMark, TrackNode,
+    Actions, AskTrack, Block, Entry, Facts, Field, Inline, Inspector, List, Notice, Prose, Refusal,
+    SettleButton, Sheet, TrackMark, TrackNode, entries,
 };
 use crate::colors::scheme_for;
 use crate::system::{
@@ -33,6 +33,7 @@ pub struct Panels {
     pub tabs: bool,
     pub manuscript: bool,
     pub before: bool,
+    pub reading: bool,
     pub line: TextEdit,
 }
 
@@ -87,7 +88,7 @@ pub const PANEL_VARIANTS: &[(&str, &[&str])] = &[
         ],
     ),
     ("Panels/List", &["Empty", "Failed", "Bare", "Keys"]),
-    ("Panels/Inspector", &["Empty", "Before"]),
+    ("Panels/Inspector", &["Empty", "Before", "Reading"]),
     ("Panels/Ask chip", &["Several"]),
 ];
 
@@ -141,7 +142,8 @@ pub fn stories<S: 'static>(playground: Playground<S>) -> Playground<S> {
         .story(
             common(Story::new("Panels/Inspector", Panels::default, inspector))
                 .variant("Empty", |s| s.empty = true)
-                .variant("Before", |s| s.before = true),
+                .variant("Before", |s| s.before = true)
+                .variant("Reading", |s| s.reading = true),
         )
         .story(
             common(Story::new(
@@ -610,9 +612,14 @@ fn inspector(s: &Panels, cx: &mut Cx<Panels>) -> El {
             )
     };
     let shown = match s.before {
-        true => shown.before().build(&t),
-        false => shown.build(&t),
+        true => shown.before(),
+        false => shown,
     };
+    let shown = match s.reading {
+        true => shown.wide(true).reading(said(&t)),
+        false => shown,
+    };
+    let shown = shown.build(&t);
     stage(
         s,
         cx,
@@ -621,6 +628,24 @@ fn inspector(s: &Panels, cx: &mut Cx<Panels>) -> El {
         rune::row().w_full().h_full().child(shown),
     )
 }
+
+/// A conversation longer than the column, as an inspector holds one to read.
+fn said(t: &Tokens) -> El {
+    let messages = (0..READ_MESSAGES).map(|nth| {
+        Entry::new(format!("inspector.message.{nth}"), "you", "28 Dec 14:02")
+            .accent(nth == 1)
+            .body(words(LONG_CONFLICT, Type::Body, t.text_primary).wrap())
+            .build(t)
+    });
+    col()
+        .key("inspector.reading")
+        .scroll(rune::ScrollSpec {
+            stick_bottom: false,
+        })
+        .child(entries(messages))
+}
+
+const READ_MESSAGES: usize = 12;
 
 const ASK_SUBJECT: &str = "Cache store";
 const LONG_ASK_SUBJECT: &str =

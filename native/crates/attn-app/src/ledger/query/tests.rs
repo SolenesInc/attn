@@ -35,6 +35,15 @@ fn standard() -> SessionLedgerFacets {
     )
 }
 
+fn parse(
+    text: &str,
+    facets: Option<&SessionLedgerFacets>,
+    profiles: &[ProfileChoice],
+    repository: &str,
+) -> Parsed {
+    super::parse(text, facets, profiles, repository, false)
+}
+
 fn history(f: Option<&SessionLedgerFacets>) -> Vec<ProfileChoice> {
     profile_choices(&[], f, None)
 }

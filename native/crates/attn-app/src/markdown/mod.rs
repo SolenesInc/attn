@@ -33,7 +33,7 @@ use rune_kit::ScrollBar;
 use rune_kit::{CodeFrame, ImageFrame, Markdown, MarkdownStyle};
 
 use crate::State;
-use crate::files::place::From;
+pub(crate) use crate::files::place::From;
 use diagram_comments::{DiagramComments, Takes};
 
 pub use annotating::Readings;

@@ -168,3 +168,20 @@ fn an_inspector_before_the_content_is_navigation_ruled_on_its_far_edge() {
     assert_eq!(beside.role, "complementary");
     assert!(before.border_color.is_some() && beside.border_color.is_some());
 }
+
+#[test]
+fn an_inspector_that_is_read_keeps_its_name_in_view_while_its_reading_scrolls() {
+    let mut rt = story("Panels/Inspector", "Reading");
+    let (column, reading) = (element(&rt, "inspector"), element(&rt, "inspector.reading"));
+    let fact = element(&rt, "inspector.focus").rect;
+    let first = element(&rt, "inspector.message.0").rect;
+    assert!(
+        (column.rect[1] + column.rect[3] - reading.rect[1] - reading.rect[3]).abs() < 1.5,
+        "the reading fills the column"
+    );
+    let (x, y) = (reading.rect[0] + 20.0, reading.rect[1] + 20.0);
+    rt.wheel_xy(x, y, 0.0, -200.0);
+    rt.frame(1.0);
+    assert!(element(&rt, "inspector.message.0").rect[1] < first[1] - 50.0);
+    assert_eq!(element(&rt, "inspector.focus").rect, fact);
+}

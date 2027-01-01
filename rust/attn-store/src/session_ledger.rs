@@ -20,6 +20,7 @@ use crate::error::{Doing, Kind, Result, StoreError};
 use crate::files::Files;
 use crate::launch_desktops::stamp_empty_desktops;
 use crate::profiles::{load_live_profile, remove_session_placement};
+use crate::said::SaidQuery;
 use crate::session_labels::SessionLabels;
 use crate::session_monitor_cost::{
     ON_RUNTIME_COST_CONFLICT, UPSERT_RUNTIME_COST, decode_session_monitor_cost,
@@ -164,6 +165,15 @@ impl Selection {
         }
     }
 
+    fn and_window(&mut self, since: Option<SystemTime>, until: Option<SystemTime>) {
+        if let Some(since) = since {
+            self.and(format!("{LEDGER_AT} >= ?"), [golang::rfc3339_nano(since)]);
+        }
+        if let Some(until) = until {
+            self.and(format!("{LEDGER_AT} < ?"), [golang::rfc3339_nano(until)]);
+        }
+    }
+
     fn sql(&self) -> String {
         format!("{FROM_SESSIONS} WHERE {}", self.conditions.join(" AND "))
     }
@@ -181,14 +191,7 @@ impl SessionLedgerQuery {
             window.and(condition, []);
         }
         window.and_scope(self.scope);
-        if let Some(since) = self.since {
-            let since = golang::rfc3339_nano(since);
-            window.and(format!("{LEDGER_AT} >= ?"), [since]);
-        }
-        if let Some(until) = self.until {
-            let until = golang::rfc3339_nano(until);
-            window.and(format!("{LEDGER_AT} < ?"), [until]);
-        }
+        window.and_window(self.since, self.until);
         window.and_equal("profile_id", self.profile_id.as_str());
         window
     }
@@ -202,24 +205,23 @@ impl SessionLedgerQuery {
 
 impl Store {
     /// The sessions whose words may be found. A crew member has one row in the ledger, and here each of its sessions.
-    pub(crate) async fn ledger_session_ids(
-        &self,
-        profile: &ProfileID,
-        scope: SessionLedgerScope,
-        repository: &str,
-    ) -> Result<Vec<String>> {
+    pub(crate) async fn ledger_session_ids(&self, asked: &SaidQuery) -> Result<Vec<String>> {
         let mut selection = Selection::default();
         selection.and(VISIBLE, []);
-        selection.and_scope(scope);
-        selection.and("profile_id = ?", [profile.to_string()]);
-        selection.and_equal("repository", repository);
+        selection.and_scope(asked.scope);
+        selection.and_window(asked.since, asked.until);
+        selection.and("profile_id = ?", [asked.profile_id.to_string()]);
+        selection.and_equal("repository", &asked.repository);
         let read = move |files: &Files| {
-            let query = format!("SELECT id {}", selection.sql());
+            let query = format!("SELECT id, directory {}", selection.sql());
+            let of = |row: &Row| Ok((row.get::<String>(0)?, SavedPath::new(row.get::<String>(1)?)));
             Ok(files
                 .home()
-                .column(&query, params_from_iter(&selection.args))?)
+                .all(&query, params_from_iter(&selection.args), of)?)
         };
-        self.0.read(read).await
+        let sessions = self.0.read(read).await?.into_iter();
+        let within = sessions.filter(|(_, directory)| directory.is_within(&asked.directory));
+        Ok(within.map(|(id, _)| id).collect())
     }
 }
 

@@ -132,7 +132,7 @@ pub use desktop_chip::{
 pub use dialog::{Dialog, DialogSize, TOUR_DRAWING};
 pub use disclosure::Disclosure;
 pub use drag_marks::{drag_ghost, drop_target};
-pub use entry::{Entry, entries, rail};
+pub use entry::{Entry, entries, entry_row, entry_rows, rail};
 pub use facts::Facts;
 pub use field::Field;
 pub use figure::Figure;

@@ -72,7 +72,7 @@ moves_on() {
 kept() { ./attn conversation list --all --json 2> /dev/null | jq -c --arg id "$1" '.rows[] | select(any(.session_ids[]?; . == $id))'; }
 _copied() { kept "$1" | jq -e '.kept and (.kept.deleted_at | not)' > /dev/null; }
 copied() { WITHIN=40 _until _copied "$1" || _fail "attn never copies the conversation of $1" "$(kept "$1")"; }
-_finds_closed() { attn session search "$1" --closed --repository "$HERE" && [[ "$OUT" == *ledger-said* ]]; }
+_finds_closed() { attn session search "$1" --closed --repository "$HERE" && [[ "$OUT" == *"$2"* ]]; }
 row_of() { kept "$1" | jq -r '"ledger.row.\(.agent):\(.resume_id)"'; }
 
 _works_below() {
@@ -120,6 +120,7 @@ drive "Enter on a live row goes to its agent"
   work live
   A=$(agent ledger-live "$HERE")
   B=$(shell ledger-shell "$W")
+  press "sidebar.session.$B"
   onscreen "$B"
   ledger live
   press "ledger.row.$A"
@@ -476,7 +477,7 @@ drive "What a closed session said is found by its words and read from its cursor
   talked ledger-said
   CLOSED=$A
   close "$CLOSED"
-  _until _finds_closed hello || _fail "the search never finds what the closed session said" "$OUT"
+  _until _finds_closed hello ledger-said || _fail "the search never finds what the closed session said" "$OUT"
   attn session search "\"hello back\"" --repository "$HERE" --json
   CURSOR=$(sed -n '/^{/,$p' <<< "$OUT" | jq -r '.conversations[0].best.cursor')
   attn session transcript "$CLOSED" --before "$CURSOR"
@@ -495,6 +496,37 @@ drive "What a closed session said is found by its words and read from its cursor
   attn session search hello
   exits 1
   prints "conversation search is off"
+
+drive "Sessions finds what was said, reads it beside the list without reopening it, and forgets it"
+  setting conversation_search_enabled true
+  work said
+  repository "$HERE"
+  talked ledger-found
+  CLOSED=$A
+  close "$CLOSED"
+  _until _finds_closed hello ledger-found || _fail "the search never finds what the closed session said" "$OUT"
+  ledger all
+  types_query "hello repo:$HERE"
+  shows "ledger.row.said.$CLOSED"
+  hides "ledger.row.$CLOSED"
+  named ledger.reader.place "1 of 2"
+  key enter
+  named ledger.reader.place "2 of 2"
+  key shift+enter
+  named ledger.reader.place "1 of 2"
+  _is_closed "$CLOSED" || _fail "reading the conversation reopened it"
+  press "ledger.row.said.$CLOSED"
+  key .
+  named "ledger.row.said.$CLOSED.menu.2" "Forget*"
+  key 3
+  shows ledger.reader.forget
+  press ledger.reader.forget.now
+  hides "ledger.row.said.$CLOSED"
+  shows ledger.said.none
+  leave
+  attn session search hello --closed --repository "$HERE"
+  lacks ledger-found
+  setting conversation_search_enabled false
 
 drive "The open seed of a closed delegate keeps a copy of its conversation, which attn refuses to forget"
   work seeded

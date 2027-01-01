@@ -1,0 +1,204 @@
+mod message;
+
+use attn_protocol::{
+    ConversationScope, ConversationSearchMessage, ConversationSearchResultMessage, SessionID,
+    SessionSearchResult,
+};
+use rune::Tx;
+
+use crate::State;
+use crate::requests::{Answer, Scope, SlotKey};
+
+pub(crate) use message::{Speaker, excerpt, mark_ranges, speaker};
+
+const SETTING: &str = "conversation_search_enabled";
+
+/// How long the keyboard rests before the words go out.
+const PAUSE_S: f64 = 0.120;
+
+/// How long the first unanswered key waits before the screen says that it searches.
+pub(crate) const SLOW_S: f64 = 0.150;
+
+/// The shortest text that is searched for, in characters.
+const SHORTEST: usize = 2;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Wanted {
+    pub(crate) query: String,
+    pub(crate) scope: ConversationScope,
+    pub(crate) repository: String,
+    pub(crate) directory: String,
+    pub(crate) since: Option<String>,
+    pub(crate) until: Option<String>,
+    pub(crate) limit: i64,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+enum Request {
+    #[default]
+    None,
+    Due(f64),
+    Sent,
+    /// The daemon went away before it answered.
+    Lost,
+}
+
+/// A search for what was said, and the newest answer to it.
+#[derive(Default)]
+pub(crate) struct Search {
+    wanted: Option<Wanted>,
+    request: Request,
+    waits_since: Option<f64>,
+    slow: bool,
+    found: Option<Found>,
+}
+
+pub(crate) struct Found {
+    pub(crate) query: String,
+    pub(crate) result: Result<SessionSearchResult, String>,
+}
+
+impl Search {
+    pub(crate) fn is_wanted(&self) -> bool {
+        self.wanted.is_some()
+    }
+
+    pub(crate) fn is_settled(&self) -> bool {
+        self.request == Request::None
+    }
+
+    pub(crate) fn is_slow(&self) -> bool {
+        self.slow
+    }
+
+    /// The newest answer, which is for older words while a request is on its way.
+    pub(crate) fn found(&self) -> Option<&Found> {
+        self.found.as_ref()
+    }
+
+    pub(crate) fn holds(&self, session: &SessionID) -> bool {
+        let result = self.found.as_ref().and_then(|f| f.result.as_ref().ok());
+        result.is_some_and(|r| r.conversations.iter().any(|c| &c.session.id == session))
+    }
+
+    fn answered(&mut self) {
+        self.request = Request::None;
+        self.waits_since = None;
+        self.slow = false;
+    }
+}
+
+pub(crate) fn is_on(state: &State) -> bool {
+    crate::setting::on(&state.facts.settings, SETTING)
+}
+
+pub(crate) fn is_searchable(query: &str) -> bool {
+    query.trim().chars().count() >= SHORTEST
+}
+
+/// Searches for what is wanted now: a pause after the last key when something typed changed, and at once when only a filter did.
+pub(crate) fn want(state: &mut State, wanted: Option<Wanted>, tx: &mut Tx) {
+    let now = tx.clock();
+    let search = &mut state.window.profile.said;
+    let Some(wanted) = wanted else {
+        if search.wanted.is_some() {
+            *search = Search::default();
+            state.requests.cancel_slot(&SlotKey::ConversationSearch);
+        }
+        return;
+    };
+    if search.wanted.as_ref() == Some(&wanted) {
+        return;
+    }
+    let typed = |w: &Wanted| (w.query.clone(), w.directory.clone());
+    let typed = search.wanted.as_ref().map(typed) != Some(typed(&wanted));
+    search.wanted = Some(wanted);
+    send_after(state, now, if typed { PAUSE_S } else { 0.0 }, tx);
+}
+
+/// Asks for the same again, such as after a message was deleted.
+pub(crate) fn again(state: &mut State, tx: &mut Tx) {
+    if state.window.profile.said.wanted.is_some() {
+        send_after(state, tx.clock(), 0.0, tx);
+    }
+}
+
+fn send_after(state: &mut State, now: f64, pause: f64, tx: &mut Tx) {
+    state.requests.cancel_slot(&SlotKey::ConversationSearch);
+    let search = &mut state.window.profile.said;
+    let since = *search.waits_since.get_or_insert(now);
+    search.request = Request::Due(now + pause);
+    tx.wake_at(now + pause);
+    if !search.slow {
+        tx.wake_at(since + SLOW_S);
+    }
+}
+
+/// Sends what is due, and tells when the wait has grown long enough to say so.
+pub(crate) fn poll(
+    state: &mut State,
+    now: f64,
+    then: fn(&mut State, &mut Tx),
+    tx: &mut Tx,
+) -> bool {
+    let connected = state.facts.connection == attn_client::Connection::Connected;
+    let search = &mut state.window.profile.said;
+    if search.request == Request::Lost && connected {
+        send_after(state, now, 0.0, tx);
+    }
+    let search = &mut state.window.profile.said;
+    if matches!(search.request, Request::Due(due) if due <= now) {
+        send(state, then, tx);
+    }
+    let search = &mut state.window.profile.said;
+    let slow = search
+        .waits_since
+        .is_some_and(|since| since + SLOW_S <= now);
+    let grew_slow = slow && !search.slow;
+    search.slow |= slow;
+    grew_slow
+}
+
+fn send(state: &mut State, then: fn(&mut State, &mut Tx), tx: &mut Tx) {
+    let search = &mut state.window.profile.said;
+    let Some(wanted) = search.wanted.clone() else {
+        return;
+    };
+    search.request = Request::Sent;
+    let scope = Scope {
+        profile: Some(state.current_profile_gen()),
+        slot: Some(SlotKey::ConversationSearch),
+    };
+    let query = wanted.query.clone();
+    let text = |s: String| (!s.is_empty()).then_some(s);
+    state.ask_scoped(
+        scope,
+        |request_id| ConversationSearchMessage {
+            request_id,
+            query: wanted.query,
+            scope: wanted.scope,
+            repository: text(wanted.repository),
+            directory: text(wanted.directory),
+            since: wanted.since,
+            until: wanted.until,
+            limit: wanted.limit,
+            ..ConversationSearchMessage::new()
+        },
+        move |state, answer, tx| {
+            let search = &mut state.window.profile.said;
+            search.answered();
+            if matches!(answer, Answer::NotSent | Answer::Dropped) {
+                search.request = Request::Lost;
+                return;
+            }
+            let reply = answer.parse::<ConversationSearchResultMessage>();
+            let result = match reply.and_then(|r| r.result) {
+                Some(result) => Ok(result),
+                None => Err(answer.outcome().err().unwrap_or_default()),
+            };
+            search.found = Some(Found { query, result });
+            then(state, tx);
+        },
+        tx,
+    );
+}

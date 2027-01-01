@@ -115,7 +115,9 @@ var placements = sync.OnceValue(func() map[string][]Placement {
 		"compacting_close_check":         {Placement{LocatorHome, ""}},
 		"compacting_close_finish":        {Placement{LocatorHome, ""}},
 		"connect_outpost_in_terminal":    {Placement{LocatorHome, ""}},
+		"conversation_read":              {Placement{LocatorHome, ""}},
 		"conversation_readiness":         {Placement{LocatorMachine, "host"}},
+		"conversation_search":            {Placement{LocatorHome, ""}},
 		"create_worktree":                {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 		"create_worktree_from_branch":    {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 		"crew_apply":                     {Placement{LocatorHome, ""}},
@@ -1354,6 +1356,18 @@ func (m ConnectOutpostInTerminalMessage) Locate() string {
 	return ""
 }
 
+func (ConversationReadMessage) CommandName() string {
+	return "conversation_read"
+}
+
+func (m ConversationReadMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m ConversationReadMessage) Locate() string {
+	return ""
+}
+
 func (ConversationReadinessMessage) CommandName() string {
 	return "conversation_readiness"
 }
@@ -1364,6 +1378,18 @@ func (m ConversationReadinessMessage) Placement() Placement {
 
 func (m ConversationReadinessMessage) Locate() string {
 	return string(m.Host)
+}
+
+func (ConversationSearchMessage) CommandName() string {
+	return "conversation_search"
+}
+
+func (m ConversationSearchMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m ConversationSearchMessage) Locate() string {
+	return ""
 }
 
 func (CreateWorktreeMessage) CommandName() string {

@@ -61,6 +61,7 @@ pub(crate) struct ProfileScope {
     pub(crate) worktrees: crate::ledger::worktrees::ProfileState,
     pub(crate) machines: crate::machines::ProfileState,
     pub(crate) bots: crate::sidebar::bots::ProfileState,
+    pub(crate) said: crate::said::Search,
 }
 
 impl ProfileScope {

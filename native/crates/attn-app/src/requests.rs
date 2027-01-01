@@ -99,6 +99,8 @@ pub(crate) enum SlotKey {
     AutomationsRuns(i64),
     GardenSearch,
     LedgerWorktrees,
+    ConversationSearch,
+    ConversationRead,
 }
 
 #[derive(Clone, Debug, Default)]

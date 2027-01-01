@@ -179,6 +179,30 @@ pub(crate) fn row_menu(state: &State, t: &Tokens) -> Vec<El> {
     )
 }
 
+/// What a Forget does to attn's copy of a conversation, and to the letters that point to it.
+pub(crate) fn question(state: &State, r: &KeptConversationRow) -> Vec<String> {
+    let name = if r.title.is_empty() {
+        &r.resume_id
+    } else {
+        &r.title
+    };
+    let bytes = r.kept.as_ref().map_or(0, |c| c.bytes);
+    let agent = crate::harness::catalog::name(&state.facts.harnesses, &r.agent);
+    let mut question = vec![format!(
+        "Delete attn’s copy of {name} ({})? {agent}’s own files are not touched.",
+        amount(bytes)
+    )];
+    let letters = r.crew_letters.iter().flatten();
+    let names: Vec<String> = letters.map(letter_label).collect();
+    if !names.is_empty() {
+        question.push(format!(
+            "These letters stay, but will no longer point to this transcript: {}.",
+            names.join(", ")
+        ));
+    }
+    question
+}
+
 pub(crate) fn inspector(state: &State, selected: Option<&KeptConversationRow>, t: &Tokens) -> El {
     let Some(r) = selected else {
         return super::super::view::nothing_selected("Pick a conversation to read it here.", t);
@@ -275,31 +299,9 @@ pub(crate) fn inspector(state: &State, selected: Option<&KeptConversationRow>, t
     }
     let mut fields = Vec::new();
     if confirming {
-        let bytes = r.kept.as_ref().map_or(0, |c| c.bytes);
-        let agent = crate::harness::catalog::name(&state.facts.harnesses, &r.agent);
-        fields.push(
-            value(
-                format!(
-                    "Delete attn’s copy of {name} ({})? {agent}’s own files are not touched.",
-                    amount(bytes)
-                ),
-                t,
-            )
-            .key("ledger.inspector.confirm"),
-        );
-        if !letters.is_empty() {
-            let names: Vec<String> = letters.iter().map(letter_label).collect();
-            fields.push(
-                value(
-                    format!(
-                        "These letters stay, but will no longer point to this transcript: {}.",
-                        names.join(", ")
-                    ),
-                    t,
-                )
-                .key("ledger.inspector.letters-stay"),
-            );
-        }
+        let keys = ["ledger.inspector.confirm", "ledger.inspector.letters-stay"];
+        let question = question(state, r).into_iter().zip(keys);
+        fields.extend(question.map(|(said, key)| value(said, t).key(key)));
     }
     if let Some(Note::Refused(said)) = note {
         fields.push(

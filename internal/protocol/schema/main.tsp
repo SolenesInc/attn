@@ -996,6 +996,40 @@ model SessionListMessage {
   reopen?: boolean;
 }
 
+// Finds what was said in the conversations of the client's profile. Refused while
+// conversation_search_enabled is off.
+@extension("x-on", #{ home: true })
+model ConversationSearchMessage {
+  cmd: "conversation_search";
+  request_id: string;
+  query: string;
+  // The filters mean what they mean in session_list, and apply before the limit and the totals.
+  scope: ConversationScope;
+  repository?: string;
+  since?: string;
+  until?: string;
+  // The folder that a session ran in, or one above it. A leading ~ is anybody's home folder.
+  directory?: string;
+  // How many conversations to answer with.
+  limit: int32;
+}
+
+enum ConversationScope {
+  live,
+  closed,
+  all,
+}
+
+// Reads everything that was said in a conversation. With a query, marks its words in the
+// messages that conversation_search counts.
+@extension("x-on", #{ home: true })
+model ConversationReadMessage {
+  cmd: "conversation_read";
+  request_id: string;
+  session_id: SessionID;
+  query?: string;
+}
+
 // Reports how attn was installed and whether an update is available. The home
 // answers, so on an outpost the reply is the home's, naming the outpost.
 // run_id names the run the caller follows: a machine that dials its home
@@ -11983,6 +12017,9 @@ model SaidConversation {
   matches: int32;
   // The best of them, with the part of its text that holds the most words of the search.
   best: SaidMessage;
+  // How the best message starts, which the part in best can leave out. It tells a brief or an
+  // answer to an ask from the user's own words.
+  opening: string;
 }
 
 model SessionSearchResult {
@@ -12314,6 +12351,23 @@ model SessionListResultMessage {
   success: boolean;
   error?: string;
   result?: SessionListResult;
+}
+
+model ConversationSearchResultMessage {
+  event: "conversation_search_result";
+  request_id: string;
+  success: boolean;
+  error?: string;
+  result?: SessionSearchResult;
+}
+
+model ConversationReadResultMessage {
+  event: "conversation_read_result";
+  request_id: string;
+  success: boolean;
+  error?: string;
+  // The oldest first. Empty when nothing is saved.
+  messages: SaidMessage[];
 }
 
 // An absent entry with success false means the daemon never ran that session.
@@ -13534,6 +13588,8 @@ alias DaemonEvent =
   | TaskRetryResultMessage
   | TasksChangedMessage
   | SessionListResultMessage
+  | ConversationSearchResultMessage
+  | ConversationReadResultMessage
   | SessionShowResultMessage
   | ResolveSessionsResultMessage
   | TerminalReadTextResultMessage

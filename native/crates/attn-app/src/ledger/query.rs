@@ -1,3 +1,4 @@
+pub use attn_protocol::tilde_path;
 use attn_protocol::{SessionLedgerEntry, SessionLedgerFacets, SessionListMessage, SessionReopen};
 use rune::time::LocalTime;
 use serde::{Deserialize, Serialize};
@@ -257,7 +258,23 @@ pub struct Parsed {
     pub filters: Filters,
     pub dir: String,
     pub words: Vec<String>,
+    /// The words as typed, with their quotes: what a search for messages looks for.
+    pub said: String,
     pub unresolved: Vec<String>,
+}
+
+/// The words of the field. With `phrases`, what stands in quotes is one of them, spaces and all.
+pub fn tokens(text: &str, phrases: bool) -> impl Iterator<Item = &str> {
+    let mut quoted = false;
+    text.split(move |c: char| {
+        quoted ^= phrases && c == '"';
+        !quoted && c.is_whitespace()
+    })
+    .filter(|token| !token.is_empty())
+}
+
+fn is_phrase(token: &str, phrases: bool) -> bool {
+    phrases && token.contains('"')
 }
 
 pub fn parse(
@@ -265,10 +282,20 @@ pub fn parse(
     facets: Option<&SessionLedgerFacets>,
     profiles: &[ProfileChoice],
     preferred_repository: &str,
+    phrases: bool,
 ) -> Parsed {
     let mut parsed = Parsed::default();
+    let mut said = Vec::new();
     let filters = &mut parsed.filters;
-    for token in text.split_whitespace() {
+    for token in tokens(text, phrases) {
+        if is_phrase(token, phrases) {
+            said.push(token);
+            let named = token.replace('"', " ").to_lowercase();
+            parsed
+                .words
+                .extend(named.split_whitespace().map(str::to_owned));
+            continue;
+        }
         let lower = token.to_lowercase();
         let (key, value) = match token.find(':') {
             Some(colon) if colon > 0 => (lower[..colon].to_owned(), &token[colon + 1..]),
@@ -318,9 +345,11 @@ pub fn parse(
         } else if key == "dir" {
             parsed.dir = value.to_owned();
         } else {
+            said.push(token);
             parsed.words.push(lower);
         }
     }
+    parsed.said = said.join(" ");
     if filters.range == Range::Custom {
         if filters.custom_to.is_empty() {
             filters.custom_to = filters.custom_from.clone();
@@ -454,40 +483,16 @@ pub fn matches_words(haystack: &[&str], words: &[String]) -> bool {
     words.iter().all(|w| joined.contains(w.as_str()))
 }
 
-pub fn matches_dir(directory: &str, dir: &str) -> bool {
-    let wanted = dir.trim_end_matches('/');
-    wanted.is_empty()
-        || [directory.to_owned(), tilde_path(directory)]
-            .iter()
-            .any(|form| {
-                form == wanted
-                    || form
-                        .strip_prefix(wanted)
-                        .is_some_and(|rest| rest.starts_with('/'))
-            })
-}
-
-pub fn remove_token(text: &str, token: &str) -> String {
-    text.split_whitespace()
+pub fn remove_token(text: &str, token: &str, phrases: bool) -> String {
+    tokens(text, phrases)
         .filter(|part| *part != token)
         .collect::<Vec<_>>()
         .join(" ")
 }
 
-pub fn is_chip(token: &str) -> bool {
-    token.contains(':') || Range::of_word(&token.to_lowercase()).is_some()
-}
-
-pub fn tilde_path(path: &str) -> String {
-    for home in ["/Users/", "/home/"] {
-        if let Some(rest) = path.strip_prefix(home) {
-            let user_end = rest.find('/').unwrap_or(rest.len());
-            if user_end > 0 {
-                return format!("~{}", &rest[user_end..]);
-            }
-        }
-    }
-    path.to_owned()
+pub fn is_chip(token: &str, phrases: bool) -> bool {
+    !is_phrase(token, phrases)
+        && (token.contains(':') || Range::of_word(&token.to_lowercase()).is_some())
 }
 
 pub fn short_path(path: &str) -> String {

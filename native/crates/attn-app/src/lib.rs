@@ -82,6 +82,7 @@ mod references;
 mod requests;
 mod review;
 mod routing;
+mod said;
 pub mod screen;
 mod scripts;
 mod scroll;
@@ -852,6 +853,7 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         | hints::follow(state);
     let reported =
         state.window.diagnostic_report.is_some() && diagnostic_report::poll(state, now, tx);
+    let searched = ledger::poll(state, now, tx);
     let expired = shell::expire(state, now, tx) || expired;
     desktop::header_pop::preview_marks(state);
     let asks_has_artifacts = state.window.asks.panels.has_artifacts();
@@ -876,6 +878,7 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         || reported
         || recounted
         || artifacts
+        || searched
         || told
         || aged
         || answered

@@ -15,7 +15,7 @@ pub use checkout::PathPresence;
 pub use display_reason::DisplayReason;
 pub use generated::*;
 pub use placements::*;
-pub use saved_path::SavedPath;
+pub use saved_path::{SavedPath, tilde_path};
 
 impl HarnessAdapter {
     /// Whether a launch may try the adapter: installed, or still being checked.

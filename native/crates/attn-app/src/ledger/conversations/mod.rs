@@ -13,7 +13,7 @@ use super::Note;
 use crate::State;
 use crate::requests::Answer;
 
-pub(crate) use view::{back_out, inspector, list, panel_key, row_menu, status, toolbar};
+pub(crate) use view::{back_out, inspector, list, panel_key, question, row_menu, status, toolbar};
 
 #[derive(Default)]
 pub struct Kept {
@@ -376,7 +376,12 @@ pub(crate) fn run(state: &mut State, key: &str, verb: Verb, tx: &mut Tx) {
                 unlink_crew_letters: Some(unlink),
                 ..KeptConversationForgetMessage::new()
             },
-            done,
+            move |state, answer, tx| {
+                if super::found::is_on(state) {
+                    super::found::tell_forgotten(state, &answer);
+                }
+                done(state, answer, tx);
+            },
             tx,
         );
     } else {

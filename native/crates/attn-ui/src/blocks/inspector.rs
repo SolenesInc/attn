@@ -14,6 +14,10 @@ const WIDEST: f32 = 380.0;
 /// Of the room it shares with its list, the share an inspector takes.
 const SHARE: f32 = 0.3;
 
+/// Of the room it shares with its list, the share a wide inspector takes: the conversation in the
+/// prototype on s-bjkab4, one part to the list's three quarters.
+const WIDE_SHARE: f32 = 0.57;
+
 /// In a page, the width of the list beside an inspector: main's Analytics list's `min_w(300)`,
 /// all it drew at the page's 800 point measure, the inspector taking the rest.
 const LIST_WIDTH: f32 = 300.0;
@@ -27,6 +31,8 @@ pub struct Inspector {
     kicker: Option<El>,
     parts: Vec<El>,
     before: bool,
+    wide: bool,
+    reading: Option<El>,
 }
 
 impl Inspector {
@@ -39,6 +45,8 @@ impl Inspector {
             kicker: None,
             parts: Vec::new(),
             before: false,
+            wide: false,
+            reading: None,
         }
     }
 
@@ -52,6 +60,8 @@ impl Inspector {
             kicker: None,
             parts: Vec::new(),
             before: false,
+            wide: false,
+            reading: None,
         }
     }
 
@@ -59,6 +69,20 @@ impl Inspector {
     /// as navigation, its rule on its far edge.
     pub fn before(mut self) -> Self {
         self.before = true;
+        self
+    }
+
+    /// The column takes more of the room than its list, for a list whose rows are read at length
+    /// beside it.
+    pub fn wide(mut self, wide: bool) -> Self {
+        self.wide = wide;
+        self
+    }
+
+    /// What the column is for reading, such as a conversation: it fills the height under the name
+    /// and the parts, which stay in view, and scrolls by itself. Give it a scroll of its own.
+    pub fn reading(mut self, reading: El) -> Self {
+        self.reading = Some(reading);
         self
     }
 
@@ -81,27 +105,35 @@ impl Inspector {
         self
     }
 
-    pub fn build(self, t: &Tokens) -> El {
-        let (key, label) = (self.key.clone(), self.label.clone());
-        let before = self.before;
-        let column = self.column(t);
-        let (role, rule) = match before {
+    pub fn build(mut self, t: &Tokens) -> El {
+        let (role, rule) = match self.before {
             true => ("navigation", [0.0, 1.0, 0.0, 0.0]),
             false => ("complementary", [0.0, 0.0, 0.0, 1.0]),
         };
-        col()
-            .key(key)
+        let shell = col()
+            .key(self.key.clone())
             .role(role)
-            .label(label)
-            .w_frac(SHARE)
+            .label(self.label.clone())
             .min_w(NARROWEST)
-            .max_w(WIDEST)
             .h_full()
-            .border_sides(rule, t.border_subtle)
+            .border_sides(rule, t.border_subtle);
+        let shell = match self.wide {
+            true => shell.w_frac(WIDE_SHARE),
+            false => shell.w_frac(SHARE).max_w(WIDEST),
+        };
+        if let Some(reading) = self.reading.take() {
+            let head = self
+                .column(t)
+                .border_sides([0.0, 0.0, 1.0, 0.0], t.border_subtle);
+            return shell
+                .child(head)
+                .child(reading.w_full().grow(1.0).min_h(0.0));
+        }
+        shell
             .scroll(rune::ScrollSpec {
                 stick_bottom: false,
             })
-            .child(column)
+            .child(self.column(t))
             .scroll_bar_styled(crate::scroll_bar(t))
     }
 

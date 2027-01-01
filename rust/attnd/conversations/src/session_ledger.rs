@@ -161,23 +161,32 @@ fn ledger_instant(name: &str, raw: &Option<String>) -> Result<Option<SystemTime>
     })
 }
 
+/// The moments of a window, which is refused when it would hold nothing.
+pub(crate) fn ledger_window(
+    asked_since: &Option<String>,
+    asked_until: &Option<String>,
+) -> Result<(Option<SystemTime>, Option<SystemTime>), String> {
+    let since = ledger_instant("since", asked_since)?;
+    let until = ledger_instant("until", asked_until)?;
+    if let (Some(from), Some(to)) = (since, until)
+        && to <= from
+    {
+        let shown = |at, raw| rfc3339_in(at, written_offset(text(raw).trim()));
+        let (from, to) = (shown(from, asked_since), shown(to, asked_until));
+        return Err(format!(
+            "since {from} is not before until {to}; the window is half-open and would hold nothing"
+        ));
+    }
+    Ok((since, until))
+}
+
 fn ledger_query(
     msg: &SessionListMessage,
     profile: ProfileID,
     want_facets: bool,
 ) -> Result<SessionLedgerQuery, String> {
     let before = text(&msg.before).trim().to_string();
-    let since = ledger_instant("since", &msg.since)?;
-    let until = ledger_instant("until", &msg.until)?;
-    if let (Some(from), Some(to)) = (since, until)
-        && to <= from
-    {
-        let shown = |at, raw| rfc3339_in(at, written_offset(text(raw).trim()));
-        let (from, to) = (shown(from, &msg.since), shown(to, &msg.until));
-        return Err(format!(
-            "since {from} is not before until {to}; the window is half-open and would hold nothing"
-        ));
-    }
+    let (since, until) = ledger_window(&msg.since, &msg.until)?;
     Ok(SessionLedgerQuery {
         scope: match (msg.all, msg.closed) {
             (Some(true), _) => SessionLedgerScope::All,

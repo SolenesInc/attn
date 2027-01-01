@@ -53,6 +53,32 @@ impl SavedPath {
     pub fn into_unverified_string(self) -> String {
         self.0
     }
+
+    /// Whether the path is `folder` or under it. A leading `~` in `folder` is anybody's home folder, and an empty one
+    /// holds every path.
+    #[must_use]
+    pub fn is_within(&self, folder: &str) -> bool {
+        let folder = folder.trim_end_matches('/');
+        let holds = |path: &str| {
+            path.strip_prefix(folder)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        };
+        folder.is_empty() || holds(&self.0) || holds(&tilde_path(&self.0))
+    }
+}
+
+/// The path with a `~` in place of the home folder it starts with, whoever has it.
+#[must_use]
+pub fn tilde_path(path: &str) -> String {
+    for home in ["/Users/", "/home/"] {
+        if let Some(rest) = path.strip_prefix(home) {
+            let user_end = rest.find('/').unwrap_or(rest.len());
+            if user_end > 0 {
+                return format!("~{}", &rest[user_end..]);
+            }
+        }
+    }
+    path.to_owned()
 }
 
 impl From<String> for SavedPath {

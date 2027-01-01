@@ -204,6 +204,10 @@ fn dispatch_global(state: &mut State, action: Action, tx: &mut Tx) -> Outcome {
         }
         Action::SessionsOpen => crate::ledger::toggle(state, tx),
         Action::MachinesOpen => crate::machines::open(state, tx),
+        Action::SearchSessions {
+            query,
+            conversation,
+        } => crate::ledger::open_search(state, &query, conversation, tx),
         Action::OpenWorktrees => crate::ledger::open(state, crate::ledger::Tab::Worktrees, tx),
         Action::OpenCrew => crate::crew::open(state, None, tx),
         Action::OpenChiefSetup => crate::chief::open_setup(state, tx),

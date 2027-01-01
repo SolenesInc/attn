@@ -6167,6 +6167,37 @@ const ConversationOutcomeKindInPlace ConversationOutcomeKind = "in_place"
 const ConversationOutcomeKindOpened ConversationOutcomeKind = "opened"
 const ConversationOutcomeKindShows ConversationOutcomeKind = "shows"
 
+type ConversationReadMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Query corresponds to the JSON schema field "query".
+	Query *string `json:"query,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID SessionID `json:"session_id"`
+}
+
+type ConversationReadResultMessage struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Messages corresponds to the JSON schema field "messages".
+	Messages []SaidMessage `json:"messages"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Success corresponds to the JSON schema field "success".
+	Success bool `json:"success"`
+}
+
 type ConversationReadinessMessage struct {
 	// Agent corresponds to the JSON schema field "agent".
 	Agent string `json:"agent"`
@@ -6199,6 +6230,58 @@ type ConversationReadinessResult struct {
 
 	// Ready corresponds to the JSON schema field "ready".
 	Ready bool `json:"ready"`
+}
+
+type ConversationScope string
+
+const ConversationScopeAll ConversationScope = "all"
+const ConversationScopeClosed ConversationScope = "closed"
+const ConversationScopeLive ConversationScope = "live"
+
+type ConversationSearchMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Directory corresponds to the JSON schema field "directory".
+	Directory *string `json:"directory,omitempty,omitzero"`
+
+	// Limit corresponds to the JSON schema field "limit".
+	Limit int `json:"limit"`
+
+	// Query corresponds to the JSON schema field "query".
+	Query string `json:"query"`
+
+	// Repository corresponds to the JSON schema field "repository".
+	Repository *string `json:"repository,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Scope corresponds to the JSON schema field "scope".
+	Scope ConversationScope `json:"scope"`
+
+	// Since corresponds to the JSON schema field "since".
+	Since *string `json:"since,omitempty,omitzero"`
+
+	// Until corresponds to the JSON schema field "until".
+	Until *string `json:"until,omitempty,omitzero"`
+}
+
+type ConversationSearchResultMessage struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Result corresponds to the JSON schema field "result".
+	Result *SessionSearchResult `json:"result,omitempty,omitzero"`
+
+	// Success corresponds to the JSON schema field "success".
+	Success bool `json:"success"`
 }
 
 type CopyRow struct {
@@ -18184,6 +18267,9 @@ type SaidConversation struct {
 
 	// Matches corresponds to the JSON schema field "matches".
 	Matches int `json:"matches"`
+
+	// Opening corresponds to the JSON schema field "opening".
+	Opening string `json:"opening"`
 
 	// Session corresponds to the JSON schema field "session".
 	Session SessionLedgerEntry `json:"session"`

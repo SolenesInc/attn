@@ -11,6 +11,7 @@ use attn_testkit::{Daemon, Request, Target, World, message};
 use rune::{Key, KeyEvent, Mods};
 
 mod conversations;
+mod found;
 mod supervisor_closes;
 mod worktrees;
 

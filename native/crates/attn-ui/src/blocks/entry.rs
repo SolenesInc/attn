@@ -82,3 +82,14 @@ const RAIL: f32 = 2.0;
 pub fn entries(entries: impl IntoIterator<Item = El>) -> El {
     door::gap(col().w_full(), Space::S16).children(entries)
 }
+
+/// The column that a long log builds its entries in as they come into view, each given to
+/// [`entry_row`].
+pub fn entry_rows(key: impl Into<String>) -> El {
+    door::inset(col().key(key.into()).w_full(), Space::S16, Space::S12)
+}
+
+/// An entry of [`entry_rows`], with the room that stands between two of them.
+pub fn entry_row(entry: El) -> El {
+    door::below(col().w_full().child(entry), Space::S16)
+}

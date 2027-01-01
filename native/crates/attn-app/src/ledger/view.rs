@@ -1,6 +1,6 @@
 use attn_protocol::SessionLedgerEntry;
 use attn_ui::blocks::inspector::{self, aside, lines, value};
-use attn_ui::blocks::{Block, Facts, Inline, Inspector, List, Sheet, Stack};
+use attn_ui::blocks::{Block, Facts, Hints, Inline, Inspector, List, Sheet, Stack, key_hint};
 use attn_ui::system::{
     Button, FieldState, IconSize, ListRow, Look, Menu, Part, Reveal, Said, Size, TextInput, Type,
     icon_button, line_box, press_area, words,
@@ -11,7 +11,7 @@ use rune_kit::MenuItem;
 
 use super::mark::{Glyph, mark};
 use super::query::{self, Scope, is_closed};
-use super::{LIST, Note, QUERY, Row, Tab, Verb, conversations, worktrees};
+use super::{Chosen, LIST, Note, QUERY, Row, Tab, Verb, conversations, found, worktrees};
 use crate::State;
 use crate::desktop::usage;
 use crate::sidebar::model::AgentState;
@@ -20,16 +20,20 @@ use attn_ui::system::DotSize;
 pub(crate) fn row_menu(state: &State, t: &Tokens) -> Vec<El> {
     match state.window.ledger.tab {
         Tab::Sessions => {
-            let Some(id) = state.window.ledger.menu.as_ref() else {
+            let Some(chosen) = state.window.ledger.menu.as_ref() else {
                 return Vec::new();
             };
-            let rows = super::rows(state);
-            let Some(r) = rows.iter().find(|r| &r.entry.id == id) else {
+            let rows = super::shown(state);
+            let Some(r) = rows.iter().find(|r| &r.chosen() == chosen) else {
                 return Vec::new();
             };
-            let verbs = r.verbs.iter().map(|v| (v.label(), v.clone())).collect();
+            let verbs = r
+                .verbs
+                .iter()
+                .map(|v| (verb_label(r, v), v.clone()))
+                .collect();
             verb_menu(
-                id.as_str(),
+                &chosen.key(),
                 &r.title,
                 verbs,
                 super::run,
@@ -102,15 +106,21 @@ fn digit_index(ev: &KeyEvent) -> Option<usize> {
 pub(crate) fn view(state: &State, t: &Tokens) -> El {
     let (toolbar, body, counts) = match state.window.ledger.tab {
         Tab::Sessions => {
-            let rows = super::rows(state);
+            let rows = super::shown(state);
             let selected = super::selected(state, &rows);
+            let beside = match selected {
+                Some(r) if r.said.is_some() => found::reader(
+                    state,
+                    r,
+                    (glyph(r.entry, r.live, t), said_line(state, r)),
+                    t,
+                ),
+                _ => self::inspector(state, selected, t),
+            };
             (
                 toolbar(state, t),
-                inspector::beside(
-                    list(state, &rows, selected, t),
-                    self::inspector(state, selected, t),
-                ),
-                session_counts(state, &rows, t),
+                inspector::beside(list(state, &rows, selected, t), beside),
+                session_counts(state, &super::rows(state), t),
             )
         }
         Tab::Worktrees => (
@@ -209,6 +219,7 @@ pub(super) fn query_field(
 
 fn toolbar(state: &State, t: &Tokens) -> El {
     let ledger = &state.window.ledger;
+    let phrases = found::is_on(state);
     let scopes = Inline::tight()
         .key("ledger.scope")
         .role("group")
@@ -232,14 +243,12 @@ fn toolbar(state: &State, t: &Tokens) -> El {
             facets,
             &profiles,
             &ledger.filters.repository,
+            phrases,
         )
         .unresolved
     };
-    let chips = ledger
-        .query
-        .text
-        .split_whitespace()
-        .filter(|token| query::is_chip(token))
+    let chips = query::tokens(&ledger.query.text, phrases)
+        .filter(|token| query::is_chip(token, phrases))
         .enumerate()
         .map(|(at, token)| {
             let token = token.to_owned();
@@ -256,7 +265,7 @@ fn toolbar(state: &State, t: &Tokens) -> El {
             )
             .a11y_value(if lost { "unresolved" } else { "" })
             .on_press(move |state: &mut State, tx: &mut Tx| {
-                let text = query::remove_token(&state.window.ledger.query.text, &removed);
+                let text = query::remove_token(&state.window.ledger.query.text, &removed, phrases);
                 state.window.ledger.query = rune::TextEdit::new(text);
                 super::query_edited(state, tx);
             });
@@ -268,7 +277,11 @@ fn toolbar(state: &State, t: &Tokens) -> El {
         });
     let field = query_field(
         &ledger.query,
-        "repo:attn  profile:name  7d  from:2026-09-01  dir:~/x  words",
+        if phrases {
+            "Sessions or what was said   repo:attn  7d  dir:~/x"
+        } else {
+            "repo:attn  profile:name  7d  from:2026-09-01  dir:~/x  words"
+        },
         |state: &mut State| &mut state.window.ledger.query,
         |state: &mut State, tx: &mut Tx| super::query_edited(state, tx),
         query_key,
@@ -286,20 +299,53 @@ pub(super) fn toolbar_line(controls: Vec<El>, chips: Vec<El>, _t: &Tokens) -> El
 
 fn list(state: &State, rows: &[Row<'_>], selected: Option<&Row<'_>>, t: &Tokens) -> El {
     let ledger = &state.window.ledger;
-    let chosen = selected.map(|r| format!("ledger.row.{}", r.entry.id));
-    let chosen_id = selected.map(|r| r.entry.id.as_str());
-    rows.iter()
-        .fold(List::new(LIST, "Rows").chooser(chosen), |list, r| {
-            let (row, under) = list_row(state, r, Some(r.entry.id.as_str()) == chosen_id, t);
+    let chosen = selected.map(Row::chosen);
+    let searching = found::is_searching(state);
+    let first_said = rows
+        .iter()
+        .position(|r| r.said.is_some())
+        .unwrap_or(rows.len());
+    let (names, said) = rows.split_at(first_said);
+    let with_rows = |list: List, rows: &[Row<'_>]| {
+        rows.iter().fold(list, |list, r| {
+            let (row, under) = list_row(state, r, Some(r.chosen()) == chosen, t);
             list.row_with(row, under)
         })
-        .failed(ledger.failed(state.window.now_ms))
-        .empty(
-            "ledger.empty",
-            ledger.empty_message(state.window.now_ms),
-            None,
-        )
-        .scrolling(t)
+    };
+    let mut list = List::new(LIST, "Rows").chooser(
+        chosen
+            .as_ref()
+            .map(|chosen| format!("ledger.row.{}", chosen.key())),
+    );
+    if searching && !names.is_empty() {
+        list = list.row(found::names_head(t));
+    }
+    with_rows(
+        with_rows(list, names)
+            .rows(found::more_names(state, t))
+            .rows(found::group(state, names.is_empty(), t)),
+        said,
+    )
+    .rows(found::more_conversations(state, t))
+    .failed(ledger.failed(state.window.now_ms))
+    .empty(
+        "ledger.empty",
+        ledger.empty_message(state.window.now_ms),
+        None,
+    )
+    .scrolling(t)
+}
+
+fn verb_label(r: &Row<'_>, verb: &Verb) -> String {
+    match r.said {
+        Some(_) => found::go_label(verb),
+        None => verb.label(),
+    }
+}
+
+fn said_line(state: &State, r: &Row<'_>) -> String {
+    let parts: Vec<String> = meta(state, r).into_iter().map(|(part, _)| part).collect();
+    parts.join(" · ")
 }
 
 fn list_row(state: &State, r: &Row<'_>, selected: bool, t: &Tokens) -> (ListRow, Vec<Block>) {
@@ -308,59 +354,72 @@ fn list_row(state: &State, r: &Row<'_>, selected: bool, t: &Tokens) -> (ListRow,
     let closed = is_closed(entry);
     let note = ledger.note(entry);
     let busy = matches!(note, Some(Note::Busy(_)));
-    let id = entry.id.clone();
-    let menu_open = ledger.menu.as_ref() == Some(&entry.id);
-    let at_ms = crate::sidebar::queue::epoch_ms(query::instant(entry)).unwrap_or_default();
-    let stamp = query::relative_stamp(at_ms, state.window.now_ms);
-    let primary = r.verbs.first().map(|verb| {
-        let (id, verb) = (entry.id.clone(), verb.clone());
+    let chosen = r.chosen();
+    let key = format!("ledger.row.{}", chosen.key());
+    let menu_open = ledger.menu.as_ref() == Some(&chosen);
+    let now_ms = state.window.now_ms;
+    let primary = r.verbs.first().filter(|_| r.said.is_none()).map(|verb| {
+        let (row, verb) = (chosen.key(), verb.clone());
         let said = match note {
             Some(Note::Busy(busy)) => busy.clone(),
             _ => verb.label(),
         };
-        row_verb(format!("ledger.row.{}.verb", entry.id), said, t).on_press(
-            move |state: &mut State, tx: &mut Tx| super::run(state, id.as_str(), verb.clone(), tx),
-        )
+        row_verb(format!("{key}.verb"), said, t).on_press(move |state: &mut State, tx: &mut Tx| {
+            super::run(state, &row, verb.clone(), tx)
+        })
     });
     let more = (r.verbs.len() > 1 && !busy).then(|| {
-        let id = entry.id.clone();
+        let chosen = chosen.clone();
         icon_button(
-            format!("ledger.row.{}.more", entry.id),
+            format!("{key}.more"),
             format!("More for {}", r.title),
             "···",
             IconSize::Small,
         )
         .expanded(menu_open)
-        .on_press(move |state: &mut State, _: &mut Tx| open_menu(state, &id))
+        .on_press(move |state: &mut State, tx: &mut Tx| open_menu(state, &chosen, tx))
     });
-    let row = ListRow::new(format!("ledger.row.{}", entry.id), r.title.clone())
+    let row = ListRow::new(key.clone(), r.title.clone())
         .lead(mark(glyph(entry, r.live, t), DotSize::Regular, t))
-        .title(r.title.clone())
-        .subtitle_keyed(
-            format!("ledger.row.{}.meta", entry.id),
-            meta_line(
-                std::iter::once((stamp, false))
-                    .chain(meta(state, r))
-                    .collect(),
-            ),
-            t,
-        )
+        .title(r.title.clone());
+    let meta_key = format!("{key}.meta");
+    let row = match r.said {
+        Some(of) => {
+            let parts = found::matches(of, now_ms).chain(meta(state, r)).collect();
+            let meta = words(meta_line(parts), Type::Small, t.text_tertiary)
+                .key(meta_key)
+                .single_line()
+                .truncate();
+            let excerpt = found::excerpt(&key, meta, of, t);
+            row.wrap().subtitle_el(match found::is_slow(state) {
+                true => excerpt.opacity(found::OLD),
+                false => excerpt,
+            })
+        }
+        None => {
+            let at_ms = crate::sidebar::queue::epoch_ms(query::instant(entry)).unwrap_or_default();
+            let stamp = (query::relative_stamp(at_ms, now_ms), false);
+            let parts = std::iter::once(stamp).chain(meta(state, r)).collect();
+            row.subtitle_keyed(meta_key, meta_line(parts), t)
+        }
+    };
+    let row = row
         .controls(primary, Reveal::Quiet)
         .hover_controls(more)
-        .dimmed(closed)
+        .dimmed(closed || r.said.is_some() && found::is_slow(state))
         .in_view(selected)
         .role("option")
         .unfocusable()
         .value(if selected { "selected" } else { "" })
         .on_press(move |state: &mut State, tx: &mut Tx| {
-            super::select(state, &id);
+            super::select(state, chosen.clone(), tx);
             tx.focus_and_reveal(LIST, false);
         });
     let under = match note {
         Some(Note::Refused(said)) => vec![Block::custom(
-            format!("ledger.row.{}.note.block", entry.id),
+            format!("{key}.note.block"),
             words(said.clone(), Type::Small, t.warning)
-                .key(format!("ledger.row.{}.note", entry.id))
+                .key(format!("{key}.note"))
                 .role("status")
                 .label(said.clone())
                 .wrap(),
@@ -438,17 +497,15 @@ fn closed_line(state: &State, entry: &SessionLedgerEntry) -> String {
 }
 
 fn label_of(state: &State, id: &str) -> Option<String> {
-    state
-        .window
-        .ledger
-        .entries()
-        .iter()
+    let named = state.window.ledger.entries().iter();
+    named
+        .chain(found::entries(state))
         .find(|e| e.id.as_str() == id)
         .map(|e| e.label.clone())
         .filter(|l| !l.is_empty())
 }
 
-fn name_ids(state: &State, words: &str) -> String {
+pub(super) fn name_ids(state: &State, words: &str) -> String {
     query::name_ids(words, |id| label_of(state, id))
 }
 
@@ -488,7 +545,10 @@ fn glyph(entry: &SessionLedgerEntry, live: bool, t: &Tokens) -> Glyph {
 
 fn inspector(state: &State, selected: Option<&Row<'_>>, t: &Tokens) -> El {
     let Some(r) = selected else {
-        return nothing_selected("Pick a row to read it here.", t);
+        return Inspector::new("ledger.inspector", "Nothing selected")
+            .wide(found::is_on(state))
+            .push(aside("Pick a row to read it here.", t))
+            .build(t);
     };
     let entry = r.entry;
     let ledger = &state.window.ledger;
@@ -585,6 +645,7 @@ fn inspector(state: &State, selected: Option<&Row<'_>>, t: &Tokens) -> El {
         );
     }
     let mut shown = Inspector::new("ledger.inspector", r.title.clone())
+        .wide(found::is_on(state))
         .kicker(kicker_line(glyph(entry, r.live, t), &kicker.join(" · "), t))
         .block(facts.build(t));
     if closed {
@@ -888,14 +949,32 @@ fn status(state: &State, counts: Vec<El>, t: &Tokens) -> El {
         .copied
         .as_ref()
         .map(|_| status_text("copied".into(), t.success).key("ledger.copied"));
-    let legend = ledger.legend.then(|| legend(t));
+    let told = ledger.told.as_ref().map(|told| {
+        words(told.clone(), Type::Small, t.text_secondary)
+            .key("ledger.told")
+            .wrap()
+            .shrink()
+    });
+    let legend = ledger.legend.then(|| legend(state, t));
+    let searches = ledger.tab == Tab::Sessions && found::is_searching(state);
+    let keys = if searches && !ledger.legend {
+        let rows = super::shown(state);
+        found::footer(super::selected(state, &rows))
+    } else {
+        Vec::new()
+    };
+    let keys = keys
+        .into_iter()
+        .map(|(keys, does)| key_hint(&keys, &does, Hints::Words, t));
     Inline::loose()
         .key("ledger.status")
         .role("status")
         .w_full()
         .children(counts)
         .children(copied)
+        .children(told)
         .child(el().grow(1.0))
+        .children(keys)
         .children(legend)
         .child(
             keyed("ledger.keys", "keys", "?", Look::Quiet, t)
@@ -907,10 +986,8 @@ fn status(state: &State, counts: Vec<El>, t: &Tokens) -> El {
         )
 }
 
-fn legend(t: &Tokens) -> El {
-    const KEYS: [(&str, &str); 8] = [
-        ("↑ ↓", "move"),
-        ("↵", "primary verb"),
+fn legend(state: &State, t: &Tokens) -> El {
+    const KEYS: [(&str, &str); 6] = [
         (".", "more verbs"),
         ("1–9", "nth verb"),
         ("/", "filter"),
@@ -918,23 +995,63 @@ fn legend(t: &Tokens) -> El {
         ("y", "copy path"),
         ("esc", "back out"),
     ];
+    let searches = state.window.ledger.tab == Tab::Sessions && found::is_on(state);
+    let enter = match searches {
+        true => "primary verb or next match",
+        false => "primary verb",
+    };
+    let first = [("↑ ↓", "move"), ("↵", enter)];
+    let of_matches = searches.then_some(("⇧ ↵", "previous match"));
     Inline::loose()
         .key("ledger.legend")
         .role("dialog")
         .label("Keys")
-        .children(KEYS.map(|(keys, does)| {
-            let caps: Vec<&str> = keys.split(' ').collect();
-            Inline::tight()
-                .label(format!("{keys} {does}"))
-                .child(keycap::Keys::ledged(&caps).build(t).a11y_hidden())
-                .child(words(does, Type::Small, t.text_tertiary).a11y_hidden())
-        }))
+        .children(
+            first
+                .into_iter()
+                .chain(KEYS)
+                .chain(of_matches)
+                .map(|(keys, does)| {
+                    let caps: Vec<&str> = keys.split(' ').collect();
+                    Inline::tight()
+                        .label(format!("{keys} {does}"))
+                        .child(keycap::Keys::ledged(&caps).build(t).a11y_hidden())
+                        .child(words(does, Type::Small, t.text_tertiary).a11y_hidden())
+                }),
+        )
 }
 
-fn open_menu(state: &mut State, id: &attn_protocol::SessionID) {
-    super::select(state, id);
-    let ledger = &mut state.window.ledger;
-    ledger.menu = Some(id.clone());
+fn open_menu(state: &mut State, chosen: &Chosen, tx: &mut Tx) {
+    super::select(state, chosen.clone(), tx);
+    state.window.ledger.menu = Some(chosen.clone());
+}
+
+/// The keys of a list that is searched, which work from the field too.
+fn search_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    let m = ev.mods;
+    let sessions = state.window.ledger.tab == Tab::Sessions;
+    if !sessions || !found::is_on(state) || m.alt {
+        return false;
+    }
+    let go = m.cmd || m.ctrl;
+    match ev.key {
+        Key::Down if !go && !m.shift => super::step(state, 1, tx),
+        Key::Up if !go && !m.shift => super::step(state, -1, tx),
+        Key::Enter => {
+            let rows = super::shown(state);
+            let Some(chosen) = super::selected(state, &rows).map(Row::chosen) else {
+                return false;
+            };
+            drop(rows);
+            match chosen {
+                Chosen::Said(_) if m.shift => found::previous_match(state, tx),
+                Chosen::Said(_) if !go => found::next_match(state, tx),
+                chosen => super::run_nth(state, &chosen, 0, tx),
+            }
+        }
+        _ => return false,
+    }
+    true
 }
 
 fn panel_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
@@ -943,10 +1060,14 @@ fn panel_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         escape(state, tx);
         return true;
     }
+    if search_key(state, ev, tx) {
+        return true;
+    }
     if tx.focused() == Some(QUERY) || m.cmd || m.ctrl || m.alt {
         return false;
     }
     state.window.ledger.copied = None;
+    state.window.ledger.told = None;
     if let Key::Text(typed) = &ev.key {
         match typed.as_str() {
             "/" => tx.focus_and_reveal(QUERY, true),
@@ -967,36 +1088,36 @@ fn tab_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         Tab::Sessions => {}
     }
     let chosen = {
-        let rows = super::rows(state);
+        let rows = super::shown(state);
         super::selected(state, &rows).map(|r| {
             (
-                r.entry.id.clone(),
+                r.chosen(),
                 r.verbs.len(),
                 r.entry.directory.as_unverified_str().to_owned(),
             )
         })
     };
     match &ev.key {
-        Key::Down => super::step(state, 1),
-        Key::Up => super::step(state, -1),
-        Key::Home => super::step(state, isize::MIN / 2),
-        Key::End => super::step(state, isize::MAX / 2),
+        Key::Down => super::step(state, 1, tx),
+        Key::Up => super::step(state, -1, tx),
+        Key::Home => super::step(state, isize::MIN / 2, tx),
+        Key::End => super::step(state, isize::MAX / 2, tx),
         Key::Enter => match chosen {
-            Some((id, ..)) => super::run_nth(state, &id, 0, tx),
+            Some((row, ..)) => super::run_nth(state, &row, 0, tx),
             None => return false,
         },
         Key::Right => match chosen {
-            Some((id, verbs, _)) if verbs > 1 => open_menu(state, &id),
+            Some((row, verbs, _)) if verbs > 1 => open_menu(state, &row, tx),
             _ => return false,
         },
         Key::Text(typed) => match (typed.as_str(), chosen) {
-            ("j", _) => super::step(state, 1),
-            ("k", _) => super::step(state, -1),
-            (".", Some((id, verbs, _))) if verbs > 1 => open_menu(state, &id),
+            ("j", _) => super::step(state, 1, tx),
+            ("k", _) => super::step(state, -1, tx),
+            (".", Some((row, verbs, _))) if verbs > 1 => open_menu(state, &row, tx),
             ("y", Some((_, _, directory))) => super::copy(state, directory, tx),
-            (digit, Some((id, ..))) if digit.len() == 1 && ("1"..="9").contains(&digit) => {
+            (digit, Some((row, ..))) if digit.len() == 1 && ("1"..="9").contains(&digit) => {
                 let index = usize::from(digit.as_bytes()[0] - b'1');
-                super::run_nth(state, &id, index, tx);
+                super::run_nth(state, &row, index, tx);
             }
             _ => return false,
         },
@@ -1009,7 +1130,7 @@ fn escape(state: &mut State, tx: &mut Tx) {
     let backed_out = match state.window.ledger.tab {
         Tab::Conversations => conversations::back_out(state),
         Tab::Worktrees => worktrees::back_out(state),
-        Tab::Sessions => false,
+        Tab::Sessions => found::keep_after_all(state),
     };
     if backed_out {
         return;
@@ -1024,7 +1145,11 @@ fn escape(state: &mut State, tx: &mut Tx) {
 
 fn query_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if ev.key != Key::Escape {
-        return false;
+        state.window.ledger.told = None;
+        return search_key(state, ev, tx);
+    }
+    if found::keep_after_all(state) {
+        return true;
     }
     if state.window.ledger.query.text.is_empty() {
         tx.focus_and_reveal(LIST, false);

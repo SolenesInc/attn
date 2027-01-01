@@ -1,6 +1,7 @@
 //! What the user and the agents said, in a database of its own that no backup copies. A home makes it with the first
 //! message, and a fenced home neither reads nor writes it, because the file is on its way to another machine.
 
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -113,6 +114,11 @@ pub struct SaidQuery {
     pub scope: SessionLedgerScope,
     /// Empty for every repository.
     pub repository: String,
+    pub since: Option<SystemTime>,
+    /// This moment is not in the window.
+    pub until: Option<SystemTime>,
+    /// The folder that the sessions ran in, or one above it. Empty for every folder.
+    pub directory: String,
     /// How many conversations to answer with.
     pub limit: usize,
 }
@@ -229,7 +235,10 @@ fn groups(
             matches: row.get(2)?,
         })
     };
-    let (words, profile) = (expression(query, every_word), query.profile_id.as_str());
+    let (words, profile) = (
+        expression(&query.terms, every_word),
+        query.profile_id.as_str(),
+    );
     Ok(match every_word {
         true => tx.all(
             &format!("{HAVING_EVERY_WORD} {by_conversation}"),
@@ -247,12 +256,15 @@ fn groups(
     })
 }
 
-fn expression(query: &SaidQuery, every_word: bool) -> String {
-    let terms: Vec<String> = query.terms.iter().map(|term| quoted(term)).collect();
+fn expression(terms: &[String], every_word: bool) -> String {
+    let terms: Vec<String> = terms.iter().map(|term| quoted(term)).collect();
     terms.join(if every_word { " AND " } else { " OR " })
 }
 
-fn best_message(tx: &Transaction, words: &str, id: i64) -> Result<SaidMessage> {
+/// Past the longest start that tells who wrote a message, "The user changed the authorization".
+const OPENING_CHARS: i64 = 80;
+
+fn best_message(tx: &Transaction, words: &str, id: i64) -> Result<(SaidMessage, String)> {
     let excerpt: String = tx.value(
         "SELECT snippet(said_text, 0, ?, ?, '…', ?) FROM said_text WHERE said_text MATCH ? AND rowid = ?",
         params![
@@ -265,18 +277,106 @@ fn best_message(tx: &Transaction, words: &str, id: i64) -> Result<SaidMessage> {
     )?;
     let (text, marks) = marked(&excerpt);
     Ok(tx.one(
-        "SELECT cursor, at, who FROM said WHERE id = ?",
-        [id],
+        "SELECT cursor, at, who, substr(text, 1, ?) FROM said WHERE id = ?",
+        [OPENING_CHARS, id],
         |row| {
-            Ok(SaidMessage {
+            let message = SaidMessage {
                 cursor: row.get(0)?,
                 at: row.get(1)?,
                 who: row.get(2)?,
                 text,
                 marks,
-            })
+            };
+            Ok((message, row.get(3)?))
         },
     )?)
+}
+
+/// The messages of a session that match, by id.
+const MATCHES_OF_SESSION: &str = "FROM said_text CROSS JOIN said ON said.id = said_text.rowid
+	WHERE said_text MATCH ?1 AND said_text.rowid BETWEEN ?2 AND ?3 AND said.session_id = ?4";
+
+type Marked = (String, Vec<TextMark>);
+
+fn marked_messages(
+    tx: &Transaction,
+    session: &str,
+    (first, last): (i64, i64),
+    terms: &[String],
+) -> Result<HashMap<i64, Marked>> {
+    let having = |words: &str| -> Result<Vec<i64>> {
+        Ok(tx.column(
+            &format!("SELECT said.id {MATCHES_OF_SESSION}"),
+            params![words, first, last, session],
+        )?)
+    };
+    let (mut words, mut found) = (expression(terms, true), HashSet::new());
+    if !terms.is_empty() {
+        found.extend(having(&words)?);
+    }
+    if found.is_empty() && terms.len() > 1 {
+        words = expression(terms, false);
+        let mut counted: HashMap<i64, usize> = HashMap::new();
+        for term in terms {
+            for id in having(&quoted(term))? {
+                *counted.entry(id).or_default() += 1;
+            }
+        }
+        let most = counted.values().max().copied();
+        let best = counted.iter().filter(|(_, count)| Some(**count) == most);
+        found.extend(best.map(|(id, _)| *id));
+    }
+    if found.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let all: Vec<(i64, String)> = tx.all(
+        &format!("SELECT said.id, highlight(said_text, 0, ?5, ?6) {MATCHES_OF_SESSION}"),
+        params![
+            words,
+            first,
+            last,
+            session,
+            MARK_START.to_string(),
+            MARK_END.to_string()
+        ],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )?;
+    let of_found = all.into_iter().filter(|(id, _)| found.contains(id));
+    Ok(of_found.map(|(id, text)| (id, marked(&text))).collect())
+}
+
+fn conversation(
+    tx: &Transaction,
+    session: &str,
+    profile: &str,
+    terms: &[String],
+) -> Result<Vec<SaidMessage>> {
+    let mut messages: Vec<(i64, SaidMessage)> = tx.all(
+        "SELECT said.id, cursor, at, who, text FROM said JOIN said_sessions USING (session_id)
+		WHERE session_id = ? AND profile_id = ? ORDER BY said.id",
+        [session, profile],
+        |row| {
+            let message = SaidMessage {
+                cursor: row.get(1)?,
+                at: row.get(2)?,
+                who: row.get(3)?,
+                text: row.get(4)?,
+                ..SaidMessage::default()
+            };
+            Ok((row.get(0)?, message))
+        },
+    )?;
+    let (Some((first, _)), Some((last, _))) = (messages.first(), messages.last()) else {
+        return Ok(Vec::new());
+    };
+    let mut found = marked_messages(tx, session, (*first, *last), terms)?;
+    for (id, message) in &mut messages {
+        if let Some((text, marks)) = found.remove(id) {
+            message.text = text;
+            message.marks = marks;
+        }
+    }
+    Ok(messages.into_iter().map(|(_, message)| message).collect())
 }
 
 /// The matches without their ledger entries, which home.db has.
@@ -291,14 +391,16 @@ fn find(
         has_every_word = false;
         found = groups(tx, query, sessions, false)?;
     }
-    let words = expression(query, has_every_word);
+    let words = expression(&query.terms, has_every_word);
     let mut ids = Vec::new();
     let mut conversations = Vec::new();
     for group in found.iter().take(query.limit) {
         ids.push(group.session.clone());
+        let (best, opening) = best_message(tx, &words, group.best)?;
         conversations.push(SaidConversation {
             matches: group.matches,
-            best: best_message(tx, &words, group.best)?,
+            best,
+            opening,
             ..SaidConversation::default()
         });
     }
@@ -349,9 +451,7 @@ impl Said {
     /// most words.
     pub async fn search(&self, query: SaidQuery) -> Result<SessionSearchResult> {
         let store = Store(self.0.clone());
-        let sessions = store
-            .ledger_session_ids(&query.profile_id, query.scope, &query.repository)
-            .await?;
+        let sessions = store.ledger_session_ids(&query).await?;
         let sessions = golang::json(&sessions)?;
         let profile = query.profile_id.clone();
         let (mut result, ids) = self
@@ -369,6 +469,19 @@ impl Said {
         }
         result.conversations = conversations;
         Ok(result)
+    }
+
+    /// Everything that was said in a session, the oldest first. The messages with every term have marks, or those with the
+    /// most when none has every one.
+    pub async fn conversation(
+        &self,
+        session: SessionID,
+        profile: ProfileID,
+        terms: Vec<String>,
+    ) -> Result<Vec<SaidMessage>> {
+        let read =
+            move |tx: &Transaction| conversation(tx, session.as_str(), profile.as_str(), &terms);
+        self.file().await?.snapshot(read).await
     }
 
     /// Deletes what was said in the sessions until now. The answer is how many messages went.
