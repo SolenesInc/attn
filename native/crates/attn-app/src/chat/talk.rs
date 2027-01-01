@@ -5,7 +5,7 @@ use std::sync::Arc;
 use attn_client::{Chat, Row, RowKind};
 use attn_protocol::{
     ChatContinueMessage, ChatDismissFailureMessage, ChatModelMessage, ChatPicture, ChatSendMessage,
-    ChatStopMessage,
+    ChatStopMessage, ChatStopTarget,
 };
 use attn_ui::Tokens;
 use attn_ui::blocks::{
@@ -22,6 +22,7 @@ use attn_ui::system::{
 };
 use rune::{El, Key, KeyEvent, Mark, Pixels, ScrollSpec, TextEdit, Tx, col};
 use rune_kit::{Placement, ScrollBar};
+use serde::Deserialize;
 use serde_json::Value;
 
 use super::composer_md::Chip;
@@ -1557,6 +1558,11 @@ fn follow_attempt(state: &mut State, session: &str, tx: &mut Tx) {
     }
 }
 
+/// The run that the chat shows at work, the only one that a stop of this chat ends.
+fn run_of(chat: &Chat) -> Option<ChatStopTarget> {
+    ChatStopTarget::deserialize(chat.state()?.get("stopTarget")?).ok()
+}
+
 pub(super) fn stop(state: &mut State, session: &str, tx: &mut Tx) {
     if state
         .facts
@@ -1567,6 +1573,7 @@ pub(super) fn stop(state: &mut State, session: &str, tx: &mut Tx) {
         return;
     }
     clear_refused(state, session);
+    let target = (state.facts.chats.get(session)).and_then(|chat| run_of(chat));
     let request = state.next_request_id();
     let talk = talk_of(state, session);
     talk.stop_pending = true;
@@ -1579,6 +1586,7 @@ pub(super) fn stop(state: &mut State, session: &str, tx: &mut Tx) {
     let message = ChatStopMessage {
         request_id: request.clone(),
         session_id: attn_protocol::SessionID::new(session),
+        target,
         ..ChatStopMessage::new()
     };
     let owner = session.to_owned();

@@ -888,6 +888,60 @@ fn a_chat_names_what_it_runs_in_the_background_until_it_ends_and_lists_it_by_key
 }
 
 #[test]
+fn a_program_that_moves_to_the_background_keeps_its_row_and_a_stop_ends_only_the_run_shown() {
+    const LIVE_CALLS: &str = "tile.c.chat.live_calls";
+    let program = |status: &str| {
+        json!({"_tag": "call", "id": "p1", "entry": 2, "kind": "execute", "name": "codemode",
+               "subject": "return await tools.bash({command: 'make all'});", "summary": "Watch the build",
+               "calls": {"execute": 2, "read": 1}, "to": 5, "status": status})
+    };
+    let read = json!({"_tag": "call", "id": "c6", "entry": 6, "kind": "read", "name": "read",
+                      "subject": "build.log", "status": "running"});
+    let mut state = idle();
+    state["status"] = json!("working");
+    state["stopTarget"] = json!({"conversation": "v1", "entry": 1});
+    let user = json!({"_tag": "user", "id": "u1", "entry": 1, "text": "Build it"});
+    let mut world = start(Daemon::scripted());
+    emit(
+        &mut world,
+        1,
+        true,
+        timeline(json!([user, program("running"), read]), state),
+    );
+    let live = |world: &World| crate::wire::drawn_words(world, LIVE_CALLS).unwrap_or_default();
+    assert_eq!(shown(&world), ["u1", "p1"], "{}", world.screen());
+    assert!(live(&world).contains("2 calls"), "{}", live(&world));
+
+    let moved = json!([{"id": "p1", "call": "p1", "kind": "command",
+                        "description": "Watch the build", "since": attn_testkit::WALL_START_MS}]);
+    change(
+        &mut world,
+        2,
+        json!([
+            ["s", ["rows", 1], program("done")],
+            ["s", ["state", "background"], moved]
+        ]),
+    );
+    assert_eq!(shown(&world), ["u1", "p1"], "{}", world.screen());
+    assert!(live(&world).contains("1 call"), "{}", live(&world));
+    for words in [
+        "Watch the build",
+        "ran 2 commands · read 1 file",
+        "1 in the background",
+    ] {
+        assert!(says(&world, words), "no {words}: {}", world.screen());
+    }
+
+    world.gesture(|app| app.click(Target::key("tile.c.chat.stop")));
+    world.settle();
+    assert_eq!(
+        sent(&world, "chat_stop"),
+        [json!({"cmd": "chat_stop", "session_id": SESSION,
+                "target": {"conversation": "v1", "entry": 1}})]
+    );
+}
+
+#[test]
 fn a_chat_tile_brought_back_from_its_own_window_keeps_watching_its_chat() {
     let mut world = opened(Daemon::scripted());
     let popped = || {
