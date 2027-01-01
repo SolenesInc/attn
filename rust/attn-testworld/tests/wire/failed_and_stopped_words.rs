@@ -4,6 +4,7 @@
 )]
 
 use std::fs;
+use std::time::Duration;
 
 use attn_protocol::{
     ChatStopMessage, Draft, DraftUpdatedMessage, SessionClosedMessage, UnregisterMessage,
@@ -33,6 +34,10 @@ impl Harness {
             Harness::Codex => CODEX,
             Harness::Attnx => ATTNX,
         }
+    }
+
+    fn keeps_closed_chats(self) -> bool {
+        matches!(self, Harness::Attnx)
     }
 
     fn world(self, cloud: bool) -> World {
@@ -224,7 +229,8 @@ fn stop_returns_a_steer_claude_has_not_taken_to_the_draft() {
 }
 
 #[test]
-fn a_pasted_picture_reaches_its_agent_comes_back_on_stop_and_leaves_when_the_chat_closes() {
+fn a_pasted_picture_reaches_its_agent_comes_back_on_stop_and_leaves_with_the_log_of_the_closed_chat()
+ {
     for harness in Harness::ALL {
         let mut w = harness.world(false);
         let app = w.trusted_app();
@@ -338,6 +344,14 @@ fn a_pasted_picture_reaches_its_agent_comes_back_on_stop_and_leaves_when_the_cha
         ended.held().release();
         w.settle();
 
+        if harness.keeps_closed_chats() {
+            w.advance(Duration::from_hours(29 * 24));
+            w.settle();
+            assert!(app.open_attachment(&first).success);
+            assert!(app.open_attachment(&second).success);
+            w.advance(Duration::from_hours(25));
+            w.settle();
+        }
         assert!(!app.open_attachment(&first).success);
         assert!(!app.open_attachment(&second).success);
         let dir = w.data().join("chat-pictures").join(&chat);

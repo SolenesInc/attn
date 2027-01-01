@@ -135,11 +135,17 @@ impl Log {
         self.0.kernel.holding(agent_session).await
     }
 
-    pub async fn remove(&self, chat: &str) -> Result<()> {
-        self.0.kernel.forget(chat).await?;
+    /// Ends every wait for more of the chat's log, as when the log is removed. A chat that is opened after it can be waited
+    /// for again.
+    pub fn end_waits(&self, chat: &str) {
         if let Some(seen) = self.0.chats.lock().remove(chat) {
             seen.send_modify(|seen| seen.removed = true);
         }
+    }
+
+    pub async fn remove(&self, chat: &str) -> Result<()> {
+        self.0.kernel.forget(chat).await?;
+        self.end_waits(chat);
         let pictures = pictures_dir(&self.0.dir, chat);
         match files::run(move |fs| fs.remove_dir_all(pictures)).await {
             Err(err) if err.kind() != std::io::ErrorKind::NotFound => Err(err.into()),

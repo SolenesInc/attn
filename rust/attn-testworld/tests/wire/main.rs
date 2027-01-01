@@ -23,6 +23,7 @@ mod chat_commands;
 mod chat_model;
 mod chat_processes;
 mod chat_requests;
+mod closed_chats;
 mod command_automations;
 mod compaction_point;
 mod connections;

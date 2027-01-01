@@ -1227,6 +1227,7 @@ impl Chat {
         if was_read && !keeps_log {
             self.remove(ctx).await;
         }
+        self.store.end_waits(self.id.as_str());
         self.h.forget(self).await;
         self.gone.send_replace(true);
     }
