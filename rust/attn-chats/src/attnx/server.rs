@@ -755,6 +755,9 @@ impl ProfileServers {
                 let mut seen = state.seen.lock();
                 let was_active = seen.registry.has_active_work() || seen.owes_a_stop();
                 seen.registry = Registry::default();
+                if seen.is_closed {
+                    seen.owed_stops.clear();
+                }
                 (was_active, seen.is_closed)
             };
             state.changed();
