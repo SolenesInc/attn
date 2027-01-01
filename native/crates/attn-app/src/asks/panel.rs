@@ -1147,24 +1147,21 @@ pub(crate) fn step(state: &mut State, by: isize, tx: &mut Tx) -> bool {
     if count == 0 {
         return false;
     }
-    let before = panel.shown;
     panel.shown = (panel.shown as isize + by).rem_euclid(count) as usize;
-    let after = panel.shown;
     let shown = panel.shown().cloned();
-    let left_terminal = was_keys && !matches!(shown, Some(Reference::Terminal(_)));
-    if left_terminal {
+    if let Some(Reference::Terminal(_)) = shown {
+        crate::browser::asks_page_lets_go(state, tx);
+        take_keys(state, tx);
+        return true;
+    }
+    if was_keys {
         state.window.ephemeral.focus.clear_asks_panel();
     }
     match shown {
         Some(Reference::Markdown { host, path }) => read(state, host, path, tx),
-        Some(Reference::Terminal(_)) => {
-            if after != before {
-                crate::follow_terminals(state, tx);
-            }
-        }
         _ => crate::garden::follow(state, tx),
     }
-    if left_terminal {
+    if was_keys {
         super::focus_active(state, tx);
         crate::follow_terminals(state, tx);
     }
@@ -1273,13 +1270,14 @@ fn strip(state: &State, panel: &Panel, machines: &crate::machine::Machines, t: &
         let at = e.of;
         let member = &e.drawn.members()[0];
         let current = e.drawn.place() == Place::Current;
+        let holds_terminal = matches!(panel.tabs[at], Reference::Terminal(_));
         let said = (current.then_some("current"))
             .into_iter()
             .chain((member.state == Some(MemberState::Working)).then_some("running a command"))
             .collect::<Vec<_>>()
             .join(", ");
         let drawn = (e.drawn.build(&tab_key(at), &member.name, e.name_px, t)).a11y_value(said);
-        if current {
+        if current && !holds_terminal {
             drawn
         } else {
             drawn.on_press(move |state: &mut State, tx: &mut Tx| show_tab(state, at, tx))

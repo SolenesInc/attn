@@ -564,13 +564,13 @@ fn leaving_a_terminal_tab_by_stepping_opening_a_seed_or_shell_exit_hands_keys_ba
     world.gesture(|app| app.key(next_tab.clone()));
     world.settle();
     letter(&mut world, "2");
-    assert!(
-        super::asks::checked(&world, "asks.q.q1.choice.1"),
-        "panel.keys must stay cleared after stepping back to a terminal tab"
+    assert_eq!(
+        typed(&world, "rt-1"),
+        "2",
+        "stepping to a terminal tab gives that terminal the keys"
     );
-    assert_eq!(typed(&world, "rt-1"), "");
+    assert!(super::asks::checked(&world, "asks.q.q1.choice.0"));
 
-    click(&mut world, "terminal.rt-1");
     scroll_ask_to_top(&mut world, "asks.open-seed");
     click(&mut world, "asks.open-seed");
     assert_eq!(
@@ -582,22 +582,14 @@ fn leaving_a_terminal_tab_by_stepping_opening_a_seed_or_shell_exit_hands_keys_ba
         Some("current"),
         "asks.open-seed switched panel back to seed tab"
     );
-    letter(&mut world, "1");
+    letter(&mut world, "2");
     assert!(
-        super::asks::checked(&world, "asks.q.q1.choice.0"),
+        super::asks::checked(&world, "asks.q.q1.choice.1"),
         "panel::open onto a non-terminal tab must return focus to Asks"
     );
 
     world.gesture(|app| app.key(next_tab.clone()));
     world.settle();
-    letter(&mut world, "2");
-    assert!(
-        super::asks::checked(&world, "asks.q.q1.choice.1"),
-        "panel.keys must stay cleared after panel::open left the terminal tab"
-    );
-    assert_eq!(typed(&world, "rt-1"), "");
-
-    click(&mut world, "terminal.rt-1");
     click(&mut world, "asks.close");
     open_sheet(&mut world);
     letter(&mut world, "1");
@@ -605,7 +597,7 @@ fn leaving_a_terminal_tab_by_stepping_opening_a_seed_or_shell_exit_hands_keys_ba
         super::asks::checked(&world, "asks.q.q1.choice.0"),
         "closing and reopening Asks must clear panel.keys"
     );
-    assert_eq!(typed(&world, "rt-1"), "");
+    assert_eq!(typed(&world, "rt-1"), "2");
 
     click(&mut world, "terminal.rt-1");
     world.daemon.emit(TerminalBindingsUpdatedMessage {
@@ -618,7 +610,7 @@ fn leaving_a_terminal_tab_by_stepping_opening_a_seed_or_shell_exit_hands_keys_ba
         super::asks::checked(&world, "asks.q.q1.choice.1"),
         "shell exit removing the terminal tab must return focus to Asks"
     );
-    assert_eq!(typed(&world, "rt-1"), "");
+    assert_eq!(typed(&world, "rt-1"), "2");
     assert_asks_at_rest(&mut world);
 }
 
@@ -731,6 +723,59 @@ fn terminal_tab_chords_move_the_keys_and_work_from_a_text_field_and_snooze_gates
         "close tab chord closed the terminal tab from a text field"
     );
     assert_eq!(ended[0]["id"], second.as_str());
+    assert_asks_at_rest(&mut world);
+}
+
+#[test]
+fn pressing_an_ask_terminals_tab_gives_it_the_keys_and_keeps_the_note_the_user_was_writing() {
+    let mut world = start(far_state());
+    let bind = |world: &mut World, held: Vec<TerminalBinding>| {
+        for binding in &held {
+            world.daemon.emit(SessionRegisteredMessage {
+                session: shell(binding.session_id.as_str(), "/srv/shop"),
+                ..SessionRegisteredMessage::new()
+            });
+        }
+        world.daemon.emit(TerminalBindingsUpdatedMessage {
+            terminal_bindings: held,
+            ..TerminalBindingsUpdatedMessage::new()
+        });
+        world.settle();
+    };
+    let note = |world: &World| {
+        let field = world.screen().get(Target::key("asks.note.field"));
+        field.value.unwrap_or_default()
+    };
+    open_sheet(&mut world);
+    super::asks::add_note(&mut world);
+    world.gesture(|app| app.type_text("half"));
+    bind(&mut world, vec![held("one", "rt-1"), held("two", "rt-2")]);
+    world.gesture(|app| app.type_text(" a"));
+    assert_eq!(
+        note(&world),
+        "half a",
+        "a terminal that opens by itself leaves the keys with the note"
+    );
+
+    click(&mut world, "asks.panel.tab.1");
+    world.gesture(|app| app.type_text("ls"));
+    assert_eq!(typed(&world, "rt-2"), "ls");
+    click(&mut world, "asks.panel.tab.0");
+    world.gesture(|app| app.type_text("pwd"));
+    assert_eq!(typed(&world, "rt-1"), "pwd");
+
+    world.gesture(|app| app.key(chord(Action::DockAsks)));
+    world.gesture(|app| app.type_text(" note"));
+    assert_eq!(note(&world), "half a note");
+
+    click(&mut world, "asks.panel.tab.0");
+    world.gesture(|app| app.type_text("x"));
+    assert_eq!(
+        typed(&world, "rt-1"),
+        "pwdx",
+        "pressing the tab on screen gives its terminal the keys again"
+    );
+    assert_eq!(note(&world), "half a note");
     assert_asks_at_rest(&mut world);
 }
 

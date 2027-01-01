@@ -540,6 +540,17 @@ fn a_command_of_an_ask_in_the_tile_has_the_keyboard_until_the_user_goes_to_anoth
         focused.last().map(|sent| &sent["id"]),
         Some(&"r-next".into())
     );
+
+    click(&mut world, "asks.panel.tab.0");
+    letter(&mut world, "z");
+    assert_eq!(
+        super::ask_terminals::typed(&world, "r-shell"),
+        "xz",
+        "pressing the terminal's tab from another tile gives it the keys again"
+    );
+    world.gesture(|app| app.key(chord(Action::DockAsks)));
+    letter(&mut world, "1");
+    assert!(checked(&world, "asks.q.q1.choice.0"));
 }
 
 #[test]

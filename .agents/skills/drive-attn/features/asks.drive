@@ -645,7 +645,7 @@ drive "Links in an ask open as tabs beside a half-written answer, keys change an
 
 drive "Run starts a command at once in the panel, the agent hears its exit status, its last lines and its file while the ask stays open, and closing its tab ends the shell"
   attn ask --session "$A" --file <(printf '```sh\necho ok\n```\n\n:::question-text\nWhich day?\n:::\n')
-  exits 1
+  exits 2
   prints "say where this sh block runs"
   ask "A plan.\n\n\`\`\`sh home:$H report=tail file=out.txt\necho ran >> runs; echo ok; echo made > out.txt\n\`\`\`\n\n:::question-text\nWhich day?\n:::"
   on "$ASK"
@@ -667,6 +667,15 @@ drive "Run starts a command at once in the panel, the agent hears its exit statu
   key enter
   _until grep -q again "$H/runs" || _fail "the shell never took the line"
   [ "$(cat "$H/runs")" = "$(printf 'ran\nagain')" ] || _fail "the command ran twice"
+  key dock.asks
+  is asks.q.q1.text.field focused
+  text "Fri"
+  press asks.panel.tab.0
+  is asks.panel.terminal focused
+  text "echo tab >> runs"
+  key enter
+  _until grep -q tab "$H/runs" || _fail "the shell of the pressed tab never took the line"
+  reads asks.q.q1.text.field Fri
   COMMAND=$(wsctl list 2> /dev/null | jq -r --arg folder "$H" 'last(.sessions[] | select(.agent == "shell" and .directory == $folder)) | .id')
   [ -n "$(session "$COMMAND" .id)" ] || _fail "no shell runs the command"
   key terminal.close
