@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "testworld leaks accept threads on macOS and hangs the nightly",
+  "at": "2027-01-01T07:22:28.735Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/53072352700",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "93e1c2bd09a3125ee98371dfd6759a42ac48fff6"
+}
