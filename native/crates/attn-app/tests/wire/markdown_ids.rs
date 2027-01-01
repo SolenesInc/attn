@@ -5,7 +5,7 @@ use attn_protocol::{
     ReviewStop, Seed, Session, SessionLedgerEntry, SessionReopen, SessionShowResultMessage,
 };
 use attn_testkit::{Target, World, tree};
-use rune::Key;
+use rune::{Key, Mods};
 use serde_json::{Value, json};
 
 use super::asks::{ask, has, open_sheet, prose, question, type_into};
@@ -14,8 +14,8 @@ use super::garden::document_reply;
 use super::ledger::ledger_daemon;
 use super::terminal::{inputs, pane, showing};
 use super::terminal_ids::{
-    BUILDER, BUILDER_SHORT, MAPPER, MAPPER_SHORT, SEED, agent, builder, key, mapped, mapper,
-    resolves, rests, sessions_shown, shown, takes_keyboard,
+    BUILDER, BUILDER_SHORT, MAPPER, MAPPER_SHORT, SEED, agent, builder, held_accelerator, key,
+    mapped, mapper, resolves, rests, sessions_shown, shown, takes_keyboard,
 };
 use super::terminal_labels::{hold, labels_in, lets_go, press};
 
@@ -115,6 +115,15 @@ pub(super) fn click(world: &mut World, link: &str) {
     world.gesture(|app| app.click(Target::key(link)));
 }
 
+/// Opens what `link` names, which a plain click does only on a name.
+pub(super) fn open(world: &mut World, link: &str) {
+    world.gesture(|app| {
+        app.hold(held_accelerator());
+        app.click(Target::key(link));
+        app.hold(Mods::default());
+    });
+}
+
 fn point_at(world: &mut World, link: &str) {
     let [x, y, w, h] = world.screen().bounds(Target::key(link)).unwrap();
     let at = ((x + w / 2.0), (y + h / 2.0));
@@ -152,16 +161,29 @@ pub(super) fn opened_seeds(world: &World) -> Vec<String> {
 }
 
 #[test]
-fn a_press_on_a_documents_id_opens_a_live_agent_a_closed_ones_card_and_a_seed_as_a_tile() {
+fn a_documents_id_copies_and_opens_a_live_agent_a_closed_ones_card_and_a_seed_as_a_tile() {
     let mut world = start(&format!("{BUILDER_SHORT} {MAPPER_SHORT} {SEED}"));
-    click(&mut world, TO_BUILDER);
+    for (link, id) in [
+        (TO_BUILDER, BUILDER_SHORT),
+        (TO_MAPPER, MAPPER_SHORT),
+        (TO_SEED, SEED),
+    ] {
+        click(&mut world, link);
+        assert_eq!(
+            super::copy_ids::takes_copied(&mut world).as_deref(),
+            Some(id)
+        );
+    }
+    assert_eq!(opened_seeds(&world), Vec::<String>::new());
+    assert!(world.daemon.sent_of("session_show").is_empty());
+    open(&mut world, TO_BUILDER);
     assert_eq!(sessions_shown(&world), [BUILDER]);
     assert!(!shown(&world, AGENT_CARD));
 
-    click(&mut world, TO_SEED);
+    open(&mut world, TO_SEED);
     assert_eq!(opened_seeds(&world), [SEED]);
 
-    click(&mut world, TO_MAPPER);
+    open(&mut world, TO_MAPPER);
     assert_eq!(
         said(&world, "name").as_deref(),
         Some("Map where uploads retry")
@@ -184,7 +206,7 @@ fn a_press_on_a_bots_closed_worker_opens_its_seed_once_its_conversation_is_delet
         let parts = (vec![builder()], vec![mapped()], vec![worker]);
         let mut world = start_with(parts, vec![], MAPPER_SHORT);
         world.daemon.on("session_show", |_| Vec::<Value>::new());
-        click(&mut world, TO_MAPPER);
+        open(&mut world, TO_MAPPER);
         let opened = |world: &World| (said(world, "name"), opened_seeds(world));
         assert_eq!(opened(&world), (None, vec![]), "before the home answers");
         let asked = world.daemon.sent_of("session_show");
@@ -332,6 +354,18 @@ fn a_review_links_the_ids_in_its_prose_and_in_a_stop_on_a_markdown_file() {
         Some("Map where uploads retry")
     );
     rests(&mut world);
+
+    for (link, id) in [(TO_SEED, SEED), (TO_MAPPER, MAPPER_SHORT)] {
+        click(&mut world, link);
+        let copied = super::copy_ids::takes_copied(&mut world);
+        assert_eq!(copied.as_deref(), Some(id), "{link}");
+    }
+    assert_eq!(opened_seeds(&world), Vec::<String>::new());
+    let words = super::copy_ids::lines_to(&world, TO_SEED)[0][0];
+    let mark = super::copy_ids::mark_before(words, super::copy_ids::Mark::Seed);
+    super::copy_ids::click_at(&mut world, mark, Mods::NONE);
+    assert_eq!(opened_seeds(&world), [SEED]);
+    assert_eq!(super::copy_ids::takes_copied(&mut world), None);
 }
 
 fn asking() -> World {
@@ -368,7 +402,7 @@ fn an_agent_pressed_in_an_ask_shows_its_card_and_going_there_keeps_what_was_type
     let choice = "asks.q.q1.choice.0";
     world.gesture(|app| app.click(Target::key(choice)));
     let link = links(&world, "asks.ask")[1].1.clone();
-    click(&mut world, &link);
+    open(&mut world, &link);
     assert_eq!(
         said(&world, "name").as_deref(),
         Some("Fix the retry uploader")

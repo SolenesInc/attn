@@ -59,14 +59,23 @@ impl MentionMark {
         }
     }
 
+    /// How large the mark is in `text`, and its room before the mention's first word.
+    pub const fn size_and_gap(&self, text: MarkIn) -> (f32, f32) {
+        match self {
+            MentionMark::Seed(_) => text.drawing(),
+            MentionMark::Live(_) | MentionMark::Offline(_) | MentionMark::Closed => text.dot(),
+        }
+    }
+
     /// The mark as an icon in a line of text, right before the mention's first word.
     pub fn icon(&self, text: MarkIn, t: &Tokens) -> InlineIcon {
-        let (glyph, (size, gap)) = match self {
-            MentionMark::Seed(status) => (icon::seed(status), text.drawing()),
-            MentionMark::Live(_) => (&icon::STATE_DOT, text.dot()),
-            MentionMark::Offline(_) => (&icon::STATE_STRUCK, text.dot()),
-            MentionMark::Closed => (&icon::STATE_RING, text.dot()),
+        let glyph = match self {
+            MentionMark::Seed(status) => icon::seed(status),
+            MentionMark::Live(_) => &icon::STATE_DOT,
+            MentionMark::Offline(_) => &icon::STATE_STRUCK,
+            MentionMark::Closed => &icon::STATE_RING,
         };
+        let (size, gap) = self.size_and_gap(text);
         door::inline_icon(glyph, size, gap)
             .color(self.ink(t))
             .label(self.spoken())

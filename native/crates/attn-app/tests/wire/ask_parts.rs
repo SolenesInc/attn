@@ -17,6 +17,7 @@ use super::asks::{
 };
 use super::bots::{the_bots_module, with_bots};
 use super::chat_tile::{COMPOSER, chat_session, emit, focused, idle, press, start_with, timeline};
+use super::copy_ids::takes_copied;
 use super::terminal_ids::sessions_shown;
 
 const CARD: &str = r#"
@@ -538,6 +539,73 @@ fn a_link_in_a_chats_card_opens_where_a_link_of_that_chat_does_while_the_asks_ar
 
     open_sheet(&mut world);
     assert!(has(&world, "asks.ask") && !has(&world, "asks.panel"));
+}
+
+const SEED: &str = "s-cache1";
+const TO_SEED: &str = "attn-seed:s-cache1";
+
+fn names_a_seed(mut state: InitialStateMessage) -> InitialStateMessage {
+    let settings = state.settings.get_or_insert_with(BTreeMap::new);
+    settings.insert("modules_enabled".into(), "true".into());
+    state.seeds = Some(vec![super::garden::seed(SEED, "Cache store migration")]);
+    state
+}
+
+#[test]
+fn an_id_in_the_answered_choices_of_a_card_copies() {
+    let choices = [&format!("Ship {SEED}"), "Wait"];
+    let asked = ask(
+        "a-id",
+        "sess-chat",
+        "Next",
+        1,
+        vec![question("q1", "one", "Next?", &choices)],
+    );
+    let answered = replied(asked, vec![picked("q1", &[choices[1]])], None);
+    let mut world = start_with(Daemon::scripted(), chat_session(None), |mut state| {
+        state.asks = Some(vec![answered]);
+        names_a_seed(state)
+    });
+    world.open_desktop();
+    world.daemon.emit(helper(CARD));
+    emit(
+        &mut world,
+        1,
+        true,
+        timeline(json!([card_for("a-id")]), idle()),
+    );
+    world.settle_until("the card draws the ask", |world| has(world, TO_SEED));
+    let choice = part("a-id", "asks.q.q1.choice.0");
+    assert!(disabled(&world, &choice) && !checked(&world, &choice));
+    click(&mut world, TO_SEED);
+    assert_eq!(takes_copied(&mut world).as_deref(), Some(SEED));
+}
+
+#[test]
+fn an_id_in_an_ask_that_the_sidebar_draws_opens_and_is_not_copied() {
+    let script = CARD.replace("attn.subject().ask", "\"a-id\"");
+    let asked = ask(
+        "a-id",
+        "sess-chat",
+        "Next",
+        1,
+        vec![prose(&format!("Ship {SEED}?"))],
+    );
+    let mut world = start_with(Daemon::scripted(), chat_session(None), |mut state| {
+        state.asks = Some(vec![asked]);
+        let mut state = names_a_seed(state);
+        let settings = state.settings.get_or_insert_with(BTreeMap::new);
+        settings.insert("sidebar.screen".into(), "helper/choice".into());
+        settings.insert("queue_mode_enabled".into(), "true".into());
+        state
+    });
+    let mut module = helper(&script);
+    module.screens[0].place = attn_protocol::ModulePlace::Sidebar;
+    world.daemon.emit(module);
+    world.settle_until("the sidebar draws the ask", |world| has(world, TO_SEED));
+    click(&mut world, TO_SEED);
+    assert_eq!(takes_copied(&mut world), None);
+    assert_eq!(super::markdown_ids::opened_seeds(&world), [SEED]);
 }
 
 #[test]

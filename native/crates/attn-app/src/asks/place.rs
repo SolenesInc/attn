@@ -25,6 +25,7 @@ enum Place {
     Part {
         key: Rc<str>,
         under_panel: bool,
+        in_sidebar: bool,
         from: From,
     },
 }
@@ -45,6 +46,17 @@ impl At {
 
     pub(super) fn in_panel(&self) -> bool {
         matches!(self.place, Place::Panel)
+    }
+
+    /// Whether the letters of an id here copy it. Those of the sidebar do not.
+    pub(super) fn copies_ids(&self) -> bool {
+        !matches!(
+            self.place,
+            Place::Part {
+                in_sidebar: true,
+                ..
+            }
+        )
     }
 
     /// Where a link pressed here opens from: the ask in the panel, and in a part what a link of
@@ -146,6 +158,7 @@ pub(crate) fn part(state: &State, part: &AskPart<TileKey>) -> Option<El> {
         place: Place::Part {
             key: format!("{}/{}", part.key, part.ask).into(),
             under_panel: super::stands_over_part(state, part.ask),
+            in_sidebar: crate::module::is_sidebar(part.screen),
             from: From::screen(state, part.screen),
         },
     };

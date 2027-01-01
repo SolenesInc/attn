@@ -38,6 +38,15 @@ impl Line {
         line
     }
 
+    /// Text that somebody typed, whose markup stays as it is.
+    pub(crate) fn written(text: &str, ids: &Ids) -> Line {
+        let named = ids::links(ids, text).into_iter();
+        Line {
+            text: text.to_owned(),
+            marks: named.map(|(at, href)| (at, Mark::Link(href))).collect(),
+        }
+    }
+
     /// The line with a name in front, with a dot between the two.
     pub(crate) fn after(mut self, name: &str) -> Line {
         if self.text.is_empty() {
@@ -109,7 +118,9 @@ impl Line {
                 (Drawn::Gone, _) => el,
                 (Drawn::Ordinary, _) => el.link(link.help(href.to_owned())),
                 (Drawn::Marked(mark), subject) => {
-                    let link = match subject {
+                    let words = &self.text[at.clone()];
+                    let named = subject.filter(|target| !references::is_id_of(target, words, ids));
+                    let link = match named {
                         Some(Subject::Seed(seed)) => {
                             link.help(format!("Open {seed} in the Garden"))
                         }

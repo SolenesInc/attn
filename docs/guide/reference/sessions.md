@@ -163,15 +163,20 @@ one forever from there.
   text, `ag-` included. Markdown tiles, seeds, crew letters, chats and asks link
   the same ids and slugs — in prose, and in chats, seeds, reviews and asks when
   an inline code span holds nothing else. Everywhere, a slug links only when it
-  has two words or more, and a slug two seeds share points to the newest one.
-- Point at an id to see its card. Cmd-click (Ctrl-click on Linux) an id in a
-  terminal, or click one in markdown, to open a live agent, or a seed in a tile.
-  For a closed agent, the click moves the keyboard into its card, where you can
-  resume the agent or find it in the ledger. In an ask, a seed's link shows the
-  seed beside the question and shows no card.
+  has two words or more, and a slug two seeds share stays plain text.
+- Point at an id to see its card. Cmd-click (Ctrl-click on Linux) it to open a
+  live agent, or a seed in a tile. For a closed agent, the click moves the
+  keyboard into its card, where you can resume the agent or find it in the
+  ledger. In an ask, a seed's link shows the seed beside the question and shows
+  no card.
 - Click an id in a terminal to copy its short form. Click the role's icon, or the
   words of a link to an agent or a seed, to open it. Right-click either one for
   **Copy ID** and **Open agent** or **Open seed**.
+- Outside a terminal, click an id to copy it. An agent's id is copied in its
+  short form, `ag-` and six characters. Click the mark before an id, or a link
+  that names the agent or seed in words, to open it. Right-click either to choose
+  **Copy ID**, or **Open agent** or **Open seed**. In a document you are editing,
+  a click places the cursor.
 - Hold Cmd+L (Ctrl+Shift+L on Linux) to put a letter on each of those ids, in
   terminals and in markdown. Keep holding and press the letter to open its card
   with the keyboard in it: Enter opens the agent or the seed, or resumes a closed

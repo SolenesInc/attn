@@ -319,6 +319,7 @@ pub(crate) fn entity_chip(
     kind: &str,
     label: String,
     resolved: bool,
+    marks: impl FnOnce(El) -> El,
     t: &Tokens,
 ) -> El {
     let (bg, border, ink) = if resolved {
@@ -346,7 +347,9 @@ pub(crate) fn entity_chip(
         .fill(bg)
         .border(1.0, border)
         .child(text(prefix).font(super::style(Type::Small)).color(ink))
-        .child(text(label).font(super::style(Type::Small)).color(ink));
+        .child(marks(
+            text(label).font(super::style(Type::Small)).color(ink),
+        ));
     if resolved {
         chip = chip.cursor(Cursor::Pointer).hover(t.accent.alpha(0.2));
     }

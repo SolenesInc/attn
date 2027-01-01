@@ -12,7 +12,7 @@ use attn_ui::system::{
     keycaps, keys_hint, line_box, number_box, pills, read_as, tag, words,
 };
 use attn_ui::{Frame, Tokens, glyph};
-use rune::{El, Image, Key, KeyEvent, Side, SurfaceFit, Tx, col, row};
+use rune::{El, Image, Key, KeyEvent, PointerPress, Side, SurfaceFit, Tx, col, row};
 use rune_kit::{CodeFrame, Markdown};
 
 use super::inline::Line;
@@ -24,7 +24,7 @@ use crate::desktop::header_pop::{self, Pop, What};
 use crate::files::place::{self, From, Thing};
 use crate::keymap::Press;
 use crate::markdown::{self, ids, images, links};
-use crate::references::{Ids, Subject};
+use crate::references::{Hit, Ids, OpensLink, Subject, Text};
 use crate::sidebar::queue;
 use crate::uploads::{File, TILE};
 
@@ -693,25 +693,87 @@ impl<'a> Prose<'a> {
         self.document.clone()
     }
 
-    fn line(&self, source: &str) -> (String, bool, impl FnOnce(El) -> El + 'static) {
-        self.drawn(Line::of(source, self.ids))
+    /// The ids its text shows, whose letters copy. Opening one from the panel gives the sheet the
+    /// keyboard, as following a link does.
+    fn references(&self) -> Option<Text> {
+        let text = self.at.copies_ids().then(|| self.document.references())?;
+        if !self.at.in_panel() {
+            return Some(text);
+        }
+        let opens = text.opens.clone();
+        let opens: OpensLink = Rc::new(
+            move |state: &mut State, href: &str, hit: &Hit, tx: &mut Tx| {
+                tx.focus_and_reveal(super::SHEET, false);
+                opens(state, href, hit, tx);
+            },
+        );
+        Some(Text { opens, ..text })
+    }
+
+    /// The presses of a control that shows lines of its own, which a mark in them opens once one
+    /// of them is `linked`.
+    fn or_mark(
+        &self,
+        linked: bool,
+        press: impl Fn(&mut State, &mut Tx) + 'static,
+    ) -> impl Fn(&mut State, &mut Tx) + 'static {
+        let press: Rc<dyn Fn(&mut State, &mut Tx)> = Rc::new(press);
+        let marks = self.references().filter(|_| linked).map(|text| {
+            let press = press.clone();
+            text.or_mark(move |state: &mut State, tx: &mut Tx| press(state, tx))
+        });
+        move |state: &mut State, tx: &mut Tx| match &marks {
+            Some(marks) => marks(state, tx),
+            None => press(state, tx),
+        }
+    }
+
+    /// A line that stands alone, outside any control.
+    fn standing(&self, line: Line) -> (String, impl FnOnce(El) -> El + 'static) {
+        let (words, _, marked) = self.acting(line, true);
+        (words, marked)
+    }
+
+    /// Words of a choice. One that `answers` acts on the marks in them itself.
+    fn choice(
+        &self,
+        words: &str,
+        answers: bool,
+    ) -> (String, bool, impl FnOnce(El) -> El + 'static) {
+        self.acting(Line::of(words, self.ids), !answers)
+    }
+
+    fn acting(&self, line: Line, alone: bool) -> (String, bool, impl FnOnce(El) -> El + 'static) {
+        let references = self.references();
+        let (words, linked, marked) = self.drawn(line);
+        (words, linked, move |el: El| {
+            let el = marked(el);
+            match references.filter(|_| linked && alone) {
+                Some(text) => text.marks(el),
+                None => el,
+            }
+        })
     }
 
     fn drawn(&self, line: Line) -> (String, bool, impl FnOnce(El) -> El + 'static) {
         let (t, ids, at) = (*self.t, self.ids.clone(), self.at.clone());
-        let document = self.document();
+        let (document, references) = (self.document(), self.references());
         let (words, linked) = (line.text.clone(), line.has_links());
         (words, linked, move |el: El| {
             let el = line.drawn(el, &ids, &t);
             if !linked {
                 return el;
             }
-            let pressed = document.clone();
+            let el = match &references {
+                Some(text) => text.clone().keys(el),
+                None => el,
+            };
+            let (pressed, pressing) = (document.clone(), references.clone());
             el.on_link(move |state: &mut State, href: &str, tx: &mut Tx| {
-                follow_pressed_link(state, &at, &pressed, href, tx)
+                press_link(state, &at, (&pressed, &pressing), href, tx)
             })
             .on_link_secondary(move |_: &mut State, href: &str, at, tx: &mut Tx| {
-                links::menu(&document, href, at, links::follow, tx)
+                link_menu((&document, &references), href, at, tx)
             })
         })
     }
@@ -761,22 +823,27 @@ impl<'a> Prose<'a> {
             };
             let read = markdown::diagrams(read, bars, &style, self.t);
             let read = markdown::pictured(read, &document, self.pictures.clone(), self.t);
-            let ids = self.ids.clone();
+            let (ids, references) = (self.ids.clone(), self.references());
+            let (pressing, acting) = (references.clone(), references.clone());
             let read = ids::marked(read, self.ids, self.t)
                 .link_style(move |href| ids::look(&ids, href, &t))
                 .style(style)
                 .on_link_secondary({
                     let document = document.clone();
                     move |_: &mut State, href: &str, at, tx: &mut Tx| {
-                        links::menu(&document, href, at, links::follow, tx)
+                        link_menu((&document, &references), href, at, tx)
                     }
                 })
                 .on_link_tx(move |state: &mut State, href: &str, tx: &mut Tx| {
-                    follow_pressed_link(state, &at, &document, href, tx)
+                    press_link(state, &at, (&document, &pressing), href, tx)
                 });
             let read = attn_ui::system::dress_with_mentions(read, self.t, ids::is_mention)
                 .build(attn_ui::kit(self.t));
-            attn_ui::system::held(read, widest)
+            let read = attn_ui::system::held(read, widest);
+            match acting {
+                Some(text) => text.clone().keys(text.marks(read)),
+                None => read,
+            }
         });
         let shows = markdown::Shows::Ask(self.at.ask.to_string());
         col()
@@ -1004,6 +1071,34 @@ pub(crate) fn follow_href(state: &mut State, ask_id: &str, href: &str, tx: &mut 
     links::follow(state, &document, href, tx);
 }
 
+fn press_link(
+    state: &mut State,
+    at: &At,
+    (document, references): (&links::Document, &Option<Text>),
+    href: &str,
+    tx: &mut Tx,
+) {
+    let follow = |state: &mut State, document: &links::Document, href: &str, tx: &mut Tx| {
+        follow_pressed_link(state, at, document, href, tx)
+    };
+    match references.clone() {
+        Some(text) => links::press(state, document, text, href, follow, tx),
+        None => follow(state, document, href, tx),
+    }
+}
+
+fn link_menu(
+    (document, references): (&links::Document, &Option<Text>),
+    href: &str,
+    at: PointerPress,
+    tx: &mut Tx,
+) {
+    match references.clone() {
+        Some(text) => links::press_menu(document, text, href, at, links::follow, tx),
+        None => links::menu(document, href, at, links::follow, tx),
+    }
+}
+
 fn follow_pressed_link(
     state: &mut State,
     at: &At,
@@ -1165,7 +1260,7 @@ fn article(
     let routine = super::routine_asking(&state.facts, ask);
     if brief && (subject.is_some() || routine.is_some()) {
         let line = Line::of(subject.unwrap_or_default(), prose.ids);
-        let (subject, _, marked) = prose.drawn(match routine {
+        let (subject, marked) = prose.standing(match routine {
             Some(routine) => line.after(routine),
             None => line,
         });
@@ -1189,7 +1284,7 @@ fn article(
         ));
     }
     if let Some(subject) = opening.subject.filter(|_| !brief) {
-        let (subject, _, marked) = prose.line(subject);
+        let (subject, marked) = prose.standing(Line::of(subject, prose.ids));
         blocks.push(Block::custom(
             "asks.subject.block",
             marked(
@@ -1306,7 +1401,7 @@ fn article(
             blocks.extend(reply.note.as_ref().filter(|n| !n.is_empty()).map(|n| {
                 Block::custom(
                     "asks.note.block",
-                    replied_text("asks.note".into(), "Note", n, t),
+                    replied_text("asks.note".into(), "Note", n, &prose),
                 )
             }));
             let on_note = sent_on(reply, None);
@@ -1543,7 +1638,7 @@ fn question_section(
     let at = prose.at;
     let kind = Kind::of(question);
     let number_ink = if active { t.accent } else { t.text_tertiary };
-    let (prompt, _, marked) = prose.line(&question.prompt);
+    let (prompt, marked) = prose.standing(Line::of(&question.prompt, prose.ids));
     let heading = Inline::top()
         .key(format!("asks.q.{}.prompt", question.key))
         .children(matches!(ways, Ways::List).then(|| {
@@ -1573,8 +1668,8 @@ fn question_section(
             .wide()
         });
     let body = match kind {
-        Kind::Text => written(at, question, &answer, t),
-        Kind::Number => numeric(at, question, &answer, t),
+        Kind::Text => written(prose, question, &answer, t),
+        Kind::Number => numeric(prose, question, &answer, t),
         Kind::One | Kind::Any => match ways {
             Ways::List => choice_list(question, kind, &answer, active, prose, t),
             Ways::Pills { taken } => choice_pills(question, &answer, taken, prose, t),
@@ -1679,14 +1774,15 @@ fn number_cap(n: usize, active: bool, t: &Tokens) -> Option<El> {
     })
 }
 
-fn written(at: &At, question: &AskQuestion, answer: &Shown<'_>, t: &Tokens) -> El {
+fn written(prose: &Prose<'_>, question: &AskQuestion, answer: &Shown<'_>, t: &Tokens) -> El {
+    let at = prose.at;
     let key = question.key.clone();
     match answer {
         Shown::Replied(answer) => replied_text(
             format!("asks.q.{key}.text"),
             &Line::plain(&question.prompt),
             answer.and_then(|a| a.text.as_deref()).unwrap_or_default(),
-            t,
+            prose,
         ),
         Shown::Draft(draft) => {
             let edit = draft.map(|a| &a.text);
@@ -1734,14 +1830,15 @@ fn written(at: &At, question: &AskQuestion, answer: &Shown<'_>, t: &Tokens) -> E
     }
 }
 
-fn numeric(at: &At, question: &AskQuestion, answer: &Shown<'_>, t: &Tokens) -> El {
+fn numeric(prose: &Prose<'_>, question: &AskQuestion, answer: &Shown<'_>, t: &Tokens) -> El {
+    let at = prose.at;
     let key = question.key.clone();
     match answer {
         Shown::Replied(answer) => replied_text(
             format!("asks.q.{key}.number"),
             &Line::plain(&question.prompt),
             answer.and_then(|a| a.text.as_deref()).unwrap_or_default(),
-            t,
+            prose,
         ),
         Shown::Draft(draft) => {
             let edit = draft.map(|a| &a.text);
@@ -1845,21 +1942,26 @@ fn choice_pills(
             .map(|(i, (choice, note))| {
                 let (ask, key, label) =
                     (at.ask.clone(), question.key.clone(), choice.label.clone());
-                let (name, linked, marked) = prose.line(&choice.label);
+                let (name, mut linked, marked) = prose.choice(&choice.label, answers);
                 let recommended = question.recommended.as_deref() == Some(choice.label.as_str());
                 let mut pill = ChoicePill::new(at.key(choice_key(&question.key, i)), name)
                     .name_marks(marked, linked)
                     .wide(noted);
                 if let Some(note) = note {
-                    let (note, linked, marked) = prose.line(note);
-                    pill = pill.note(note).note_marks(marked, linked);
+                    let (note, noted, marked) = prose.choice(note, answers);
+                    pill = pill.note(note).note_marks(marked, noted);
+                    linked |= noted;
                 }
                 pill.aside(recommended.then_some("Recommended"))
                     .chosen(answer.picked(&choice.label))
                     .disabled(!answers)
-                    .build((i, n), t, move |state: &mut State, tx: &mut Tx| {
-                        super::answer_with(state, &ask, &key, &label, tx)
-                    })
+                    .build(
+                        (i, n),
+                        t,
+                        prose.or_mark(linked, move |state: &mut State, tx: &mut Tx| {
+                            super::answer_with(state, &ask, &key, &label, tx)
+                        }),
+                    )
             }),
     )
 }
@@ -1879,7 +1981,7 @@ fn choice_list(
     let options = question.choices.iter().enumerate().map(|(i, choice)| {
         let recommended = question.recommended.as_deref() == Some(choice.label.as_str());
         let (picked_at, q, label) = (at.clone(), question.key.clone(), choice.label.clone());
-        let (name, linked, marked) = prose.line(&choice.label);
+        let (name, mut linked, marked) = prose.choice(&choice.label, !replied);
         let mut shown = Choice::new(at.key(choice_key(&question.key, i)), name)
             .name_marks(marked, linked)
             .many(many)
@@ -1888,8 +1990,9 @@ fn choice_list(
             .selectable(true)
             .reads();
         if let Some(note) = choice.description.as_deref().filter(|d| !d.is_empty()) {
-            let (note, linked, marked) = prose.line(note);
-            shown = shown.note(note).note_marks(marked, linked);
+            let (note, noted, marked) = prose.choice(note, !replied);
+            shown = shown.note(note).note_marks(marked, noted);
+            linked |= noted;
         }
         if let Some(cap) = (number_cap(i + 1, active, t)).filter(|_| !replied && at.in_panel()) {
             shown = shown.trailing(cap);
@@ -1907,16 +2010,20 @@ fn choice_list(
             );
         }
         El::from(
-            shown.build((i, n), t, move |state: &mut State, _: &mut Tx| {
-                super::choose(state, &picked_at.ask, &q, kind, &label)
-            }),
+            shown.build(
+                (i, n),
+                t,
+                prose.or_mark(linked, move |state: &mut State, _: &mut Tx| {
+                    super::choose(state, &picked_at.ask, &q, kind, &label)
+                }),
+            ),
         )
     });
     let condition = question
         .choices
         .iter()
         .any(|choice| answer.picked(&choice.label))
-        .then(|| condition(at, question, answer, t))
+        .then(|| condition(prose, question, answer, t))
         .flatten();
     let group_key = at.key(format!("asks.q.{}.choices", question.key));
     let group = if many {
@@ -1929,7 +2036,7 @@ fn choice_list(
         Shown::Replied(a) => a
             .and_then(|a| a.other.as_deref())
             .filter(|o| !o.is_empty())
-            .map(|o| replied_text(format!("asks.q.{}.other", question.key), &label, o, t)),
+            .map(|o| replied_text(format!("asks.q.{}.other", question.key), &label, o, prose)),
         Shown::Draft(draft) => {
             let (ask_id, q) = (at.ask.clone(), question.key.clone());
             let edit_of = (ask_id.clone(), q.clone());
@@ -1961,7 +2068,13 @@ fn choice_list(
     group.children(options).children(condition).children(other)
 }
 
-fn condition(at: &At, question: &AskQuestion, answer: &Shown<'_>, t: &Tokens) -> Option<El> {
+fn condition(
+    prose: &Prose<'_>,
+    question: &AskQuestion,
+    answer: &Shown<'_>,
+    t: &Tokens,
+) -> Option<El> {
+    let at = prose.at;
     let picked = question
         .choices
         .iter()
@@ -1974,7 +2087,7 @@ fn condition(at: &At, question: &AskQuestion, answer: &Shown<'_>, t: &Tokens) ->
     match answer {
         Shown::Replied(a) => a
             .and_then(|a| a.condition.as_deref())
-            .map(|condition| replied_text(key, &label, &format!("Condition: {condition}"), t)),
+            .map(|condition| replied_text(key, &label, &format!("Condition: {condition}"), prose)),
         Shown::Draft(draft) => {
             let (ask_id, q) = (at.ask.clone(), question.key.clone());
             let field = at.key(condition_key(&question.key));
@@ -2011,31 +2124,22 @@ fn condition(at: &At, question: &AskQuestion, answer: &Shown<'_>, t: &Tokens) ->
     }
 }
 
-fn replied_text(key: String, label: &str, value: &str, t: &Tokens) -> El {
-    let shown = if value.is_empty() {
-        "Not answered"
-    } else {
-        value
+fn replied_text(key: String, label: &str, value: &str, prose: &Prose<'_>) -> El {
+    let t = prose.t;
+    let (shown, ink) = match value {
+        "" => ("Not answered", t.text_tertiary),
+        value => (value, t.text_secondary),
     };
+    let (written, marked) = prose.standing(Line::written(shown, prose.ids));
     row()
         .key(key)
         .role("group")
         .label(label.to_owned())
         .a11y_value(shown.to_owned())
         .w_full()
-        .child(
-            words(
-                shown.to_owned(),
-                Type::Body,
-                if value.is_empty() {
-                    t.text_tertiary
-                } else {
-                    t.text_secondary
-                },
-            )
-            .selectable(true)
-            .wrap(),
-        )
+        .child(marked(
+            words(written, Type::Body, ink).selectable(true).wrap(),
+        ))
 }
 
 fn written_field(

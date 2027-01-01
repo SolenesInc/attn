@@ -93,14 +93,16 @@ pub fn attndoc_column_splitter(key: String, label: String, t: &Tokens) -> El {
     d::column_splitter(key, label, t)
 }
 
+/// The chip of a thing a document names. `marks` draws on its label the parts that act alone.
 pub fn attndoc_entity_chip(
     key: String,
     kind: &str,
     label: String,
     resolved: bool,
+    marks: impl FnOnce(El) -> El,
     t: &Tokens,
 ) -> El {
-    d::entity_chip(key, kind, label, resolved, t)
+    d::entity_chip(key, kind, label, resolved, marks, t)
 }
 
 pub fn attndoc_chip_strip(chips: Vec<El>) -> El {

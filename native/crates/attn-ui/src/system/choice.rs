@@ -22,6 +22,34 @@ impl Marks {
         }
     }
 }
+
+/// What a choice says of itself to assistive technology. It stands on the whole choice, or, once
+/// the choice takes no press, on a part beside its words, whose links keep acting.
+struct Spoken {
+    key: String,
+    role: &'static str,
+    name: String,
+    described: Option<String>,
+    checked: bool,
+    at: (usize, usize),
+}
+
+impl Spoken {
+    fn on(self, e: El) -> El {
+        let (i, n) = self.at;
+        let e = e
+            .key(self.key)
+            .role(self.role)
+            .label(self.name)
+            .checked(self.checked)
+            .position_in_set(i + 1, n);
+        match self.described {
+            Some(described) => e.description(described),
+            None => e,
+        }
+    }
+}
+
 const INSET: Space = Space::S12;
 
 /// The narrowest a choice's name gets beside its mark before it takes a line of its own under
@@ -138,8 +166,8 @@ impl Choice {
         self
     }
 
-    /// Its name and note select and copy as text, a press off a drag still choosing it, and
-    /// they stay selectable once it is unavailable.
+    /// Its name and note select and copy as text, a press off a drag still choosing it. Once it is
+    /// unavailable they stay selectable, and their links still act.
     pub fn selectable(mut self, selectable: bool) -> Self {
         self.selectable = selectable;
         self
@@ -180,8 +208,7 @@ impl Choice {
             door::corner(el().size(DOT, DOT), Radius::Round)
                 .border(if self.chosen { 4.0 } else { 1.0 }, mark_ink)
         }
-        .key(format!("{}.mark", self.key))
-        .a11y_hidden();
+        .key(format!("{}.mark", self.key));
         let name = words(self.name.clone(), Type::Name, ink);
         let name = if self.reads {
             read_as(name, Reading::Subheading)
@@ -220,14 +247,25 @@ impl Choice {
         )
         .children(self.leading)
         .child(named);
-        let row = row()
-            .key(self.key)
-            .role(if self.many { "checkbox" } else { "radio" })
-            .label(self.name.text())
-            .checked(self.chosen)
-            .focusable(true)
-            .focus_selected(self.chosen)
-            .position_in_set(i + 1, n)
+        let control = Spoken {
+            key: self.key,
+            role: if self.many { "checkbox" } else { "radio" },
+            name: self.name.text(),
+            described: described.map(|note| note.text()),
+            checked: self.chosen,
+            at: (i, n),
+        };
+        let read_only = self.disabled && self.selectable;
+        let whole = row().key(format!("{}.row", control.key));
+        let (dot, row) = match read_only {
+            true => (disabled::unavailable(control.on(dot)), whole),
+            false => {
+                let chosen = control.checked;
+                let row = control.on(whole).focusable(true).focus_selected(chosen);
+                (dot.a11y_hidden(), row)
+            }
+        };
+        let row = row
             .w_full()
             .min_h(self.size.height())
             .items_center()
@@ -239,18 +277,14 @@ impl Choice {
             .child(dot)
             .child(said)
             .children(self.trailing);
-        let row = match described {
-            Some(note) => row.description(note.text()),
-            None => row,
-        };
         let rows = match self.size {
             Size::Regular => Space::S8,
             Size::Compact | Size::Small => Space::S4,
         };
         let row = door::inset(door::gap(row, Space::S12), INSET, rows);
         let row = door::corner(row, Radius::Card);
-        if self.disabled && self.selectable {
-            return Control::new(disabled::readable(row), self.size);
+        if read_only {
+            return Control::new(row.layer_opacity(disabled::STRENGTH), self.size);
         }
         if self.disabled {
             return Control::new(disabled::dim(row), self.size);
@@ -379,29 +413,32 @@ impl ChoicePill {
                 )),
             None => named,
         };
+        let control = Spoken {
+            key: self.key,
+            role: "radio",
+            name: self.name.text(),
+            described,
+            checked: self.chosen,
+            at: (i, n),
+        };
         let pill = row()
-            .key(self.key)
-            .role("radio")
-            .label(self.name.text())
-            .checked(self.chosen)
-            .focusable(true)
-            .position_in_set(i + 1, n)
+            .key(format!("{}.row", control.key))
             .min_h(Size::Regular.height())
             .max_w_frac(1.0)
             .min_w(0.0)
             .items_center()
-            .border(1.0, edge)
-            .child(said);
-        let pill = match described {
-            Some(described) => pill.description(described),
-            None => pill,
-        };
+            .border(1.0, edge);
+        let pill = match self.disabled {
+            true => pill.child(disabled::unavailable(control.on(el()))),
+            false => control.on(pill).focusable(true),
+        }
+        .child(said);
         let pill = match self.wide {
             true => door::corner(door::inset(pill.w_full(), INSET, Space::S8), Radius::Card),
             false => door::corner(door::inset(pill, INSET, Space::S4), Radius::Round),
         };
         if self.disabled {
-            return pill.disabled(true);
+            return pill;
         }
         focus::ring(layers::pressable(pill, t.bg_panel, t).on_press(press), t)
     }

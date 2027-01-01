@@ -126,7 +126,7 @@ pub(super) fn build(
     } else {
         None
     };
-    let ids = match is_assistant {
+    let ids = match is_assistant || item.row.kind() == Some(RowKind::User) {
         true => state.readings.ids.clone(),
         false => state.readings.ids.only_links(),
     };
@@ -173,57 +173,53 @@ pub(super) fn build(
             .strip_prefix(&format!("chat.{session_owned}."))
             .unwrap_or(&key)
             .to_owned();
-        let drawn = row_of(
-            &RowCtx {
-                pane: &pane_owned,
-                session: &session_owned,
-                key: &key,
-                view_id: &view_id,
-                doc_path: &doc.doc_path,
-                doc_host: doc.doc_host.as_deref(),
-                doc_away: doc.doc_away.as_deref(),
-                notebook_root: doc.notebook_root.as_deref(),
-                ids: &ids,
-                row: &item.row,
-                folded_in: within.is_some(),
-                gap,
-                open,
-                reading,
-                streaming_thought,
-                tall,
-                shown_whole,
-                user_run: item.user_run,
-                repeat: item.repeat,
-                combined_ms: item.combined_ms,
-                viewport_w,
-                copied,
-                card_selected,
-                pick,
-                can_go_yolo,
-                made: made.as_ref(),
-                failed: failed.as_ref().map(|failed| (failed, error_open)),
-                bare_compaction_failed,
-                standing: standing.as_ref(),
-                reason: reason.as_ref(),
-                sent,
-                pictures: &state.pictures,
-            },
-            t,
-        );
-        let drawn = chat_row(drawn, selected, t);
+        let ctx = RowCtx {
+            pane: &pane_owned,
+            session: &session_owned,
+            key: &key,
+            view_id: &view_id,
+            doc_path: &doc.doc_path,
+            doc_host: doc.doc_host.as_deref(),
+            doc_away: doc.doc_away.as_deref(),
+            notebook_root: doc.notebook_root.as_deref(),
+            ids: &ids,
+            row: &item.row,
+            folded_in: within.is_some(),
+            gap,
+            open,
+            reading,
+            streaming_thought,
+            tall,
+            shown_whole,
+            user_run: item.user_run,
+            repeat: item.repeat,
+            combined_ms: item.combined_ms,
+            viewport_w,
+            copied,
+            card_selected,
+            pick,
+            can_go_yolo,
+            made: made.as_ref(),
+            failed: failed.as_ref().map(|failed| (failed, error_open)),
+            bare_compaction_failed,
+            standing: standing.as_ref(),
+            reason: reason.as_ref(),
+            sent,
+            pictures: &state.pictures,
+        };
         let expandable = opens(&item.row);
+        let toggles = {
+            let (session, key) = (session_owned.clone(), key.clone());
+            let toggle = move |s: &mut State, _: &mut Tx| super::toggle(s, &session, &key);
+            document(&ctx).references().or_mark(toggle)
+        };
+        let drawn = row_of(&ctx, t);
+        let drawn = chat_row(drawn, selected, t);
         match within {
             Some(work_key) => {
                 let drawn = if expandable {
-                    let (session_press, key_press) = (session_owned.clone(), key.clone());
-                    let press_pane = pane_owned.clone();
-                    drawn
-                        .role("button")
-                        .expanded(open)
-                        .on_press(move |s: &mut State| super::toggle(s, &session_press, &key_press))
-                        .on_pressing_change(move |s: &mut State, pressing, tx| {
-                            super::set_pressing(s, &press_pane, pressing, tx)
-                        })
+                    let pressed = drawn.role("button").expanded(open).on_press(toggles);
+                    tells_of_presses(pressed, &pane_owned)
                 } else {
                     drawn
                 };
@@ -250,15 +246,8 @@ pub(super) fn build(
                 };
                 let spaced = spaced_row(framed, gap);
                 if expandable {
-                    let (session_press, key_press) = (session_owned.clone(), key.clone());
-                    let press_pane = pane_owned.clone();
-                    spaced
-                        .role("button")
-                        .expanded(open)
-                        .on_press(move |s: &mut State| super::toggle(s, &session_press, &key_press))
-                        .on_pressing_change(move |s: &mut State, pressing, tx| {
-                            super::set_pressing(s, &press_pane, pressing, tx)
-                        })
+                    let pressed = spaced.role("button").expanded(open).on_press(toggles);
+                    tells_of_presses(pressed, &pane_owned)
                 } else {
                     spaced
                 }
@@ -269,6 +258,15 @@ pub(super) fn build(
         true => draw(),
         false => memo(item.key.clone(), version, draw),
     }
+}
+
+/// `el`, which takes presses, telling the chat of each so that its composer leaves the keyboard and
+/// the selection alone meanwhile.
+fn tells_of_presses(el: El, pane: &str) -> El {
+    let pane = pane.to_owned();
+    el.on_pressing_change(move |state: &mut State, pressing, tx| {
+        super::set_pressing(state, &pane, pressing, tx)
+    })
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -792,13 +790,18 @@ fn said_markdown(ctx: &RowCtx<'_>, source: &str, t: &Tokens) -> El {
             .on_link_tx(move |state: &mut State, href: &str, tx: &mut Tx| {
                 match super::pictures::in_link(href) {
                     Some(id) => super::pictures::open(state, &session, id, tx),
-                    None => links::follow_pressed(state, &pressed, href, tx),
+                    None => {
+                        let text = pressed.references();
+                        links::press(state, &pressed, text, href, links::follow_pressed, tx)
+                    }
                 }
             })
             .on_link_secondary(move |_: &mut State, href: &str, at, tx: &mut Tx| {
                 match super::pictures::in_link(href) {
                     Some(_) => tx.live_only(),
-                    None => links::menu(&menu, href, at, links::follow, tx),
+                    None => {
+                        links::press_menu(&menu, menu.references(), href, at, links::follow, tx)
+                    }
                 }
             })
     };
@@ -847,6 +850,11 @@ fn following(
                     .key(format!("{}.copied.{path}", ctx.view_id)),
             )
         });
+    let references = document(ctx).references();
+    let drawn = match opens(ctx.row) {
+        true => references.keys(drawn),
+        false => tells_of_presses(references.clone().keys(references.marks(drawn)), ctx.pane),
+    };
     let body = col().w_full().child(drawn).children(copied);
     if shown.is_empty() {
         return body;

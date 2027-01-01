@@ -1,11 +1,12 @@
 //! Where the keyboard is as a chat is shown, covered and shown again: in its composer, unless the
 //! person reads its rows or has a call to answer.
 
+use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{DesktopPane, Session};
 use attn_testkit::tree::{below, pane, row as split};
-use attn_testkit::{Daemon, Target, World};
+use attn_testkit::{Daemon, Target, World, key_event};
 use rune::Key;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::asks::{cache_store, copied, open_sheet};
 use super::chat_sign_in::settings_chord;
@@ -27,6 +28,10 @@ fn composed(world: &World, composer: &str) -> String {
 
 /// Two chats and a terminal side by side with their rows held, vim keys on and an open ask.
 fn vim_chats() -> World {
+    vim_chats_in(split(vec![pane("c"), below(pane("d"), pane("e"))]))
+}
+
+fn vim_chats_in(tree: Value) -> World {
     two_chats_with(Daemon::scripted(), |mut state| {
         state.settings = Some([("vim_mode_enabled".to_owned(), "true".to_owned())].into());
         state.asks = Some(vec![cache_store()]);
@@ -37,7 +42,7 @@ fn vim_chats() -> World {
             ..chat_session(None)
         });
         let desktop = &mut state.desktops.as_mut().unwrap()[0];
-        desktop.tree_json = split(vec![pane("c"), below(pane("d"), pane("e"))]).to_string();
+        desktop.tree_json = tree.to_string();
         desktop.panes.push(DesktopPane {
             desktop_id: desktop.id.clone(),
             pane_id: "e".into(),
@@ -211,6 +216,25 @@ fn a_chat_being_read_keeps_the_keyboard_out_of_its_composer_until_it_or_its_comp
         copied(&mut world).is_some_and(|words| words.contains("Fixed")),
         "words dragged in an inactive chat from a terminal are the ones copied"
     );
+}
+
+#[test]
+fn a_chat_entered_from_the_keyboard_takes_it_in_its_composer_though_its_words_were_selected() {
+    let mut world = vim_chats_in(split(vec![pane("c"), pane("e"), pane("d")]));
+    drag_assistant_message(&mut world);
+    assert!(copied(&mut world).is_some_and(|words| words.contains("Fixed")));
+    let walk = |world: &mut World, to: Action| {
+        let keymap = Keymap::from_setting(None, attn_testkit::platform());
+        let Some(Binding::Chord(chord)) = keymap.binding(&to) else {
+            panic!("{} has no single chord", to.id());
+        };
+        let chord = key_event(&chord);
+        world.gesture(|app| app.key(chord));
+    };
+    walk(&mut world, Action::TerminalFocusRight);
+    assert_eq!(focused(&world).as_deref(), Some("terminal.rt-term"));
+    walk(&mut world, Action::TerminalFocusLeft);
+    types_into(&mut world, COMPOSER, "the keyboard came back to the chat");
 }
 
 #[test]

@@ -49,7 +49,7 @@ pub(crate) enum Drawn {
 }
 
 /// Where a host sends a person who opens a reference, when it has a way of its own.
-pub(crate) type Opens = Rc<dyn Fn(&mut State, &str, &mut Tx)>;
+pub(crate) type Opens = Rc<dyn Fn(&mut State, &Hit, &mut Tx)>;
 
 impl Hit {
     pub(crate) fn action(&self, input: Input) -> Option<Action> {
@@ -82,8 +82,11 @@ pub(crate) fn perform(
             }
         }
         Action::Open => match opens {
-            Some(opens) => opens(state, hit.target.id(), tx),
-            None => ids::open_at(state, hit.target, hit.words, from, tx),
+            Some(opens) => opens(state, &hit, tx),
+            None => {
+                let href = super::href(&hit.target);
+                ids::open_at(state, &href, hit.target, hit.words, from, tx);
+            }
         },
         Action::Menu(at) => menu(hit, at, from, opens, tx),
     }

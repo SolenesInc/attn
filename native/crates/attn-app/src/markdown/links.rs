@@ -1,3 +1,5 @@
+use std::rc::Rc;
+
 use attn_protocol::FileAddress;
 use attn_protocol::go_values::{IMAGE_FILE_TYPES, MARKDOWN_FILE_TYPES};
 use attn_term::links::{looks_like_path, split_line_col};
@@ -9,7 +11,7 @@ use crate::files::{
     self,
     place::{self, From, Thing},
 };
-use crate::references::Subject;
+use crate::references::{self, Hit, Subject, Text};
 
 use super::ids::{self, Mention};
 
@@ -361,6 +363,65 @@ fn follow_as(state: &mut State, document: &Document, href: &str, browser: Browse
 }
 
 pub(crate) type Follow = fn(&mut State, &Document, &str, &mut Tx);
+
+impl Document {
+    /// The seeds and agents its text names, which copy or open by the part of them pressed.
+    pub(crate) fn references(&self) -> Text {
+        let (opens_seed, from) = (self.opens_seed, self.from.clone());
+        Text {
+            ids: self.ids.clone(),
+            from: self.from.clone(),
+            opens: Rc::new(
+                move |state: &mut State, href: &str, hit: &Hit, tx: &mut Tx| match (
+                    &hit.target,
+                    opens_seed,
+                ) {
+                    (Subject::Seed(seed), Some(open)) => open(state, seed, &from, tx),
+                    (target, _) => {
+                        ids::open_at(state, href, target.clone(), hit.words, from.clone(), tx)
+                    }
+                },
+            ),
+        }
+    }
+
+    fn reference(&self, href: &str) -> Option<Subject> {
+        let bare = || self.seed(href).map(Subject::Seed);
+        references::subject(href).or_else(bare)
+    }
+}
+
+/// Acts on the link `href` of a text that takes part in copying ids, in the handler of a press on
+/// it. Any other link is followed.
+pub(crate) fn press(
+    state: &mut State,
+    document: &Document,
+    text: Text,
+    href: &str,
+    follow: impl FnOnce(&mut State, &Document, &str, &mut Tx),
+    tx: &mut Tx,
+) {
+    match document.reference(href) {
+        Some(target) => text.press(href, target, tx),
+        None => follow(state, document, href, tx),
+    }
+}
+
+/// The menu of the link `href` of a text that takes part in copying ids.
+pub(crate) fn press_menu(
+    document: &Document,
+    text: Text,
+    href: &str,
+    at: PointerPress,
+    follow: Follow,
+    tx: &mut Tx,
+) {
+    let named = document.reference(href);
+    match named.filter(|_| document.verdict(href).follows) {
+        Some(target) => text.menu(href, target, at, tx),
+        None => menu(document, href, at, follow, tx),
+    }
+}
 
 pub(crate) fn menu(document: &Document, href: &str, at: PointerPress, follow: Follow, tx: &mut Tx) {
     let web = match resolve(&document.path, href) {

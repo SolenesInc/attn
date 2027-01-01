@@ -1002,8 +1002,21 @@ pub(crate) fn write_when_held(state: &mut State, tx: &mut Tx) -> bool {
     {
         return false;
     }
+    if selects_in(&pane, tx) {
+        read(state, &pane);
+        return false;
+    }
     tx.focus_and_reveal(talk::composer_key(&pane), false);
     true
+}
+
+/// Whether words of the chat in `pane` are selected.
+fn selects_in(pane: &str, tx: &Tx) -> bool {
+    let rows = view_key(pane);
+    tx.text_selection().is_some_and(|selection| {
+        let mut texts = selection.texts().iter();
+        texts.any(|text| text.is_selected() && text.path().split('/').any(|part| part == rows))
+    })
 }
 
 pub(crate) fn follow_clock(state: &mut State) -> bool {

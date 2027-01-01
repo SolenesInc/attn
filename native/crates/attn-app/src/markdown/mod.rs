@@ -424,19 +424,26 @@ pub(crate) fn reader(
             comments.on(drawing, &(from + at.start..from + at.end), *takes, &t)
         }
     });
+    let (references, in_part) = (document.references(), part.is_some());
     let markdown = linked(markdown, document, pictures, t);
+    let acting = move |reading: El| {
+        let reading = references.clone().keys(reading);
+        match in_part {
+            true => reading,
+            false => references.marks(reading),
+        }
+    };
     let markdown = attn_ui::system::dress_with_mentions(markdown.style(style), t, ids::is_mention);
     let build = |markdown: Markdown| held(markdown.build(attn_ui::kit(t)), widest);
     let Some(Marking { by, highlights }) = marking else {
-        return ids::pointed(build(markdown), ids::Cards::All);
+        return ids::pointed(acting(build(markdown)), ids::Cards::All);
     };
     let markdown = markdown.highlights(highlights);
     let (Some((uri, comments)), Some(root)) = (by, root) else {
-        return ids::pointed(build(markdown), ids::Cards::All);
+        return ids::pointed(acting(build(markdown)), ids::Cards::All);
     };
     let tile = comments.tile().to_owned();
     let pressed = tile.clone();
-    let in_part = part.is_some();
     let part = part.map(|start| (start, source.to_owned()));
     let markdown = markdown.on_highlight(move |state: &mut State, key: &str, _: &mut Tx| {
         annotating::mark_pressed(state, &pressed, key)
@@ -451,9 +458,9 @@ pub(crate) fn reader(
     );
     ids::pointed(
         if in_part {
-            col().w_full().child(reading)
+            col().w_full().child(acting(reading))
         } else {
-            reading
+            acting(reading)
         },
         ids::Cards::All,
     )
@@ -495,11 +502,19 @@ pub(crate) fn linked_unmarked(
         .on_link_secondary({
             let document = document.clone();
             move |_: &mut State, href: &str, at, tx: &mut Tx| {
-                links::menu(&document, href, at, links::follow, tx)
+                links::press_menu(
+                    &document,
+                    document.references(),
+                    href,
+                    at,
+                    links::follow,
+                    tx,
+                )
             }
         })
         .on_link_tx(move |state: &mut State, href: &str, tx: &mut Tx| {
-            links::follow_pressed(state, &document, href, tx)
+            let text = document.references();
+            links::press(state, &document, text, href, links::follow_pressed, tx)
         })
         .link_help(move |href| help.verdict(href).help)
         .link_style(move |href| unfollowed(&styled, href, &tokens))

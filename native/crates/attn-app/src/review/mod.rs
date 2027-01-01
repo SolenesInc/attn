@@ -602,7 +602,7 @@ pub(crate) fn body(
                         .self_center()
                         .child(block);
                     attn_ui::blocks::here(
-                        place_press(el, tile, key).role("group"),
+                        prose_press(el, tile, key, document).role("group"),
                         current.is_some(),
                         t,
                     )
@@ -1706,6 +1706,17 @@ fn pressed(
 
 pub(crate) fn place_press(el: El, tile: &str, key: String) -> El {
     el.on_press(press_place(tile, key, false))
+}
+
+/// [`place_press`] for an element that holds prose, where a press on a mark opens what it marks.
+pub(crate) fn prose_press(
+    el: El,
+    tile: &str,
+    key: String,
+    document: &crate::markdown::Document,
+) -> El {
+    let place = press_place(tile, key, false);
+    el.on_press(document.references().or_mark(place))
 }
 
 pub(crate) fn file_press(el: El, tile: &str, key: String) -> El {

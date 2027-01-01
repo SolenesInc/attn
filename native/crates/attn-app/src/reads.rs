@@ -8,7 +8,7 @@
     reason = "the one door to Rune's reads of what is laid out, whose answers come with a clock at 0"
 )]
 
-use rune::{ElementInfo, Picked, ScrollAnchor, ScrollPos, ShownLink, StateAccess, Tx};
+use rune::{ElementInfo, Picked, ScrollAnchor, ScrollPos, ShownLink, StateAccess, TextHit, Tx};
 
 use crate::State;
 
@@ -38,6 +38,14 @@ pub(crate) trait Reads {
         within: impl Into<String>,
         at: [f32; 2],
         answer: impl FnOnce(&mut State, Option<Picked>, &mut Tx) + 'static,
+    );
+
+    /// The text drawn under `at`, and the byte of it there.
+    fn text_under(
+        &mut self,
+        within: impl Into<String>,
+        at: [f32; 2],
+        answer: impl FnOnce(&mut State, Option<TextHit>, &mut Tx) + 'static,
     );
 
     fn all_under(
@@ -116,6 +124,19 @@ impl Reads for Tx {
         self.element_at_in(within, x, y, move |state: &mut State, picked, tx| {
             tx.clock = asked;
             answer(state, picked, tx);
+        });
+    }
+
+    fn text_under(
+        &mut self,
+        within: impl Into<String>,
+        [x, y]: [f32; 2],
+        answer: impl FnOnce(&mut State, Option<TextHit>, &mut Tx) + 'static,
+    ) {
+        let asked = self.clock;
+        self.text_at_in(within, x, y, false, move |state: &mut State, hit, tx| {
+            tx.clock = asked;
+            answer(state, hit, tx);
         });
     }
 

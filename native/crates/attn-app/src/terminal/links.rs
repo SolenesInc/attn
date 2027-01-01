@@ -298,7 +298,8 @@ pub(crate) fn show_opened(
     match opened {
         Ok(Some(InApp::Reference(target))) => {
             let words = [at[0], at[1], 0.0, 0.0];
-            crate::markdown::ids::open_at(state, target, words, from, tx)
+            let href = crate::references::href(&target);
+            crate::markdown::ids::open_at(state, &href, target, words, from, tx)
         }
         Ok(Some(InApp::Artifact { id, state: at })) => {
             place::show(state, Thing::Artifact { id, at }, from, tx)

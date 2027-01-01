@@ -1,11 +1,14 @@
+use attn_app::browser::PageId;
 use attn_protocol::{
     ModuleDataChange, ModuleDataChangedEvent, ProfileID, Seed, SettingsUpdatedMessage,
 };
 use attn_testkit::{Daemon, Target, World};
+use rune::Mods;
 use serde_json::{Value, json};
 
 use super::asks::{ask, click, field_text, has, name, open_sheet, prose, question, type_into};
 use super::browser::{daemon_of, initial_state, start_on};
+use super::copy_ids::{click_at, lines_to, middle, takes_copied};
 use crate::wire::mac;
 
 const ARTIFACT: &str = "attn://artifact/art-m0qake#b";
@@ -246,4 +249,46 @@ fn a_link_in_an_ask_that_a_tile_draws_opens_beside_that_tile_while_the_asks_are_
     assert_eq!(sent[0]["anchor_id"], "choice-tile");
     open_sheet(&mut world);
     assert!(has(&world, "asks.ask") && !has(&world, "asks.panel"));
+}
+
+#[test]
+fn both_addresses_of_a_seed_open_it_beside_an_ask_and_its_saved_reply_without_a_browser() {
+    const ID: &str = "s-cache1";
+    let here = format!("http://attn.localhost/#seed/{ID}");
+    let words = format!("[the migration]({SEED}), [the same one]({here})");
+    let parts = vec![prose(&words), question("q1", "text", "Ready?", &[])];
+    let asked = ask("a-1", "s-a", "First", 5, parts);
+    let answer = attn_protocol::AskAnswer {
+        key: "q1".into(),
+        text: Some(format!("Yes, **after** {ID}")),
+        ..attn_protocol::AskAnswer::default()
+    };
+    let reply = super::asks::replied(asked.clone(), vec![answer], Some(&format!("{ID} first")));
+    for (ask, saved) in [(asked, false), (reply, true)] {
+        let mut state = initial_state(attn_testkit::tree::pane("a"), &[]);
+        state.asks = Some(vec![ask]);
+        state.seeds = Some(vec![super::garden::seed(ID, "Cache store migration")]);
+        let (mut world, engine) = start_on(daemon_of(state));
+        open_sheet(&mut world);
+        if saved {
+            super::asks::letter(&mut world, "r");
+            let typed = world.screen().get(Target::key("asks.q.q1.text"));
+            let typed = typed.value.unwrap_or_default();
+            assert_eq!(typed, format!("Yes, **after** {ID}"));
+            let ids = lines_to(&world, &format!("attn-seed:{ID}"));
+            assert_eq!(ids.len(), 2, "one in the answer and one in the note");
+            for lines in ids {
+                click_at(&mut world, middle(lines[0]), Mods::NONE);
+                assert_eq!(takes_copied(&mut world).as_deref(), Some(ID));
+            }
+        }
+        for href in [SEED, here.as_str()] {
+            press(&mut world, href);
+            assert_eq!(name(&world, "asks.panel.tab.0"), "Cache store migration");
+            assert!(!has(&world, "asks.panel.tab.1"), "{href} is the same seed");
+        }
+        assert_eq!(docked(&world), Vec::<Value>::new());
+        assert!(world.opened_links().is_empty());
+        assert_eq!(engine.of(&PageId::Asks), [], "no web preview opens");
+    }
 }

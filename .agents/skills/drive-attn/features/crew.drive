@@ -568,7 +568,9 @@ drive "Handoffs lists the letters newest first, and a seed named in a letter ope
   press crew.handoff.1
   holds crew.handoff.letter "The first letter."
   press crew.handoff.0
+  _bridge hold '{"mods": "mod"}'
   press "attn-seed:$SEED"
+  _bridge hold '{"mods": ""}'
   hides crew.close-page
   named "seed-tile.tile-seed-$SEED.head.title" "Lettered $N"
   press "tile.tile-seed-$SEED.crew-back"

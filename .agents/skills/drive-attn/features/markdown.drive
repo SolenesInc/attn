@@ -365,8 +365,14 @@ drive "A link in an ask opens a copy of its file once the file is gone, says whe
   press "tile.$TILE.close"
   hides "tile.$TILE"
 
-drive "Known agent and seed ids in a document are links that show a card and open what they name, by pointer or by a letter, and other words are not"
+drive "Known agent and seed ids in a document are links that show a card, copy on a press and open what they name with the modifier held or by a letter, and other words are not"
   home_of
+  opens() {
+    _bridge hold '{"mods": "mod"}'
+    press "$1"
+    _bridge hold '{"mods": ""}'
+  }
+  clipboard() { if [ "$(uname -s)" = Darwin ]; then pbpaste; else xclip -o -selection clipboard; fi; }
   starts md-named "$H"
   SHORT=$(./attn agent list 2> /dev/null | awk '$2 == "md-named" {print $1}')
   attn seed plant "Named in a document"
@@ -382,9 +388,12 @@ drive "Known agent and seed ids in a document are links that show a card and ope
   holds words.seed-card "Named in a document"
   bridge tree | jq -e --arg key "$E.line.4" '[.. | objects | select(.key? == $key) | .. | objects | .role?] | index("label") and (index("link") | not)' > /dev/null || _fail "the code span or the unknown id is a link"
   press "attn-session:$A"
-  onscreen "$A"
-  press "attn-seed:$SEED"
+  becomes "$SHORT" clipboard
+  opens "attn-seed:$SEED"
   shows "tile.tile-seed-$SEED"
+  to_tile "$TILE"
+  opens "attn-session:$A"
+  onscreen "$A"
   to_tile "$TILE"
   labels() {
     _bridge at_rest
@@ -411,7 +420,7 @@ drive "Known agent and seed ids in a document are links that show a card and ope
   shows "attn-session:$B"
   attn agent close "$B" -m "The check is done" --source-session "$B"
   exits 0
-  press "attn-session:$B"
+  opens "attn-session:$B"
   holds words.agent-card.picked.state "closed"
   is words.agent-card focused
 

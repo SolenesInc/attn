@@ -581,6 +581,10 @@ fn attndoc_entity_chips_isolate_profiles_and_degrade_to_fallback_labels() {
         "same-profile @seed chip should resolve live title"
     );
     assert_eq!(seed_chip_a.role, "button");
+    crate::wire::copy_ids::click(&mut world, "s-alpha1");
+    let copied = crate::wire::copy_ids::takes_copied(&mut world);
+    assert_eq!(copied.as_deref(), Some("s-alpha1"));
+    assert!(world.screen().find(Target::key(seed_chip_key)).is_some());
 
     let doc_chip_a = world.screen().get(Target::key(doc_chip_key));
     assert_eq!(

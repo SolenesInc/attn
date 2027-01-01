@@ -6,6 +6,7 @@ use attn_protocol::{CrewMember, Seed, Session};
 
 use crate::attndoc::Block;
 use crate::markdown::diagram_comments::DiagramComments;
+use crate::references::{self, Subject};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ResolvedChip {
@@ -13,6 +14,17 @@ pub(crate) struct ResolvedChip {
     pub(crate) target: String,
     pub(crate) label: String,
     pub(crate) resolved: bool,
+}
+
+impl ResolvedChip {
+    pub(crate) fn names(&self) -> Option<Subject> {
+        match self.kind.as_str() {
+            "seed" => Some(Subject::Seed(self.target.clone())),
+            "session" => Some(Subject::Session(self.target.clone())),
+            "link" => references::subject(&self.target),
+            _ => None,
+        }
+    }
 }
 
 pub(crate) struct ChipLookup<'a> {

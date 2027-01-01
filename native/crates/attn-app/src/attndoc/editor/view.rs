@@ -17,11 +17,14 @@ use rune::{
 };
 use rune_kit::MenuItem;
 
-use super::chips::{ChipLookup, chips_in_block};
+use super::chips::{ChipLookup, ResolvedChip, chips_in_block};
 use super::{AttnDocEditor, ColDrag, SlashOpener, TableDrag, snap_char_boundary};
 use crate::State;
 use crate::attndoc::Block;
-use crate::markdown::diagram_comments::Takes;
+use crate::files::place::From;
+use crate::markdown::{diagram_comments::Takes, ids};
+use crate::reads::Reads;
+use crate::references::{self, Ids, Subject};
 
 pub(crate) type Read = for<'a> fn(&'a State, &str) -> Option<&'a AttnDocEditor>;
 pub(crate) type Access = for<'a> fn(&'a mut State, &str) -> Option<&'a mut AttnDocEditor>;
@@ -156,6 +159,33 @@ fn floating_format_bar(
     attndoc_format_bar(format!("{editor_key}.format-bar"), items, t)
 }
 
+/// The chip of a seed or an agent: the letters of an id in its label copy it, and the rest of the
+/// chip opens what it names.
+fn reference_chip(key: String, chip: ResolvedChip, named: Subject, t: &Tokens) -> El {
+    let shown = named.short().unwrap_or_default();
+    let opens = {
+        let (key, target, in_garden) = (key.clone(), named.clone(), chip.kind == "seed");
+        move |state: &mut State, tx: &mut Tx| match (&target, in_garden) {
+            (Subject::Seed(id), true) => crate::garden::open_seed(state, id, tx),
+            _ => open_from_chip(&key, target.clone(), tx),
+        }
+    };
+    let (pressed, from_ids, from_menu) = (opens.clone(), opens.clone(), opens);
+    let ids = Ids::there(named.clone(), &chip.label, &shown)
+        .opening(move |state, _, tx| from_ids(state, tx));
+    let marks = |label: El| ids.on(label, t);
+    let chip = attndoc_entity_chip(key.clone(), &chip.kind, chip.label.clone(), true, marks, t)
+        .on_press(pressed);
+    references::named(chip, key, named, move |state, _, tx| from_menu(state, tx))
+}
+
+fn open_from_chip(chip: &str, target: Subject, tx: &mut Tx) {
+    tx.layout_of(chip.to_owned(), move |state: &mut State, words, tx| {
+        let (href, from) = (references::href(&target), From::here(state));
+        ids::open_at(state, &href, target, words.unwrap_or_default(), from, tx);
+    });
+}
+
 fn render_chip_strip(
     blk: &Block,
     editor_key: &str,
@@ -169,13 +199,18 @@ fn render_chip_strip(
     let mut chip_els = Vec::with_capacity(chips.len());
     for (idx, chip) in chips.into_iter().enumerate() {
         let chip_key = format!("{editor_key}.block.{}.chip.{idx}", blk.id);
-        let mut pill = attndoc_entity_chip(chip_key, &chip.kind, chip.label, chip.resolved, t);
+        if let Some(named) = chip.names().filter(|_| chip.resolved) {
+            chip_els.push(reference_chip(chip_key, chip, named, t));
+            continue;
+        }
+        let unmarked = |label: El| label;
+        let mut pill =
+            attndoc_entity_chip(chip_key, &chip.kind, chip.label, chip.resolved, unmarked, t);
         if chip.resolved {
             let kind = chip.kind.clone();
             let target = chip.target.clone();
             let ek_chip = editor_key.to_owned();
             pill = pill.on_press(move |state: &mut State, tx: &mut Tx| match kind.as_str() {
-                "seed" => crate::garden::open_seed(state, &target, tx),
                 "doc" => crate::notebook::open_doc_chip(state, &ek_chip, &target, tx),
                 "link" => crate::notebook::open_attndoc_link(state, &ek_chip, &target, tx),
                 _ => {}

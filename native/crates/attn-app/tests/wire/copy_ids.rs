@@ -36,6 +36,48 @@ pub(super) fn click(world: &mut World, short: &str) {
     assert!(answer(world).is_some(), "a press on {short} is answered");
 }
 
+/// Where the lines of each link to `href` are drawn, in the order of the text.
+pub(super) fn lines_to(world: &World, href: &str) -> Vec<Vec<At>> {
+    let links = world.runtime().links("attn").into_iter();
+    links
+        .filter(|link| link.id == href)
+        .map(|link| link.lines.clone())
+        .collect()
+}
+
+/// The middle of the mark of words that start on `line`, in text that runs to the right.
+pub(super) fn mark_before(line: At, kind: Mark) -> (f32, f32) {
+    let (size, gap) = kind.size_and_gap();
+    (line[0] - gap - size / 2.0, line[1] + line[3] / 2.0)
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Mark {
+    Seed,
+    Agent,
+}
+
+impl Mark {
+    pub(super) fn size_and_gap(self) -> (f32, f32) {
+        match self {
+            Mark::Seed => (17.0, 3.0),
+            Mark::Agent => (8.0, 5.0),
+        }
+    }
+}
+
+pub(super) fn click_at(world: &mut World, at: (f32, f32), mods: Mods) {
+    world.gesture(|app| {
+        app.hold(mods);
+        app.click_at(at);
+        app.hold(Mods::default());
+    });
+}
+
+pub(super) fn right_click_at(world: &mut World, at: (f32, f32)) {
+    world.gesture(|app| press_secondary(app, at));
+}
+
 pub(super) fn click_holding(world: &mut World, short: &str, mods: Mods) {
     let at = middle(letters(world, short));
     world.gesture(|app| {

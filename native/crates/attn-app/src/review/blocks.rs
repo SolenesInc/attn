@@ -10,7 +10,7 @@ use rune::{El, Image, Link, Span, col, text};
 use rune_kit::markdown::Markdown;
 
 use crate::markdown::ids::{Drawn, Ids};
-use crate::markdown::{Document, ids, linked};
+use crate::markdown::{Document, ids, linked, links};
 
 pub(crate) fn is_document(path: &str) -> bool {
     path.to_lowercase().ends_with(".md")
@@ -433,25 +433,25 @@ fn worded(ops: &[(Op, Word)], key: String, document: &Document, t: &Tokens) -> E
         }
         spans.push(span);
     }
-    let (pressed, document) = (document.clone(), document.clone());
+    let (pressed, menu) = (document.clone(), document.clone());
     let worded = linked
         .into_iter()
-        .fold(text(said), |said, (range, href)| {
-            let said = match document.ids.drawn(&href) {
-                Drawn::Marked(mark) => said.inline_icon(range.start, mark.icon(MarkIn::Reading, t)),
-                Drawn::Ordinary | Drawn::Gone => said,
+        .fold(text(said), |line, (range, href)| {
+            let line = match document.ids.drawn(&href) {
+                Drawn::Marked(mark) => line.inline_icon(range.start, mark.icon(MarkIn::Reading, t)),
+                Drawn::Ordinary | Drawn::Gone => line,
             };
-            said.link(Link::new(range, href))
+            line.link(Link::new(range, href))
         })
         .on_link(
             move |state: &mut crate::State, href: &str, tx: &mut rune::Tx| {
-                crate::markdown::links::follow_pressed(state, &pressed, href, tx)
+                let text = pressed.references();
+                links::press(state, &pressed, text, href, links::follow_pressed, tx)
             },
         )
         .on_link_secondary(
             move |_: &mut crate::State, href: &str, at, tx: &mut rune::Tx| {
-                use crate::markdown::links;
-                links::menu(&document, href, at, links::follow, tx)
+                links::press_menu(&menu, menu.references(), href, at, links::follow, tx)
             },
         )
         .key(key)
@@ -464,7 +464,8 @@ fn worded(ops: &[(Op, Word)], key: String, document: &Document, t: &Tokens) -> E
         .spans(spans)
         .strikes(strikes)
         .wrap();
-    ids::pointed(read_as(worded, Reading::Text), ids::Cards::All)
+    let worded = document.references().keys(read_as(worded, Reading::Text));
+    ids::pointed(worded, ids::Cards::All)
 }
 
 type File<'a> = (&'a Document, &'a Rc<HashMap<String, Option<Image>>>);
@@ -487,7 +488,8 @@ fn drawn(source: &str, (document, pictures): File, t: &Tokens) -> El {
     .style(laid.style);
     let read =
         attn_ui::system::dress_with_mentions(read, t, ids::is_mention).build(attn_ui::kit(t));
-    ids::pointed(attn_ui::system::held(read, laid.widest), ids::Cards::All)
+    let read = attn_ui::system::held(read, laid.widest);
+    ids::pointed(document.references().keys(read), ids::Cards::All)
 }
 
 fn was(source: &str, key: String, file: File, t: &Tokens) -> El {
@@ -530,7 +532,8 @@ pub(super) fn view(
         let before = b
             .deleted_before
             .as_deref()
-            .map(|d| was(d, format!("{keyed}.deleted"), file, t));
+            .map(|d| was(d, format!("{keyed}.deleted"), file, t))
+            .map(|deleted| file.0.references().marks(deleted));
         let body = match rewording(b) {
             Some(ops) => col().child(worded(&ops, format!("{keyed}.words"), file.0, t)),
             None => Stack::tight()
@@ -569,7 +572,7 @@ pub(super) fn view(
             }
             _ => block,
         };
-        let block = super::place_press(block, tile, keyed);
+        let block = super::prose_press(block, tile, keyed, file.0);
         let notes = stop
             .notes
             .iter()
@@ -589,7 +592,8 @@ pub(super) fn view(
     let after = read
         .removed_after
         .as_deref()
-        .map(|d| was(d, format!("{key}.removed"), file, t));
+        .map(|d| was(d, format!("{key}.removed"), file, t))
+        .map(|removed| file.0.references().marks(removed));
     let empty = (read.blocks.is_empty() && read.removed_after.is_none())
         .then(|| super::stop::empty(key, t));
     let first = read

@@ -247,6 +247,16 @@ impl Ids {
         })
     }
 
+    /// Whether `words` are the slug of the seed `id`, in a form that links where it stands alone.
+    pub(crate) fn is_slug_of(&self, words: &str, id: &str) -> bool {
+        let sources = self.named.sources.borrow();
+        let is_it = |slug: &str| slug == words && slug.contains('-');
+        match sources.facts.garden.seed_of(sources.profile(), id) {
+            Some(seed) => is_it(&seed.step_slug),
+            None => (sources.known.seed(id).found()).is_some_and(|seed| is_it(&seed.step_slug)),
+        }
+    }
+
     pub(crate) fn mark(&self, mention: &Mention) -> Option<MentionMark> {
         let mut marks = self.named.marks.borrow_mut();
         if let Some(mark) = marks.get(mention) {
@@ -404,23 +414,17 @@ pub(crate) fn open(state: &mut State, href: &str, mention: Mention, from: From, 
     open_from(state, href, mention, None, from, tx);
 }
 
-/// [`open`] for a reference drawn at `words` in the window, outside the texts that link mentions.
+/// [`open`] for a reference to `target`, written as `href`, that the window draws at `words`.
 pub(crate) fn open_at(
     state: &mut State,
+    href: &str,
     target: Subject,
     words: [f32; 4],
     from: From,
     tx: &mut Tx,
 ) {
-    let href = references::href(&target);
-    open_from(
-        state,
-        &href,
-        Mention::Subject(target),
-        Some(words),
-        from,
-        tx,
-    );
+    let mention = Mention::Subject(target);
+    open_from(state, href, mention, Some(words), from, tx);
 }
 
 fn open_from(

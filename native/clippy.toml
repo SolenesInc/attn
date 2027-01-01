@@ -163,6 +163,8 @@ disallowed-methods = [
   { path = "rune::Tx::read_anchors", reason = "Rune answers with a clock that stands at 0: ask through attn_app::reads" },
   { path = "rune::Tx::read_anchors_erased", reason = "Rune answers with a clock that stands at 0: ask through attn_app::reads" },
   { path = "rune::Tx::find_links", reason = "Rune answers with a clock that stands at 0: ask through attn_app::reads" },
+  { path = "rune::Tx::text_at_in", reason = "Rune answers with a clock that stands at 0: ask through attn_app::reads" },
+  { path = "rune::Tx::text_at_in_erased", reason = "Rune answers with a clock that stands at 0: ask through attn_app::reads" },
   { path = "rune::Tx::element_at", reason = "Rune answers with a clock that stands at 0: ask through attn_app::reads" },
   { path = "rune::Tx::element_at_with", reason = "Rune answers with a clock that stands at 0: ask through attn_app::reads" },
   { path = "rune::Tx::element_at_in", reason = "Rune answers with a clock that stands at 0: ask through attn_app::reads" },

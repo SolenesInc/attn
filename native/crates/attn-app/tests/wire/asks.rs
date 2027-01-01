@@ -1571,7 +1571,7 @@ fn the_seeds_an_ask_names_by_id_or_slug_open_from_its_words_and_code_and_unknown
     );
 
     let in_prose = seed_links(&world)[1].1.clone();
-    world.gesture(|app| app.click(Target::key(in_prose)));
+    super::markdown_ids::open(&mut world, &in_prose);
     assert!(has(&world, "asks.sheet"));
     assert_eq!(
         name(&world, "asks.panel.seed.head.title"),
@@ -2227,6 +2227,7 @@ fn a_drag_that_starts_on_a_link_selects_and_the_copy_key_copies_it_though_the_no
         assert_eq!(copied(&mut world).as_deref(), Some(rest), "from {link}");
         assert!(world.opened_links().is_empty(), "a drag opens nothing");
         assert_eq!(garden_heading(&world), None, "a drag opens no seed");
+        assert_eq!(super::copy_ids::answer(&world), None, "nor copies its id");
     }
 }
 

@@ -478,6 +478,10 @@ fn seen(state: &State) -> HashSet<TileKey> {
     shown(state, &vis.seen_by_the_person())
 }
 
+pub(crate) fn is_sidebar(screen: &TileKey) -> bool {
+    screen.desktop == SIDEBAR
+}
+
 fn sidebar_key(screen: &Screen) -> TileKey {
     TileKey {
         desktop: SIDEBAR.to_owned(),

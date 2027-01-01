@@ -43,7 +43,7 @@ impl Ids {
     }
 
     pub(crate) fn opening(mut self, opens: impl Fn(&mut State, &str, &mut Tx) + 'static) -> Ids {
-        self.opens = Some(Rc::new(opens));
+        self.opens = Some(by_id(opens));
         self
     }
 
@@ -91,8 +91,7 @@ impl Ids {
 /// Presses the focused id as a click holding the modifier does. Rune itself presses a focused link
 /// only with a bare Enter or Space.
 fn presses_with_modifier(ev: &KeyEvent, opens: &Option<Opens>, tx: &mut Tx) -> bool {
-    let presses = ev.key == Key::Enter || ev.key == Key::Text(" ".into());
-    if !presses || !crate::terminal::accelerator(ev.mods) {
+    if !is_press_with_modifier(ev) {
         return false;
     }
     let (mods, opens) = (ev.mods, opens.clone());
@@ -105,6 +104,11 @@ fn presses_with_modifier(ev: &KeyEvent, opens: &Option<Opens>, tx: &mut Tx) -> b
         }
     });
     true
+}
+
+pub(super) fn is_press_with_modifier(ev: &KeyEvent) -> bool {
+    let presses = ev.key == Key::Enter || ev.key == Key::Text(" ".into());
+    presses && crate::terminal::accelerator(ev.mods)
 }
 
 fn link(at: Range<usize>, target: &Subject, part: Part, short: &str, t: &Tokens) -> Link {
@@ -124,6 +128,10 @@ fn link(at: Range<usize>, target: &Subject, part: Part, short: &str, t: &Tokens)
 }
 
 const FOCUS_RING: f32 = 2.0;
+
+fn by_id(opens: impl Fn(&mut State, &str, &mut Tx) + 'static) -> Opens {
+    Rc::new(move |state: &mut State, hit: &Hit, tx: &mut Tx| opens(state, hit.target.id(), tx))
+}
 
 fn act(
     state: &mut State,
@@ -173,7 +181,7 @@ pub(crate) fn named(
     target: Subject,
     opens: impl Fn(&mut State, &str, &mut Tx) + 'static,
 ) -> El {
-    let opens: Opens = Rc::new(opens);
+    let opens = by_id(opens);
     let drawn = key.clone();
     control
         .key(key)

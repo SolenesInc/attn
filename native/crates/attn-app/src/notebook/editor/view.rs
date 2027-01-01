@@ -443,6 +443,28 @@ pub(crate) fn view(
         ))
 }
 
+/// Acts on a link of a document that is only read. In one that is written, a bare press places the
+/// caret.
+fn press_link(
+    state: &mut State,
+    document: &crate::markdown::links::Document,
+    href: &str,
+    tx: &mut Tx,
+) {
+    let (text, follow) = (document.references(), crate::notebook::follow_document_link);
+    crate::markdown::links::press(state, document, text, href, follow, tx);
+}
+
+fn link_menu(
+    document: &crate::markdown::links::Document,
+    href: &str,
+    at: rune::PointerPress,
+    tx: &mut Tx,
+) {
+    let (text, follow) = (document.references(), crate::notebook::follow_document_link);
+    crate::markdown::links::press_menu(document, text, href, at, follow, tx);
+}
+
 /// A document keeps its lines to a measure that reads well; what stands alone runs across the room
 /// its screen gives it.
 fn widest_text(editor: &Editor) -> f32 {
@@ -1455,7 +1477,7 @@ fn text_row(
                 let follows = is_note || doc_press.verdict(href).follows;
                 if is_pinned {
                     if follows {
-                        crate::notebook::follow_document_link(state, &doc_press, href, tx);
+                        press_link(state, &doc_press, href, tx);
                     }
                     return;
                 }
@@ -1475,13 +1497,7 @@ fn text_row(
                 crate::notebook::edited_editor(state, &editor_key, tx);
             })
             .on_link_secondary(move |_: &mut State, href: &str, at, tx: &mut Tx| {
-                crate::markdown::links::menu(
-                    &doc_menu,
-                    href,
-                    at,
-                    crate::notebook::follow_document_link,
-                    tx,
-                );
+                link_menu(&doc_menu, href, at, tx);
             });
     }
     let mut line = col().w_full().child(body);
@@ -1796,16 +1812,13 @@ fn markdown_block(
                     t,
                 )
                 .on_link_secondary(move |_: &mut State, href: &str, at, tx: &mut Tx| {
-                    crate::markdown::links::menu(
-                        &doc_menu,
-                        href,
-                        at,
-                        crate::notebook::follow_document_link,
-                        tx,
-                    );
+                    link_menu(&doc_menu, href, at, tx);
                 })
                 .on_link_tx(move |state: &mut State, href: &str, tx: &mut Tx| {
-                    if is_pinned || tx.mods().cmd || tx.mods().ctrl {
+                    if is_pinned {
+                        return press_link(state, &doc_press, href, tx);
+                    }
+                    if tx.mods().cmd || tx.mods().ctrl {
                         crate::notebook::follow_document_link(state, &doc_press, href, tx);
                         return;
                     }
@@ -1820,7 +1833,11 @@ fn markdown_block(
                     crate::notebook::edited_editor(state, &edit_key, tx);
                 });
             }
-            attn_ui::system::dress(md.style(style), t).build(attn_ui::kit(t))
+            let read = attn_ui::system::dress(md.style(style), t).build(attn_ui::kit(t));
+            match marks.doc {
+                Some((doc, _)) => doc.references().keys(read),
+                None => read,
+            }
         },
     );
     let raw_toggle =
@@ -1982,23 +1999,23 @@ fn details_block(
                     t,
                 )
                 .on_link_secondary(move |_: &mut State, href: &str, at, tx: &mut Tx| {
-                    crate::markdown::links::menu(
-                        &doc_menu,
-                        href,
-                        at,
-                        crate::notebook::follow_document_link,
-                        tx,
-                    );
+                    link_menu(&doc_menu, href, at, tx);
                 })
                 .on_link_tx(move |state: &mut State, href: &str, tx: &mut Tx| {
-                    if is_pinned || tx.mods().cmd || tx.mods().ctrl {
+                    if is_pinned {
+                        press_link(state, &doc_press, href, tx);
+                    } else if tx.mods().cmd || tx.mods().ctrl {
                         crate::notebook::follow_document_link(state, &doc_press, href, tx);
                     }
                 })
             } else {
                 md
             };
-            attn_ui::system::dress(md.style(style), t).build(attn_ui::kit(t))
+            let read = attn_ui::system::dress(md.style(style), t).build(attn_ui::kit(t));
+            match marks.doc {
+                Some((doc, _)) => doc.references().keys(read),
+                None => read,
+            }
         },
     );
     let edit = edit_block_button(

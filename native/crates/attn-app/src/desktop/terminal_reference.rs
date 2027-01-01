@@ -53,7 +53,7 @@ impl InTerminal {
     pub(super) fn does(self, state: &mut State, action: Action, from: From, tx: &mut Tx) {
         let InTerminal { hit, place, mark } = self;
         let here = from.clone();
-        let opens: Opens = Rc::new(move |state: &mut State, _: &str, tx: &mut Tx| {
+        let opens: Opens = Rc::new(move |state: &mut State, _: &Hit, tx: &mut Tx| {
             header_pop::open_mark(state, place.clone(), mark.clone(), here.clone(), tx);
         });
         perform(state, hit, action, from, Some(opens), tx);
