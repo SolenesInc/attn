@@ -8,9 +8,9 @@ import (
 )
 
 const (
-	// Measured 2026-12-29 with Garden, Asks and every hint setting on:
-	// terminal tools-mode = 11,825 chars, CLI-mode = 18,176 chars without shell hints;
-	// chat tools-mode = 11,608 chars, CLI-mode = 17,969 chars without shell hints.
+	// Measured 2027-01-01 with Garden, Asks and every hint setting on:
+	// terminal tools-mode = 11,819 chars, CLI-mode = 18,170 chars without shell hints;
+	// chat tools-mode = 11,556 chars, CLI-mode = 17,917 chars without shell hints.
 	// Tripwires catch unbudgeted launch growth paid on every session.
 	maxLaunchToolsChars = 11900
 	maxLaunchCLIChars   = 18250

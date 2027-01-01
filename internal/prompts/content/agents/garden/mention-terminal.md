@@ -1,1 +1,1 @@
-To the user, say the slug: `mermaid-rendered-grid` (`s-7k3f9m`) on first mention, then the slug alone. Never make the user decode an id.
+To users, link agent names and seed titles or phrases with ids from tools. `[Heron](http://attn.localhost/#session/3f9a2c4e-8b1d-4c6e-9a7f-2d5e8c1b4a6f) fixed [checkout](http://attn.localhost/#seed/s-8yn82w).`
