@@ -1,6 +1,7 @@
 //! The chats of attnx, attn's own coding agent.
 
 mod accounts;
+mod agents;
 mod beside;
 mod caller;
 mod catalog;
@@ -140,15 +141,11 @@ impl Harness {
             own: chat::HarnessHostTransport::new(deps.hosts.clone()),
             servers: servers.clone(),
         });
+        let connections = Some(attnx.connections.clone());
+        let chats = chat::Harness::new(def, host, deps, mappers, transport, connections);
+        servers.serve(chats.clone());
         Harness {
-            chats: chat::Harness::new(
-                def,
-                host,
-                deps,
-                mappers,
-                transport,
-                Some(attnx.connections.clone()),
-            ),
+            chats,
             attnx,
             servers,
         }

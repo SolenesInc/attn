@@ -18,6 +18,7 @@ use attn_testworld::{
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
+use crate::bot_worker_rules::{closes, reopens};
 use crate::connections::{OPEN_AI, enable_attnx, idle_attnx_chat};
 use crate::mcp::mcp_response;
 use crate::session_ledger_profile::{create_profile, delete_profile, select_profile};
@@ -25,7 +26,7 @@ use crate::session_ledger_profile::{create_profile, delete_profile, select_profi
 /// So many in a row that attn stops the chat that they happen on.
 const CRASHES: usize = 11;
 
-fn with_server(w: &mut World) -> App {
+pub(crate) fn with_server(w: &mut World) -> App {
     let app = enable_attnx(w);
     turn_on(&app);
     app.set(OPEN_AI, "sk-attnx");
@@ -43,12 +44,12 @@ fn turn_off(app: &App) {
     app.set("attnx_chat_executable", "");
 }
 
-fn says(app: &App, idle: &Session, words: &str) -> Session {
+pub(crate) fn says(app: &App, idle: &Session, words: &str) -> Session {
     app.say_to_chat(idle.id.as_str(), words);
     app.await_state_after(idle, |s| s.state == SessionState::Working)
 }
 
-fn rests(app: &App, working: &Session) -> Session {
+pub(crate) fn rests(app: &App, working: &Session) -> Session {
     app.await_state_after(working, |s| s.state == SessionState::Idle)
 }
 
@@ -73,7 +74,7 @@ fn two_chats_of_a_profile_run_at_once_on_one_server() {
     rests(&app, &counting);
 }
 
-fn told(app: &App, chat: &Session, words: &str, answer: &str) -> Session {
+pub(crate) fn told(app: &App, chat: &Session, words: &str, answer: &str) -> Session {
     let shown = format!("assistant: {answer}");
     let answers = |rows: &[String]| rows.iter().filter(|row| **row == shown).count();
     let before = answers(&app.chat_shows(chat.id.as_str()));
@@ -311,6 +312,24 @@ fn a_chat_goes_on_after_the_shared_server_is_turned_off_and_on() {
     let asked = w.model().await_asked("and then?", 1);
     assert!(asked.body.to_string().contains("and now?"), "{asked:?}");
     w.attnx_server();
+}
+
+#[test]
+fn a_closed_chat_comes_back_with_what_was_said_also_without_the_shared_server() {
+    let mut w = World::with_attnx_server();
+    let app = with_server(&mut w);
+    turn_off(&app);
+    let idle = idle_attnx_chat(&w, &app);
+    let chat = rests(&app, &says(&app, &idle, "count the rows"));
+    closes(&app, chat.id.as_str());
+    w.advance(Duration::from_hours(2));
+    reopens(&app, chat.id.as_str());
+    let chat = app.await_session(chat.id.as_str(), |s| s.state == SessionState::Idle);
+    let mut screen = app.watch_chat(chat.id.as_str());
+    screen.await_row(|row| row["text"] == "count the rows");
+    rests(&app, &says(&app, &chat, "and now?"));
+    screen.await_row(|row| row["text"] == "you said: and now?");
+    assert_eq!(w.attnx_servers(), []);
 }
 
 fn latest(w: &mut World, profile: &Profile) -> Profile {
@@ -627,7 +646,7 @@ fn a_new_attnx_takes_over_once_no_chat_is_at_work() {
     assert!(asked.body.to_string().contains("ted."), "{asked:?}");
 }
 
-fn chat_on(
+pub(crate) fn chat_on(
     home: &World,
     app: &App,
     outpost: &World,
@@ -644,7 +663,7 @@ fn chat_on(
 }
 
 #[test]
-fn a_run_on_an_outpost_goes_on_while_the_attn_there_restarts() {
+fn a_run_on_an_outpost_goes_on_while_the_attn_there_restarts_and_takes_a_new_key() {
     let mut outpost = World::with_attnx_server();
     with_server(&mut outpost);
     let mut home = World::with_attnx_server();
@@ -658,13 +677,18 @@ fn a_run_on_an_outpost_goes_on_while_the_attn_there_restarts() {
     let server = outpost.attnx_server();
 
     paired.disconnect(&app, &mut outpost);
+    app.set(OPEN_AI, "sk-newer");
     paired.reconnect(&app, &mut outpost);
     outpost.settle();
     assert_eq!(outpost.attnx_server(), server);
     let mut screen = app.watch_chat(chat.id.as_str());
     held.finish(said(" one."));
     screen.await_row(|row| row["_tag"] == "turn");
-    app.await_session(chat.id.as_str(), |s| s.state == SessionState::Idle);
+    let chat = app.await_session(chat.id.as_str(), |s| s.state == SessionState::Idle);
+    told(&app, &chat, "and now?", "Fine.");
+    let asked = outpost.model().await_asked("and now?", 1);
+    assert!(asked.key.ends_with("sk-newer"), "{asked:?}");
+    assert_eq!(outpost.attnx_server(), server);
 }
 
 #[test]

@@ -6,7 +6,9 @@ use std::sync::{Arc, LazyLock};
 use attn_asks::reading;
 use attn_foundation::command::{Caller, GuideArgs, LaunchTool, Refusal, SkillArgs, Then};
 use attn_foundation::{buildinfo, command, setting};
-use attn_harness::harness::{AgentTools, launch_carries_map};
+use attn_harness::harness::{
+    AgentTools, BOT_CHAT_TOOLS, launch_carries_map, launch_withholds_bot_tools,
+};
 use attn_modules::catalog::{Effect, SearchDoc, SearchIndex, receipt_of};
 use attn_network::answers::{HttpBody, answer, runs_after};
 use attn_network::json::Raw;
@@ -24,8 +26,6 @@ use tokio::sync::oneshot;
 
 use crate::agent_credential::{CalledFrom, ToolCaller};
 use crate::prelude::*;
-use crate::react::REACT;
-use crate::say::SAY;
 use attnd_base::agents::agent_script::{ScriptTool, cut_end, script_answer};
 use attnd_base::agents::agent_tools::{
     AgentCall, check_arguments, schema, text, tool_catalog, tool_json,
@@ -98,6 +98,13 @@ pub static DEFINITIONS: LazyLock<ToolCatalog> = LazyLock::new(|| {
     serde_json::from_str(generated).expect("the generated definitions of the tools are valid")
 });
 
+/// The tools that a server lists and not every agent is offered.
+enum Listed {
+    ForCaller(Vec<AgentTool>),
+    /// The caller runs many agents, and shows each of them only its own.
+    WithheldFromMost(Vec<AgentTool>),
+}
+
 #[methods]
 impl Audience {
     fn is_served(self, def: &ToolDefinition) -> bool {
@@ -107,9 +114,6 @@ impl Audience {
         }
     }
 }
-
-/// What a bot has in its own chat with the user and not in the chats of its routines.
-const OWN_CHAT_TOOLS: [&str; 3] = [SAY, REACT, "bot_msg"];
 
 static BOT_TOOLS: LazyLock<Vec<AgentTool>> = LazyLock::new(|| {
     let tools = DEFINITIONS.tools.iter();
@@ -348,9 +352,13 @@ impl Daemon {
         );
         let query = request.uri().query().unwrap_or_default();
         let carries_map = launch_carries_map(query);
-        let launch = self.launch_tools(&session).await;
+        let serves_many = matches!(caller.from, CalledFrom::EachCall { .. });
+        let listed = match serves_many && launch_withholds_bot_tools(query) {
+            true => Listed::WithheldFromMost(BOT_TOOLS.clone()),
+            false => Listed::ForCaller(self.launch_tools(&session).await),
+        };
         let include_chat_place = is_chat && self.on(&setting::MODULES_ENABLED);
-        let server = self.agent_tool_server(&launch, include_chat_place);
+        let server = self.agent_tool_server(listed, include_chat_place);
         let started = attn_rt::realtime::stopwatch();
         let mut after = Vec::new();
         let instructions = || match carries_map {
@@ -360,7 +368,7 @@ impl Daemon {
         let (ctx, follows) = (&ctx, &mut after);
         let call = |tool: String, arguments, meta| async move {
             let (answer, then) = self
-                .call_agent_tool(ctx, caller, launch, &tool, arguments, meta)
+                .call_agent_tool(ctx, caller, &tool, arguments, meta)
                 .await;
             *follows = then;
             answer
@@ -422,17 +430,28 @@ impl Daemon {
         };
         let own_chat = bot.session_id == *session;
         let tools = BOT_TOOLS.iter();
-        let tools = tools.filter(|tool| own_chat || !OWN_CHAT_TOOLS.contains(&&*tool.def.command));
+        let tools = tools.filter(|tool| own_chat || !BOT_CHAT_TOOLS.contains(&&*tool.def.name));
         tools.cloned().collect()
     }
 
     fn agent_tool_server(
         self: &Arc<Self>,
-        launch: &[AgentTool],
+        listed: Listed,
         include_chat_place: bool,
     ) -> Arc<Server> {
-        let added: Vec<_> = launch.iter().map(|tool| tool.def.name.clone()).collect();
-        let key = format!("{include_chat_place}:{}", added.join(","));
+        let (launch, named) = match &listed {
+            Listed::ForCaller(tools) => (tools, &tools[..]),
+            Listed::WithheldFromMost(tools) => (tools, &[][..]),
+        };
+        let names = |tools: &[AgentTool]| -> Vec<String> {
+            tools.iter().map(|tool| tool.def.name.clone()).collect()
+        };
+        let added = names(named);
+        let key = format!(
+            "{include_chat_place}:{}:{}",
+            names(launch).join(","),
+            added.join(",")
+        );
         let mut servers = self.agents.tools.servers.lock();
         let server = servers.entry(key).or_insert_with(|| {
             let mut tools = vec![
@@ -497,12 +516,11 @@ impl Daemon {
         self: &Arc<Self>,
         ctx: &CancelCtx,
         caller: ToolCaller,
-        launch: Vec<AgentTool>,
         name: &str,
         arguments: Raw,
         meta: Raw,
     ) -> (Answer, Vec<BoxFuture<()>>) {
-        let (call, refusal) = self.agent_call(caller, launch, &meta).await;
+        let (call, refusal) = self.agent_call(caller, &meta).await;
         let call = Arc::new(call);
         let answer = match refusal {
             Some(refusal) => self.refused_call(&call, name, &refusal),
@@ -522,12 +540,7 @@ impl Daemon {
         (answer, after)
     }
 
-    async fn agent_call(
-        &self,
-        caller: ToolCaller,
-        launch: Vec<AgentTool>,
-        meta: &Raw,
-    ) -> (AgentCall, Option<Refusal>) {
+    async fn agent_call(&self, caller: ToolCaller, meta: &Raw) -> (AgentCall, Option<Refusal>) {
         let mut who = caller.who;
         let mut refusal = None;
         let mut caller = match caller.from {
@@ -562,6 +575,7 @@ impl Daemon {
                 ..Refusal::default()
             });
         }
+        let launch = self.launch_tools(caller.session.as_str()).await;
         caller.through_tools = true;
         caller.launch_tools = launch.iter().map(AgentTool::taught).collect();
         let call = AgentCall {

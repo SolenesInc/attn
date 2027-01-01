@@ -197,12 +197,7 @@ impl World {
 
     /// Attnx, of which [`pinned_attnx`] is the real one, and a model that answers as the test says.
     pub fn with_attnx_server() -> World {
-        let providers = Providers::serve();
-        let url = providers.url();
-        let vars = [("ATTN_ATTNX_TEST_SERVER", url.as_str())];
-        let mut world = World::start_with(&["attnx"], false, &vars);
-        world.providers = Some(providers);
-        world
+        World::with_attnx_providers()
     }
 
     pub fn model(&self) -> &Model {

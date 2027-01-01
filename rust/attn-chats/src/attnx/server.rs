@@ -1,9 +1,10 @@
 //! The attnx server of each profile, which all chats of the profile use at once.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::ErrorKind;
 use std::os::unix::fs::MetadataExt;
-use std::sync::{Arc, Weak};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock, Weak};
 use std::time::Duration;
 
 use attn_adapters::server::{
@@ -25,6 +26,7 @@ use tokio::sync::watch;
 
 use super::Attnx;
 use super::accounts::ReadAccount;
+use super::agents::conversation_name;
 use super::caller::subject_of;
 use super::keys::{self, OPEN_AI, OPEN_CODE, PROVIDERS};
 use super::link::Link;
@@ -35,7 +37,7 @@ use super::wire_v2::{
     Auth, EXIT_CORRUPT, EXIT_NEWER_SCHEMA, EXIT_USAGE, Mcp, PROTOCOL_V2, RELOAD_CATALOG,
     ServerCommand, ServerConfig, ServerMessage, Subject,
 };
-use crate::chat::{Tools, doing, exists, plugin_servers, remove_folder};
+use crate::chat::{self, Tools, doing, exists, plugin_servers, remove_folder};
 use crate::points;
 
 const NAME: &str = "attnx server";
@@ -45,9 +47,12 @@ const DATABASES: &str = "chat-databases";
 const DATABASE: &str = "attnx.db";
 /// Names the profile of a folder that goes, until it is gone.
 const DELETED: &str = "deleted";
+/// Tells the conversations of a database from those of the one before it.
+const DATABASE_NAME: &str = "name";
 const IDLE_TIMER: &str = "attnx-server-idle";
 const HELLO_TIMER: &str = "attnx-server-hello";
 const STOP_TIMER: &str = "attnx-server-stop";
+const SETTLE_TIMER: &str = "attnx-server-settle";
 
 /// Receipt s-bp96d3: 77% of 4,915 follow-up prompts came within 15 minutes.
 pub(super) const QUIET_FOR: Duration = Duration::from_mins(15);
@@ -56,6 +61,10 @@ const START_LIMIT: Duration = Duration::from_secs(30);
 /// A tripwire on one answer. Receipt s-54ex85 F1: the slowest commit of 100 busy chats took 35.1 ms.
 pub(super) const CALL_LIMIT: Duration = Duration::from_secs(10);
 const STOP_GRACE: Duration = Duration::from_secs(5);
+/// How long attn waits before it settles a conversation again, twice as long each time.
+const SETTLE_AGAIN_AFTER: Duration = Duration::from_secs(5);
+/// What waits for an outpost's home is due as soon as the home is back, so this is only for what else may pass.
+const SETTLE_AGAIN_WITHIN: Duration = Duration::from_mins(15);
 /// How often in a row the server may end on a chat that stores nothing in between, before attn stops that chat's run. The
 /// same tripwire as MAX_CUT in mapper.rs.
 const MAX_CRASHES: u32 = 10;
@@ -73,6 +82,8 @@ pub(super) type Running = Arc<Instance<ProfileServer>>;
 pub(super) struct ProfileServers {
     pub(super) attnx: Arc<Attnx>,
     servers: Supervisor<ProfileServer>,
+    chats: OnceLock<chat::Harness>,
+    have_chats_recovered: AtomicBool,
     this: Weak<ProfileServers>,
 }
 
@@ -93,6 +104,16 @@ struct Seen {
     /// What the server said is wrong with its tools, for the chats that open later.
     problems: Vec<Vec<u8>>,
     registry: Registry,
+    due: BTreeMap<i64, Restored>,
+    /// The archive as it was last seen, also before the connection was lost. None until attn has seen it.
+    archived: Option<HashSet<i64>>,
+    /// Those that could not be settled, until they are due again.
+    unsettled: BTreeMap<i64, Unsettled>,
+    /// The chat that attn has read on by itself, which takes nothing out of its archive.
+    looks_at: Option<String>,
+    is_settling: bool,
+    /// The name of the database that the server runs on.
+    database: String,
     agents: HashMap<String, Arc<ServerAgent>>,
     /// The conversations to stop, each by its request, until the server says that it has.
     owed_stops: HashMap<i64, OwedStop>,
@@ -110,6 +131,31 @@ struct Seen {
     quiet: Option<Quiet>,
     /// The profile is gone, so nothing starts its server again.
     is_closed: bool,
+}
+
+/// Whether attnx itself took the conversation out of its archive.
+#[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Restored {
+    #[default]
+    No,
+    /// It is not in the archive, and attn was away before.
+    Perhaps,
+    Yes,
+}
+
+struct Unsettled {
+    why: String,
+    waits: Duration,
+    restored: Restored,
+    _timer: FuncTimer,
+}
+
+struct Looking<'a>(&'a ProfileServer);
+
+impl Drop for Looking<'_> {
+    fn drop(&mut self) {
+        self.0.seen.lock().looks_at = None;
+    }
 }
 
 struct OwedStop {
@@ -176,6 +222,72 @@ impl ProfileServer {
         let mut seen = self.seen.lock();
         seen.agents.insert(agent.id().into(), agent.clone());
         seen.quiet = None;
+    }
+
+    /// Whether an agent of the chat goes on in the conversation, or is about to open one.
+    pub(super) fn agent_for(&self, session: &str, conversation: i64) -> Option<Arc<ServerAgent>> {
+        let is_its = |agent: &Arc<ServerAgent>| {
+            agent.is_of(session) && [0, conversation].contains(&agent.conversation())
+        };
+        self.agents().into_iter().find(is_its)
+    }
+
+    pub(super) fn send(&self, line: String) {
+        if let Some(link) = self.link() {
+            link.send(line);
+        }
+    }
+
+    pub(super) fn name_of(&self, conversation: i64) -> String {
+        conversation_name(&self.seen.lock().database, conversation)
+    }
+
+    pub(super) fn is_due(&self, conversation: i64) {
+        self.seen.lock().due.entry(conversation).or_default();
+    }
+
+    pub(super) fn session_is_due(&self, session: &str) {
+        let mut seen = self.seen.lock();
+        for conversation in seen.registry.conversations_of(session) {
+            seen.due.entry(conversation).or_default();
+        }
+    }
+
+    pub(super) fn all_are_due(&self) {
+        let mut seen = self.seen.lock();
+        for conversation in seen.registry.conversations() {
+            seen.due.entry(conversation).or_default();
+        }
+    }
+
+    /// False when nothing is due yet, or a task settles it already.
+    pub(super) fn begin_settling(&self) -> bool {
+        let mut seen = self.seen.lock();
+        let may_begin = seen.registry.is_full() && !seen.due.is_empty();
+        may_begin && !std::mem::replace(&mut seen.is_settling, true)
+    }
+
+    /// None also while the server has not sent its registry, and then they stay due.
+    pub(super) fn next_due(&self) -> Option<(i64, Restored)> {
+        let mut seen = self.seen.lock();
+        let is_full = seen.registry.is_full();
+        let next = is_full.then(|| seen.due.pop_first()).flatten();
+        seen.is_settling = next.is_some();
+        next
+    }
+
+    /// Until what it returns is dropped.
+    pub(super) fn looks_at(&self, session: &str) -> impl Drop + use<'_> {
+        self.seen.lock().looks_at = Some(session.into());
+        Looking(self)
+    }
+
+    pub(super) fn only_looks_at(&self, session: &str) -> bool {
+        self.seen.lock().looks_at.as_deref() == Some(session)
+    }
+
+    pub(super) fn settled(&self, conversation: i64) {
+        self.seen.lock().unsettled.remove(&conversation);
     }
 
     pub(super) fn drop_agent(&self, id: &str) {
@@ -284,6 +396,37 @@ impl Seen {
         true
     }
 
+    fn is_due(&mut self, conversation: i64, restored: Restored) {
+        let due = self.due.entry(conversation).or_default();
+        *due = restored.max(*due);
+    }
+
+    fn unsettled_are_due(&mut self) {
+        let unsettled = self.unsettled.iter();
+        let waiting: Vec<_> = unsettled.map(|(id, last)| (*id, last.restored)).collect();
+        for (conversation, restored) in waiting {
+            self.is_due(conversation, restored);
+        }
+    }
+
+    /// Notes whether the conversation is in the archive, and says whether attnx took it out.
+    fn restored(&mut self, conversation: i64, is_archived: bool) -> Restored {
+        let Some(archived) = &mut self.archived else {
+            return match is_archived {
+                true => Restored::No,
+                false => Restored::Perhaps,
+            };
+        };
+        if is_archived {
+            archived.insert(conversation);
+            return Restored::No;
+        }
+        match archived.remove(&conversation) {
+            true => Restored::Yes,
+            false => Restored::No,
+        }
+    }
+
     fn take_registry(&mut self, message: ServerMessage) {
         for work in &message.changed {
             if let Subject::Conversation(id) = work.subject {
@@ -291,9 +434,15 @@ impl Seen {
                 if self.crashes.get(&id).is_some_and(got_further) {
                     self.crashes.remove(&id);
                 }
+                let restored = self.restored(id, work.archived);
+                self.is_due(id, restored);
             }
         }
+        let is_first = message.full && self.archived.is_none();
         self.registry.take(message);
+        if is_first {
+            self.archived = Some(self.registry.archived());
+        }
     }
 }
 
@@ -317,6 +466,8 @@ impl ProfileServers {
         let host = attnx.host.clone();
         Arc::new_cyclic(|this| ProfileServers {
             attnx,
+            chats: OnceLock::new(),
+            have_chats_recovered: AtomicBool::default(),
             servers: Supervisor::new(Config {
                 name: NAME,
                 terminal_prefix: TERMINAL_PREFIX,
@@ -331,11 +482,28 @@ impl ProfileServers {
         })
     }
 
-    fn host(&self) -> &Arc<dyn Host> {
+    /// Has the servers run for those chats.
+    pub(super) fn serve(&self, chats: chat::Harness) {
+        let _ = self.chats.set(chats);
+    }
+
+    pub(super) fn chats(&self) -> &chat::Harness {
+        self.chats.get().expect("it is set where both are made")
+    }
+
+    pub(super) fn have_chats_recovered(&self) -> bool {
+        self.have_chats_recovered.load(Ordering::Acquire)
+    }
+
+    pub(super) fn this(&self) -> Arc<Self> {
+        self.this.upgrade().expect("it is borrowed from there")
+    }
+
+    pub(super) fn host(&self) -> &Arc<dyn Host> {
         &self.attnx.host
     }
 
-    fn logf(&self, line: &str) {
+    pub(super) fn logf(&self, line: &str) {
         self.host().logf(&format!("{NAME}: {line}"));
     }
 
@@ -407,6 +575,10 @@ impl ProfileServers {
         let at = crate::chat::millis_of(self.host().clock().wall());
         let folder = server.state.folder.clone();
         files::run(move |fs| {
+            match fs.remove_file(join(&[&folder, DATABASE_NAME])) {
+                Err(err) if err.kind() != ErrorKind::NotFound => return Err(err),
+                _ => {}
+            }
             for side in ["", "-wal", "-shm"] {
                 let from = join(&[&folder, &format!("{DATABASE}{side}")]);
                 match fs.rename(&from, format!("{from}.corrupt-{at}")) {
@@ -454,6 +626,13 @@ impl ProfileServers {
         files::run(move |fs| -> Result<(), Error> {
             unixsock::ensure_private_dir(fs, &sockets)?;
             mkdir_all(fs, &folder, 0o700)?;
+            let name = join(&[&folder, DATABASE_NAME]);
+            if fs
+                .read(&name)
+                .is_err_and(|err| err.kind() == ErrorKind::NotFound)
+            {
+                fs.write(&name, random::hex(8), 0o600)?;
+            }
             Ok(server::write_config_hash(
                 fs,
                 &join(&[&folder, "program"]),
@@ -519,6 +698,11 @@ impl ProfileServers {
                 None
             }
         };
+        let named = join(&[&server.state.folder, DATABASE_NAME]);
+        let database = match files::run(move |fs| fs.read(&named)).await {
+            Ok(name) => String::from_utf8_lossy(&name).into(),
+            Err(err) => return Probe::Failed(doing("read the name of the attnx database", err)),
+        };
         let (servers, of) = (self.this.clone(), Arc::downgrade(server));
         let got = move |link: &Arc<Link>, line: &[u8]| {
             if let (Some(servers), Some(server)) = (servers.upgrade(), of.upgrade()) {
@@ -535,6 +719,10 @@ impl ProfileServers {
             let mut seen = state.seen.lock();
             seen.handshake = Handshake::Waiting;
             seen.registry = Registry::default();
+            if seen.database != database {
+                seen.due.clear();
+                (seen.archived, seen.database) = (None, database);
+            }
             seen.problems.clear();
             if let Some(before) = seen.link.replace(link.clone()) {
                 before.close();
@@ -631,6 +819,7 @@ impl ProfileServers {
                 for agent in state.agents() {
                     agent.registry_changed(link);
                 }
+                self.settle_soon(server);
                 self.look_for_quiet(server);
             }
             "receipt" => {
@@ -691,6 +880,41 @@ impl ProfileServers {
         }
     }
 
+    /// Settles the conversation again after a while.
+    pub(super) fn settle_later(
+        &self,
+        server: &Running,
+        conversation: i64,
+        restored: Restored,
+        why: String,
+    ) {
+        let (servers, again) = (self.this(), server.clone());
+        let due = move || -> attn_rt::BoxFuture<()> {
+            Box::pin(async move {
+                again.state.seen.lock().is_due(conversation, restored);
+                servers.settle_soon(&again);
+            })
+        };
+        let host = self.host();
+        let life = host.life();
+        let mut seen = server.state.seen.lock();
+        let waited = seen.unsettled.get(&conversation).map(|last| last.waits);
+        let waits = waited.map_or(SETTLE_AGAIN_AFTER, |waited| {
+            SETTLE_AGAIN_WITHIN.min(2 * waited)
+        });
+        let unsettled = Unsettled {
+            why: why.clone(),
+            waits,
+            restored,
+            _timer: life.after_func(host.clock(), SETTLE_TIMER, waits, due),
+        };
+        let before = seen.unsettled.insert(conversation, unsettled);
+        drop(seen);
+        if before.is_none_or(|before| before.why != why) {
+            self.logf(&format!("settle conversation {conversation}: {why}"));
+        }
+    }
+
     /// Starts to count the quiet time once nothing runs, and stops the server when it is over.
     pub(super) fn look_for_quiet(self: &Arc<Self>, server: &Running) {
         let state = &server.state;
@@ -704,7 +928,7 @@ impl ProfileServers {
         if seen.quiet.is_none() {
             let (servers, profile) = (self.clone(), server.profile.clone());
             let over = move || -> attn_rt::BoxFuture<()> {
-                Box::pin(async move { server::idle_soon(&servers, &profile) })
+                Box::pin(async move { server::release_if_idle(&servers, &profile).await })
             };
             let timer = host
                 .life()
@@ -876,11 +1100,19 @@ impl ProfileServers {
         {
             self.config_changed(ctx).await;
         }
+        self.have_chats_recovered.store(true, Ordering::Release);
+        for server in all {
+            server.state.all_are_due();
+            self.settle_soon(&server);
+        }
     }
 
-    /// Hands the servers new keys, models and tools without interrupting a chat.
+    /// Hands the servers new keys, models and tools without interrupting a chat. An outpost gets its keys again each time
+    /// its home is back, and then what waits for the home can go on.
     pub(super) async fn config_changed(&self, ctx: &CancelCtx) {
         for server in self.servers.all() {
+            server.state.seen.lock().unsettled_are_due();
+            self.settle_soon(&server);
             let Some(link) = server.state.link() else {
                 continue;
             };
@@ -1008,7 +1240,7 @@ impl Attnx {
         }
         let attn = self.host.server_tools(&subject_of(profile)).await;
         let tools = Tools {
-            attn: attn.map(|attn| attn.map_at_launch().0),
+            attn: attn.map(|attn| attn.map_at_launch().0.for_chats_of_bots_too()),
             plugins: plugin_servers(&*self.host, true).await,
             ..Tools::default()
         };

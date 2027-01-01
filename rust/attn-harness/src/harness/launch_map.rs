@@ -6,28 +6,49 @@ use super::AgentTools;
 
 const MAP_PLACEMENT: &str = "map";
 const MAP_AT_LAUNCH: &str = "launch";
+const TOOLS_FOR_BOTS: &str = "bots";
+const WITHHELD: &str = "withheld";
 
 impl AgentTools {
+    /// The tools as they are served to a server of many chats, which shows those for bots only to the chats of bots.
+    pub fn for_chats_of_bots_too(&self) -> AgentTools {
+        AgentTools {
+            url: url_saying(&self.url, TOOLS_FOR_BOTS, WITHHELD)
+                .unwrap_or_else(|| self.url.clone()),
+            ..self.clone()
+        }
+    }
+
     /// The tools as they are served when the launch's own instructions carry the map of attn, and that map.
     pub fn map_at_launch(&self) -> (AgentTools, String) {
-        let endpoint = Url::parse(&self.url).ok();
-        let Some(mut endpoint) = endpoint.filter(|_| !self.instructions.is_empty()) else {
+        let url = url_saying(&self.url, MAP_PLACEMENT, MAP_AT_LAUNCH);
+        let Some(url) = url.filter(|_| !self.instructions.is_empty()) else {
             return (self.clone(), String::new());
         };
-        let mut query = query_values(&endpoint.raw_query);
-        query.insert(MAP_PLACEMENT.into(), vec![MAP_AT_LAUNCH.into()]);
-        let pairs = query.iter().flat_map(|(name, values)| {
-            let pair = move |value: &String| [query_escape(name), query_escape(value)].join("=");
-            values.iter().map(pair)
-        });
-        endpoint.raw_query = pairs.collect::<Vec<_>>().join("&");
         let served = AgentTools {
-            url: endpoint.to_string(),
+            url,
             instructions: String::new(),
             ..self.clone()
         };
         (served, self.instructions.clone())
     }
+}
+
+fn url_saying(url: &str, name: &str, value: &str) -> Option<String> {
+    let mut endpoint = Url::parse(url).ok()?;
+    let mut query = query_values(&endpoint.raw_query);
+    query.insert(name.into(), vec![value.into()]);
+    let pairs = query.iter().flat_map(|(name, values)| {
+        let pair = move |value: &String| [query_escape(name), query_escape(value)].join("=");
+        values.iter().map(pair)
+    });
+    endpoint.raw_query = pairs.collect::<Vec<_>>().join("&");
+    Some(endpoint.to_string())
+}
+
+/// Whether the raw query of a call to attn's tools says that the caller shows the tools for bots only to their chats.
+pub fn launch_withholds_bot_tools(query: &str) -> bool {
+    launch_says(query, TOOLS_FOR_BOTS).as_deref() == Some(WITHHELD)
 }
 
 /// Whether the raw query of a call to attn's tools says that the launch carried the map.

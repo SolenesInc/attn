@@ -53,6 +53,9 @@ pub(super) struct Setup {
     #[serde(skip_serializing_if = "String::is_empty")]
     pub(super) instructions: String,
     pub(super) free_tools: Vec<String>,
+    /// The withheld tools that the chat has all the same.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(super) extra_tools: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]

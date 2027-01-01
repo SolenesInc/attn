@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use attn_foundation::launchenv::{self, Agent};
 use attn_harness::Error;
 use attn_harness::chatlog::{Applied, Desired};
-use attn_harness::harness::chat_anchor;
+use attn_harness::harness::{BOT_CHAT_TOOLS, BOT_TOOLS, chat_anchor};
 use attn_rt::golang::filepath;
 use attn_rt::{CancelCtx, files, golang};
 use serde::Serialize;
@@ -32,6 +32,9 @@ pub(super) struct McpServer {
     /// Whether each call says which chat it is from.
     #[serde(rename = "attn", skip_serializing_if = "std::ops::Not::not")]
     names_its_caller: bool,
+    /// The tools that only the chats see whose setup names them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    withheld: Vec<&'static str>,
 }
 
 impl From<Reach> for McpServer {
@@ -72,6 +75,10 @@ pub(super) fn mcp_servers(tools: Tools, in_server: bool) -> BTreeMap<String, Mcp
             url: attn.url,
             headers: BTreeMap::from([("Authorization".into(), bearer)]),
             names_its_caller: in_server,
+            withheld: match in_server {
+                true => [&BOT_TOOLS[..], &BOT_CHAT_TOOLS].concat(),
+                false => Vec::new(),
+            },
             ..McpServer::default()
         };
         servers.insert(attn.name, server);
@@ -129,7 +136,13 @@ impl Mapper {
             ..Applied::default()
         };
         let (setup, applied) = self
-            .setup(&spawning.desired, &tools, &spawning.dir, applied)
+            .setup(
+                &spawning.desired,
+                &tools,
+                &state.session,
+                &spawning.dir,
+                applied,
+            )
             .await?;
         let keys = attnx.keys(ctx, &applied.model).await?;
         (state.keys, state.release) = (keys.of, attnx.program.kept().await);
@@ -198,6 +211,7 @@ impl Mapper {
         &self,
         desired: &Desired,
         tools: &Tools,
+        session: &str,
         dir: &str,
         applied: Applied,
     ) -> Result<(Setup, Applied), Error> {
@@ -222,10 +236,20 @@ impl Mapper {
                 own.map(String::from).chain(def.approved_tools()).collect()
             }
         };
+        let extra_tools = match is_in_server(session) && has_attn {
+            true => {
+                let named = self.main.chat.bot_tools().await.into_iter();
+                named
+                    .map(|tool| [def.approved_prefix, tool].concat())
+                    .collect()
+            }
+            false => Vec::new(),
+        };
         let mut setup = Setup {
             cwd: dir.into(),
             instructions: text,
             free_tools,
+            extra_tools,
             ..Setup::default()
         };
         if desired.harness == *def.id() && !desired.model.is_unknown() {

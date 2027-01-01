@@ -19,6 +19,12 @@ pub const APPROVED_AGENT_TOOLS: [&str; 9] = [
     "bot_msg",
 ];
 
+/// The tools that attn serves to bots in their own chat and in those of their routines.
+pub const BOT_TOOLS: [&str; 2] = ["ask_answer", "ask_pass"];
+
+/// The tools that attn serves to a bot only in its own chat, as a routine's has nobody to write to or to react to.
+pub const BOT_CHAT_TOOLS: [&str; 3] = ["say", "react", "bot_msg"];
+
 pub fn resolve_executable(env_var: &str, configured: &str, fallback: &str) -> String {
     let named = match env_var {
         "" => String::new(),

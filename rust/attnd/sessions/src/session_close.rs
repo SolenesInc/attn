@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use attn_foundation::crashpoint;
 use attn_foundation::who::{Actor, Address, Party};
-use attn_harness::harness::{Lifetime, RunEndReason};
+use attn_harness::harness::{Kind, Lifetime, RunEndReason};
 use attn_machine::jobs::{EnqueueOptions, NewJob, encode};
 use attn_protocol::{
     AgentLaunchCloseMessage, KillSessionMessage, Session, TerminalKillMessage, UnregisterMessage,
@@ -437,7 +437,8 @@ impl Daemon {
         {
             let bot = self.bot_of_worker(id).await;
             let was_started = !self.store.session_started_by(id).await.is_empty();
-            closed.keeps_log = bot.is_some() || was_started;
+            let facts = self.facts_or_none(&session.agent, Kind::Chat);
+            closed.keeps_log = bot.is_some() || was_started || facts.goes_on_after_close;
             closed.keeps_log_for = bot.map(|bot| bot.id).unwrap_or_default();
         }
         if let Some(session) = session.as_ref().filter(|row| row.agent == SHELL) {

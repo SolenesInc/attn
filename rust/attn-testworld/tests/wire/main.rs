@@ -2,6 +2,7 @@
 
 mod agent_tools_hints;
 mod analytics_mirror;
+mod attnx_agents;
 mod attnx_chat;
 mod attnx_keys;
 mod attnx_server;

@@ -76,6 +76,10 @@ impl Protocol for Harness {
         })
     }
 
+    fn ended<'a>(&'a self, profile: &'a str, session: &'a str) -> BoxFuture<'a, ()> {
+        Box::pin(async move { self.servers.chat_closed(profile, session).await })
+    }
+
     fn stop(&self) -> BoxFuture<'_, ()> {
         self.servers.close();
         Box::pin(ready(()))

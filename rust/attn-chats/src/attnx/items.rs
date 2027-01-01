@@ -2,10 +2,11 @@ use attn_adapters::chatdef::ServerTool;
 use attn_claude_sdk::approvaljudge;
 use attn_harness::RawJson;
 use attn_harness::chatlog::{
-    self, Add, Approval, ApprovalState, BackgroundKind, BackgroundTask, Call, CallInput,
+    self, Add, Approval, ApprovalState, Attn, BackgroundKind, BackgroundTask, Call, CallInput,
     CallStatus, Change, Data, Diff, End, Failure, FailureKind, Notice, NoticeEvent, Outcome,
     ToolKind,
 };
+use attn_protocol::{ChatFrom, ChatFromKind};
 use attn_rt::gojson::{self, from_json};
 use attn_rt::golang;
 use serde::{Deserialize, Serialize};
@@ -50,6 +51,22 @@ from_json! {
     struct FileInput {
         path: String,
         content: String,
+    }
+}
+
+/// Who a message of another agent is from, and what it says without the lines that attnx puts above it for the model.
+fn message_of(text: &str) -> (&str, &str) {
+    let report = text.strip_prefix("[agent: ");
+    let sent = || text.strip_prefix("[from agent: ");
+    let first = || {
+        let task = text.strip_prefix("You are now agent ")?;
+        Some(task.split_once("\n\n[from agent: ")?.1)
+    };
+    let head = report.or_else(sent).or_else(first);
+    let named = head.and_then(|head| head.split_once("]\n"));
+    match named {
+        Some((name, said)) if !name.contains('\n') => (name, said),
+        _ => ("agent", text),
     }
 }
 
@@ -103,6 +120,9 @@ impl StreamStep<'_> {
             return;
         }
         match &item.kind[..] {
+            "user" if self.is_in_server() && item.request.is_empty() => {
+                self.hear(id, &item.text).await;
+            }
             "user" => {
                 self.state.running = true;
                 self.read(&item.request).await;
@@ -122,8 +142,37 @@ impl StreamStep<'_> {
         }
     }
 
+    /// Shows what another agent of the server said to this one.
+    async fn hear(&mut self, id: &str, text: &str) {
+        let entry = format!("agent/{}/{id}", self.ctx.session);
+        match self.stream.chat.log().entry(&entry).await {
+            Ok(None) => {}
+            Ok(Some(_)) => return,
+            Err(err) => return self.fail(err),
+        }
+        let (name, text) = message_of(text);
+        let from = ChatFrom {
+            kind: ChatFromKind::Session,
+            name: name.into(),
+            ..ChatFrom::default()
+        };
+        let said = Attn {
+            input: entry.clone(),
+            from,
+            text: text.into(),
+            at: self.at(),
+            ..Attn::default()
+        };
+        self.state.heard |= !self.stream.turn.open;
+        self.st.change(Change::Add(Add {
+            id: entry,
+            data: Data::Attn(said),
+        }));
+        self.stream.turn.begin_heard();
+    }
+
     pub(super) fn began(&mut self) {
-        self.state.running = true;
+        (self.state.running, self.state.heard) = (true, false);
         self.stream.turn.begin_own(false);
     }
 

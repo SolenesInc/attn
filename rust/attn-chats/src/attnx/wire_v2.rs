@@ -97,6 +97,21 @@ pub(super) enum ServerCommand<'a> {
     Leave {
         subject: Subject,
     },
+    /// Gives an agent that waits for it the session that it is to have, or refuses it one.
+    Bind {
+        conversation: i64,
+        request: &'a str,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        session: Option<&'a str>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        anchor: Option<&'a str>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        refusal: Option<&'a str>,
+    },
+    /// Deletes the conversations, each once nothing hangs on it any more.
+    Prune {
+        conversations: &'a [i64],
+    },
     /// The operation is an object whose field `op` names it.
     Work {
         subject: Subject,
@@ -148,9 +163,21 @@ pub(super) struct HoldRef {
 #[serde(rename_all = "camelCase")]
 pub(super) struct Work {
     pub(super) subject: Subject,
+    /// The conversation of the person's chat above, or itself.
+    #[serde(default)]
+    pub(super) root: i64,
     #[serde(default)]
     pub(super) session: Option<String>,
+    /// The conversation that started this one, or that a program belongs to.
     pub(super) owner: i64,
+    #[serde(default)]
+    pub(super) title: String,
+    #[serde(default)]
+    pub(super) model: Option<String>,
+    #[serde(default)]
+    pub(super) effort: Option<String>,
+    #[serde(default)]
+    pub(super) bind_request: Option<String>,
     #[serde(default)]
     pub(super) phase: Phase,
     #[serde(default)]

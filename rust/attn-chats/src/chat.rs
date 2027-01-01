@@ -24,6 +24,7 @@ mod reconcile;
 mod resume;
 mod sign_in;
 mod spent;
+mod started;
 mod switch;
 mod tail;
 #[cfg(test)]
@@ -50,6 +51,7 @@ pub use program::*;
 pub use pump::*;
 pub use reconcile::*;
 pub use sign_in::*;
+pub(crate) use started::Seed;
 pub use tail::*;
 pub use tools::*;
 pub use transport::*;
@@ -74,8 +76,8 @@ use attn_harness::chatlog::{
     sent_alone_end, stays,
 };
 use attn_harness::harness::{
-    self as api, CHAT_END_TIMER, CompactionResult, Host, LaunchRequest, Left, PickTurn, Reporter,
-    STOP_HOLD, SessionID, Stop, StopTargetOver, TurnEvent, TurnUse,
+    self as api, BOT_CHAT_TOOLS, BOT_TOOLS, CHAT_END_TIMER, CompactionResult, Host, LaunchRequest,
+    Left, PickTurn, Reporter, STOP_HOLD, SessionID, Stop, StopTargetOver, TurnEvent, TurnUse,
 };
 use attn_harness::{Error, Named as _, cause, timeline};
 use attn_protocol::{ApprovalRule, ChatFrom, ChatStopTarget, ChatUnreadMessage, Session};
@@ -1543,9 +1545,18 @@ impl Chat {
         !self.runs_a_bot().await
     }
 
-    pub(crate) async fn runs_a_bot(&self) -> bool {
+    async fn runs_a_bot(&self) -> bool {
+        !self.bot_tools().await.is_empty()
+    }
+
+    /// Which of attn's tools for bots the chat has.
+    pub(crate) async fn bot_tools(&self) -> Vec<&'static str> {
         let session = self.host().sessions().get(self.id.as_str()).await;
-        session.is_some_and(|session| session.bot.is_some() || session.routine.is_some())
+        match session {
+            Some(session) if session.bot.is_some() => [&BOT_TOOLS[..], &BOT_CHAT_TOOLS].concat(),
+            Some(session) if session.routine.is_some() => BOT_TOOLS.to_vec(),
+            _ => Vec::new(),
+        }
     }
 
     /// The number of the stop that the agent has not been told of, or 0.
