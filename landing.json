@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "4e2e078e22f1f9543df2e0182ffce5092183eb2d",
+  "head": "276f022d0676e70dcb01769fc22ad8e66d5bc195",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 272.961,
+    "ranOn": "276f022d0676e70dcb01769fc22ad8e66d5bc195"
+  },
+  "acknowledgedFlake": {
+    "test": "surfacegen",
+    "owner": "4e2e078e22"
+  },
+  "noMediaReason": "only agent instructions and one guide sentence change, and the note shows the wording before and after",
+  "recordings": []
+}
