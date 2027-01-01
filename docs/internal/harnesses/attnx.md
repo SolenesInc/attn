@@ -204,9 +204,17 @@ measured: no. Settings does not offer `attnx_server_enabled`. With an older
 attnx binary, chats tell the user to update Attnx or turn off
 `attnx_server_enabled`.
 
-- **What it serves:** the server handles the profile's attnx chats over one
-  connection. Bot chats and routine chats keep their own attnx process because
-  the server offers the same tools to every chat.
+- **What it serves:** the server handles all of the profile's attnx chats over
+  one connection, including the chats of bots and routines. It offers every chat
+  the same tools, so attn refuses a call to a tool that the calling chat may not
+  use.
+- **Agents that attnx starts:** the `agent` tool starts an agent inside the
+  server. attnx waits until attn has opened a session for it under the session
+  that started it, or has refused. Closing one of these sessions archives only
+  that agent's conversation. Agents that it started keep running.
+- **Chats with a kept log:** attn keeps the log of a closed chat on the server for
+  30 days, so that it can reopen. Then attn prunes the conversation the next time
+  it connects to the server.
 - **Files and process:** each server uses `chat-databases/<profile>/attnx.db` in
   the data folder and a socket in a private folder under `/tmp`. The terminal
   `attnx-server-<profile>` runs the process, so the server outlives attn.
@@ -222,8 +230,9 @@ attnx binary, chats tell the user to update Attnx or turn off
 - **Configuration:** if attn cannot read provider keys (for example, on an
   outpost whose home is unreachable), attn connects to a running server without
   them. The server keeps the keys it has until attn can send them.
-- **Closing a chat:** closing a chat stops its run. Its background commands keep
-  running, and attnx may start a new run on its own when a command finishes.
+- **Closing a chat:** closing a chat stops its run and archives its
+  conversation. Its background commands keep running. attnx adds their results to
+  the conversation but starts no run until the chat reopens.
 - **Unread messages:** unread messages return to the message box only after
   attnx accepts the stop request or no longer has the conversation. If the
   server does not respond to a stop within 10 seconds, attn replaces it. If the

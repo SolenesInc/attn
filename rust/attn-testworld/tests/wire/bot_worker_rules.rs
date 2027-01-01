@@ -195,7 +195,7 @@ fn a_bots_chat_its_routine_and_other_agents_each_read_their_own_rules_for_asks_a
     }
 }
 
-fn closes_and_reopens(app: &App, session: &str) {
+pub(crate) fn closes(app: &App, session: &str) {
     app.send(&UnregisterMessage {
         id: attn_protocol::SessionID::new(session),
         ..UnregisterMessage::new()
@@ -203,6 +203,9 @@ fn closes_and_reopens(app: &App, session: &str) {
     app.await_event("session_closed", |closed: &SessionClosedMessage| {
         closed.session_ledger_entry.id.as_str() == session
     });
+}
+
+pub(crate) fn reopens(app: &App, session: &str) {
     let reopen = SessionReopenMessage {
         request_id: Some(format!("reopen-{session}")),
         session_id: attn_protocol::SessionID::new(session),
@@ -242,7 +245,8 @@ fn a_bots_worker_that_reloads_or_comes_back_after_its_close_still_reads_only_its
             &format!("a reloaded {worker:?}"),
         );
         app.await_session(&session, |s| s.state == attn_protocol::SessionState::Idle);
-        closes_and_reopens(&app, &session);
+        closes(&app, &session);
+        reopens(&app, &session);
         assert_only_own_rules(
             &reads_again("after the close"),
             &format!("a reopened {worker:?}"),

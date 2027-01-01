@@ -7,7 +7,7 @@ use std::sync::{Arc, Weak};
 
 use attn_harness::Error;
 use attn_harness::harness::chat_anchor;
-use attn_rt::{CancelCtx, gojson};
+use attn_rt::{CancelCtx, gojson, random};
 use futures_util::future::BoxFuture;
 use parking_lot::Mutex;
 use serde_json::{Map, Value, json};
@@ -29,8 +29,8 @@ const ON_SERVER: &str = "server";
 const DECIDE: &str = "decide";
 const ASK_BESIDE: &str = "askBeside";
 
-/// Starts a chat on the server of its profile when that is on, and as an attnx of its own otherwise. A bot's chat has one
-/// of its own too, as a server lists the same tools for all of its chats. An agent that runs stays where it was started.
+/// Starts a chat on the server of its profile when that is on, and as an attnx of its own otherwise. An agent that runs
+/// stays where it was started.
 pub(super) struct Routed {
     pub(super) own: HarnessHostTransport,
     pub(super) servers: Arc<ProfileServers>,
@@ -48,7 +48,7 @@ impl AgentTransport for Routed {
         spawning: Spawning,
     ) -> BoxFuture<'a, Result<Started, Error>> {
         Box::pin(async move {
-            if chat.runs_a_bot().await || !self.servers.are_on().await {
+            if !self.servers.are_on().await {
                 return self.own.start(ctx, chat, spawning).await;
             }
             let id = spawning.agent.clone();
@@ -60,6 +60,7 @@ impl AgentTransport for Routed {
             let spawn = chat.mapper().spawn(ctx, spawning).await?;
             let server = self.servers.ensure(ctx, &profile).await?;
             let agent = ServerAgent::new(&self.servers, server, chat, id, 0);
+            agent.talk.lock().only_looks = agent.server.state.only_looks_at(chat.id());
             agent.attach();
             Ok(Started {
                 agent,
@@ -130,7 +131,7 @@ impl AgentTransport for Routed {
                 return Ok(());
             };
             if how == StopKind::Stop {
-                if server.state.goes_on(&agent) {
+                if server.state.goes_on(&agent) && !only_rests(chat).await? {
                     agent.hush();
                     let conversation = agent.talk.lock().conversation;
                     self.servers.halt(ctx, &server, conversation).await?;
@@ -176,6 +177,13 @@ impl AgentTransport for Routed {
             Ok(fenced?)
         })
     }
+}
+
+/// Whether only the agent of an open chat ends, which had nothing to do. A run that attnx began meanwhile goes on.
+async fn only_rests(chat: &Chat) -> Result<bool, Error> {
+    let is_open = chat.host().sessions().get(chat.id()).await.is_some();
+    let ending = chat.log().head().await?.ending;
+    Ok(is_open && ending.is_some_and(|ending| !ending.again))
 }
 
 impl Routed {
@@ -232,6 +240,10 @@ struct Talk {
     /// Whether this connection follows the conversation, and whether it has all of it.
     is_followed: bool,
     is_caught_up: bool,
+    /// attn takes the conversation out of its archive, until the registry says that it is out.
+    is_restoring: bool,
+    /// attn reads the conversation on by itself, so it stays in its archive until the chat has words for it.
+    only_looks: bool,
     running: bool,
     /// The keys that were known when the chat last gave the server words.
     credentials: u64,
@@ -259,6 +271,11 @@ struct Sent {
 }
 
 impl Sent {
+    fn is_waiting_words(&self) -> bool {
+        let is_words = matches!(&self.what, What::Work(operation) if op(operation) == "submit");
+        is_words && !self.is_on_its_way && !self.is_done
+    }
+
     fn fork(&self) -> Option<Fork> {
         match self.what {
             What::Open { fork, .. } => fork,
@@ -458,6 +475,10 @@ impl ServerAgent {
         self.talk.lock().conversation
     }
 
+    pub(super) fn is_of(&self, session: &str) -> bool {
+        self.actor.session == session
+    }
+
     fn at(&self) -> i64 {
         millis_of(self.servers.attnx.host.clock().wall())
     }
@@ -526,6 +547,10 @@ impl ServerAgent {
         let unreadable = |registry: &Registry| registry.unreadable(conversation).map(String::from);
         if let Some(Some(why)) = self.server.state.registry(unreadable) {
             return self.follow_ended(Subject::Conversation(conversation), &why);
+        }
+        let is_archived = |registry: &Registry| registry.is_archived(conversation);
+        if self.server.state.registry(is_archived) == Some(false) {
+            self.talk.lock().is_restoring = false;
         }
         self.go_on(link);
     }
@@ -624,14 +649,9 @@ impl ServerAgent {
 
     fn follow(&self, link: &Link, talk: &mut Talk, is_archived: bool) {
         let (conversation, actor) = (talk.conversation, &self.actor);
-        if is_archived {
-            let operation = Map::from_iter([("op".to_string(), Value::from("restore"))]);
-            let restore = ServerCommand::Work {
-                subject: Subject::Conversation(conversation),
-                request: &format!("{}/restore", self.id),
-                operation: &operation,
-            };
-            link.send(restore.encode());
+        let is_resumed = talk.opening().is_some() && !talk.only_looks;
+        if is_archived && (talk.is_restoring || is_resumed) {
+            self.restore(link, talk);
         }
         let setup = talk.opening().map(|sent| match &sent.what {
             What::Open { setup, .. } => setup,
@@ -647,11 +667,33 @@ impl ServerAgent {
         talk.is_followed = true;
     }
 
+    fn restore(&self, link: &Link, talk: &mut Talk) {
+        talk.is_restoring = true;
+        let conversation = talk.conversation;
+        let state = &self.server.state;
+        let name = state.registry(|registry| registry.new_name_for(conversation));
+        let mut operation = Map::from_iter([("op".to_string(), Value::from("restore"))]);
+        if let Some(name) = name.flatten() {
+            operation.insert("name".into(), name.into());
+        }
+        let restore = ServerCommand::Work {
+            subject: Subject::Conversation(conversation),
+            request: &format!("{}/restore/{}", self.id, random::hex(8)),
+            operation: &operation,
+        };
+        link.send(restore.encode());
+    }
+
     fn send_due(&self, link: &Link, talk: &mut Talk) {
         if !talk.is_open || !talk.is_followed {
             return;
         }
         let conversation = talk.conversation;
+        let has_words = talk.sent.iter().any(Sent::is_waiting_words);
+        let is_archived = |registry: &Registry| registry.is_archived(conversation);
+        if has_words && self.server.state.registry(is_archived) == Some(true) {
+            self.restore(link, talk);
+        }
         let (is_caught_up, asking) = (talk.is_caught_up, &talk.asking);
         let credentials = self.servers.attnx.connections.credentials();
         for sent in &mut talk.sent {
@@ -894,11 +936,16 @@ impl ServerAgent {
 
     fn let_go(&self) {
         self.leave();
-        {
+        let (conversation, had_all) = {
             let mut talk = self.talk.lock();
             (talk.is_gone, talk.is_followed) = (true, false);
-        }
+            (talk.conversation, talk.is_caught_up)
+        };
         self.server.state.drop_agent(&self.id);
+        if had_all {
+            self.server.state.is_due(conversation);
+            self.servers.settle_soon(&self.server);
+        }
         self.servers.look_for_quiet(&self.server);
     }
 

@@ -320,6 +320,13 @@ impl StreamStep<'_> {
             self.began_itself();
         } else {
             self.withdraw_steers();
+            if self.state.heard {
+                let end = End {
+                    outcome: Outcome::NO_REPLY,
+                    ..End::default()
+                };
+                self.end_run(format!("end/{}/{}", self.st.agent.id, self.end), end);
+            }
         }
     }
 

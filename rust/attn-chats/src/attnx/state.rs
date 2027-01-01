@@ -57,6 +57,9 @@ pub(super) struct StreamState {
     /// Whether attnx has a run open. The chat's turn opens before that, as soon as words are sent.
     #[serde(skip_serializing_if = "is_default")]
     pub(super) running: bool,
+    /// The chat's turn has only a message of another agent, for which attnx may start no run.
+    #[serde(skip_serializing_if = "is_default")]
+    pub(super) heard: bool,
     #[serde(skip_serializing_if = "is_default")]
     pub(super) answer: i64,
     /// The texts of the answer, in their order.
@@ -131,6 +134,7 @@ impl StreamState {
 
     pub(super) fn reset_for_run_end(&mut self) {
         (self.stopping, self.retried, self.answer) = (false, false, 0);
+        self.heard = false;
         self.said.clear();
     }
 

@@ -51,6 +51,11 @@ pub trait Protocol: Accounts + 'static {
         Box::pin(ready(()))
     }
 
+    /// A chat closed, and its agent has been told to end.
+    fn ended<'a>(&'a self, _profile: &'a str, _session: &'a str) -> BoxFuture<'a, ()> {
+        Box::pin(ready(()))
+    }
+
     fn stop(&self) -> BoxFuture<'_, ()> {
         Box::pin(ready(()))
     }
@@ -110,9 +115,12 @@ impl Adapter for Chats {
     }
 
     fn end<'a>(&'a self, _: &'a CancelCtx, ending: Ending) -> BoxFuture<'a, ()> {
-        self.0
-            .chats()
-            .to_the_end(|chats| async move { chats.end(ending).await })
+        let (protocol, session) = (self.0.clone(), ending.session.clone());
+        let profile = ending.profile.clone();
+        self.0.chats().to_the_end(|chats| async move {
+            chats.end(ending).await;
+            protocol.ended(&profile, session.as_str()).await;
+        })
     }
 
     fn terminal<'a>(&'a self, terminal: &'a str, event: TerminalEvent) -> BoxFuture<'a, ()> {

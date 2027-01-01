@@ -131,6 +131,12 @@ impl Turn {
         }
     }
 
+    /// Begins a turn with the words of another agent, which its harness has got already.
+    pub fn begin_heard(&mut self) {
+        self.begin_when_closed(false);
+        self.turned = true;
+    }
+
     pub fn finish(
         &mut self,
         st: &mut Step,

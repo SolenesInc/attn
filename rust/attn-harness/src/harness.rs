@@ -671,6 +671,8 @@ pub struct AdapterFacts {
     pub tool_images: bool,
     /// A launch that names no conversation starts one with the session's own id.
     pub conversation_is_session: bool,
+    /// Whether a closed chat can go on later, such as when the agent above writes to it, so attn keeps its log.
+    pub goes_on_after_close: bool,
     /// The input that brings the harness's own scrolled view back to its latest output after a client scrolled it with
     /// wheel reports. Empty when it has none, and the client sends as many wheel-downs as it sent wheel-ups.
     pub scroll_to_bottom: String,

@@ -118,6 +118,8 @@ pub struct Definition {
     pub goes_back: Option<GoesBack>,
     /// Whether its agent answers a question beside the conversation, such as for a note about turns that leave.
     pub answers_beside: bool,
+    /// See [AdapterFacts::goes_on_after_close].
+    pub goes_on_after_close: bool,
     pub steers_by_prompt: bool,
     pub stop_drops_steers: bool,
     pub instructions_meta: Vec<&'static str>,
@@ -199,6 +201,7 @@ fn definition(protocol: Protocol, harness: Harness, executable: Executable) -> D
         marks_background: false,
         goes_back: None,
         answers_beside: false,
+        goes_on_after_close: false,
         steers_by_prompt: false,
         stop_drops_steers: false,
         instructions_meta: Vec::new(),
@@ -511,6 +514,7 @@ fn attnx() -> Definition {
         marks_background: true,
         goes_back: Some(GoesBack::InCopy),
         answers_beside: true,
+        goes_on_after_close: true,
         efforts: EffortSource::InDiscovery,
         modes: BTreeMap::from([(ACCEPT_EDITS, "files"), (YOLO, "*")]),
         ..definition(
@@ -637,6 +641,7 @@ impl Definition {
             recovery: Recovery::ByServer,
             activity: true,
             conversation_is_session: true,
+            goes_on_after_close: self.goes_on_after_close,
             agent_tools: self.http_tools,
             ..AdapterFacts::default()
         }

@@ -25,10 +25,14 @@ fn tree(app: &App, chat: &str) -> Vec<(String, i64, i64)> {
 }
 
 pub fn a_bot_and_its_routine(w: &World, app: &App, cli: &Client) -> [String; 2] {
+    a_bot_and_its_routine_on(w, app, cli, CODEX)
+}
+
+pub fn a_bot_and_its_routine_on(w: &World, app: &App, cli: &Client, harness: &str) -> [String; 2] {
     for setting in ["chat_agents_enabled", "modules_enabled", "bots_enabled"] {
         app.set(setting, "true");
     }
-    app.set("new_chat_harness", CODEX);
+    app.set("new_chat_harness", harness);
     let bot: Value = cli.run("bot new", json!({"name": "Ledger"}));
     let bot_chat = bot["session_id"].as_str().unwrap().to_owned();
     app.await_session(&bot_chat, |s| s.state == attn_protocol::SessionState::Idle);

@@ -1,6 +1,6 @@
 //! What the server of a profile says that its conversations and programs do.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::wire_v2::{ServerMessage, Subject, Work};
 
@@ -52,6 +52,32 @@ impl Registry {
             .collect()
     }
 
+    pub(super) fn conversation(&self, id: i64) -> Option<&Work> {
+        self.work.get(&Subject::Conversation(id))
+    }
+
+    pub(super) fn conversations(&self) -> Vec<i64> {
+        let subjects = self.work.keys();
+        subjects
+            .filter_map(|subject| match subject {
+                Subject::Conversation(id) => Some(*id),
+                Subject::Program(_) => None,
+            })
+            .collect()
+    }
+
+    pub(super) fn conversations_of(&self, session: &str) -> Vec<i64> {
+        let own = self
+            .work
+            .values()
+            .filter(|work| work.session.as_deref() == Some(session));
+        own.filter_map(|work| match work.subject {
+            Subject::Conversation(id) => Some(id),
+            Subject::Program(_) => None,
+        })
+        .collect()
+    }
+
     pub(super) fn last_entry(&self, conversation: i64) -> Option<i64> {
         let work = self.work.get(&Subject::Conversation(conversation));
         work.and_then(|work| work.last_entry)
@@ -75,8 +101,37 @@ impl Registry {
     }
 
     pub(super) fn is_archived(&self, conversation: i64) -> bool {
-        let subject = Subject::Conversation(conversation);
-        self.work.get(&subject).is_some_and(|work| work.archived)
+        self.conversation(conversation)
+            .is_some_and(|work| work.archived)
+    }
+
+    pub(super) fn archived(&self) -> HashSet<i64> {
+        let all = self.conversations().into_iter();
+        all.filter(|id| self.is_archived(*id)).collect()
+    }
+
+    /// The sessions of the agents above, the nearest first.
+    pub(super) fn sessions_above(&self, work: &Work) -> Vec<String> {
+        let owner = |work: &&Work| {
+            let is_root = work.subject == Subject::Conversation(work.owner);
+            self.conversation(work.owner).filter(|_| !is_root)
+        };
+        let above = std::iter::successors(owner(&work), owner);
+        above.filter_map(|above| above.session.clone()).collect()
+    }
+
+    /// What to call the archived conversation from now on, when another agent took its name meanwhile.
+    pub(super) fn new_name_for(&self, conversation: i64) -> Option<String> {
+        let own = self.conversation(conversation)?;
+        let is_taken = |name: &str| {
+            self.work.values().any(|work| {
+                let is_other =
+                    matches!(work.subject, Subject::Conversation(id) if id != conversation);
+                is_other && !work.archived && work.root == own.root && work.title == name
+            })
+        };
+        let mut names = (2..).map(|n| format!("{} {n}", own.title));
+        is_taken(&own.title).then(|| names.find(|name| !is_taken(name)))?
     }
 
     pub(super) fn programs_of(&self, conversation: i64) -> Vec<i64> {
