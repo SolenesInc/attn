@@ -6,10 +6,10 @@ use std::time::Duration;
 use attn_protocol::{
     ModuleScreen, ModuleSourceEvent, ProfileID, SettingsUpdatedMessage, TileRequestMessage,
 };
-use attn_testkit::{Target, World};
+use attn_testkit::{Daemon, Target, World};
 
 use super::module_agent_presses::middle_in;
-use super::module_screens::{in_a_window_beside_an_agent, says};
+use super::module_screens::{in_a_window_beside_an_agent, in_a_window_of, says};
 use super::video_player::{hold_file_opens, no_file, the_first_file};
 
 const WIDE: (f32, f32) = (1600.0, 1000.0);
@@ -172,12 +172,9 @@ fn only_a_video_of_a_screen_reaches_the_systems_app_whoever_presses() {
 }
 
 fn started(size: (f32, f32)) -> World {
-    let mut world = beside_an_agent(&[], size);
-    world
-        .daemon
-        .on_file_open(|_| Ok(include_bytes!("../fixtures/twenty-seconds.mp4").to_vec()));
-    world.settle();
-    world
+    let daemon = Daemon::scripted();
+    daemon.on_file_open(|_| Ok(include_bytes!("../fixtures/twenty-seconds.mp4").to_vec()));
+    in_a_window_of(daemon, clips(1), &[], size)
 }
 
 fn said(world: &World) -> String {

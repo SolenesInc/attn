@@ -142,6 +142,7 @@ impl TileRuntime {
         let keeps_running = app.keep_running;
         let mut runtime = app.headless_runtime(size, env);
         crate::machine::frame_window(&mut runtime);
+        runtime.set_in_window_popup_menus(true);
         runtime.set_key_platform(crate::platform());
         runtime.use_clipboard(&rune::clipboard::memory());
         let inbox: Arc<Mutex<Vec<attn_app::UpdateIf>>> = Arc::default();

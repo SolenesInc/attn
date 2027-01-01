@@ -493,18 +493,29 @@ pub(super) fn in_a_window_beside_an_agent(
     settings: &[(&str, &str)],
     size: (f32, f32),
 ) -> World {
+    in_a_window_of(Daemon::scripted(), module, settings, size)
+}
+
+/// [`in_a_window_beside_an_agent`], with what `daemon` answers from the start.
+pub(super) fn in_a_window_of(
+    daemon: Daemon,
+    module: ModuleSourceEvent,
+    settings: &[(&str, &str)],
+    size: (f32, f32),
+) -> World {
     let named = serde_json::json!({"module": module.module, "screen": module.screens[0].name});
-    in_a_window_with_tile_params(module, &named, settings, size)
+    in_a_window_with_tile_params(daemon, module, &named, settings, size)
 }
 
 /// [`in_a_tile_beside_an_agent`], opened for `subject`.
 pub(super) fn in_a_tile_for(module: ModuleSourceEvent, subject: &serde_json::Value) -> World {
     let named = serde_json::json!({"module": module.module, "screen": module.screens[0].name,
         "subject": subject});
-    in_a_window_with_tile_params(module, &named, &[], (1600.0, 1000.0))
+    in_a_window_with_tile_params(Daemon::scripted(), module, &named, &[], (1600.0, 1000.0))
 }
 
 fn in_a_window_with_tile_params(
+    daemon: Daemon,
     module: ModuleSourceEvent,
     named: &serde_json::Value,
     settings: &[(&str, &str)],
@@ -523,10 +534,7 @@ fn in_a_window_with_tile_params(
         "tile_params": named.to_string()});
     desktop.tree_json = row([pane("p0"), tile]).to_string();
     desktop.active_pane_id = "p0".into();
-    let mut world = World::start_sized(
-        super::queue::with_home_switching(Daemon::scripted(), message),
-        size,
-    );
+    let mut world = World::start_sized(super::queue::with_home_switching(daemon, message), size);
     world.daemon.emit(module);
     world.settle();
     world.open_desktop();
