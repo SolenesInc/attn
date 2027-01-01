@@ -1,5 +1,5 @@
 use std::cmp::Ordering;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use attn_client::Facts;
 use attn_protocol::{Ask, QueueOrder, QueuePlace, Session, SessionID};
@@ -95,9 +95,18 @@ impl<'a> HomeOrder<'a> {
         agent.or_else(|| place.ask_id.clone().map(Entry::Ask))
     }
 
-    fn next(&self, place: &QueuePlace) -> Option<Entry> {
-        let next = usize::try_from(place.next?).ok()?;
-        self.places.get(next).and_then(HomeOrder::entry)
+    /// What comes after `entry` among what the window `lists`, which leaves runs out that the home
+    /// has in its order.
+    fn next(&self, entry: &Entry, lists: impl Fn(&Entry) -> bool) -> Option<Entry> {
+        let mut places = self.places.iter();
+        let mut at = places.find(|place| HomeOrder::entry(place).as_ref() == Some(entry))?;
+        for _ in self.places {
+            at = self.places.get(usize::try_from(at.next?).ok()?)?;
+            if let Some(next) = HomeOrder::entry(at).filter(&lists) {
+                return Some(next);
+            }
+        }
+        None
     }
 
     fn holds(&self, session: &Session) -> bool {
@@ -220,9 +229,9 @@ pub(crate) fn set_folded(state: &crate::State, folded: bool) {
     crate::picker::set_setting(state, QUEUE_FOLD, value);
 }
 
-/// Whether the home has `session` in the queue, where it keeps the order.
+/// Whether the queue lists `session` where the home keeps the order.
 fn in_home_order(facts: &Facts, session: &Session) -> bool {
-    HomeOrder::of(facts).is_some_and(|order| order.holds(session))
+    HomeOrder::of(facts).is_some_and(|order| order.holds(session)) && !runs_apart(facts, session)
 }
 
 /// Since when an open ask of `session` has waited for the user, where the queue holds asks. A
@@ -249,7 +258,7 @@ pub(crate) fn needs_since<'a>(facts: &'a Facts, session: &'a Session) -> Option<
 /// A run of an automation that the Automations section lists. One with an open ask that needs the
 /// user is in the queue instead.
 pub(crate) fn runs_apart(facts: &Facts, session: &Session) -> bool {
-    in_automations_queue(session) && !in_home_order(facts, session)
+    in_automations_queue(session) && asks_since(facts, session).is_none()
 }
 
 pub fn participates(session: &Session, crew_in_queue: bool, bots_enabled: bool) -> bool {
@@ -605,13 +614,15 @@ impl<'a> Bands<'a> {
                 && (before.iter()).any(|turn| turn.owed && turn.entry == row.entry())
         };
         let order = self.order.map(|places| HomeOrder { places });
-        let next = |entry: &Entry| {
-            let order = order.as_ref()?;
-            let mut places = order.places.iter();
-            let place = places.find(|place| HomeOrder::entry(place).as_ref() == Some(entry))?;
-            order.next(place)
-        };
-        (self.places().into_iter())
+        let places = self.places();
+        let listed: HashSet<Entry> = (places.iter())
+            .map(|place| match place {
+                Place::Agent(row) => row.entry(),
+                Place::Ask(ask) => Entry::Ask(ask.id.clone()),
+            })
+            .collect();
+        let next = |entry: &Entry| order.as_ref()?.next(entry, |next| listed.contains(next));
+        (places.into_iter())
             .map(|place| {
                 let (entry, owed) = match place {
                     Place::Agent(row) => {

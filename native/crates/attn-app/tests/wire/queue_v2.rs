@@ -961,6 +961,44 @@ fn every_case_goes_as_home_says(list: List, folded: bool) {
 }
 
 #[test]
+fn a_run_that_owes_a_turn_waits_in_its_own_queue_until_it_asks_something() {
+    let first = turn("first", 30);
+    let run = Session {
+        automations_queue: Some(true),
+        ..turn("run", 20)
+    };
+    let asks = Session {
+        automations_queue: Some(true),
+        ..asking("run", "a-release", 20)
+    };
+    for list in [List::Sidebar, List::Module] {
+        let agents = vec![first.clone(), run.clone(), turn("second", 10)];
+        let message = with_queue_v2(queue(one_desktop(agents)), vec![], true);
+        let mut world = list.opened(in_order(message, &["first", "run", "second"]));
+        let first_two = |world: &World| -> Vec<String> {
+            let rows = list.rows(world).into_iter().map(|(row, _)| row);
+            rows.take(2).collect()
+        };
+        assert_eq!(first_two(&world), ["first", "second"], "{list:?}");
+
+        world.gesture(|app| app.key(chord(Action::SessionJumpToWaiting)));
+        super::queue::daemon_shows(&mut world, &[&first], "first");
+        changes(&mut world, session("first", "idle"));
+        orders(&mut world, Some(order(2, &["run", "second"], &[])));
+        assert_eq!(
+            shown(&world).last().map(String::as_str),
+            Some("second"),
+            "{list:?}"
+        );
+
+        update_asks(&mut world, vec![release(20)]);
+        changes(&mut world, asks.clone());
+        orders(&mut world, Some(order(3, &["run", "second"], &[])));
+        assert_eq!(first_two(&world), ["run", "second"], "{list:?}");
+    }
+}
+
+#[test]
 fn an_older_order_of_home_changes_nothing_and_its_end_brings_back_todays_order() {
     let agents = vec![turn("late", 5), turn("early", 30)];
     let state = with_queue_v2(queue(one_desktop(agents)), vec![], true);
