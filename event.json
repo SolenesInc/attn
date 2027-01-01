@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: A Notebook engine panic during a home move aborts the daemon",
+  "at": "2027-01-01T17:31:47.783Z",
+  "fixesBug": "e8c9d28c7bc59feee2decdf1fd290a51b3089ce4"
+}
