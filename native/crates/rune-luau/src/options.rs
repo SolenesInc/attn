@@ -5,7 +5,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use mlua::{Lua, Table};
-use rune::{Shadow, TextStyle, Tx};
+use rune::{El, Shadow, TextStyle, Tx};
 
 use crate::script::LogLevel;
 use crate::ui::host::HostNode;
@@ -29,6 +29,9 @@ pub(crate) type AroundFn =
 
 /// Wraps an entry that only reads the app's state: a virtual list building a row.
 pub(crate) type AroundReadFn = dyn Fn(&dyn Any, &mut dyn FnMut());
+
+/// Finishes an element that draws a script's words.
+pub(crate) type WordsFn = dyn Fn(El) -> El;
 
 /// Maps an elevation name (`raised`, `floating`, `overlay`) to its shadows, for the current light
 /// or dark appearance.
@@ -55,6 +58,7 @@ pub struct ScriptOptions {
     /// What leads each key the script gives a node ([`ScriptOptions::key_prefix`]).
     pub(crate) key_prefix: Rc<str>,
     pub(crate) rows: crate::Rows,
+    pub(crate) words: Option<Rc<WordsFn>>,
 }
 
 impl Default for ScriptOptions {
@@ -76,6 +80,7 @@ impl Default for ScriptOptions {
             weights: [400.0, 500.0, 600.0, 700.0],
             key_prefix: Rc::from(""),
             rows: crate::Rows::default(),
+            words: None,
         }
     }
 }
@@ -134,6 +139,15 @@ impl ScriptOptions {
     /// rows and row keys. The hook must call `run` once.
     pub fn around_read(mut self, around: impl Fn(&dyn Any, &mut dyn FnMut()) + 'static) -> Self {
         self.around_read = Some(Rc::new(around));
+        self
+    }
+
+    /// Hands each text a script draws, built and with its props on it, to `finish`, and draws what
+    /// that returns: `ui.text`, `ui.rich` and a string among a node's children. A node with
+    /// `onDrag` goes through it too, after the texts in it. The words of a node the host builds go
+    /// through [`HostNode::then`] instead.
+    pub fn words(mut self, finish: impl Fn(El) -> El + 'static) -> Self {
+        self.words = Some(Rc::new(finish));
         self
     }
 

@@ -22,6 +22,7 @@ use crate::kinds;
 use crate::nodes::{self, Dragged, FieldEscape, TileKeys};
 use crate::pictures::{Drawn, Pictures};
 use crate::places::{self, PlacesOf};
+use crate::references::{self, References};
 use crate::screen::{self, LookAt, Screen, Shared};
 use crate::seeds::{SeedAsk, SeedsAsk, Wanted};
 use crate::store::{Change, Path, Touched};
@@ -30,7 +31,7 @@ use crate::times::{ChangeSummary, ChangeTimes};
 use crate::video::{DrawnVideo, NoVideos, VideoAct, VideoNow};
 
 /// What a module screen is drawn with: the light or dark scheme, and what it was opened for.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Default)]
 pub struct Given {
     pub dark: bool,
     pub subject: Data,
@@ -44,6 +45,8 @@ pub struct Given {
     pub fills_window: Option<bool>,
     /// Whether the screen may show things but change nothing.
     pub view_only: bool,
+    /// What the ids in the screen's words do, none where they are only words.
+    pub references: Option<Rc<dyn References>>,
 }
 
 /// A change in a tile's script: it started, failed, was stopped, logged a warning or runs again, or
@@ -729,15 +732,11 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         module: &str,
         data: &str,
         pictures: Option<&Pictures>,
-        dark: bool,
+        given: Given,
     ) -> El {
         let source = Source::Surface {
             module: module.to_owned(),
             from: data.to_owned(),
-        };
-        let given = Given {
-            dark,
-            ..Given::default()
         };
         self.draw_source(key, name, source, pictures, (None, None), given)
     }
@@ -834,9 +833,11 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
     ) -> El {
         let clips = !given.reaches_out;
         let (bar_step, fills_window) = (given.bar_step, given.fills_window);
+        let references = given.references.clone();
         let tile = self.tile(key, name, source, given);
         let given_moved = {
             let mut doors = tile.doors.borrow_mut();
+            doors.references = references;
             let step_was = std::mem::replace(&mut doors.bar_step, bar_step);
             let filled = std::mem::replace(&mut doors.fills_window, fills_window);
             (step_was, filled) != (bar_step, fills_window)
@@ -1941,7 +1942,7 @@ pub(crate) fn options<S: 'static>(
     let fields = hooks.fields;
     let (around, read, logged) = (doors.clone(), doors.clone(), doors.clone());
     let (around_screen, binds) = (screen.clone(), screen.clone());
-    let (bound, started_doors) = (doors.clone(), doors.clone());
+    let (bound, started_doors, worded) = (doors.clone(), doors.clone(), doors.clone());
     let lead = lead(&doors.borrow().name);
     doors.borrow_mut().lead.clone_from(&lead);
     let file = file.to_owned();
@@ -1953,6 +1954,7 @@ pub(crate) fn options<S: 'static>(
         .palette(doors.borrow().inks.palette())
         .key_prefix(&lead)
         .rows(doors.borrow().rows.clone())
+        .words(move |words| references::in_words(words, &worded))
         .setup(move |host| {
             let typed_then = doors::bind(host, bound.clone(), binds.clone())?;
             screen::bind(host, &binds, bound.clone(), typed_then)
@@ -2009,10 +2011,10 @@ pub(crate) fn options<S: 'static>(
             }
         });
     for node in nodes::nodes::<S>(doors, screen, hooks) {
-        options = options.node(node);
+        options = options.node(references::acting(node, doors));
     }
     for node in kinds::nodes::<S>(doors, screen) {
-        options = options.node(node);
+        options = options.node(references::acting(node, doors));
     }
     options.node(surface::node::<S>(screen.clone(), doors.clone(), fields))
 }

@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
 
@@ -111,6 +112,9 @@ pub struct Readings {
     pub(crate) landing: crate::scroll::Landing,
     widths: HashMap<String, (u32, Shows)>,
     pub(crate) ids: super::ids::Ids,
+    /// What the words of each module's screen and surface name, apart so that one draws again only
+    /// when a thing that it names itself moves.
+    pub(super) screens: RefCell<HashMap<attn_client::TileKey, super::ids::Ids>>,
     pub(super) opening: Option<super::ids::Opening>,
     /// The request of the last press on a closed worker, until the home tells whether its conversation is there.
     pub(super) checking: Option<String>,

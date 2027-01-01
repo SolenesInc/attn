@@ -11,6 +11,7 @@ use crate::controls::{Controls, Entry, Overlay};
 use crate::fences;
 use crate::give_way::{Asked, BAR_STEPS, Frees, GivesWay};
 use crate::inks::Inks;
+use crate::references::References;
 use crate::screen::Screen;
 use crate::store::{Change, Path};
 
@@ -32,6 +33,8 @@ pub(crate) struct Doors {
     pub(crate) rows: rune_luau::Rows,
     pub(crate) dark: bool,
     pub(crate) inks: Rc<Inks>,
+    /// What the ids in the screen's words do, none where they are only words.
+    pub(crate) references: Option<Rc<dyn References>>,
     /// Whether a handler of the script runs now, before it first waits.
     pub(crate) handling: bool,
     /// Drawn for an agent alone: what the script asks for the keyboard goes unheard.
@@ -416,6 +419,7 @@ impl Doors {
             fills_window: self.fills_window,
             view_only: self.view_only,
             inks: self.inks.clone(),
+            references: self.references.clone(),
             unseen: self.unseen,
             name: std::mem::take(&mut self.name),
             subject: std::mem::take(&mut self.subject),

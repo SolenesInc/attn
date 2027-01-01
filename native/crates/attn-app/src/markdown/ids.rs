@@ -1,13 +1,13 @@
 use crate::reads::Reads as _;
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use attn_client::Facts;
+use attn_client::{Facts, TileKey};
 use attn_protocol::{SessionShowMessage, SessionShowResultMessage};
 use attn_ui::Tokens;
 use attn_ui::blocks::{AgentState, MarkIn, MentionMark};
@@ -109,6 +109,13 @@ struct Sources {
 }
 
 impl Sources {
+    fn now(state: &State) -> Sources {
+        Sources {
+            known: state.terminals.references().known().clone(),
+            facts: state.facts.clone(),
+        }
+    }
+
     fn profile(&self) -> &str {
         &self.facts.profiles.selected
     }
@@ -224,6 +231,12 @@ impl Named {
 }
 
 impl Ids {
+    fn follow(&mut self, now: Sources) -> bool {
+        let moved = self.named.take(now);
+        self.revision += u64::from(moved);
+        moved
+    }
+
     pub(crate) fn only_links(&self) -> Ids {
         Ids {
             only_links: true,
@@ -245,6 +258,12 @@ impl Ids {
             words.insert(word.to_owned(), named.clone());
             named
         })
+    }
+
+    /// Whether the thing that an address names by its whole id is here.
+    pub(crate) fn knows(&self, target: &Subject) -> bool {
+        let named = self.in_text(target.id()).into_iter();
+        named.map(|(_, named)| named).eq([target.clone()])
     }
 
     /// Whether `words` are the slug of the seed `id`, in a form that links where it stands alone.
@@ -281,6 +300,12 @@ pub(crate) fn links(ids: &Ids, run: &str) -> Vec<(Range<usize>, String)> {
     found.map(|(at, target)| (at, href(&target))).collect()
 }
 
+/// The address of what the whole of `code` names.
+pub(crate) fn whole(ids: &Ids, code: &str) -> Option<String> {
+    let whole = |(at, href): (Range<usize>, String)| (at == (0..code.len())).then_some(href);
+    links(ids, code).into_iter().find_map(whole)
+}
+
 fn in_prose(found: Vec<(Range<usize>, String)>) -> Vec<TextLink> {
     let links = found.into_iter();
     links.map(|(at, href)| TextLink::new(at, href)).collect()
@@ -290,11 +315,7 @@ pub(crate) fn marked(markdown: Markdown, ids: &Ids, t: &Tokens) -> Markdown {
     let (prose, code, marks, known, t) = (ids.clone(), ids.clone(), ids.clone(), ids.clone(), *t);
     markdown
         .text_links(ids.clone(), move |run| in_prose(links(&prose, run)))
-        .code_link(t.text_primary, move |text| {
-            let whole =
-                |(at, href): (Range<usize>, String)| (at == (0..text.len())).then_some(href);
-            links(&code, text).into_iter().find_map(whole)
-        })
+        .code_link(t.text_primary, move |text| whole(&code, text))
         .link_mark(move |href| match marks.drawn(href) {
             Drawn::Marked(mark) => Some(mark.icon(MarkIn::Reading, &t)),
             Drawn::Ordinary | Drawn::Gone => None,
@@ -312,25 +333,43 @@ pub(crate) fn span(span: Span, t: &Tokens) -> Span {
 }
 
 pub(crate) fn look(ids: &Ids, href: &str, t: &Tokens) -> Option<(Span, LinkPaint)> {
-    matches!(ids.drawn(href), Drawn::Marked(_)).then(|| {
-        (
-            span(Span::new(0, 0), t),
-            LinkPaint::new()
-                .color(t.text_primary)
-                .underline(t.text_primary),
-        )
-    })
+    matches!(ids.drawn(href), Drawn::Marked(_)).then(|| look_of(t))
+}
+
+pub(crate) fn look_of(t: &Tokens) -> (Span, LinkPaint) {
+    (
+        span(Span::new(0, 0), t),
+        LinkPaint::new()
+            .color(t.text_primary)
+            .underline(t.text_primary),
+    )
 }
 
 pub(crate) fn follow(state: &mut State) {
-    let now = Sources {
-        known: state.terminals.references().known().clone(),
-        facts: state.facts.clone(),
-    };
-    if state.readings.ids.named.take(now) {
-        state.readings.ids.revision += 1;
+    let now = Sources::now(state);
+    let mut moved = state.readings.ids.follow(now.clone());
+    for ids in state.readings.screens.get_mut().values_mut() {
+        moved |= ids.follow(now.clone());
+    }
+    if moved {
         state.readings.revision += 1;
     }
+}
+
+/// What the words of the module's screen or surface drawn at `at` name.
+pub(crate) fn of_screen(state: &State, at: &TileKey) -> Ids {
+    let mut screens = state.readings.screens.borrow_mut();
+    if let Some(ids) = screens.get(at) {
+        return ids.clone();
+    }
+    let ids = Ids::default();
+    (ids.named.sources).replace(Sources::now(state));
+    screens.insert(at.clone(), ids.clone());
+    ids
+}
+
+pub(crate) fn keep_screens(state: &mut State, kept: &HashSet<TileKey>) {
+    (state.readings.screens.get_mut()).retain(|at, _| kept.contains(at));
 }
 
 /// A mention that opens once the home has said what it names.

@@ -194,21 +194,26 @@ fn read_only<S: 'static>(
     drawn.key(doors.borrow().part(key))
 }
 
-/// `source` drawn formatted as attn's markdown is, its links opened as the screen opens them.
+/// `source` drawn formatted as attn's markdown is, its links opened as the screen opens them and the
+/// ids in it acting as those in the screen's words do.
 pub(crate) fn read<S: 'static>(
     source: &str,
     style: rune_kit::markdown::MarkdownStyle,
     doors: &SharedDoors,
     t: &Tokens,
 ) -> El {
-    let doors = doors.clone();
+    let (doors, references) = (doors.clone(), doors.borrow().references.clone());
     let read = Markdown::new(source)
         .dialect(attn_ui::markdown::DIALECT)
         .streaming(true)
         .input_transform(attn_ui::markdown::as_written(source))
-        .style(style)
-        .on_link(move |_: &mut S, url: &str| doors.borrow_mut().open_link(url));
-    attn_ui::system::dress(read, t).build(attn_ui::kit(t))
+        .style(style);
+    let opens = move |url: &str| doors.borrow_mut().open_link(url);
+    let drawn = |read| attn_ui::system::dress(read, t).build(attn_ui::kit(t));
+    match references {
+        Some(ids) => ids.document(drawn(ids.markdown(read, Rc::new(opens)))),
+        None => drawn(read.on_link(move |_: &mut S, url: &str| opens(url))),
+    }
 }
 
 /// `code` as the one code block of a markdown text, in a fence that none of its lines closes.

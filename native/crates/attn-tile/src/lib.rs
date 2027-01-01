@@ -25,6 +25,7 @@ pub mod order;
 mod parts;
 mod pictures;
 mod places;
+mod references;
 pub mod screen;
 mod seeds;
 mod sidebar;
@@ -51,6 +52,7 @@ pub use host::{
 pub use nodes::{Escape, PEN, TileKeys};
 pub use pictures::{Drawn, Pictures, load_across, load_across_still};
 pub use places::{PlacePart, Placed, PlacesOf};
+pub use references::References;
 pub use rune_luau::{Data, Row, input_tag};
 pub use seeds::{GardenAsk, SeedAsk, SeedFilter, SeedsAsk, Wanted};
 pub use times::ChangeSummary;

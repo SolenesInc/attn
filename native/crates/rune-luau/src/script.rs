@@ -670,6 +670,7 @@ impl Inner {
             prefix: self.prefix.clone(),
             key_prefix: self.options.key_prefix.clone(),
             rows: self.options.rows.clone(),
+            words: self.options.words.clone(),
             nodes: self.nodes.clone(),
             warned: self.warned.clone(),
             colors: RefCell::new(Vec::new()),

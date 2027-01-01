@@ -146,6 +146,7 @@ mod wire {
     mod module_editors;
     mod module_escape;
     mod module_fills_window;
+    mod module_ids;
     mod module_kept_data;
     mod module_menus;
     mod module_menus_shown;

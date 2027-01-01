@@ -694,6 +694,7 @@ pub(crate) struct LookAt {
     dark: bool,
     armed: u64,
     answers: u64,
+    pub(crate) references: Option<u64>,
 }
 
 /// A countdown a settling line draws, and the list item its row is of.
@@ -1059,6 +1060,7 @@ impl Screen {
             dark: self.doors.borrow().dark,
             armed: self.armed_turns.get(),
             answers: self.answer_turns.get(),
+            references: (self.doors.borrow().references.as_ref()).map(|ids| ids.version()),
         }
     }
 

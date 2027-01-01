@@ -117,6 +117,7 @@ impl Screen {
 
     fn draw(&self, state: &State, key: &TileKey, name: &str, subject: Data, t: &Tokens) -> El {
         let scripts = &state.scripts;
+        let references = crate::references::of_screen(state, key, t);
         match &self.draws {
             Draws::Script(entry) => {
                 let pictures =
@@ -129,6 +130,7 @@ impl Screen {
                     bar_step: in_title_bar.then(|| crate::sidebar::crowding::step(state)),
                     fills_window: fill::may_fill(key).then(|| fill::fills(state, key)),
                     view_only: false,
+                    references,
                 };
                 scripts.draw_screen(
                     state,
@@ -144,7 +146,12 @@ impl Screen {
             Draws::Surface(data) => {
                 let pictures =
                     (state.pictures).of_module(&state.facts.profiles.selected, &self.module);
-                scripts.draw_surface_screen(key, name, &self.module, data, Some(&pictures), t.dark)
+                let given = attn_tile::Given {
+                    dark: t.dark,
+                    references,
+                    ..attn_tile::Given::default()
+                };
+                scripts.draw_surface_screen(key, name, &self.module, data, Some(&pictures), given)
             }
         }
     }

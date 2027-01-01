@@ -98,7 +98,14 @@ pub(crate) fn tile_body(
     let pictures = state.pictures.of(host.as_deref());
     let drawn = state
         .scripts
-        .draw_surface_screen(&key, leaf, OWNER, &id, Some(&pictures), t.dark)
+        .draw_surface_screen(
+            &key,
+            leaf,
+            OWNER,
+            &id,
+            Some(&pictures),
+            given(state, &key, t),
+        )
         .fill(t.bg_tile);
     crate::module::escape_order(drawn, key, true)
 }
@@ -106,9 +113,22 @@ pub(crate) fn tile_body(
 pub(crate) fn panel_body(state: &State, place: &TileKey, id: &str, t: &attn_ui::Tokens) -> El {
     let host = host_of(&state.facts, id);
     let pictures = state.pictures.of(host.as_deref());
-    state
-        .scripts
-        .draw_surface_screen(place, &place.tile, OWNER, id, Some(&pictures), t.dark)
+    state.scripts.draw_surface_screen(
+        place,
+        &place.tile,
+        OWNER,
+        id,
+        Some(&pictures),
+        given(state, place, t),
+    )
+}
+
+fn given(state: &State, at: &TileKey, t: &attn_ui::Tokens) -> attn_tile::Given {
+    attn_tile::Given {
+        dark: t.dark,
+        references: crate::references::of_screen(state, at, t),
+        ..attn_tile::Given::default()
+    }
 }
 
 pub(crate) fn tile_images_key(state: &State) -> u64 {

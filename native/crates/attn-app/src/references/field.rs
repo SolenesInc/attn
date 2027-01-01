@@ -20,6 +20,13 @@ const COPY_OR_OPEN: &str = "id:there:";
 /// it, and what is not an id stays its host's.
 pub(crate) struct Ids {
     links: Vec<(Range<usize>, Subject, Part)>,
+    opening: Opening,
+}
+
+/// Where a press on an id is made from, none for the window itself, and how its host opens it.
+#[derive(Clone, Default)]
+struct Opening {
+    from: Option<From>,
     opens: Option<Opens>,
 }
 
@@ -28,7 +35,7 @@ impl Ids {
     pub(crate) fn here(target: Subject, shown: &str) -> Ids {
         Ids {
             links: vec![(0..shown.len(), target, Part::CopyOnly)],
-            opens: None,
+            opening: Opening::default(),
         }
     }
 
@@ -38,18 +45,31 @@ impl Ids {
         let links = at.map(|start| (start..start + id.len(), target, Part::Id));
         Ids {
             links: links.into_iter().collect(),
-            opens: None,
+            opening: Opening::default(),
+        }
+    }
+
+    /// Each place where a text names a thing elsewhere, in a part of the window that opens it
+    /// `from` there.
+    pub(crate) fn found(named: Vec<(Range<usize>, Subject)>, from: From) -> Ids {
+        let links = named.into_iter();
+        Ids {
+            links: (links.map(|(at, target)| (at, target, Part::Id))).collect(),
+            opening: Opening {
+                from: Some(from),
+                opens: None,
+            },
         }
     }
 
     pub(crate) fn opening(mut self, opens: impl Fn(&mut State, &str, &mut Tx) + 'static) -> Ids {
-        self.opens = Some(by_id(opens));
+        self.opening.opens = Some(by_id(opens));
         self
     }
 
     /// `text` with its ids acting. `text` shows exactly the words the ids were found in.
     pub(crate) fn on(self, text: El, t: &Tokens) -> El {
-        let opens = self.opens;
+        let opening = self.opening;
         let links = self.links.into_iter().filter_map(|(at, target, part)| {
             let short = target.short()?;
             Some(link(at, &target, part, &short, t))
@@ -58,7 +78,7 @@ impl Ids {
         if linked.is_empty() {
             return text;
         }
-        let (menu_opens, key_opens) = (opens.clone(), opens.clone());
+        let (menu_opening, key_opening) = (opening.clone(), opening.clone());
         linked
             .into_iter()
             .fold(text, El::link)
@@ -66,10 +86,11 @@ impl Ids {
                 let Some(words) = tx.link_rect() else {
                     return;
                 };
-                act(state, id, words, Input::Press(tx.mods()), opens.clone(), tx);
+                let input = Input::Press(tx.mods());
+                act(state, id, words, input, opening.clone(), tx);
             })
             .on_link_secondary(move |_: &mut State, id: &str, at, tx: &mut Tx| {
-                let (pressed, opens) = (id.to_owned(), menu_opens.clone());
+                let (pressed, opening) = (id.to_owned(), menu_opening.clone());
                 tx.shown_links(pressed.clone(), move |state: &mut State, links, tx| {
                     let same = || links.iter().filter(|link| link.id == pressed);
                     let under = |[x, y, w, h]: &&[f32; 4]| {
@@ -78,29 +99,29 @@ impl Ids {
                     let words = same().find_map(|link| link.lines.iter().find(under));
                     let focused = || same().find(|link| link.focused)?.lines.first();
                     if let Some(words) = words.or_else(focused) {
-                        act(state, &pressed, *words, Input::Secondary(at), opens, tx);
+                        act(state, &pressed, *words, Input::Secondary(at), opening, tx);
                     }
                 });
             })
-            .on_key(move |_: &mut State, ev: &KeyEvent, tx: &mut Tx| {
-                presses_with_modifier(ev, &key_opens, tx)
+            .chain_on_key(move |_: &mut State, ev: &KeyEvent, tx: &mut Tx| {
+                presses_with_modifier(ev, &key_opening, tx)
             })
     }
 }
 
 /// Presses the focused id as a click holding the modifier does. Rune itself presses a focused link
 /// only with a bare Enter or Space.
-fn presses_with_modifier(ev: &KeyEvent, opens: &Option<Opens>, tx: &mut Tx) -> bool {
+fn presses_with_modifier(ev: &KeyEvent, opening: &Opening, tx: &mut Tx) -> bool {
     if !is_press_with_modifier(ev) {
         return false;
     }
-    let (mods, opens) = (ev.mods, opens.clone());
+    let (mods, opening) = (ev.mods, opening.clone());
     tx.shown_links(COPIES, move |state: &mut State, links, tx| {
         let Some(link) = links.iter().find(|link| link.focused) else {
             return;
         };
         if let Some(words) = link.lines.first() {
-            act(state, &link.id, *words, Input::Press(mods), opens, tx);
+            act(state, &link.id, *words, Input::Press(mods), opening, tx);
         }
     });
     true
@@ -133,14 +154,7 @@ fn by_id(opens: impl Fn(&mut State, &str, &mut Tx) + 'static) -> Opens {
     Rc::new(move |state: &mut State, hit: &Hit, tx: &mut Tx| opens(state, hit.target.id(), tx))
 }
 
-fn act(
-    state: &mut State,
-    id: &str,
-    words: [f32; 4],
-    input: Input,
-    opens: Option<Opens>,
-    tx: &mut Tx,
-) {
+fn act(state: &mut State, id: &str, words: [f32; 4], input: Input, opening: Opening, tx: &mut Tx) {
     let here = id.strip_prefix(COPY_ONLY).map(|at| (Part::CopyOnly, at));
     let there = || id.strip_prefix(COPY_OR_OPEN).map(|at| (Part::Id, at));
     let Some((part, target)) = here.or_else(there) else {
@@ -155,13 +169,13 @@ fn act(
         words,
         drawn: Drawn::Link(id.to_owned()),
     };
-    on_hit(state, hit, input, opens, tx);
+    on_hit(state, hit, input, opening, tx);
 }
 
-fn on_hit(state: &mut State, hit: Hit, input: Input, opens: Option<Opens>, tx: &mut Tx) {
+fn on_hit(state: &mut State, hit: Hit, input: Input, opening: Opening, tx: &mut Tx) {
     if let Some(action) = hit.action(input) {
-        let from = From::here(state);
-        perform(state, hit, action, from, opens, tx);
+        let from = opening.from.unwrap_or_else(|| From::here(state));
+        perform(state, hit, action, from, opening.opens, tx);
     }
 }
 
@@ -181,12 +195,15 @@ pub(crate) fn named(
     target: Subject,
     opens: impl Fn(&mut State, &str, &mut Tx) + 'static,
 ) -> El {
-    let opens = by_id(opens);
+    let opening = Opening {
+        from: None,
+        opens: Some(by_id(opens)),
+    };
     let drawn = key.clone();
     control
         .key(key)
         .on_secondary_press(move |_: &mut State, at: PointerPress, tx: &mut Tx| {
-            let (target, opens, drawn) = (target.clone(), opens.clone(), drawn.clone());
+            let (target, opening, drawn) = (target.clone(), opening.clone(), drawn.clone());
             tx.layout_of(drawn.clone(), move |state: &mut State, words, tx| {
                 let Some(words) = words else {
                     return;
@@ -197,7 +214,7 @@ pub(crate) fn named(
                     words,
                     drawn: Drawn::Element(drawn),
                 };
-                on_hit(state, hit, Input::Secondary(at), Some(opens), tx);
+                on_hit(state, hit, Input::Secondary(at), opening, tx);
             });
         })
 }

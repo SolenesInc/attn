@@ -387,6 +387,12 @@ unsafe fn build(
                 rich_default_color.unwrap_or_else(|| env.text_color()),
             );
         }
+        if let Some(finish) = &env.words
+            && (is_text || arena.get_mut(slot).handlers.on_drag.is_some())
+        {
+            let words = std::mem::replace(arena.get_mut(slot), el());
+            *arena.get_mut(slot) = finish(words);
+        }
         if let (Some(row), Some(rows)) = (row, env.rows.borrow_mut().as_mut()) {
             let el = arena.get_mut(slot);
             let key = rows_seen::key_of(el, &env.key_prefix, || row.to_string());
@@ -616,7 +622,10 @@ impl Iterator for Children<'_> {
                     };
                     let mut t = text(s);
                     t.set_color(self.env.text_color());
-                    Some(t)
+                    Some(match &self.env.words {
+                        Some(finish) => finish(t),
+                        None => t,
+                    })
                 }
                 ffi::LUA_TNIL => None,
                 // SAFETY: reads the slot pushed above.

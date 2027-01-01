@@ -3,6 +3,7 @@ mod copied;
 mod field;
 mod href;
 mod lookup;
+mod screen;
 mod text;
 pub(crate) mod words;
 
@@ -11,6 +12,7 @@ pub(crate) use copied::{Copied, drawn as copied_drawn, layers as copied_layers};
 pub(crate) use field::{Ids, id_words, named};
 pub(crate) use href::{href, id_after, subject};
 pub(crate) use lookup::{Answer, Known, Lookup, Route};
+pub(crate) use screen::of_screen;
 pub(crate) use text::{OpensLink, Text, is_id_of};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]

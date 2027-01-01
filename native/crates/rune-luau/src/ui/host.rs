@@ -44,6 +44,17 @@ impl HostNode {
         }
     }
 
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// The node with what its build returns handed to `finish`, before the standard props apply.
+    pub fn then(mut self, finish: impl Fn(El) -> El + 'static) -> Self {
+        let build = self.build;
+        self.build = Rc::new(move |args| build(args).map(&finish));
+        self
+    }
+
     /// The props the node has, as its contract lists them. With it, a script's prop that is
     /// neither one of these nor a standard prop is an error in debug builds and a warning (once
     /// per script) in release, instead of being dropped without a word. Without it the node's

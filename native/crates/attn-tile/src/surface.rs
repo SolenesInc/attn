@@ -23,6 +23,7 @@ use crate::fields::{Field, FieldsOf, Submitted};
 use crate::kinds::{
     self, ChoiceParts, Edit, FieldParts, Hook, KeyAction, Node, On, Pick, Props, Step, StepsParts,
 };
+use crate::references::{each_acting, in_words, keeps_its_words};
 use crate::screen::Screen;
 use crate::steps::{self, Act, Move, Progress};
 use crate::store::{Path, Store, Touched};
@@ -50,8 +51,9 @@ fn drawn(version: u64, look: Look, depth: usize) -> u64 {
     h.finish()
 }
 
-/// The appearance a surface is drawn in, and which of the window's colour schemes.
-type Look = (bool, u64);
+/// The appearance a surface is drawn in, which of the window's colour schemes, and the version of
+/// what the ids in its words do.
+type Look = (bool, u64, Option<u64>);
 
 /// One surface's nodes by parent, in order, and the version each node's drawing is at.
 struct Tree {
@@ -742,7 +744,8 @@ impl<S: 'static> Walk<'_, S> {
             },
         );
         let el = match built {
-            Ok(el) => el,
+            Ok(el) if keeps_its_words(kind) => el,
+            Ok(el) => in_words(el, &self.place.doors),
             Err(error) => words(error, Type::Small, self.place.t.error),
         };
         let bound_key_handler = self.keys_handler(id, props.as_ref());
@@ -768,12 +771,16 @@ impl<S: 'static> Walk<'_, S> {
         };
         self.surfaces
             .set_key_handler(&self.place.surface, id, combined_handler);
-        let el = match props.as_ref().and_then(|p| p.get("drag")) {
-            Some(Data::Bool(true)) => kinds::carry(el, &self.place.carried, id),
-            _ => match text("file") {
-                Some(path) => crate::files::dragged_out::<S>(el, &self.place.screen, None, &path),
-                None => el,
-            },
+        let mut el = el;
+        each_acting(&mut el, &|words| {
+            if let Some((source, props)) = self.dragged_with(id) {
+                let text = std::mem::replace(words, rune::el());
+                *words = self.draggable(text, source, props);
+            }
+        });
+        let el = match &props {
+            Some(props) => self.draggable(el, id, props),
+            None => el,
         };
         match &drop {
             Some(on) => kinds::drop_at_end(el, &self.place.carried, on),
@@ -853,6 +860,32 @@ impl<S: 'static> Walk<'_, S> {
                 );
             },
         )
+    }
+
+    /// `el`, which drags the node `id` as its `props` say, or the file they name.
+    fn draggable(&self, el: El, id: &str, props: &BTreeMap<String, Data>) -> El {
+        match (props.get("drag"), props.get("file").and_then(Data::as_str)) {
+            (Some(Data::Bool(true)), _) => kinds::carry(el, &self.place.carried, id),
+            (_, Some(path)) => crate::files::dragged_out::<S>(el, &self.place.screen, None, path),
+            _ => el,
+        }
+    }
+
+    /// What a drag from inside the node `id` takes along: that node or the nearest one that holds
+    /// it, and its props.
+    fn dragged_with<'t>(&'t self, id: &'t str) -> Option<(&'t str, &'t BTreeMap<String, Data>)> {
+        let mut at = Some(id).filter(|id| *id != ROOT);
+        for _ in 0..=self.tree.at.len() {
+            let held = at?;
+            if let Some(Data::Map(node)) = self.store.get_child(&self.tree.nodes, held)
+                && let Some(Data::Map(props)) = node.get("p")
+                && (props.get("drag") == Some(&Data::Bool(true)) || props.contains_key("file"))
+            {
+                return Some((held, props));
+            }
+            at = self.tree.parent(held).filter(|parent| *parent != ROOT);
+        }
+        None
     }
 
     fn enclosing_form(&self, id: &str) -> Option<String> {
@@ -1559,7 +1592,8 @@ fn draw<S: 'static>(
             screen.reading(tree.nodes.clone());
         }
     }
-    let look = (dark, screen.look_at().inks);
+    let look_at = screen.look_at();
+    let look = (dark, look_at.inks, look_at.references);
     let place = Rc::new(Place {
         screen: screen.clone(),
         doors: doors.clone(),
