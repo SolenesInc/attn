@@ -5184,6 +5184,19 @@ fn escape_leaves_a_name_as_it_was_and_going_to_another_field_saves_it() {
 }
 
 #[test]
+fn a_right_click_in_the_name_field_pastes_into_the_name_being_typed() {
+    let (mut world, _engine) = start_pinned();
+    picks_in_the_menu_of(&mut world, strip_tab(0), "rename");
+    world.gesture(|app| app.type_text("A"));
+    world.clipboard.set_text("B");
+    world.gesture(|app| app.right_click(name_field()));
+    world.gesture(|app| app.click(Target::role("menu-item").name("Paste")));
+    names_it(&mut world, "C");
+    engine_tells(&mut world);
+    assert_eq!(name_shown(&world, strip_tab(0)).as_deref(), Some("ABC"));
+}
+
+#[test]
 fn renaming_the_next_tab_or_showing_it_saves_the_name_typed_so_far() {
     let mut browser = browser_at(MAIL);
     browser["tabs"] = json!([

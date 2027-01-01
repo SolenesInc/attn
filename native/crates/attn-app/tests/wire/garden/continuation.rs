@@ -367,7 +367,7 @@ fn offers_resume_of_an_outpost_session_and_reads_the_seed_again_when_the_outpost
     assert!(resume.is("disabled"), "{resume:?}");
     assert_eq!(resume.description.as_deref(), Some(reason));
     let resume_key = resume.key.clone();
-    for _ in 0..12 {
+    for _ in 0..20 {
         if focused(&world).and_then(|n| n.key) == resume_key {
             break;
         }

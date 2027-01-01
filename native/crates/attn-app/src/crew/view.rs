@@ -20,6 +20,7 @@ use super::{Nav, Tab, charter, handoffs, launch};
 use crate::State;
 use crate::desktop::role_icon::{Mark, MemberIcon};
 use crate::files::place::From;
+use crate::references::{Ids, Subject, id_words};
 use crate::settings::RouteTarget;
 
 pub(crate) const RENAME: &str = "crew.rename";
@@ -551,13 +552,15 @@ fn launch_tab(state: &State, member: &CrewMember, t: &Tokens) -> Vec<Block> {
             crate::harness::catalog::name(&state.facts.harnesses, &running)
         };
         let short = attn_protocol::session_id::short(session.as_str());
+        let running_id = || Subject::Session(session.as_str().to_owned());
         let said = format!("{harness} · Model not reported · Effort not reported · {short}");
         tab.push(
             Section::new("crew.running", "Running now")
-                .control(words(short.into_owned(), Type::Mono, t.text_muted))
+                .control(id_words(running_id(), t.text_muted, t))
                 .push(Block::custom(
                     "crew.running.route.block",
-                    words(said.clone(), Type::Body, t.text_primary)
+                    Ids::there(running_id(), &said, &short)
+                        .on(words(said.clone(), Type::Body, t.text_primary), t)
                         .key("crew.running.route")
                         .label(said)
                         .wrap(),
@@ -1361,9 +1364,14 @@ fn seed_row(seed: &Seed, by_id: &HashMap<String, Arc<Seed>>, t: &Tokens) -> El {
         .collect();
     let label = format!("{title} {} {state_words}", meta.join(" "));
     let id = seed.id.clone();
+    let (meta, whole) = (meta.join(" · "), seed.id.len());
+    let own = Subject::Seed(seed.id.clone());
+    let ids = Ids::there(own, &meta[..whole], &seed.id).opening(|state, id, tx| {
+        super::navigate(state, Nav::Seed(id.to_owned()), tx);
+    });
     ListRow::new(format!("crew.seed.{}", seed.id), label)
         .title(title)
-        .subtitle(meta.join(" · "), t)
+        .subtitle_el(ids.on(words(meta, Type::Small, t.text_tertiary), t))
         .aside(words(state_words, Type::Small, t.text_secondary))
         .build(t)
         .on_press(move |state: &mut State, tx: &mut Tx| {

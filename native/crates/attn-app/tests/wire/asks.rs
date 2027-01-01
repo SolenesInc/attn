@@ -1066,6 +1066,28 @@ fn an_ask_about_a_seed_marks_and_opens_the_agent_whose_stake_it_is_and_names_the
 }
 
 #[test]
+fn an_asks_seed_slug_copies_the_seeds_id_and_opens_the_seed_with_the_modifier() {
+    use super::copy_ids::{click as copy, click_holding, takes_copied};
+    use super::terminal_ids::held_accelerator;
+    let mut world = start_with_seeds(
+        vec![landing()],
+        vec![session("successor", "working")],
+        vec![migration(Some("successor"))],
+    );
+    open_sheet(&mut world);
+    copy(&mut world, "s-cache1");
+    assert_eq!(takes_copied(&mut world).as_deref(), Some("s-cache1"));
+    assert!(!has(&world, "asks.panel.seed.head.title"));
+
+    world.advance(std::time::Duration::from_secs(3));
+    click_holding(&mut world, "s-cache1", held_accelerator());
+    assert_eq!(
+        name(&world, "asks.panel.seed.head.title"),
+        "Cache store migration"
+    );
+}
+
+#[test]
 fn an_asks_seed_opens_in_the_panel_beside_the_question_and_reveal_takes_it_to_the_garden() {
     let mut world = start_with_seeds(
         vec![landing()],

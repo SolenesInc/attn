@@ -16,6 +16,7 @@ mod beds;
 mod board;
 mod checks;
 mod continuation;
+mod copying;
 mod drafts;
 mod files;
 mod frame;

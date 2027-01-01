@@ -137,6 +137,9 @@ tall() { WITHIN=5 _until _sized "$1" "$2" "\$a[3] $3 \$b[3]" || _fail "$1 is not
 ordered() { state desktops "sort_by(.order_key) | map(.id) as \$ids | [$1] | map(. as \$id | \$ids | index(\$id)) | . == sort and all(. != null)"; }
 drop() { _bridge drag "$(_target "$1" "{\"to\": {\"key\": \"$2\"}}")" || _fail "drop $1 on $2" "$OUT"; }
 hold() { _bridge hold "{\"mods\": \"$1\"}" || _fail "hold $1" "$OUT"; }
+clipboard() { if [ "$(uname -s)" = Darwin ]; then pbpaste; else xclip -o -selection clipboard; fi; }
+id_target() { jq -nc --arg name "Copy $1" '{target: {role: "button", name: $name}, timeout_ms: 5000}'; }
+press_id() { _bridge press "$(id_target "$1")" || _fail "press the id $1" "$OUT"; }
 SHOWN=$(bridge state '{"of": "window"}' | jq -r .current_desktop)
 for id in $(desktops 'select(.kind == "desktop" and .name == "" and .panes == [] and .id != $id) | .id' "$SHOWN"); do remove "$id"; done
 
@@ -1181,3 +1184,18 @@ drive "With modules on, any tile is listed, called, pictured and closed"
   attn tile close "$SEED"
   exits 0
   hides "shelf.entry.$SEED"
+
+drive "An ID copies from a tile's header and from a seed's page, and the tile stays"
+  row left right
+  shows "tile.$left.id"
+  _bridge tree
+  LEFT=$(jq -r --arg key "tile.$left.id" '.. | objects | select(.key? == $key) | .. | objects | .name // empty' <<< "$OUT" | grep -oE -m 1 'ag-[0-9a-z]{6}')
+  press_id "$LEFT"
+  becomes "$LEFT" clipboard
+  current "$D"
+  shows "tile.$right"
+  attn seed plant "Copy id drive" --json
+  COPIED=$(id_in 's-[0-9a-z]{6}')
+  attn open "$COPIED" --session "$left_id"
+  press_id "$COPIED"
+  becomes "$COPIED" clipboard

@@ -19,6 +19,7 @@ use crate::State;
 use crate::attndoc::editor::chips::CommentedDiagrams;
 use crate::files::place::{self, From, Thing};
 use crate::markdown::diagram_comments::{DiagramComments, written_in};
+use crate::references::{Subject, id_words};
 
 pub(super) struct Sheet<'a> {
     pub(super) prefix: String,
@@ -172,7 +173,7 @@ impl Sheet<'_> {
         }
         let facts = facts
             .said(model::ago(&here.created_at, self.now_ms), t)
-            .id(here.id.clone(), t.text_tertiary)
+            .push(id_words(Subject::Seed(here.id.clone()), t.text_tertiary, t))
             .build(t);
         let facts = Inline::joined()
             .key(self.key("head.meta"))

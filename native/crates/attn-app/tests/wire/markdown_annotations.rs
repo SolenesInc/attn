@@ -769,6 +769,18 @@ fn typing_over_a_selection_writes_a_comment_that_saves_only_with_words_and_waits
 }
 
 #[test]
+fn a_right_click_in_the_overall_note_offers_to_paste_into_it() {
+    let (mut world, _) = start();
+    click(&mut world, "overall");
+    let field = Target::key("tile.m.document.composer.field");
+    world.clipboard.set_text("read twice");
+    world.gesture(|app| app.right_click(field.clone()));
+    world.gesture(|app| app.click(Target::role("menu-item").name("Paste")));
+    let note = world.screen().get(field);
+    assert_eq!(note.value.as_deref(), Some("read twice"));
+}
+
+#[test]
 fn review_notes_list_marks_in_reading_order_and_remove_or_clear_them() {
     let (mut world, kept) = start_with(
         DOC,

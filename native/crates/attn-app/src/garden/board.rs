@@ -16,6 +16,7 @@ use super::beds::{self, Attention, BedFilter};
 use super::model::{self, SessionNames};
 use super::{PageBucket, PageKey};
 use crate::State;
+use crate::references::{Ids, Subject, id_words};
 use crate::sidebar::queue::epoch_ms;
 
 pub(super) const BOARD: &str = "garden.board";
@@ -1376,16 +1377,19 @@ fn card_face(seed: &Arc<Seed>, look: &CardLook, t: &Tokens) -> El {
         Some(p) => format!("{left_tag} · {}/{}", p.done, p.total),
         None => left_tag,
     };
+    let ids = Ids::there(Subject::Seed(seed.id.clone()), &left_meta, &seed.id);
+    let said = words(left_meta, Type::Mono, t.text_muted)
+        .single_line()
+        .truncate();
+    let dragged_by_id = seed.id.clone();
     let foot = Inline::joined()
         .w_full()
         .justify_between()
-        .child(
-            words(left_meta, Type::Mono, t.text_muted)
-                .single_line()
-                .truncate()
-                .shrink()
-                .min_w(0.0),
-        )
+        .child(ids.on(said, t).shrink().min_w(0.0).on_drag(
+            move |state: &mut State, d: &mut rune::Drag, tx: &mut Tx| {
+                drag(state, &dragged_by_id, d, tx)
+            },
+        ))
         .child(words(look.age.clone(), Type::Mono, t.text_muted));
     let facts = match look.column {
         Column::Ready if !seed.ready => unready_facts(look.blockers, seed, t),
@@ -1525,7 +1529,11 @@ fn composer(compose: &Compose, written: &TextEdit, names: &SessionNames, t: &Tok
         .push(
             Byline::new()
                 .push(words(verb.label().to_lowercase(), Type::Small, t.accent))
-                .id(compose.seed.id.clone(), t.text_tertiary)
+                .push(id_words(
+                    Subject::Seed(compose.seed.id.clone()),
+                    t.text_tertiary,
+                    t,
+                ))
                 .build(t),
         )
         .push(field)

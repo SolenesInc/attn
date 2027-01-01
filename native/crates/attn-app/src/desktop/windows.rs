@@ -607,6 +607,12 @@ pub(crate) fn view(state: &State, cx: &mut rune::Cx<State>) -> El {
         .children(crate::markdown::annotating::layers(state, cx, &t))
         .children(crate::markdown::sending::layers(state, cx, &t))
         .children(crate::notebook::refine_menus(state, &t))
+        .children(crate::references::copied_layers(
+            state,
+            cx.is_reduced_motion(),
+            &t,
+        ))
+        .children(crate::context_menu::layers(state, &t))
 }
 
 pub(crate) fn follow_title(state: &mut State, tx: &mut Tx) {

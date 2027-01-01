@@ -7,6 +7,7 @@ use rune::{El, Tx};
 use rune_kit::MenuItem;
 
 use crate::State;
+use crate::references::{Ids, Subject};
 
 /// The menu the trigger opens, keyed apart from it.
 const MENU: &str = "settings.machines.fix.agents";
@@ -100,7 +101,16 @@ pub(super) fn line(state: &State, key: &str, rows: &[HomePath], t: &Tokens) -> O
             .key(format!("{key}.who")),
         )
         .child(
-            words(seed.step_slug.clone(), Type::Mono, t.text_tertiary).key(format!("{key}.seed")),
+            Ids::there(
+                Subject::Seed(seed.id.clone()),
+                &seed.step_slug,
+                &seed.step_slug,
+            )
+            .on(
+                words(seed.step_slug.clone(), Type::Mono, t.text_tertiary),
+                t,
+            )
+            .key(format!("{key}.seed")),
         );
     let pulse = seed
         .pulse

@@ -24,6 +24,7 @@ mod closing;
 mod cold;
 mod connection;
 mod context_cap;
+mod context_menu;
 pub mod crash_log;
 mod crew;
 pub mod daemon;
@@ -294,6 +295,7 @@ impl State {
         let next_gen = self.window.profile.generation.next();
         self.window.profile = shell::ProfileScope::new(next, next_gen);
         self.window.leave_profile_overlays();
+        self.window.copied.clear();
         if self
             .window
             .ephemeral
@@ -1044,6 +1046,7 @@ fn build_app(init: fn() -> State) -> rune::App<State> {
     .on_ime(keys::on_ime)
     .on_key_capture(|state, ev, tx| tx.text_focused() && keys::on_field_key(state, ev, tx))
     .on_open_url(open_link)
+    .on_popup_menu(context_menu::asked)
     .on_modifiers(keys::on_modifiers)
     .on_focus(shell::app_focused)
     .on_visibility(presence::visibility)
@@ -1076,6 +1079,7 @@ pub fn tile_window_app(size: (f32, f32)) -> rune::App<State> {
     .on_ime(keys::on_ime)
     .on_key_capture(|state, ev, tx| tx.text_focused() && keys::on_field_key(state, ev, tx))
     .on_open_url(open_link)
+    .on_popup_menu(context_menu::asked)
     .on_modifiers(keys::on_modifiers)
     .on_visibility(presence::visibility)
     .on_window_key(acts::key)

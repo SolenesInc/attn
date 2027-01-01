@@ -15,6 +15,7 @@ use super::layout::{Direction, Leaf, LeafKind, Node};
 use crate::State;
 use crate::browser::Step;
 use crate::files::place::From;
+use crate::references::{self, Subject};
 use crate::shell::Holder;
 use crate::sidebar::queue;
 use crate::terminal::{Release, Terminals, accelerator};
@@ -560,17 +561,22 @@ fn sublines(
         .collect()
 }
 
-fn id_face(short: String, ink: rune::Color) -> HeaderPiece {
-    let width = attn_ui::system::width_of(short.clone(), attn_ui::system::Type::Mono);
-    HeaderPiece::new().drawn(
-        attn_ui::system::words(short, attn_ui::system::Type::Mono, ink).single_line(),
-        width,
-    )
+fn id_words(session: &str, t: &Tokens) -> El {
+    let short = short(session).into_owned();
+    let ids = references::Ids::here(Subject::Session(session.to_owned()), &short);
+    let said = attn_ui::system::words(short, attn_ui::system::Type::Mono, t.text_tertiary);
+    ids.on(said.single_line(), t)
+}
+
+fn id_face(session: &str, words: El) -> HeaderPiece {
+    let short = short(session).into_owned();
+    let width = attn_ui::system::width_of(short, attn_ui::system::Type::Mono);
+    HeaderPiece::new().drawn(words, width)
 }
 
 fn id_width(session: &str) -> Widths {
     Widths {
-        full: id_face(short(session).into_owned(), rune::Color::TRANSPARENT).button_width(),
+        full: id_face(session, rune::el()).button_width(),
         short: None,
         icon: None,
     }
@@ -2073,14 +2079,8 @@ fn folded_header(leaf: &Leaf, title: &str, look: &super::tile_look::Look, cx: &T
             } else {
                 mark
             };
-            header.mark(mark).push(
-                attn_ui::system::words(
-                    short(session.id.as_str()).into_owned(),
-                    attn_ui::system::Type::Mono,
-                    t.text_tertiary,
-                )
-                .single_line(),
-            )
+            let id = id_words(session.id.as_str(), t).key(format!("{key}.id"));
+            header.mark(mark).push(id)
         }
         None => header,
     };
@@ -2103,8 +2103,6 @@ fn glowing(mark: El, ink: rune::Color, t: &Tokens) -> El {
 const FOLDED_GLOW: (f32, f32) = (3.0, 6.0);
 
 fn subline(key: &str, leaf: &str, session: &str, sub: Option<&Subline>, t: &Tokens) -> Vec<El> {
-    let short = short(session).into_owned();
-    let id = session.to_owned();
     let at = |piece| sub.and_then(|sub| sub.shows(piece));
     let seed = sub.and_then(|sub| {
         let level = at(Piece::Seed)?;
@@ -2160,9 +2158,9 @@ fn subline(key: &str, leaf: &str, session: &str, sub: Option<&Subline>, t: &Toke
         .into_iter()
         .flatten()
         .chain(shows_id.then(|| {
-            id_face(short.clone(), t.text_tertiary)
-                .button(format!("{key}.id"), format!("Copy session id {short}"), t)
-                .on_press(move |_: &mut State, tx: &mut Tx| tx.copy(id.clone()))
+            id_face(session, id_words(session, t))
+                .build_as_wide_as_button(t)
+                .key(format!("{key}.id"))
         }))
         .collect()
 }

@@ -3,9 +3,10 @@ use std::time::Duration;
 use attn_protocol::{
     Ask, Desktop, DesktopPane, GardenSeedsChangedMessage, OpenSeedResultMessage, Profile,
     ProfileArrangementChangedMessage, ProfileID, ProfilesChangedMessage,
-    ResolveSessionsResultMessage, ResolvedSession, Seed, Session, SessionClosedMessage,
-    SessionDelegationRole, SessionLedgerEntry, SessionReopen, SessionReopenResult,
-    SessionReopenResultMessage, SessionStateChangedMessage, SessionUnregisteredMessage,
+    ResolveSessionsResultMessage, ResolvedSession, ResolvedSlug, Seed, Session,
+    SessionClosedMessage, SessionDelegationRole, SessionLedgerEntry, SessionReopen,
+    SessionReopenResult, SessionReopenResultMessage, SessionStateChangedMessage,
+    SessionUnregisteredMessage,
 };
 use attn_testkit::{Driver, Node, Request, Target, World, message, tree};
 use rune::{Cursor, Key, KeyEvent, Mods, PhysicalInput};
@@ -553,7 +554,7 @@ fn a_click_with_the_accelerator_opens_a_live_agent_and_a_plain_one_does_not() {
 }
 
 /// Answers each seed lookup with the seeds of `archive` whose ids or slugs it names, the newest
-/// one per slug.
+/// one per slug, and with the slugs that one seed alone has.
 pub(super) fn looks_up(world: &World, archive: Vec<Seed>) {
     world.daemon.on("garden_seeds_lookup", move |r| {
         let asked = |field: &str| -> Vec<String> {
@@ -563,6 +564,15 @@ pub(super) fn looks_up(world: &World, archive: Vec<Seed>) {
                 .collect()
         };
         let (ids, slugs) = (asked("ids"), asked("slugs"));
+        let resolved = slugs.iter().filter_map(|slug| {
+            let mut named = archive.iter().filter(|s| s.step_slug == *slug);
+            let only = named.next().filter(|_| named.next().is_none())?;
+            Some(ResolvedSlug {
+                slug: slug.clone(),
+                seed_id: only.id.clone(),
+            })
+        });
+        let resolved = resolved.collect();
         let mut seeds: Vec<Seed> = Vec::new();
         for seed in archive
             .iter()
@@ -579,6 +589,7 @@ pub(super) fn looks_up(world: &World, archive: Vec<Seed>) {
             request_id: r["request_id"].as_str().unwrap().into(),
             success: true,
             seeds,
+            resolved_slugs: Some(resolved),
             ..attn_protocol::GardenSeedsLookupResultMessage::new()
         })
     });
@@ -640,7 +651,7 @@ fn a_click_with_the_accelerator_on_a_seed_slug_opens_the_seed_and_plain_hyphenat
 }
 
 #[test]
-fn a_terminal_slug_tracks_the_newest_seed_when_only_an_older_seed_is_pushed() {
+fn a_terminal_slug_names_a_seed_only_while_no_other_seed_has_it() {
     let older = slugged("s-0ld000", "shared-work", "2026-11-01T09:00:00Z");
     let newer = Seed {
         status: "harvested".into(),
@@ -648,10 +659,11 @@ fn a_terminal_slug_tracks_the_newest_seed_when_only_an_older_seed_is_pushed() {
         ..slugged("s-new000", "shared-work", "2026-11-20T09:00:00Z")
     };
     let mut world = start(vec![], vec![older.clone()], vec![]);
-    looks_up(&world, vec![older.clone()]);
-    write(&mut world, 1, "shared-work");
+    let alone = slugged("s-al0ne0", "lone-task", "2026-11-02T09:00:00Z");
+    looks_up(&world, vec![older.clone(), alone.clone()]);
+    write(&mut world, 1, "shared-work and lone-task");
 
-    assert_eq!(marked(&mut world), ["shared-work"]);
+    assert_eq!(marked(&mut world), ["shared-work", "lone-task"]);
 
     let unrelated = slugged("s-else00", "another-task", "2026-11-19T09:00:00Z");
     let order = vec![unrelated.id.clone(), older.id.clone()];
@@ -669,24 +681,39 @@ fn a_terminal_slug_tracks_the_newest_seed_when_only_an_older_seed_is_pushed() {
         "an unrelated plant needs no new lookup"
     );
 
-    looks_up(&world, vec![older.clone(), newer]);
+    looks_up(&world, vec![older.clone(), newer, alone.clone()]);
+    let order = vec![older.id.clone()];
     world.daemon.emit(GardenSeedsChangedMessage {
         profile_id: older.profile_id.clone(),
-        order,
+        order: order.clone(),
         total: 3,
         ..GardenSeedsChangedMessage::new()
     });
     world.settle();
-
+    assert_eq!(slugs_asked(&world).len(), 2);
     assert_eq!(
-        slugs_asked(&world),
-        [json!(["shared-work"]), json!(["shared-work"])]
+        marked(&mut world),
+        ["lone-task"],
+        "two seeds have the slug, one of them closed and out of the window"
     );
-    assert_eq!(marked(&mut world), ["shared-work"]);
+    opens(&mut world, 2, 0);
+    assert!(world.daemon.sent_of("open_seed").is_empty());
+
+    looks_up(&world, vec![older.clone(), alone]);
+    world.daemon.emit(GardenSeedsChangedMessage {
+        profile_id: older.profile_id.clone(),
+        order,
+        total: 2,
+        ..GardenSeedsChangedMessage::new()
+    });
+    world.settle();
+    assert_eq!(slugs_asked(&world).len(), 3);
+    assert_eq!(marked(&mut world), ["shared-work", "lone-task"]);
+    world.advance(Duration::from_secs(1));
     opens(&mut world, 2, 0);
     let opened = world.daemon.sent_of("open_seed");
     let ids: Vec<&Value> = opened.iter().map(|r| &r["seed_id"]).collect();
-    assert_eq!(ids, [&json!("s-new000")]);
+    assert_eq!(ids, [&json!(older.id)]);
     rests(&mut world);
 }
 
@@ -767,11 +794,20 @@ fn resting_on_a_closed_sessions_id_shows_who_it_was_and_offers_resume_its_ledger
     assert_eq!(
         buttons(&world, AGENT_CARD),
         [
+            &format!("Copy {MAPPER_SHORT}"),
             "Resume: Map where uploads retry",
             "Show Map where uploads retry in the ledger",
             "Open seed Map the uploader",
         ]
     );
+
+    super::copy_ids::click(&mut world, MAPPER_SHORT);
+    assert_eq!(
+        super::copy_ids::takes_copied(&mut world).as_deref(),
+        Some(MAPPER_SHORT)
+    );
+    world.advance(Duration::from_secs(3));
+    assert!(shown(&world, AGENT_CARD), "a copy keeps the card");
 
     takes_keyboard(&mut world);
     letter(&mut world, "s");
@@ -826,7 +862,7 @@ fn a_refused_resume_says_the_ledgers_reason_on_the_card_and_offers_what_the_sess
         Some("the worktree …/b/wt is gone")
     );
     assert_eq!(
-        buttons(&world, AGENT_CARD)[0],
+        buttons(&world, AGENT_CARD)[1],
         "Recreate the worktree: Map where uploads retry"
     );
     assert!(
@@ -860,6 +896,7 @@ fn a_refused_resume_says_the_ledgers_reason_on_the_card_and_offers_what_the_sess
     assert_eq!(
         buttons(&world, AGENT_CARD),
         [
+            &format!("Copy {MAPPER_SHORT}"),
             "Show Map where uploads retry in the ledger",
             "Open seed Map the uploader",
         ],

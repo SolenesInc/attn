@@ -12,6 +12,7 @@ use super::sheet::Sheet;
 use super::spot::{Sends, Spot};
 use super::view::quiet;
 use crate::State;
+use crate::references::{Subject, named};
 
 fn box_glyph(state: &str) -> &'static str {
     match state {
@@ -339,21 +340,29 @@ impl Sheet<'_> {
                         .key("box"),
                 );
                 let mark = box_glyph(&entry.state);
-                seeds = seeds.child(
-                    quiet(format!("{mark} {title} · {status}"))
-                        .on_press(move |state: &mut State, tx: &mut Tx| {
-                            state.window.profile.garden.check_focus = Some(CheckFocus {
-                                sheet: focus.0.clone(),
-                                seed: id.clone(),
-                                check_box: focus.1.clone(),
-                            });
-                            go.to(state, &id, tx)
-                        })
-                        .build(t)
-                        .key(format!("{key}.{}", entry.seed_id))
-                        .label(format!("{title} · {status} · {}", entry.state))
-                        .into(),
-                );
+                let row: El = quiet(format!("{mark} {title} · {status}"))
+                    .on_press(move |state: &mut State, tx: &mut Tx| {
+                        state.window.profile.garden.check_focus = Some(CheckFocus {
+                            sheet: focus.0.clone(),
+                            seed: id.clone(),
+                            check_box: focus.1.clone(),
+                        });
+                        go.to(state, &id, tx)
+                    })
+                    .build(t)
+                    .label(format!("{title} · {status} · {}", entry.state))
+                    .into();
+                let row_key = format!("{key}.{}", entry.seed_id);
+                let go = self.go.clone();
+                seeds = seeds.child(match held {
+                    Some(_) => row.key(row_key),
+                    None => named(
+                        row,
+                        row_key,
+                        Subject::Seed(entry.seed_id.clone()),
+                        move |state, id, tx| go.to(state, id, tx),
+                    ),
+                });
             }
             item = item.child(rail(seeds, false, t));
         }

@@ -34,6 +34,7 @@ pub mod inspector;
 mod key_line;
 mod lane;
 mod launch_card;
+mod lift;
 mod link_bar;
 mod list;
 mod machine_status;
@@ -183,6 +184,7 @@ pub use shelf_row::{Laid, ShelfRow};
 pub(crate) fn stacked(blocks: Vec<Block>) -> rune::El {
     block::spaced(blocks, block::inner_gap, None)
 }
+pub use lift::{Lift, LiftStep};
 pub use link_bar::{LinkBar, bar_link};
 pub use machine_status::machine_status;
 pub use surface::Surface;

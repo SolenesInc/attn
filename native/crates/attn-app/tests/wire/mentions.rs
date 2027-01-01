@@ -166,6 +166,38 @@ fn a_press_on_a_mention_opens_the_agent_the_bots_chat_the_seed_or_the_closed_age
     assert_eq!(inputs(&world), []);
 }
 
+#[test]
+fn a_link_in_the_form_terminals_take_names_the_seed_or_agent_and_any_other_address_stays_a_site() {
+    let here = |rest: &str| format!("http://attn.localhost/#{rest}");
+    let (seed, session) = (
+        here(&format!("seed/{SEED}")),
+        here(&format!("session/{BUILDER}")),
+    );
+    let port = format!("http://attn.localhost:4300/#seed/{SEED}");
+    let gone = here("seed/s-g0ne77");
+    let mut world = start(document(), vec![]);
+    says(
+        &mut world,
+        LEDGER,
+        &format!(
+            "[the map]({seed}), [Heron]({session}), [a server]({port}), [the old bug]({gone})."
+        ),
+    );
+    assert_eq!(marks(&world, LEDGER_CHAT), ["harvested seed", "working"]);
+    assert_eq!(
+        links(&world, LEDGER_CHAT),
+        [
+            to("the map", &seed),
+            to("Heron", &session),
+            to("a server", &port)
+        ]
+    );
+    click(&mut world, &seed);
+    assert_eq!(opened_seeds(&world), [SEED]);
+    click(&mut world, &session);
+    assert_eq!(sessions_shown(&world), [BUILDER]);
+}
+
 fn page_of(seed: &str) -> Value {
     json!({"type": "tile", "tile_id": "m", "tile_kind": "seed", "tile_params": seed})
 }

@@ -1,3 +1,5 @@
+use std::rc::Rc;
+
 use attn_client::Facts;
 use attn_protocol::session_id::short;
 use attn_protocol::{
@@ -16,6 +18,7 @@ use super::role_icon::Mark;
 use crate::State;
 use crate::action::Action;
 use crate::files::place::{self, From, Thing};
+use crate::references::{Ids, Subject, named};
 use crate::sidebar::model::{AgentState, display_name, harness_label};
 
 #[derive(Clone, Copy)]
@@ -331,16 +334,21 @@ pub(super) fn go_button(
         Go::Resume { .. } | Go::Ledger(_) | Go::PullRequest(_) => button.whole(),
         Go::Seed(_) | Go::Ask(_) => button,
     };
+    let seed = match go {
+        Go::Seed(id) => Some(Subject::Seed(id.clone())),
+        _ => None,
+    };
     let (go, beside) = (go.clone(), beside.map(str::to_owned));
-    El::from(
-        button
-            .on_press(move |state: &mut State, tx: &mut Tx| {
-                follow(state, &go, beside.as_deref(), tx)
-            })
-            .build(t),
-    )
-    .key(key)
-    .label(label)
+    let follows = Rc::new(move |state: &mut State, tx: &mut Tx| {
+        follow(state, &go, beside.as_deref(), tx);
+    });
+    let pressed = follows.clone();
+    let button = button.on_press(move |state: &mut State, tx: &mut Tx| pressed(state, tx));
+    let button = El::from(button.build(t)).label(label);
+    match seed {
+        Some(seed) => named(button, key, seed, move |state, _, tx| follows(state, tx)),
+        None => button.key(key),
+    }
 }
 
 pub(super) fn who(key: Option<&str>, card: &Card<'_>, state: &State, t: &Tokens) -> El {
@@ -409,16 +417,19 @@ pub(super) fn who(key: Option<&str>, card: &Card<'_>, state: &State, t: &Tokens)
         }
         Link::Closed(entry, _) => {
             let role = card.link.role();
+            let id = short(entry.id.as_str()).into_owned();
             let about = [
                 role.map(|r| r.name.clone()),
                 Some(harness_label(&facts.harnesses, &entry.agent)),
-                Some(short(entry.id.as_str()).into_owned()),
+                Some(id.clone()),
                 crate::machine::Machines::of(facts).away(entry.host.as_deref()),
             ]
             .into_iter()
             .flatten()
             .collect::<Vec<_>>()
             .join(" · ");
+            let closed = Subject::Session(entry.id.as_str().to_owned());
+            let ids = Ids::there(closed, &about, &id);
             let said = match held(entry.closed_at.as_deref().unwrap_or_default(), now_ms) {
                 Some(held) => format!("closed {held}"),
                 None => "closed".to_owned(),
@@ -432,7 +443,7 @@ pub(super) fn who(key: Option<&str>, card: &Card<'_>, state: &State, t: &Tokens)
                     )
                 })
                 .into_iter()
-                .chain([about_line(about, t)])
+                .chain([ids.on(about_line(about, t), t)])
                 .collect();
             (
                 dot(t.text_muted, DotShape::Hollow, DotSize::Regular),

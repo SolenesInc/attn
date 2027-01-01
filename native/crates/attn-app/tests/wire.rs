@@ -103,6 +103,7 @@ mod wire {
     mod chrome_import;
     mod chromium_key;
     mod connection;
+    mod copy_ids;
     mod covered;
     mod crew;
     mod crew_start;

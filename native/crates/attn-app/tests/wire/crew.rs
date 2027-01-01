@@ -2590,3 +2590,28 @@ fn a_sign_in_started_in_the_crew_picker_runs_on_after_it_closes_until_it_is_left
         "Left in the shell cancels the sign-in: {cancels:?}"
     );
 }
+
+#[test]
+fn a_members_running_session_and_its_planted_seeds_copy_their_ids() {
+    use super::copy_ids::{click as copy, menu, pick, right_click, takes_copied};
+    use super::terminal_ids::{BUILDER, BUILDER_SHORT};
+    let planted = planted_by(seed("s-g9yxwv", "Artifact presence"), "fern");
+    let mut world = World::start(daemon(
+        vec![in_session(member("fern", 1), BUILDER)],
+        vec![session(BUILDER, "claude")],
+        vec![planted],
+    ));
+    open(&mut world);
+    copy(&mut world, BUILDER_SHORT);
+    assert_eq!(takes_copied(&mut world).as_deref(), Some(BUILDER_SHORT));
+    right_click(&mut world, BUILDER_SHORT);
+    assert_eq!(menu(&world), ["Copy ID", "Open agent"]);
+    pick(&mut world, None);
+
+    click(&mut world, "crew.tab.seeds");
+    click(&mut world, "crew.seeds.planted");
+    copy(&mut world, "s-g9yxwv");
+    assert_eq!(takes_copied(&mut world).as_deref(), Some("s-g9yxwv"));
+    assert!(world.daemon.sent_of("open_seed").is_empty());
+    assert!(is_open(&world));
+}

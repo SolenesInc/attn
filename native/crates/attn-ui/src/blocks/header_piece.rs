@@ -179,6 +179,11 @@ impl HeaderPiece {
             .children(self.parts.into_iter().map(|p| p.build(t)))
     }
 
+    /// The piece as words as wide as they stand as a button, its parts keeping their own presses.
+    pub fn build_as_wide_as_button(self, t: &Tokens) -> El {
+        door::inset(self.build(t), INSET, Space::S0)
+    }
+
     /// The piece as one quiet button keyed `key` and read as `label`. Whoever builds it gives
     /// it its press.
     pub fn button(self, key: impl Into<String>, label: impl Into<String>, t: &Tokens) -> El {

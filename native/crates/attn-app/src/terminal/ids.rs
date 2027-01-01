@@ -324,7 +324,11 @@ pub(crate) fn ask_about_unresolved(state: &mut State, tx: &mut Tx) {
                     .filter(|_| terminals.ids.lookup.still_asks(&asked));
                 let told = reply.is_some();
                 if let Some(reply) = reply
-                    && terminals.ids.lookup.learn_seeds(asked, reply.seeds)
+                    && terminals.ids.lookup.learn_seeds(
+                        asked,
+                        reply.seeds,
+                        reply.resolved_slugs.unwrap_or_default(),
+                    )
                 {
                     terminals.mark_again();
                     state.window.garden.revision += 1;

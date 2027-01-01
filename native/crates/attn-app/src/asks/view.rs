@@ -24,6 +24,7 @@ use crate::desktop::header_pop::{self, Pop, What};
 use crate::files::place::{self, From, Thing};
 use crate::keymap::Press;
 use crate::markdown::{self, ids, images, links};
+use crate::references::{Ids, Subject};
 use crate::sidebar::queue;
 use crate::uploads::{File, TILE};
 
@@ -959,15 +960,15 @@ fn header(state: &State, item: &Item<'_>, t: &Tokens) -> El {
             .seed_title
             .clone()
             .filter(|title| !title.is_empty() && *title != item.from);
+        let named = ask.seed_slug.clone().unwrap_or_else(|| seed.clone());
         Inline::loose()
             .key("asks.seed")
             .min_w(0.0)
             .shrink()
-            .child(words(
-                ask.seed_slug.clone().unwrap_or_else(|| seed.clone()),
-                Type::Mono,
-                t.text_tertiary,
-            ))
+            .child(
+                Ids::there(Subject::Seed(seed.clone()), &named, &named)
+                    .on(words(named.clone(), Type::Mono, t.text_tertiary), t),
+            )
             .children(title.map(|title| {
                 words(title, Type::Small, t.text_tertiary)
                     .min_w(0.0)

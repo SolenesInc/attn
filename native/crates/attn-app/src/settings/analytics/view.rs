@@ -15,6 +15,7 @@ use rune_kit::{Toast, ToastRegion};
 use super::items::{self, Item, VENTS, VIEWS};
 use super::{Analytics, Confirm, Records, SEND_VENTS, TOOL_VENTS};
 use crate::State;
+use crate::references::{Ids, Subject};
 
 pub(super) const PAGE: &str = "settings.analytics";
 pub(super) const LIST: &str = "settings.analytics.list";
@@ -191,6 +192,10 @@ fn slug(seeds: &[std::sync::Arc<Seed>], id: &str) -> String {
         .map_or_else(|| id.to_owned(), |s| s.step_slug.clone())
 }
 
+fn seed_ids(seed: &str, shown: &str, slug: &str) -> Ids {
+    Ids::there(Subject::Seed(seed.to_owned()), shown, slug).opening(super::open_seed)
+}
+
 fn row_label(state: &State, item: &Item) -> String {
     match item {
         Item::Vent { vent, done } => {
@@ -278,6 +283,7 @@ fn rows(state: &State, page: &Analytics, items: &[Item], index: usize, t: &Token
     let name = VIEWS[page.view].1;
     let row = |i: usize, item: &Item| {
         let key = item.key();
+        let mut planted = None;
         let (title, line) = match item {
             Item::Vent { vent, done } => {
                 let mut line = vec![vent.context.session_label.clone()];
@@ -287,7 +293,11 @@ fn rows(state: &State, page: &Analytics, items: &[Item], index: usize, t: &Token
                 if *done {
                     line.push(match (&vent.planted_seed_id, &vent.withdrawn_at) {
                         (_, Some(_)) => "withdrawn".to_owned(),
-                        (Some(seed), None) => slug(crate::garden::seeds(state), seed),
+                        (Some(seed), None) => {
+                            let slug = slug(crate::garden::seeds(state), seed);
+                            planted = Some((seed.clone(), slug.clone()));
+                            slug
+                        }
                         (None, None) => "dismissed".to_owned(),
                     });
                 }
@@ -309,7 +319,12 @@ fn rows(state: &State, page: &Analytics, items: &[Item], index: usize, t: &Token
         };
         ListRow::new(format!("item{i}"), row_label(state, item))
             .title(title)
-            .subtitle(line, t)
+            .subtitle_el(match planted {
+                Some((seed, slug)) => {
+                    seed_ids(&seed, &line, &slug).on(words(line, Type::Small, t.text_tertiary), t)
+                }
+                None => words(line, Type::Small, t.text_tertiary),
+            })
             .in_view(i == index)
             .role("option")
             .on_press(move |state: &mut State, tx: &mut Tx| super::pick(state, key.clone(), tx))
@@ -495,6 +510,8 @@ fn record_detail(
         )
 }
 
+const PLANTED: &str = "Planted · ";
+
 fn vent_detail(
     state: &State,
     page: &Analytics,
@@ -508,7 +525,7 @@ fn vent_detail(
     let outcome = if withdrawn {
         Some(("Withdrawn by agent".to_owned(), Tone::Neutral))
     } else if let Some(seed) = &vent.planted_seed_id {
-        Some((format!("Planted · {}", slug(seeds, seed)), Tone::Good))
+        Some((PLANTED.to_owned() + &slug(seeds, seed), Tone::Good))
     } else if vent.dismissed_at.is_some() {
         Some(("Dismissed".to_owned(), Tone::Neutral))
     } else {
@@ -521,19 +538,26 @@ fn vent_detail(
     )
     .wrap();
     let tagged = vent.kind == attn_protocol::VentKind::Tools || outcome.is_some();
-    let tags =
-        Inline::tight()
-            .children((vent.kind == attn_protocol::VentKind::Tools).then(|| {
-                El::from(tag(
-                    "settings.analytics.vent.tools",
-                    "Tools",
-                    Tone::Neutral,
-                    t,
-                ))
-            }))
-            .children(outcome.map(|(label, tone)| {
-                El::from(tag("settings.analytics.vent.outcome", label, tone, t))
-            }));
+    let tags = Inline::tight()
+        .children((vent.kind == attn_protocol::VentKind::Tools).then(|| {
+            El::from(tag(
+                "settings.analytics.vent.tools",
+                "Tools",
+                Tone::Neutral,
+                t,
+            ))
+        }))
+        .children(outcome.map(|(label, tone)| {
+            let ids = (vent.planted_seed_id.as_deref()).and_then(|seed| {
+                let slug = label.strip_prefix(PLANTED)?;
+                Some(seed_ids(seed, &label, slug))
+            });
+            let outcome = tag("settings.analytics.vent.outcome", label, tone, t);
+            match ids {
+                Some(ids) => ids.on(outcome.into(), t),
+                None => outcome.into(),
+            }
+        }));
     let chars = vent.text.chars().count();
     let clamped = chars > LONG_VENT_CHARS && !page.expanded.contains(&vent.id);
     let shown: String = if clamped {
@@ -606,15 +630,17 @@ fn vent_detail(
     let facts = Facts::new("settings.analytics.vent.facts");
     let facts = fact(facts, "vent.when", "When", when, t);
     let facts = fact(facts, "vent.agent", "Agent", agent, t);
-    let facts = fact(
-        facts,
-        "vent.seed",
+    let stake = match context.seed_id.as_deref() {
+        Some(id) => {
+            let slug = slug(seeds, id);
+            seed_ids(id, &slug, &slug).on(inspector::value(slug.clone(), t), t)
+        }
+        None => inspector::value("none".to_owned(), t),
+    };
+    let facts = facts.item(
+        "settings.analytics.vent.seed.fact",
         "Stake seed",
-        context
-            .seed_id
-            .as_deref()
-            .map_or_else(|| "none".to_owned(), |id| slug(seeds, id)),
-        t,
+        stake.key("settings.analytics.vent.seed"),
     );
     let facts = fact(
         facts,

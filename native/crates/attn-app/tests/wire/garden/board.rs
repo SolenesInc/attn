@@ -30,7 +30,7 @@ fn held_by(seed: Seed, reference: &str, name: &str, live: bool) -> Seed {
     })
 }
 
-fn garden() -> Vec<Seed> {
+pub(super) fn garden() -> Vec<Seed> {
     vec![
         with(seed("s-ready1", "pick this up"), |s| s.ready = true),
         seed("s-wait11", "waiting on work"),
@@ -71,7 +71,7 @@ fn transition_reply(request: &Request) -> Value {
 }
 
 /// The board over the window, with a daemon that accepts every move.
-fn open_board(seeds: Vec<Seed>, sessions: Vec<Session>) -> World {
+pub(super) fn open_board(seeds: Vec<Seed>, sessions: Vec<Session>) -> World {
     let daemon = daemon(seeds, sessions);
     daemon.on("seed_transition", transition_reply);
     open_board_with(daemon)
@@ -84,7 +84,7 @@ fn open_board_with(daemon: Daemon) -> World {
     world
 }
 
-fn card_key(world: &World, title: &str) -> String {
+pub(super) fn card_key(world: &World, title: &str) -> String {
     world
         .screen()
         .all(Target::role("button").name(title))

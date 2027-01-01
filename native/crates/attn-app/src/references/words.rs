@@ -2,7 +2,7 @@ use attn_term::links::Span;
 
 const ID_BODY: &[u8] = attn_protocol::go_values::ID_ALPHABET.as_bytes();
 const ID_BODY_LEN: usize = attn_protocol::go_values::ID_BODY_LEN as usize;
-const SEED: &[u8] = b"s-";
+pub(crate) const SEED: &[u8] = b"s-";
 pub(crate) const SESSION: &[u8] = attn_protocol::go_values::SESSION_SHORT_ID_PREFIX.as_bytes();
 const HEX: &[u8] = b"xxxxxxxx";
 const UUID: &[u8] = b"xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx";

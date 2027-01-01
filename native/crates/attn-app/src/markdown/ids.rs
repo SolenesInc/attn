@@ -323,6 +323,13 @@ pub(crate) fn follow(state: &mut State) {
     }
 }
 
+/// A mention that opens once the home has said what it names.
+pub(crate) struct Opening {
+    href: String,
+    words: Option<[f32; 4]>,
+    from: From,
+}
+
 #[derive(Default)]
 pub(crate) struct Pointed {
     inside: bool,
@@ -394,6 +401,36 @@ fn mark(target: Subject, line: [f32; 4]) -> Mark {
 /// Opens what a press on `href` names. A seed or a closed agent that no text has asked the home
 /// about is asked about first, and opens with the answer.
 pub(crate) fn open(state: &mut State, href: &str, mention: Mention, from: From, tx: &mut Tx) {
+    open_from(state, href, mention, None, from, tx);
+}
+
+/// [`open`] for a reference drawn at `words` in the window, outside the texts that link mentions.
+pub(crate) fn open_at(
+    state: &mut State,
+    target: Subject,
+    words: [f32; 4],
+    from: From,
+    tx: &mut Tx,
+) {
+    let href = references::href(&target);
+    open_from(
+        state,
+        &href,
+        Mention::Subject(target),
+        Some(words),
+        from,
+        tx,
+    );
+}
+
+fn open_from(
+    state: &mut State,
+    href: &str,
+    mention: Mention,
+    words: Option<[f32; 4]>,
+    from: From,
+    tx: &mut Tx,
+) {
     state.readings.opening = None;
     state.readings.checking = None;
     if from.is_out_of_sight(state) {
@@ -419,13 +456,17 @@ pub(crate) fn open(state: &mut State, href: &str, mention: Mention, from: From, 
     match state.terminals.references().route(&target) {
         Route::Missing => cannot_find(state, href, tx),
         Route::Awaited => {
-            state.readings.opening = Some((href.to_owned(), from));
+            state.readings.opening = Some(Opening {
+                href: href.to_owned(),
+                words,
+                from,
+            });
             crate::terminal::ask_about_unresolved(state, tx);
         }
         Route::ClosedWorker { session, seed } => {
-            open_worker_or_seed(state, href, session, seed, from, tx);
+            open_worker_or_seed(state, href, (session, seed), words, from, tx);
         }
-        Route::Direct => open_card(state, href, target, from, tx),
+        Route::Direct => open_card(state, href, target, words, from, tx),
     }
 }
 
@@ -434,8 +475,8 @@ pub(crate) fn open(state: &mut State, href: &str, mention: Mention, from: From, 
 fn open_worker_or_seed(
     state: &mut State,
     href: &str,
-    session: String,
-    seed: String,
+    (session, seed): (String, String),
+    words: Option<[f32; 4]>,
     from: From,
     tx: &mut Tx,
 ) {
@@ -457,22 +498,34 @@ fn open_worker_or_seed(
         let reopen = (answer.parse::<SessionShowResultMessage>()).and_then(|shown| shown.reopen);
         if reopen.is_some_and(|reopen| reopen.conversation_gone == Some(true)) {
             let seed = Subject::Seed(seed);
-            return open(
+            return open_from(
                 state,
                 &references::href(&seed),
                 Mention::Subject(seed),
+                words,
                 from,
                 tx,
             );
         }
-        open_card(state, &href, Subject::Session(session), from, tx);
+        open_card(state, &href, Subject::Session(session), words, from, tx);
     };
     state.ask_as(request, &asked, answered, tx);
 }
 
-fn open_card(state: &mut State, href: &str, target: Subject, from: From, tx: &mut Tx) {
+fn open_card(
+    state: &mut State,
+    href: &str,
+    target: Subject,
+    words: Option<[f32; 4]>,
+    from: From,
+    tx: &mut Tx,
+) {
     if from.is_out_of_sight(state) {
         return;
+    }
+    if let Some(words) = words {
+        let mark = mark(target, words);
+        return header_pop::open_mark(state, Place::words(state), mark, from, tx);
     }
     tx.shown_links(href, move |state: &mut State, links, tx| {
         let pressed = links.iter().find(|link| link.hovered);
@@ -492,11 +545,11 @@ fn cannot_find(state: &mut State, href: &str, tx: &mut Tx) {
 
 pub(crate) fn answered(state: &mut State, told: bool, tx: &mut Tx) {
     follow(state);
-    let Some((href, from)) = state.readings.opening.take() else {
+    let Some(Opening { href, words, from }) = state.readings.opening.take() else {
         return;
     };
     match mention(&href) {
-        Some(mention) if told => open(state, &href, mention, from, tx),
+        Some(mention) if told => open_from(state, &href, mention, words, from, tx),
         _ => cannot_find(state, &href, tx),
     }
 }

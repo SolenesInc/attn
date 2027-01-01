@@ -74,6 +74,11 @@ fn screens_drawn(rt: &mut Runtime<State>, redrawn: bool) {
 }
 
 pub fn ids_drawn(rt: &mut Runtime<State>) -> bool {
+    let let_go = crate::references::copied_drawn(rt);
+    mentions_drawn(rt) | let_go
+}
+
+fn mentions_drawn(rt: &mut Runtime<State>) -> bool {
     if rt.state.facts.connection == attn_client::Connection::Connected
         && rt.state.terminals.has_unresolved_ids()
     {

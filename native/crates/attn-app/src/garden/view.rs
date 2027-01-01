@@ -22,6 +22,7 @@ use super::search::{self, Lookups, Partial, Query};
 use super::sheet::{Go, Sheet};
 use super::{BODY, Mode, PageBucket, PageKey, SEARCH_FIELD, SearchHit};
 use crate::State;
+use crate::references::{Ids, Subject};
 
 thread_local! {
     pub(super) static ROWS_BUILT: Cell<usize> = const { Cell::new(0) };
@@ -830,6 +831,15 @@ enum Pick {
     Select,
 }
 
+impl Pick {
+    fn go(self, state: &mut State, id: &str, tx: &mut Tx) {
+        match self {
+            Pick::Select => super::select_root(state, id, tx),
+            Pick::Drill => super::drill(state, id, tx),
+        }
+    }
+}
+
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct SeedLook {
     seed: usize,
@@ -916,9 +926,13 @@ fn seed_row(seed: &Arc<Seed>, look: &SeedLook, t: &Tokens) -> El {
             } else {
                 seed.id.clone()
             };
-            words(fallback, Type::Mono, t.text_tertiary)
+            let pick = look.pick;
+            let ids = Ids::there(Subject::Seed(seed.id.clone()), &fallback, &seed.id)
+                .opening(move |state, id, tx| pick.go(state, id, tx));
+            let said = words(fallback, Type::Mono, t.text_tertiary)
                 .single_line()
-                .truncate()
+                .truncate();
+            ids.on(said, t)
         };
         let mut row = ListRow::new(key.clone(), seed.title.clone())
             .lead(dot(dot_color, dot_shape, DotSize::Small).a11y_hidden())
@@ -950,10 +964,7 @@ fn seed_row(seed: &Arc<Seed>, look: &SeedLook, t: &Tokens) -> El {
         row.role("button")
             .build(t)
             .a11y_value(seed.status.clone())
-            .on_press(move |state: &mut State, tx: &mut Tx| match pick {
-                Pick::Select => super::select_root(state, &id, tx),
-                Pick::Drill => super::drill(state, &id, tx),
-            })
+            .on_press(move |state: &mut State, tx: &mut Tx| pick.go(state, &id, tx))
     })
 }
 
@@ -1053,14 +1064,15 @@ fn hit_row(seed: &Arc<Seed>, look: &HitLook, t: &Tokens) -> El {
             row = row
                 .aside(words(marker.clone(), Type::Small, t.text_tertiary).help(sentence.clone()));
         }
-        let mut facts = Byline::new().id(
-            seed.id.clone(),
-            if look.id_hit {
-                t.brand
-            } else {
-                t.text_tertiary
-            },
-        );
+        let ink = if look.id_hit {
+            t.brand
+        } else {
+            t.text_tertiary
+        };
+        let ids = Ids::there(Subject::Seed(seed.id.clone()), &seed.id, &seed.id)
+            .opening(super::open_found);
+        let id = words(seed.id.clone(), Type::Mono, ink);
+        let mut facts = Byline::new().push(ids.on(id, t));
         let mut say = |fact: String| {
             facts = std::mem::take(&mut facts).push(
                 words(fact, Type::Small, t.text_tertiary)

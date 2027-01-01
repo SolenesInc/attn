@@ -77,6 +77,7 @@ pub struct Window {
     pub(crate) profile: Box<ProfileScope>,
     pub view: View,
     pub(crate) told_closes: u64,
+    pub(crate) copied: crate::references::Copied,
     pub sidebar_hidden: bool,
     pub drawers: Vec<Drawer>,
     pub ephemeral: WindowEphemeral,
@@ -119,6 +120,7 @@ pub struct Window {
     pub(crate) width: crate::sidebar::width::Width,
     pub(crate) reorder: Option<crate::sidebar::reorder::Reorder>,
     pub(crate) session_menu: Option<crate::sidebar::session_menu::Menu>,
+    pub(crate) context_menu: Option<rune::PopupMenuRequest>,
     pub(crate) context_cap: Option<crate::context_cap::ContextCap>,
     pub(crate) sender_pairing: crate::sender_pairing::SenderPairing,
     pub(crate) tile: Option<crate::desktop::TileWindow>,
@@ -325,6 +327,7 @@ pub(crate) fn escape_drawers(state: &mut State, tx: &mut Tx) -> bool {
 impl Window {
     pub(crate) fn reset_ephemeral(&mut self) {
         self.ephemeral = WindowEphemeral::default();
+        self.copied.clear();
         self.desk.reset_ephemeral();
         self.settings.route_picker = None;
         self.profile.garden.clear_overlays();
@@ -618,6 +621,7 @@ impl Window {
 
 pub(crate) fn expire(state: &mut State, _: f64, tx: &mut Tx) -> bool {
     let switched = crate::desktop::expire(state, tx);
+    let copied = state.window.copied.expire(tx);
     let now = tx.clock();
     let window = &mut state.window;
     let notice = window
@@ -648,7 +652,7 @@ pub(crate) fn expire(state: &mut State, _: f64, tx: &mut Tx) -> bool {
     if leader {
         crate::browser::sync_focus(state, tx);
     }
-    switched || notice || leader || vim || label || sidebar_label
+    switched || copied || notice || leader || vim || label || sidebar_label
 }
 
 pub(crate) fn view(state: &State, cx: &mut Cx<State>) -> El {
@@ -757,6 +761,12 @@ pub(crate) fn view(state: &State, cx: &mut Cx<State>) -> El {
                 .into_iter()
                 .map(|layer| layer.modal_exempt(true)),
         )
+        .children(crate::references::copied_layers(
+            state,
+            cx.is_reduced_motion(),
+            &t,
+        ))
+        .children(crate::context_menu::layers(state, &t))
 }
 
 /// The least height the bands leave the work under them: a tile's header, 41, and four

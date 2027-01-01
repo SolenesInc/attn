@@ -14,6 +14,7 @@ use rune_kit::Placement;
 use super::fit::{Level, Widths};
 use super::header_pop::{self, Pop, What};
 use crate::State;
+use crate::references::{Subject, id_words};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Kind {
@@ -608,7 +609,11 @@ fn context(state: &State, pop: &Pop, chip: &Chip, t: &Tokens) -> El {
     }
     blocks.extend(reports_to);
     Popover::new(surface_key, primary.title.clone())
-        .aside(words(primary.id.clone(), Type::Mono, t.text_tertiary))
+        .aside(id_words(
+            Subject::Seed(primary.id.clone()),
+            t.text_tertiary,
+            t,
+        ))
         .push_all(blocks)
         .actions(Actions::new("open").push(open_seed))
         .build(t)

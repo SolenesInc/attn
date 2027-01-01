@@ -1057,3 +1057,13 @@ fn a_vents_transcript_opens_in_a_tile_and_closes_settings_and_one_that_is_gone_l
         "Settings uncover the tile"
     );
 }
+
+#[test]
+fn a_vents_stake_seed_shown_by_its_slug_copies_its_id_and_offers_to_open_it() {
+    use super::super::copy_ids::{click as copy, menu, right_click, takes_copied};
+    let mut world = triage();
+    copy(&mut world, "s-stake1");
+    assert_eq!(takes_copied(&mut world).as_deref(), Some("s-stake1"));
+    right_click(&mut world, "s-stake1");
+    assert_eq!(menu(&world), ["Copy ID", "Open seed"]);
+}

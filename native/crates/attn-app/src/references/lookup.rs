@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use attn_client::{Connection, Facts};
 use attn_protocol::session_id;
-use attn_protocol::{ResolvedSession, Seed, SessionLedgerEntry};
+use attn_protocol::{ResolvedSession, ResolvedSlug, Seed, SessionLedgerEntry};
 use attn_term::Sprite;
 
 use super::Subject;
@@ -385,7 +385,12 @@ impl Lookup {
         true
     }
 
-    pub(crate) fn learn_seeds(&mut self, asked: AskedSeeds, found: Vec<Seed>) -> bool {
+    pub(crate) fn learn_seeds(
+        &mut self,
+        asked: AskedSeeds,
+        found: Vec<Seed>,
+        resolved_slugs: Vec<ResolvedSlug>,
+    ) -> bool {
         let AskedSeeds { ids, slugs, .. } = asked;
         {
             let mut wondered = self.known.wondered.borrow_mut();
@@ -401,18 +406,14 @@ impl Lookup {
                     wondered.asked_seeds.insert(id);
                 }
             }
-            for slug in &slugs {
-                wondered.unresolved_slugs.remove(slug);
-                wondered.asked_slugs.insert(slug.clone());
+            for slug in slugs {
+                wondered.unresolved_slugs.remove(&slug);
+                wondered.asked_slugs.insert(slug);
             }
         }
-        let named: HashMap<String, String> = found
-            .iter()
-            .filter(|seed| slugs.contains(&seed.step_slug))
-            .map(|seed| (seed.step_slug.clone(), seed.id.clone()))
-            .collect();
-        let mut learned = !named.is_empty();
+        let mut learned = !resolved_slugs.is_empty();
         if learned {
+            let named = resolved_slugs.into_iter().map(|r| (r.slug, r.seed_id));
             self.known.change().resolved_slugs.extend(named);
         }
         for seed in found {
@@ -444,7 +445,10 @@ impl Lookup {
             .iter()
             .filter(|seed| seed.rev == FIRST_SEED_REVISION)
             .count() as i64;
-        let refresh_slugs = fresh_snapshot || total != self.seed_total + visibly_planted;
+        let may_replace_departed = visibly_planted < added.len() as i64
+            && index.seeds.iter().any(|id| !known.contains(id));
+        let refresh_slugs =
+            fresh_snapshot || may_replace_departed || total != self.seed_total + visibly_planted;
         self.seed_total = total;
         self.garden_full_push = full_push;
         self.seed_lookup_revision += 1;

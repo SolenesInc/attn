@@ -111,7 +111,7 @@ pub(super) fn field(state: &State, page: &TileKey, named: &Named, t: &Tokens) ->
         .on_focus_change(move |state: &mut State, focused, tx| {
             let still_typed = (state.browser.rename.as_ref())
                 .is_some_and(|rename| rename.page == left.0 && rename.named == left.1);
-            if !focused && still_typed {
+            if !focused && still_typed && !crate::context_menu::is_open(state) {
                 save(state, tx);
             }
             super::sync_focus(state, tx);
