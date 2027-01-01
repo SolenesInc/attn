@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -19,7 +20,6 @@ import (
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/protocol/homegateway"
-	"github.com/victorarias/attn/internal/testworld"
 )
 
 var recordOldPhone = flag.Int("record-old-phone", 0, "write testdata/old_phones/api-<N>.jsonl for a new Home Gateway api; a recording that exists stays frozen")
@@ -183,7 +183,6 @@ func startOldPhoneConversation(t *testing.T) *oldPhoneConversation {
 	w.Launched(session)
 	awaitClaudeAtItsPrompt(app, session)
 	shell := w.Spawn(app, shellHarness, w.Path("shell"))
-	testworld.AwaitSession(app, shell, func(s protocol.Session) bool { return protocol.Deref(s.StateReason) == "at_prompt" })
 	asked, err := cli.AskOpen(protocol.SessionID(session), "", cacheAsk, "", w.Path("shop"))
 	if err != nil {
 		t.Fatalf("ask: %v", err)
@@ -400,6 +399,7 @@ func (c *oldPhoneConversation) awaitShape(line json.RawMessage) {
 		c.t.Fatalf("recording line %s: %v", line, err)
 	}
 	event, _ := want["event"].(string)
+	cards := heldCards{}
 	c.await(string(line), func(frame []byte) string {
 		if eventOf(frame) != event {
 			return "another kind"
@@ -409,8 +409,24 @@ func (c *oldPhoneConversation) awaitShape(line json.RawMessage) {
 			return err.Error()
 		}
 		c.keepsFile(frame)
+		if event == "module_changed" {
+			cards.fold(got.(map[string]any))
+		}
 		return c.shapeMismatch(event, want, got)
 	})
+}
+
+type heldCards map[string]map[string]any
+
+func (held heldCards) fold(frame map[string]any) {
+	module := frame["module"].(string)
+	if held[module] == nil || frame["reset"] == true {
+		held[module] = map[string]any{}
+	}
+	for _, change := range frame["changes"].([]any) {
+		held[module][fmt.Sprint(change.(map[string]any)["path"])] = change
+	}
+	frame["changes"] = slices.Collect(maps.Values(held[module]))
 }
 
 func readOldPhone(t *testing.T, path string) []oldPhoneLine {
