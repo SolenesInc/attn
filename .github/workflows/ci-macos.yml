@@ -207,8 +207,6 @@ jobs:
 
   native:
     name: Native
-    needs: daemon-build
-    if: "!cancelled()"
     permissions:
       actions: read
       contents: read
