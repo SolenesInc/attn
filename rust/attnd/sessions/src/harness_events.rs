@@ -165,9 +165,16 @@ impl Daemon {
         self.apply_fenced_turn(session, at, event).await;
     }
 
-    async fn apply_fenced_turn(self: &Arc<Self>, session: &str, at: SystemTime, event: TurnEvent) {
-        match event.stop {
-            Some(ref stop) => self.apply_rest(session, &event, stop).await,
+    async fn apply_fenced_turn(
+        self: &Arc<Self>,
+        session: &str,
+        at: SystemTime,
+        mut event: TurnEvent,
+    ) {
+        let reports_above = event.unprompted && self.starter_open(session).await.is_some();
+        event.silent |= reports_above;
+        match &event.stop {
+            Some(stop) => self.apply_rest(session, &event, stop, reports_above).await,
             None => self.apply_link_turn(session, at, &event).await,
         }
     }
@@ -216,7 +223,13 @@ impl Daemon {
         }
     }
 
-    async fn apply_rest(self: &Arc<Self>, session: &str, event: &TurnEvent, stop: &Stop) {
+    async fn apply_rest(
+        self: &Arc<Self>,
+        session: &str,
+        event: &TurnEvent,
+        stop: &Stop,
+        reports_above: bool,
+    ) {
         let monitor = self.session_monitor(session);
         let left = stop.left.as_ref();
         let running = left.map(|left| &left.running[..]).unwrap_or_default();
@@ -228,7 +241,7 @@ impl Daemon {
         let turn = LinkTurn {
             run: event.epoch.clone(),
             seq: event.seq,
-            silent: false,
+            silent: reports_above,
             failure: failure_of(event),
         };
         let rested = match &monitor {

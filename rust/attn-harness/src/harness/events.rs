@@ -49,6 +49,8 @@ pub struct TurnEvent {
     pub said: Option<String>,
     /// The run ended with nothing for the person to read.
     pub silent: bool,
+    /// The agent rests well, and nobody but agents, programs and attn wrote to it since its run before this one.
+    pub unprompted: bool,
     /// Why the run failed.
     pub failure: Option<FailureKind>,
 }

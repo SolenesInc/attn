@@ -3,7 +3,7 @@ use std::sync::Arc;
 use attn_foundation::command::{HandlerError, Refusal};
 use attn_harness::Error;
 use attn_harness::harness::{ConversationRef, Kind, Lifetime, Recovery, Released, chat_anchor};
-use attn_protocol::Session;
+use attn_protocol::{Session, SessionID};
 use attn_store::session_label_is_placeholder;
 
 use crate::prelude::*;
@@ -202,6 +202,16 @@ impl Daemon {
     /// Whether the session has no tile to go to: it hides, or it is a bot's worker that runs without one.
     pub async fn shows_nowhere(&self, id: &str) -> bool {
         self.hidden(id).await || self.works_without_tile(id).await
+    }
+
+    /// The agent that started the session over its harness, while it is open and hears of the session's results.
+    pub async fn starter_open(&self, id: &str) -> Option<SessionID> {
+        let starter = self.store.session_started_by(id).await;
+        let store = self
+            .store
+            .across_profiles("check whether the agent that started a session is open");
+        let open = !starter.is_empty() && store.session(starter.as_str()).await.is_some();
+        open.then_some(starter)
     }
 
     pub async fn runs_without_tile(&self, id: &str) -> bool {

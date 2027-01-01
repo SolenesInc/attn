@@ -95,7 +95,7 @@ use beside::{Beside, GOT_MESSAGE, STOPPED};
 use deadlines::{Due, END_TRIPWIRE};
 use idle::CompactTimer;
 use model::{from_model, pick_id};
-use resume::{failure_it_stands_on, last_run, open_compaction, run_open};
+use resume::{failure_it_stands_on, last_run, open_compaction, ran_unprompted, run_open};
 use transcript::EndedLog;
 use transport::wait_ended;
 
@@ -1372,6 +1372,9 @@ impl Chat {
             failure,
             ..TurnEvent::default()
         };
+        if at_rest && failure.is_none() {
+            event.unprompted = ran_unprompted(&self.log).await.unwrap_or_default();
+        }
         if waiting {
             event.turn = api::Turn::Approval;
         } else if working {

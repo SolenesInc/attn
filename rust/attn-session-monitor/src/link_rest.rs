@@ -21,6 +21,7 @@ impl Monitor {
             |e, locked| {
                 changed = locked.state.failure != turn.failure;
                 locked.state.failure.clone_from(&turn.failure);
+                locked.state.silent = turn.silent;
                 e.terminal.last_movement = Some(at);
                 if running {
                     locked.link_rests = true;

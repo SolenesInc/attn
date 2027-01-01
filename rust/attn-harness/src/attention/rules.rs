@@ -97,9 +97,11 @@ const RULE_RESULT_JUST_READ: &str = "rule:result_just_read";
 
 const RULE_MAIL_WAITS: &str = "rule:mail_waits";
 
+const RULE_REPORTED_ABOVE: &str = "rule:reported_above";
+
 const RULE_WAKE_REGISTERED: &str = "rule:wake_registered";
 
-const RULES: [Rule; 9] = [
+const RULES: [Rule; 10] = [
     Rule {
         decider: "rule:tool_open",
         kind: Kind::Open,
@@ -162,6 +164,13 @@ const RULES: [Rule; 9] = [
         label: None,
         reason: "something registered will wake the agent",
         holds: wake_registered,
+    },
+    Rule {
+        decider: RULE_REPORTED_ABOVE,
+        kind: Kind::Quiet,
+        label: None,
+        reason: "the agent above started it and has its result",
+        holds: reported_above,
     },
 ];
 
@@ -236,6 +245,12 @@ fn delegate_finished(facts: &Facts) -> bool {
         && !facts.delegates.iter().any(|delegate| delegate.live)
         && !facts.wakes.iter().any(|wake| wake.through_bot)
         && facts.result_goes_to == Recipient::Dispatcher
+}
+
+fn reported_above(facts: &Facts) -> bool {
+    facts.launch == Launch::ByUser
+        && facts.result_goes_to == Recipient::Dispatcher
+        && !session_active(&facts.state)
 }
 
 fn young_background(facts: &Facts) -> bool {

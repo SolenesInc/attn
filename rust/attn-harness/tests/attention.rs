@@ -58,7 +58,7 @@ struct Row {
 }
 
 /// Points of the facts eval (facts_dataset_v4.jsonl, by id), rewritten without transcript text.
-fn rows() -> [Row; 12] {
+fn rows() -> [Row; 13] {
     use Recipient::{Dispatcher, Nobody};
     [
         Row {
@@ -219,6 +219,16 @@ fn rows() -> [Row; 12] {
                     ..Wake::of(WakeKind::Ask)
                 }],
                 ..delegated(Dispatcher, "s-5de49a", 1)
+            },
+        },
+        Row {
+            point: "an agent that another agent started over their harness",
+            rule: "reported_above",
+            kind: Kind::Quiet,
+            label: None,
+            facts: Facts {
+                result_goes_to: Dispatcher,
+                ..idle(RunStarter::Notification)
             },
         },
         Row {

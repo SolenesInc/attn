@@ -240,7 +240,7 @@ impl Locked<'_> {
         request: Option<SystemTime>,
         now: SystemTime,
     ) -> bool {
-        let mut silent = false;
+        let mut silent = self.link_rests && self.state.silent;
         if let Cause::LinkTurn(driver) = cause {
             if !self.take_link_turn(driver) {
                 return false;

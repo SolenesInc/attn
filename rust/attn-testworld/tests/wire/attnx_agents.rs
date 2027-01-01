@@ -3,12 +3,17 @@
     reason = "test code exercises runtime and filesystem primitives directly"
 )]
 
+use std::fs;
+use std::process::Command;
 use std::time::Duration;
 
 use attn_protocol::{
-    Session, SessionClosedMessage, SessionID, SessionRegisteredMessage, SessionReopen, SessionState,
+    CrewStartResult, Session, SessionClosedMessage, SessionID, SessionRegisteredMessage,
+    SessionReopen, SessionState,
 };
-use attn_testworld::{App, Asked, Held, HeldAnswer, Pause, Reply, World, called, said};
+use attn_testworld::{
+    App, Asked, Held, HeldAnswer, Pause, Reply, World, called, said, settle_turn,
+};
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
@@ -261,6 +266,7 @@ fn closing_a_chat_leaves_the_agents_that_it_started_at_work() {
     w.settle();
     held.finish(said("ty."));
     let agent = rests(&app, &counting);
+    assert_eq!(agent.turn_owed, Some(true), "nobody above hears of it");
     told(&app, &agent, "how many?", "Still forty.");
 }
 
@@ -642,4 +648,141 @@ fn a_bot_its_routine_and_its_agents_share_the_server_and_each_has_its_own_tools(
         );
     }
     assert_eq!(w.attnx_server(), server);
+}
+
+#[test]
+fn an_agent_that_reports_above_opens_a_turn_only_once_the_user_wrote_to_it() {
+    let mut w = World::with_attnx_server();
+    let app = with_server(&mut w);
+    let counter = vec![
+        Reply::Whole(said("I looked twice.")),
+        Reply::Whole(said("Forty-one.")),
+    ];
+    let counted = has_counted(&w, &app, counter, vec![Reply::Whole(said("Sent."))]);
+    assert_eq!(counted.agent.turn_owed, None, "its result went above");
+    assert_eq!(counted.main.turn_owed, Some(true));
+
+    let agent = told(&app, &counted.agent, "are you sure?", "I looked twice.");
+    assert_eq!(agent.turn_owed, Some(true));
+    settle_turn(&app, agent.id.as_str());
+    let settled = app.await_session(agent.id.as_str(), |s| s.turn_owed.is_none());
+
+    says(&app, &counted.main, "ask again");
+    let again = json!({"action": "send", "to": {"id": counted.id}, "message": "count again"});
+    counted.next.finish(called("send", "agent", &again));
+    let counting = app.await_state_after(&settled, |s| s.state == SessionState::Working);
+    assert_eq!(rests(&app, &counting).turn_owed, None);
+}
+
+/// A program in the background that runs until the test writes to the file `built` of the folder.
+fn builds(w: &World) -> Reply {
+    let built = w.path("shop").join("built");
+    fs::create_dir_all(w.path("shop")).unwrap();
+    let made = Command::new("mkfifo").arg(&built).status().unwrap();
+    assert!(made.success());
+    let program = json!({
+        "code": format!("return await tools.bash({{command: 'cat {}'}});", built.display()),
+        "description": "Watch the build",
+        "background": true,
+    });
+    Reply::Whole(called("build", "codemode", &program))
+}
+
+#[test]
+fn what_an_agent_finds_out_in_the_background_for_the_user_opens_its_turn() {
+    let mut w = World::with_attnx_server();
+    let app = with_server(&mut w);
+    let counter = vec![
+        builds(&w),
+        Reply::Whole(said("I will tell you.")),
+        Reply::Whole(said("The build is fine.")),
+    ];
+    let counted = has_counted(&w, &app, counter, Vec::new());
+    let mut screen = app.watch_chat(counted.agent.id.as_str());
+    says(&app, &counted.agent, "does it build?");
+    screen.await_row(|row| row["text"] == "I will tell you.");
+    w.settle();
+
+    fs::write(w.path("shop").join("built"), "yes").unwrap();
+    screen.await_row(|row| row["text"] == "The build is fine.");
+    w.advance(Duration::from_mins(1));
+    app.await_session(counted.agent.id.as_str(), |s| {
+        s.state == SessionState::Idle && s.turn_owed == Some(true)
+    });
+}
+
+#[test]
+fn an_agent_that_works_in_the_background_for_the_one_above_opens_no_turn() {
+    let mut w = World::with_attnx_server();
+    let app = with_server(&mut w);
+    let replies = vec![
+        spawns("spawn", "Counter", "count the shelves"),
+        Reply::Whole(said("Asked.")),
+    ];
+    w.model().answers("ask a helper", replies);
+    let counter = vec![
+        builds(&w),
+        Reply::Whole(said("It builds.")),
+        Reply::Whole(said("The build is fine.")),
+    ];
+    w.model().answers("count the shelves", counter);
+    let main = idle_attnx_chat(&w, &app);
+    says(&app, &main, "ask a helper");
+    let agent = await_agent(&app, &main, "Counter");
+    let mut screen = app.watch_chat(agent.id.as_str());
+    screen.await_row(|row| row["text"] == "It builds.");
+    w.advance(Duration::from_mins(31));
+    let parked = app.await_session(agent.id.as_str(), |s| s.state == SessionState::Idle);
+    assert_eq!(parked.turn_owed, None);
+
+    fs::write(w.path("shop").join("built"), "yes").unwrap();
+    screen.await_row(|row| row["text"] == "The build is fine.");
+    w.advance(Duration::from_mins(1));
+    let rested = app.await_state_after(&parked, |s| s.state == SessionState::Idle);
+    assert_eq!(rested.turn_owed, None);
+}
+
+#[test]
+fn a_chief_at_work_in_the_background_opens_no_turn_again_for_a_failure_put_away() {
+    let mut w = World::with_attnx_server();
+    let app = with_server(&mut w);
+    let cli = w.client();
+    let model = "openai/gpt-6.1-terra";
+    let chosen = json!({"member": "chief", "agent": "attnx", "model": model, "chat": true});
+    let _: Value = cli.run("crew set", chosen);
+    let started: CrewStartResult = cli.run("crew start", json!({"member": "chief"}));
+    let chief = started.session_id;
+    let replies = vec![builds(&w), Reply::Whole(said("I will tell you."))];
+    w.model().answers("does it build?", replies);
+    let idle = app.await_session(chief.as_str(), |s| s.state == SessionState::Idle);
+    let working = says(&app, &idle, "does it build?");
+    assert_eq!(rests(&app, &working).turn_owed, Some(true));
+    settle_turn(&app, chief.as_str());
+    app.await_session(chief.as_str(), |s| s.turn_owed.is_none());
+
+    app.dismiss_failure(chief.as_str());
+    w.settle();
+    let now = cli.query().into_iter().find(|s| s.id == chief);
+    let now = now.expect("the Chief is open");
+    assert_eq!(now.turn_owed, None);
+}
+
+#[test]
+fn an_agent_whose_run_fails_opens_a_turn() {
+    let mut w = World::with_attnx_server();
+    let app = with_server(&mut w);
+    let replies = vec![
+        spawns("spawn", "Counter", "count the shelves"),
+        Reply::Whole(said("Asked.")),
+    ];
+    w.model().answers("ask a helper", replies);
+    let refused = json!({"error": {"message": "No such model.", "type": "invalid_request_error"}});
+    w.model()
+        .answers("count the shelves", vec![Reply::Refused(400, refused)]);
+    let main = idle_attnx_chat(&w, &app);
+    says(&app, &main, "ask a helper");
+    let agent = await_agent(&app, &main, "Counter");
+    app.await_session(agent.id.as_str(), |s| {
+        s.failure.is_some() && s.turn_owed == Some(true)
+    });
 }

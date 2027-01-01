@@ -347,6 +347,7 @@ pub trait SessionsInterface {
     fn harnesses_forget_profiles(&self, profiles: &[String]);
     async fn server_conversation(&self, id: &str) -> String;
     async fn hidden(&self, id: &str) -> bool;
+    async fn starter_open(&self, id: &str) -> Option<attn_protocol::SessionID>;
     async fn runs_without_tile(&self, id: &str) -> bool;
     async fn works_without_tile(&self, id: &str) -> bool;
     async fn mirror_label(self: &Arc<Self>, id: &str);

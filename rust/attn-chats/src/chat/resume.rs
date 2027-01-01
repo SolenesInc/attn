@@ -156,6 +156,30 @@ pub(super) async fn last_run(log: &Log, shown: bool) -> Result<LastRun, Error> {
     Ok(run)
 }
 
+/// Whether no person wrote what the newest run answers, and that run, if any, ended well. A run that no words started
+/// goes on with what the run before it left at work.
+pub(super) async fn ran_unprompted(log: &Log) -> Result<bool, Error> {
+    let (mut ended, mut told, mut unprompted) = (false, false, true);
+    backward(log, |entry| {
+        match &*entry.data {
+            Data::End(_) if ended && told => return ControlFlow::Break(()),
+            Data::End(end) if !ended => {
+                ended = true;
+                unprompted = end.outcome.completed();
+            }
+            Data::User(_) => unprompted = entry.data.is_taken_back(),
+            Data::Attn(_) => told |= !entry.data.is_taken_back(),
+            _ => {}
+        }
+        match unprompted {
+            true => ControlFlow::Continue(()),
+            false => ControlFlow::Break(()),
+        }
+    })
+    .await?;
+    Ok(unprompted)
+}
+
 pub(super) async fn run_open(log: &Log) -> Result<bool, Error> {
     let mut open = false;
     since_end(log, |entry| {

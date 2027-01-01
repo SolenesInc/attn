@@ -165,6 +165,9 @@ impl Daemon {
             });
         }
         let seeds = self.attention_garden(session.profile_id.as_str()).await;
+        if self.starter_open(id).await.is_some() {
+            facts.result_goes_to = Recipient::Dispatcher;
+        }
         if let Some(dispatch) = self.garden_dispatch(id).await {
             facts.launch = Launch::ByDelegation;
             let stake = self.dispatch_crown(id).await.unwrap_or_default();
