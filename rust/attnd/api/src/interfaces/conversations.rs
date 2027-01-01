@@ -31,6 +31,7 @@ use attnd_state::daemon::Daemon;
 #[interface(conversations)]
 pub trait ConversationsInterface {
     async fn begin_agent_close(self: &Arc<Self>, close: CloseSelf) -> Closing;
+    async fn close_ended_agent(self: &Arc<Self>, session: &str) -> Result<(), Error>;
     async fn refuse_growing_seeds_self_close(
         &self,
         session: &Session,

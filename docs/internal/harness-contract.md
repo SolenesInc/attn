@@ -40,6 +40,8 @@ it.
   - `TurnEvent.Stop.{Left,Yielded}` (Claude's stops)
   - `Outcome.Held`, `Events.{Returned,Reach}` (Claude mod)
   - `Events::model_called` (attnx, the one harness that reports its model calls)
+  - `Events::ended` (attnx, the one harness that archives an agent that it started
+    itself)
   - `Custody.Uncertain`, `LaunchRequest.Note` (plugin RPC)
   - `TerminalEvent.{Handed,Working,Restarting}` (shared Codex)
   - `Failure.no_model` (attnx, the one harness whose connections gate fills it)

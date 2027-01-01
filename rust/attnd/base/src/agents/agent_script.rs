@@ -12,6 +12,7 @@ use serde::de::{Deserializer, MapAccess, Visitor};
 use serde_json::value::RawValue;
 
 use crate::agents::agent_tools::{tool_catalog, tool_json};
+use crate::machines::forward::CODE_HOME_LOST;
 use attnd_state::agents::agent_tools::OfferedTools;
 
 pub const SCRIPT_COMMAND_LIMIT: usize = 1000; // Reading and noting each child of a plot with 96 children is 192 commands.
@@ -37,8 +38,6 @@ pub const CODE_CHANGE_LIMIT: &str = "change_limit";
 pub const CODE_CALL_LIMIT: &str = "call_limit";
 
 pub const CODE_CLIENT_GONE: &str = "client_gone";
-
-const CODE_HOME_LOST: &str = "home_lost";
 
 pub const NO_COMMAND_RAN: &str = "no command after the limit ran";
 
