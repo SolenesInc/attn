@@ -1,0 +1,58 @@
+name: Release Mac programs
+
+# Compiles the programs of the Mac app on ARM Linux machines, and keeps what a Mac needs to link them as the artifacts
+# mac-kit-* of the run. Release nightly and Release macOS app call it. A Mac takes 45 minutes to compile these programs,
+# and these machines take 15.
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  KILN: local
+
+on:
+  workflow_call:
+    inputs:
+      commit:
+        description: The commit to compile; empty compiles the one the run started on
+        type: string
+
+jobs:
+  compile:
+    name: ${{ matrix.part }}
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        part: [attnd, app, small]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit }}
+
+      - name: Set up Go and Zig
+        uses: ./.github/actions/setup-toolchains
+        with:
+          cache: 'false'
+          go: 'true'
+          go-cache: 'false'
+          zig: 'true'
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.100.0'
+          targets: aarch64-apple-darwin
+
+      - name: Compile
+        run: scripts/mac-link/compile ${{ matrix.part }} "$RUNNER_TEMP/kit"
+
+      - name: Pack what the Mac links
+        run: tar -C "$RUNNER_TEMP/kit" -cf - . | zstd -T0 -3 -q -o "$RUNNER_TEMP/kit.tar.zst"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-kit-${{ matrix.part }}
+          path: ${{ runner.temp }}/kit.tar.zst
+          compression-level: 0
+          retention-days: 2

@@ -66,49 +66,15 @@ jobs:
             gh release create "$TAG" --draft --prerelease --title "attn $TAG" --notes "$notes"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
-  # A Mac takes 45 minutes to compile attn's Mac programs, and these ARM machines take 15.
   compile:
-    name: Compile ${{ matrix.part }} for the Mac
+    name: Compile
     needs: choose
     if: needs.choose.outputs.version != ''
     permissions:
       contents: read
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 60
-    strategy:
-      matrix:
-        part: [attnd, app, small]
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.choose.outputs.commit }}
-
-      - name: Set up Go and Zig
-        uses: ./.github/actions/setup-toolchains
-        with:
-          cache: 'false'
-          go: 'true'
-          go-cache: 'false'
-          zig: 'true'
-
-      - name: Set up Rust
-        uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: '1.100.0'
-          targets: aarch64-apple-darwin
-
-      - name: Compile
-        run: scripts/mac-link/compile ${{ matrix.part }} "$RUNNER_TEMP/kit"
-
-      - name: Pack what the Mac links
-        run: tar -C "$RUNNER_TEMP/kit" -cf - . | zstd -T0 -3 -q -o "$RUNNER_TEMP/kit.tar.zst"
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: mac-kit-${{ matrix.part }}
-          path: ${{ runner.temp }}/kit.tar.zst
-          compression-level: 0
-          retention-days: 2
+    uses: ./.github/workflows/release-mac-programs.yml
+    with:
+      commit: ${{ needs.choose.outputs.commit }}
 
   linux:
     name: Build

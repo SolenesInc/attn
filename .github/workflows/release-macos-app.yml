@@ -1,9 +1,10 @@
 name: Release macOS app
 run-name: ${{ inputs.tag || format('{0} candidate', inputs.version) }}
 
-# Builds, signs, notarizes and packages attn.app. Release
-# calls it with a tag and uploads the assets to that tag's draft release. A
-# rehearsal and a dispatch keep the same assets as workflow artifacts.
+# Builds, signs, notarizes and packages attn.app. ARM Linux machines compile its
+# programs, and the Mac links them. Release calls it with a tag and uploads the
+# assets to that tag's draft release. A rehearsal and a dispatch keep the same
+# assets as workflow artifacts.
 
 env:
   GH_TOKEN: ${{ github.token }}
@@ -32,8 +33,15 @@ on:
         type: string
 
 jobs:
+  compile:
+    name: Compile
+    permissions:
+      contents: read
+    uses: ./.github/workflows/release-mac-programs.yml
+
   app:
     name: macOS app
+    needs: compile
     permissions:
       contents: write
     runs-on: macos-15
@@ -41,6 +49,9 @@ jobs:
       VERSION: ${{ inputs.version }}
       RELEASE_TAG: ${{ inputs.tag }}
       RELEASE_SOURCE_INPUT: ${{ inputs.release_source }}
+      ATTN_RUST_ATTND_PROFILE: public
+      ATTN_RUST_APP_PROFILE: release
+      ATTN_RUST_CLI_PROFILE: public
     steps:
       - name: Check the inputs
         run: |
@@ -64,12 +75,6 @@ jobs:
       - name: Stamp the version
         run: echo "$VERSION" >VERSION
 
-      - name: Set up Rust
-        uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: '1.100.0'
-          targets: aarch64-apple-darwin
-
       - name: Import Apple signing credentials
         id: signing
         uses: ./.github/actions/apple-signing
@@ -79,10 +84,26 @@ jobs:
           api-key: ${{ secrets.APPLE_API_KEY }}
           api-key-p8: ${{ secrets.APPLE_API_KEY_P8 }}
 
+      - name: Get the compiled programs
+        uses: actions/download-artifact@v4
+        with:
+          pattern: mac-kit-*
+          path: ${{ runner.temp }}/packed
+
+      - name: Link the programs
+        run: |
+          for packed in "$RUNNER_TEMP"/packed/*; do
+            kit="$RUNNER_TEMP/kits/$(basename "$packed")"
+            mkdir -p "$kit"
+            zstd -dc "$packed/kit.tar.zst" | tar -xf - -C "$kit"
+          done
+          scripts/mac-link/link "$RUNNER_TEMP"/kits/*
+
+      # RUSTC fails a build that does not find the linked programs, which would otherwise compile them for 45 minutes.
       - name: Build the native app
         env:
+          RUSTC: /usr/bin/false
           MACOS_CODESIGN_IDENTITY: ${{ steps.signing.outputs.identity }}
-          ATTN_RUST_CLI_PROFILE: public
         run: |
           make build-app VERSION="$VERSION" CHANNEL=release ${RELEASE_SOURCE_INPUT:+RELEASE_SOURCE="$RELEASE_SOURCE_INPUT"}
 

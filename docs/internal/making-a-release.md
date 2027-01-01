@@ -81,7 +81,8 @@ still skips the Mac tests.
 In all four choices, GitHub builds the Linux programs and the signed Mac app,
 and runs the Linux tests only when the parent commit has no green `CI` push run.
 Only GitHub holds the signing keys, so every release needs one GitHub Mac to
-build and sign the app.
+link and sign the app. ARM Linux machines compile its programs first, because a
+Mac needs 45 minutes for that.
 
 With `local`, the tests run on your Mac while GitHub does the rest. The command
 publishes with your login once both are done, so keep it running. It
@@ -123,6 +124,10 @@ built. The command waits until everything but the Mac tests has passed:
   gh run rerun <run id> --failed
   ```
 
+  The run keeps the programs compiled for the Mac for two days. After that, the
+  job `macOS app` cannot get them, so start all jobs again with
+  `gh run rerun <run id>`.
+
   A release with `--mac local` still needs your Mac to publish it: run
   `release.sh vX.Y.Z --finish --mac local`, or `--mac skip` if the Mac tests
   passed already.
@@ -157,9 +162,8 @@ gh workflow run release-nightly.yml
 - **What users get:** a GitHub prerelease, which GitHub never calls the latest
   release. Only installs that follow nightlies are offered it. The app finds it
   in the repository's `releases.atom`.
-- **Speed:** a Mac needs 45 minutes to compile attn. So ARM Linux machines
-  compile the Mac's programs (`scripts/mac-link/compile`), and the Mac only
-  links, signs and tests them (`scripts/mac-link/link`).
+- **Speed:** the Mac app's programs are compiled as in a full release. The Mac job
+  starts at once instead of waiting for them, and also tests the app.
 - **Checks:** CI has tested the commit already, so the run tests only what CI
   does not: the app itself, on a Mac, while Apple notarizes it.
 - **A failed night:** nothing is published, and the issue "No nightly came out"
@@ -189,10 +193,8 @@ gh workflow run release-linux.yml -f version=0.16.0
 
 ## Build profiles
 
-The Linux programs and the Mac app's `attn` have the Cargo profile `public`. So
-does the `attnd` of a nightly's Mac app, which ARM Linux machines compile. In a
-full release, the Mac app's `attnd` keeps `release`, because GitHub's `macos-15`
-machine compiles it and `public` takes too long there.
+In releases and nightlies, `attnd` and `attn` have the Cargo profile `public` on
+Linux and on the Mac. `scripts/mac-link/compile` sets it for the Mac app.
 
 ## The Chromium engine in a release
 
