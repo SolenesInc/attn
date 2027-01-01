@@ -1,6 +1,7 @@
 --!strict
 local ui = require("@rune/ui")
 local rules = require("./rules")
+local trees = require("./tree")
 
 local PREFIX = { turn = "queue-turn", working = "queue-settled", snoozed = "queue-snoozed", run = "queue-run" }
 local SPOKEN = { waiting_input = "waiting input", pending_approval = "pending approval" }
@@ -53,7 +54,7 @@ local function agent(s, read, at, does, tree: any?)
 	return ui.agentRow({
 		key = (PREFIX[band or "working"] or "queue-settled") .. "." .. s.id, id = s.id, name = rules.name_of(s, read), harness = s.agent, state = rules.state(s), offline = away,
 		says = says(s, read), help = rules.harness(s, read), priority = s.priority, asks = rules.asks(s, read),
-		slot = band ~= "run" and slot(s, read) or nil, trailing = trailing(s, read, band), subtitle = if band == "turn" then read.value("queue_tree", s.id, "role") else nil, tree = tree, run = band == "run" and run_of(s) or nil,
+		slot = band ~= "run" and slot(s, read) or nil, trailing = trailing(s, read, band), strong = band == "turn" and rules.keeps_queue(read), subtitle = if tree and tree.from then "from " .. tree.from else nil, tree = tree, run = band == "run" and run_of(s) or nil,
 		on = if band == "turn" then "well" else nil, inView = rules.active(s, read), atCursor = at.selected,
 		tint = if away then "error" else nil,
 		settling = settling(s, read), chain = read.value("chains", s.id), settle = can.settle, snooze = can.snooze, unsnooze = can.unsnooze,
@@ -77,17 +78,17 @@ end
 
 local function ask(id: string, entry, read, at)
 	return ui.listRow({
-		key = "queue-ask." .. id, title = entry.title, subtitle = entry.subtitle, label = "Open " .. entry.title,
+		key = "queue-ask." .. id, title = entry.title, strong = true, label = "Open " .. entry.title,
 		lead = { icon = "asks" }, on = "well", atCursor = at.selected,
 	}, { ui.words(rules.age(read.since(entry.since)), { type = "mono", color = "dimmed" }) })
 end
 
--- An agent above one that waits.
+-- A thin line for agents that wait for nothing, above one that waits.
 local function above(id: string, entry, read, at, tree)
 	return ui.listRow({
-		key = "queue-above." .. id, title = entry.name, subtitle = entry.said, label = "Open " .. entry.name, quiet = true,
-		lead = { mark = entry.mark }, on = "well", inView = rules.active({ id = id }, read), atCursor = at.selected, tree = tree,
-	})
+		key = "queue-above." .. id, title = entry.name, label = trees.said(entry), thin = true, expanded = entry.open,
+		on = "well", inView = trees.on_screen(id, entry, read), atCursor = at.selected, tree = tree,
+	}, { ui.words(entry.said, { type = "small", color = "dimmed" }) })
 end
 
 return { above = above, says = says, agent = agent, ask = ask }

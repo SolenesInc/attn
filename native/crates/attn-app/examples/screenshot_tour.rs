@@ -12673,6 +12673,493 @@ fn queue_family(dark: bool) {
     }
 }
 
+/// An agent of a queue: its id, its name, its role, the id of the one that started it, and its
+/// state, which is "closed", "snoozed", "asks" for one at work with an open ask, or a session's. One
+/// that waits also has the minute since when.
+type Queued = (
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    Option<u32>,
+);
+
+/// Queues whose agents at rest make runs, by what each shows.
+const QUEUE_TREES: [(&str, &[Queued]); 7] = [
+    (
+        "closed-run",
+        &[
+            (
+                "r-disk",
+                "Agents on one computer",
+                "",
+                "",
+                "waiting_input",
+                Some(57),
+            ),
+            (
+                "r-mem",
+                "Memory limits per agent on lab-box",
+                "Pathfinder",
+                "r-disk",
+                "waiting_input",
+                Some(55),
+            ),
+            ("r-first", "Shared agents", "", "", "closed", None),
+            (
+                "r-ways",
+                "Compare the ways to share",
+                "Pathfinder",
+                "r-first",
+                "closed",
+                None,
+            ),
+            (
+                "r-plan",
+                "Plan of the home contract",
+                "Pathfinder",
+                "r-ways",
+                "closed",
+                None,
+            ),
+            (
+                "r-build",
+                "Build shared agents across two homes",
+                "Orchestrator",
+                "r-plan",
+                "snoozed",
+                None,
+            ),
+            (
+                "r-test",
+                "Home contract for shared agents",
+                "Builder",
+                "r-build",
+                "idle",
+                Some(59),
+            ),
+        ],
+    ),
+    (
+        "siblings",
+        &[
+            (
+                "r-roll",
+                "Queue rollout",
+                "Orchestrator",
+                "",
+                "working",
+                None,
+            ),
+            (
+                "r-tile",
+                "Asks in the tile",
+                "Builder",
+                "r-roll",
+                "pending_approval",
+                Some(46),
+            ),
+            (
+                "r-settle",
+                "Settle on the phone",
+                "Builder",
+                "r-roll",
+                "asks",
+                Some(51),
+            ),
+            (
+                "r-bar",
+                "Title bar without a number",
+                "Builder",
+                "r-roll",
+                "waiting_input",
+                Some(54),
+            ),
+            (
+                "r-guide",
+                "Guide page for the queue",
+                "Builder",
+                "r-roll",
+                "idle",
+                Some(59),
+            ),
+        ],
+    ),
+    (
+        "parent",
+        &[
+            (
+                "r-prep",
+                "Release prep",
+                "Orchestrator",
+                "",
+                "waiting_input",
+                Some(56),
+            ),
+            (
+                "r-crash",
+                "Crash probe",
+                "Builder",
+                "r-prep",
+                "pending_approval",
+                Some(49),
+            ),
+            (
+                "r-chat",
+                "Review chat recovery",
+                "Pathfinder",
+                "r-prep",
+                "working",
+                None,
+            ),
+            (
+                "r-replay",
+                "Replay checker",
+                "Builder",
+                "r-chat",
+                "idle",
+                Some(58),
+            ),
+            ("r-import", "Notebook import", "", "", "idle", Some(59)),
+        ],
+    ),
+    (
+        "deep",
+        &[
+            (
+                "r-found",
+                "Foundation",
+                "Pathfinder",
+                "",
+                "waiting_input",
+                Some(38),
+            ),
+            (
+                "r-server",
+                "Server per profile",
+                "Orchestrator",
+                "r-found",
+                "closed",
+                None,
+            ),
+            (
+                "r-prune",
+                "Retention and pruning",
+                "Builder",
+                "r-server",
+                "pending_approval",
+                Some(48),
+            ),
+            (
+                "r-study",
+                "Vacuum study",
+                "Pathfinder",
+                "r-prune",
+                "working",
+                None,
+            ),
+            (
+                "r-wal",
+                "Measure the log's growth",
+                "Builder",
+                "r-study",
+                "waiting_input",
+                Some(52),
+            ),
+        ],
+    ),
+    (
+        "fork",
+        &[
+            ("r-shop", "Open the new shop", "", "", "closed", None),
+            (
+                "r-open",
+                "Prepare the opening",
+                "Orchestrator",
+                "r-shop",
+                "working",
+                None,
+            ),
+            (
+                "r-signs",
+                "Write the shop signs",
+                "Pathfinder",
+                "r-open",
+                "closed",
+                None,
+            ),
+            (
+                "r-paint",
+                "Paint the shop signs",
+                "Orchestrator",
+                "r-signs",
+                "snoozed",
+                None,
+            ),
+            (
+                "r-brush",
+                "Order the brushes",
+                "Builder",
+                "r-paint",
+                "waiting_input",
+                Some(50),
+            ),
+            (
+                "r-flyer",
+                "Print the flyers",
+                "Builder",
+                "r-open",
+                "idle",
+                Some(58),
+            ),
+        ],
+    ),
+    (
+        "long",
+        &[
+            (
+                "r-why",
+                "Find out why the Linux runner loses its connection to the home after the machine wakes up",
+                "Pathfinder",
+                "",
+                "working",
+                None,
+            ),
+            (
+                "r-link",
+                "Reconnect the outpost link when the laptop changes networks in the middle of a long upload",
+                "Builder",
+                "r-why",
+                "pending_approval",
+                Some(29),
+            ),
+            (
+                "r-proof",
+                "Write the regression test that reproduces what the user saw with two homes paired to one phone",
+                "Builder",
+                "r-why",
+                "asks",
+                Some(42),
+            ),
+            (
+                "r-retry",
+                "Retry-with-backoff-in-network-and-outposts",
+                "",
+                "",
+                "waiting_input",
+                Some(58),
+            ),
+        ],
+    ),
+    (
+        "kinds",
+        &[
+            ("r-crew", "Chief", "", "", "chief", None),
+            (
+                "r-crash",
+                "Crash recovery",
+                "Orchestrator",
+                "",
+                "working",
+                None,
+            ),
+            (
+                "r-needs",
+                "Needs an approval",
+                "Builder",
+                "r-crash",
+                "pending_approval",
+                Some(44),
+            ),
+            (
+                "r-asked",
+                "Asked a question in chat",
+                "",
+                "",
+                "waiting_input",
+                Some(48),
+            ),
+            ("r-lens", "Lens", "Orchestrator", "", "working", None),
+            (
+                "r-works",
+                "Works on, with an open ask",
+                "Builder",
+                "r-lens",
+                "asks",
+                Some(52),
+            ),
+            (
+                "a-name",
+                "Which name for the new tile?",
+                "",
+                "",
+                "ask",
+                Some(55),
+            ),
+            (
+                "r-chief",
+                "Order the labels",
+                "Builder",
+                "r-crew",
+                "idle",
+                Some(58),
+            ),
+            ("r-done", "Finished its turn", "", "", "idle", Some(59)),
+        ],
+    ),
+];
+
+/// A home whose queue holds `agents`, in the order since when they wait.
+fn queue_tree_state(dark: bool, agents: &[Queued]) -> InitialStateMessage {
+    use attn_protocol::{
+        BuiltinDelegationRole as Role, ClosedDispatcher, NeedsYou, SessionDelegationRole,
+        SessionID, SessionLedgerEntry,
+    };
+    let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
+    let settings = state.settings.get_or_insert_default();
+    for key in ["queue_mode_enabled", "queue_v2_enabled"] {
+        settings.insert(key.into(), "true".into());
+    }
+    let role = |name: &str| {
+        let builtin = match name {
+            "Orchestrator" => Role::Orchestrator,
+            "Pathfinder" => Role::Pathfinder,
+            "Builder" => Role::Builder,
+            _ => return None,
+        };
+        Some(SessionDelegationRole {
+            name: name.into(),
+            builtin: Some(builtin),
+            ..SessionDelegationRole::default()
+        })
+    };
+    let started = |by: &str| (!by.is_empty()).then(|| SessionID::new(by));
+    let closed: Vec<ClosedDispatcher> = (agents.iter())
+        .filter(|agent| agent.4 == "closed")
+        .map(|(id, name, its, by, ..)| ClosedDispatcher {
+            entry: SessionLedgerEntry {
+                id: SessionID::new(*id),
+                label: (*name).into(),
+                agent: "claude".into(),
+                directory: "/repo".into(),
+                profile_id: ProfileID::new(PROFILE),
+                closed_at: Some("2026-11-12T06:00:00Z".into()),
+                ..SessionLedgerEntry::default()
+            },
+            delegation_role: role(its),
+            dispatcher_session_id: started(by),
+            ..ClosedDispatcher::default()
+        })
+        .collect();
+    let closed_above = |by: &str| {
+        let mut above = Vec::new();
+        let mut at = SessionID::new(by);
+        while let Some(next) = closed.iter().find(|closed| closed.entry.id == at) {
+            above.push(next.clone());
+            let Some(by) = &next.dispatcher_session_id else {
+                break;
+            };
+            at = by.clone();
+        }
+        (!above.is_empty()).then_some(above)
+    };
+    let at = |minute: u32| format!("2026-11-12T08:{minute:02}:00Z");
+    let mut asks = Vec::new();
+    let mut sessions = Vec::new();
+    for (id, name, its, by, doing, minute) in agents {
+        let ask = Ask {
+            id: format!("a-{id}"),
+            session_id: SessionID::new(*id),
+            subject: (*name).into(),
+            base_dir: "/repo".into(),
+            created_at: minute.map(at).unwrap_or_default(),
+            ..Ask::default()
+        };
+        match *doing {
+            "closed" => continue,
+            "ask" => {
+                asks.push(Ask {
+                    id: (*id).into(),
+                    session_id: SessionID::new("gone"),
+                    ..ask
+                });
+                continue;
+            }
+            "asks" => asks.push(ask),
+            _ => {}
+        }
+        let wire = match *doing {
+            "snoozed" | "chief" => "idle",
+            "asks" => "waiting_input",
+            doing => doing,
+        };
+        sessions.push(Session {
+            label: (*name).into(),
+            delegation_role: role(its),
+            dispatcher_session_id: started(by),
+            closed_dispatchers: closed_above(by),
+            chief_of_staff: (*doing == "chief").then_some(true),
+            crew_member: (*doing == "chief").then(|| "chief".into()),
+            turn_owed: minute.map(|_| true),
+            turn_opened_at: minute.map(at),
+            turn_snoozed_until: (*doing == "snoozed").then(|| "2026-11-13T09:00:00Z".into()),
+            needs_you: (*doing == "asks").then(|| NeedsYou {
+                since: minute.map(at).unwrap_or_default(),
+                asks: Some(vec![format!("a-{id}")]),
+            }),
+            ..session(id, wire)
+        });
+    }
+    let mut waits: Vec<&Queued> = agents.iter().filter(|agent| agent.5.is_some()).collect();
+    waits.sort_by_key(|agent| agent.5);
+    let order: Vec<&str> = waits.iter().map(|agent| agent.0).collect();
+    state.queue_order = Some(home_order(&order));
+    state.desktops = Some(
+        (sessions.iter().enumerate())
+            .map(|(n, session)| {
+                let (id, pane_id) = (format!("work/desktop_{n}"), format!("p{n}"));
+                let panes = vec![agent_pane(&id, &pane_id, session.id.as_str())];
+                desktop(&id, &(n + 1).to_string(), pane(&pane_id), panes)
+            })
+            .collect(),
+    );
+    state.sessions = Some(sessions);
+    state.asks = Some(asks);
+    state
+}
+
+/// The queue's tree with agents at rest on thin lines, in the sidebar that attn draws and in the
+/// Sessions module beside its Home tile, and a run that the user opened.
+fn queue_tree(dark: bool) {
+    for (name, agents) in QUEUE_TREES {
+        let state = queue_tree_state(dark, agents);
+        let mut narrow = state.clone();
+        let settings = narrow.settings.get_or_insert_default();
+        settings.insert("sidebar_width".into(), "200".into());
+        for (state, wide) in [(state.clone(), ""), (narrow, "-narrow")] {
+            let mut world = World::start_sized(scripted().state(state), window());
+            press(&mut world, Action::SessionGoToDashboard);
+            snap(&mut world, &format!("queue-tree-{name}{wide}"), dark);
+        }
+        let run = Target::key("queue-above.r-build");
+        let opens = name == "closed-run";
+        if opens {
+            let mut world = World::start_sized(scripted().state(state.clone()), window());
+            press(&mut world, Action::SessionGoToDashboard);
+            click(&mut world, run);
+            snap(&mut world, "queue-tree-open", dark);
+        }
+        let mut world = family_at_home(state);
+        snap(&mut world, &format!("queue-tree-{name}-module"), dark);
+        if opens {
+            let line = "Build shared agents across two homes, 3 more agents";
+            click(&mut world, Target::role("button").name(line));
+            snap(&mut world, "queue-tree-open-module", dark);
+        }
+    }
+}
+
 /// A desktop at home that the Sessions module draws, its sidebar and its title bar.
 fn family_at_home(mut state: InitialStateMessage) -> World {
     let settings = state.settings.get_or_insert_default();
@@ -16641,7 +17128,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("queue_agent_list", || queue_agent_list(dark));
         scene("queue_seeded_home", || queue_seeded_home(dark));
         scene("queue_runs", || queue_runs(dark, false, "queue-runs"));
-        scene("queue_runs", || queue_runs(dark, true, "queue-runs-open"));
+        scene("queue_runs", || queue_runs(dark, true, "queue-tree-open"));
         scene("queue_seeded_agent", || queue_seeded_agent(dark));
         scene("queue_bar", || queue_bar(dark));
         scene("queue_bar_runs_peek", || queue_bar_runs_peek(dark));
@@ -16650,6 +17137,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("queue_v2", || queue_v2(dark, false));
         scene("queue_v2_module", || queue_v2(dark, true));
         scene("queue_family", || queue_family(dark));
+        scene("queue_tree", || queue_tree(dark));
         scene("queue_family_module", || queue_family_module(dark));
         scene("queue_family_picker", || queue_family_picker(dark));
         scene("queue_family_desktops", || queue_family_desktops(dark));

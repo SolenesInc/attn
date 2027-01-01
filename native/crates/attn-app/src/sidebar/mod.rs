@@ -1078,11 +1078,8 @@ fn agent_row(
         .on(surface)
         .opaque()
         .depth(*depth)
+        .tree_lines(lines.clone().full_lead())
         .in_view(agent.selected);
-    let row = match depth {
-        0 => row,
-        _ => row.tree_lines(lines.clone().full_lead()),
-    };
     let ground = row.ground(t);
     let mut row = row
         .lead(lead(state, &key, agent, logos, None).build(ground, t))

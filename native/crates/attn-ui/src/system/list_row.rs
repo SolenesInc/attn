@@ -90,6 +90,8 @@ pub struct ListRow {
     current: bool,
     dimmed: bool,
     compact: bool,
+    thin: bool,
+    strong: bool,
     disabled: bool,
     cursor: bool,
     depth: u8,
@@ -112,17 +114,44 @@ pub struct ListRow {
     tree_lines: Option<TreeLines>,
 }
 
-/// The lines a row in a tree draws in its indent: its parent's line, which turns to the row's
-/// mark, and the lines of rows further up that run past it to later rows.
+/// The lines a row in a tree draws: its parent's line, which turns to the row's mark, the lines of
+/// rows further up that run past it to later rows, and its own line down from its mark to the rows
+/// under it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct TreeLines {
     /// Whether the line of each level above the row's parent runs past the row, outermost first.
     pub through: Vec<bool>,
     /// Whether the row's parent has a later child, so its line goes on below the row.
     pub more: bool,
-    /// Whether the row's lead fills its column, as an icon or a logo does and a dot does not, so
-    /// the line that turns toward it stops short.
-    pub full_lead: bool,
+    /// Whether the row's own line starts below its mark, toward a row under it or the next of its
+    /// run.
+    pub below: bool,
+    /// Whether the row goes on a run at its own depth: the line of the row above runs down to its
+    /// mark, in place of the parent's line turning to it.
+    pub joined: bool,
+    pub lead: TreeLead,
+}
+
+/// What leads a row in a tree, which the lines stop short of.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum TreeLead {
+    #[default]
+    Dot,
+    /// An icon or a logo, which fills the lead's column.
+    Full,
+    /// The open circle of a [`ListRow::thin`] row.
+    Circle,
+}
+
+impl TreeLead {
+    /// From the middle of the lead to where a line stops.
+    fn reach(self) -> f32 {
+        match self {
+            TreeLead::Dot => super::DotSize::Regular.side() / 2.0 + Space::S2.pt(),
+            TreeLead::Full => LEAD / 2.0,
+            TreeLead::Circle => CIRCLE / 2.0,
+        }
+    }
 }
 
 impl TreeLines {
@@ -137,13 +166,21 @@ impl TreeLines {
         TreeLines {
             through: (1..depth).map(goes_on).collect(),
             more: depth > 0 && goes_on(depth),
-            full_lead: false,
+            below: depths.get(i + 1).is_some_and(|next| *next > depth),
+            ..TreeLines::default()
         }
+    }
+
+    /// As [`Self::among`] for a run of `rows` rows, drawn at one depth, of the one at `at`.
+    pub fn in_run(mut self, at: usize, rows: usize) -> TreeLines {
+        self.joined = at > 0;
+        self.below |= at + 1 < rows;
+        self
     }
 
     /// As [`Self::among`], for rows led by icons or logos.
     pub fn full_lead(mut self) -> TreeLines {
-        self.full_lead = true;
+        self.lead = TreeLead::Full;
         self
     }
 
@@ -167,6 +204,11 @@ impl TreeLines {
 
 /// How wide a tree's line draws.
 const TREE_LINE: f32 = 1.0;
+/// How round a tree's line turns toward a row.
+const TREE_TURN: f32 = 5.0;
+/// How tall a thin row stands, and how wide the open circle that leads it is.
+const THIN: f32 = 24.0;
+const CIRCLE: f32 = 5.0;
 
 /// How strongly a tinted row takes its tint, at rest and selected.
 const TINT: (f32, f32) = (0.07, 0.12);
@@ -200,6 +242,8 @@ impl ListRow {
             current: false,
             dimmed: false,
             compact: false,
+            thin: false,
+            strong: false,
             disabled: false,
             cursor: false,
             depth: 0,
@@ -767,6 +811,32 @@ impl ListRow {
         self
     }
 
+    /// The row is one quiet line between rows that matter more, such as the agents above one that
+    /// waits: [`Self::thin_height`] tall, led by an open circle, its title in `Small`.
+    pub fn thin(mut self, t: &Tokens) -> Self {
+        self.thin = true;
+        self.lead = Some(Self::circle(t));
+        self
+    }
+
+    /// How tall a [`Self::thin`] row stands.
+    pub fn thin_height() -> f32 {
+        THIN
+    }
+
+    /// The open circle that leads a [`Self::thin`] row.
+    pub fn circle(t: &Tokens) -> El {
+        door::corner(el().size(CIRCLE, CIRCLE), Radius::Round)
+            .border(1.0, t.text_tertiary)
+            .a11y_hidden()
+    }
+
+    /// The row's title stands in `Name` on a row of one line too, as of what waits for the person.
+    pub fn strong(mut self, strong: bool) -> Self {
+        self.strong = strong;
+        self
+    }
+
     /// The keyboard's cursor of a list that holds the keyboard itself is on the row: it draws
     /// the focus ring while the list has the focus, and while selected it carries the brand bar at
     /// its start, which no hovered row draws, so the row Enter opens stays marked under the
@@ -973,7 +1043,14 @@ impl ListRow {
 
     fn build_with(mut self, holding: Option<El>, t: &Tokens) -> El {
         let size = Size::Compact;
-        let (one_line, two_line, two_line_room, band_size) = if self.compact {
+        let (one_line, two_line, two_line_room, band_size) = if self.thin {
+            (
+                Self::thin_height(),
+                Self::compact_two_line_height(),
+                Space::S4,
+                Size::Compact,
+            )
+        } else if self.compact {
             (
                 Self::compact_height(),
                 Self::compact_two_line_height(),
@@ -995,7 +1072,14 @@ impl ListRow {
                 Size::Regular,
             )
         };
-        let tree_lines = self.tree_lines.take();
+        let thin = self.thin;
+        let tree_lines = self.tree_lines.take().map(|lines| match thin {
+            true => TreeLines {
+                lead: TreeLead::Circle,
+                ..lines
+            },
+            false => lines,
+        });
         let grows_down = self.body.is_some();
         let two_lines = self.subtitle.is_some() || grows_down;
         let wraps = self.wrap;
@@ -1010,6 +1094,11 @@ impl ListRow {
                 Type::Body,
             ),
             (false, false) => (one_line, one_line, Type::Body),
+        };
+        let kind = match (self.thin, self.strong) {
+            (true, _) => Type::Small,
+            (false, true) => Type::Name,
+            (false, false) => kind,
         };
         let below = self.surface.unwrap_or(t.bg_panel);
         let lit = self.mark != Mark::None;
@@ -1037,7 +1126,7 @@ impl ListRow {
         let title = self.title.map(|title| match title {
             Title::Built(el) => el,
             Title::Words(said, quiet) => {
-                let ink = match (self.dimmed, lit || self.current) {
+                let ink = match (self.dimmed || self.thin, lit || self.current) {
                     (true, false) => t.text_tertiary,
                     (true, true) => t.text_secondary,
                     (false, _) if quiet && !self.current => t.text_secondary,
@@ -1501,9 +1590,9 @@ enum Title {
     Built(El),
 }
 
-/// The rules that draw `lines` in the indent of a row at `depth`, `height` tall, whose indent
-/// starts `inset` in: each level's line runs under the middle of that level's lead, and the
-/// parent's line turns at `middle`, the middle of the row's own lead, toward it.
+/// The rules that draw `lines` on a row at `depth`, `height` tall, whose indent starts `inset` in:
+/// each level's line runs under the middle of that level's lead, and the parent's line turns at
+/// `middle`, the middle of the row's own lead, toward it.
 fn tree_rules(
     lines: &TreeLines,
     depth: u8,
@@ -1512,30 +1601,31 @@ fn tree_rules(
     middle: f32,
     ink: Color,
 ) -> Vec<El> {
-    let Some(parent) = depth.checked_sub(1) else {
-        return Vec::new();
-    };
     let under_lead =
         |level: u8| inset + Space::S12.pt() * f32::from(level) + (LEAD - TREE_LINE) / 2.0;
-    let rule = |x: f32, y: f32, w: f32, h: f32| el().absolute(x, y).size(w, h).fill(ink).inert();
-    let middle = middle.round();
-    let turn = under_lead(parent);
-    let half_lead = match lines.full_lead {
-        true => LEAD / 2.0,
-        false => super::DotSize::Regular.side() / 2.0 + Space::S2.pt(),
+    let line = |level: u8, from: f32, to: f32| {
+        el().absolute(under_lead(level), from)
+            .size(TREE_LINE, to - from)
+            .fill(ink)
+            .inert()
     };
-    let to_lead = under_lead(depth) - half_lead;
-    (0..parent)
+    let middle = middle.round();
+    let reach = lines.lead.reach();
+    let parent = depth.checked_sub(1);
+    let past = (0..parent.unwrap_or(0))
         .filter(|level| lines.through.get(usize::from(*level)) == Some(&true))
-        .map(|level| rule(under_lead(level), 0.0, TREE_LINE, height))
-        .chain([
-            rule(
-                turn,
-                0.0,
-                TREE_LINE,
-                if lines.more { height } else { middle },
-            ),
-            rule(turn, middle, to_lead - turn, TREE_LINE),
-        ])
+        .chain(parent.filter(|_| lines.more));
+    let turn = parent.filter(|_| !lines.joined).map(|parent| {
+        let turn = under_lead(parent);
+        let wide = under_lead(depth) + TREE_LINE / 2.0 - reach - turn;
+        let bend = el().absolute(turn, 0.0).size(wide, middle + TREE_LINE);
+        door::corner_below_start(bend, TREE_TURN.min(wide))
+            .border_sides([0.0, 0.0, TREE_LINE, TREE_LINE], ink)
+            .inert()
+    });
+    past.map(|level| line(level, 0.0, height))
+        .chain(turn)
+        .chain(lines.joined.then(|| line(depth, 0.0, middle - reach)))
+        .chain(lines.below.then(|| line(depth, middle + reach, height)))
         .collect()
 }

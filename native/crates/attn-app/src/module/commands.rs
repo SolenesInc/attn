@@ -46,6 +46,7 @@ enum Target {
     Ask,
     Follow,
     Fold,
+    Run,
     Link,
     File,
     WhatsNew,
@@ -117,6 +118,7 @@ const COMMANDS: &[CommandSpec] = &[
     cmd("asks.show", Target::Ask, On::Window),
     cmd("session.follow", Target::Follow, On::Window),
     cmd("queue.fold", Target::Fold, On::Attn),
+    cmd("queue.run", Target::Run, On::Window),
     cmd("link.open", Target::Link, On::Window),
     cmd("file.open", Target::File, On::Window),
     cmd("whatsNew.dismiss", Target::WhatsNew, On::Attn),
@@ -341,6 +343,13 @@ fn execute(
             let on = args.flag("on");
             let folded = on.unwrap_or(!crate::sidebar::queue::folded(&state.facts));
             crate::sidebar::queue::set_folded(state, folded);
+            outcome.ok();
+        }
+        Target::Run => {
+            let Some(run) = args.text("id") else {
+                return outcome.refused("queue.run needs id, the run of a row in queue_tree");
+            };
+            crate::sidebar::queue::toggle_run(state, &run);
             outcome.ok();
         }
         Target::Link => match open_link(state, press.tile, &args, tx) {

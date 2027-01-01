@@ -21,6 +21,7 @@ pub struct AgentRow<'a> {
     at_cursor: bool,
     ringed: bool,
     priority: bool,
+    strong: bool,
     asks: usize,
     ask: Option<Press>,
     trailing: Option<String>,
@@ -51,6 +52,7 @@ impl<'a> AgentRow<'a> {
             at_cursor: false,
             ringed: false,
             priority: false,
+            strong: false,
             asks: 0,
             ask: None,
             trailing: None,
@@ -109,6 +111,12 @@ impl<'a> AgentRow<'a> {
         self
     }
 
+    /// The name stands out whatever the agent's state is, as of one that waits for the person.
+    pub fn strong(mut self, strong: bool) -> Self {
+        self.strong = strong;
+        self
+    }
+
     /// How many asks the agent has open.
     pub fn asks(mut self, asks: usize) -> Self {
         self.asks = asks;
@@ -151,7 +159,7 @@ impl<'a> AgentRow<'a> {
         self
     }
 
-    /// A line under its name, such as the role it has.
+    /// A line under its name, such as who started it.
     pub fn subtitle(mut self, subtitle: Option<String>) -> Self {
         self.subtitle = subtitle.filter(|said| !said.is_empty());
         self
@@ -208,14 +216,17 @@ impl<'a> AgentRow<'a> {
             t.bg_panel
         };
         let state = self.lead.state.unwrap_or(AgentState::Unknown);
-        let (kind, ink) = agent_title(
-            state,
-            self.asks > 0,
-            self.in_view,
-            self.in_well,
-            t.text_tertiary,
-            t,
-        );
+        let (kind, ink) = match self.strong {
+            true => (Type::Name, t.text_primary),
+            false => agent_title(
+                state,
+                self.asks > 0,
+                self.in_view,
+                self.in_well,
+                t.text_tertiary,
+                t,
+            ),
+        };
         let title = agent_identity(&key, self.priority, t).shrink().child(
             words(self.name.clone(), kind, ink)
                 .single_line()

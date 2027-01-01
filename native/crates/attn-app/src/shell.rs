@@ -99,6 +99,8 @@ pub struct Window {
     pub(crate) search: crate::palette::Search,
     pub agent_list_open: bool,
     pub(crate) automations_finished_open: bool,
+    /// The runs open in the queue's tree, by the id of the first agent of each.
+    pub(crate) open_runs: std::collections::BTreeSet<String>,
     pub(crate) agent_filter: rune::TextEdit,
     pub(crate) queue_cursor: Option<crate::sidebar::QueueLine>,
     pub now_ms: i64,

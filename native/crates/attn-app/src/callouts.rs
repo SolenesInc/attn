@@ -104,9 +104,10 @@ fn step_keys(state: &State, step: &CalloutStep) -> Vec<String> {
             let id = step.session_id.clone().unwrap_or_default();
             let mut keys: Vec<String> = crate::sidebar::queue_rows(state)
                 .into_iter()
-                .filter(|row| row.entry == crate::sidebar::queue::Entry::Agent(id.clone()))
+                .filter(|row| row.opens.holds(&id))
                 .map(|row| row.key)
                 .collect();
+            keys.sort_by_key(|key| !key.ends_with(id.as_str()));
             for entry in crate::sidebar::crew::desktop_entries(state) {
                 if let crate::sidebar::crew::DesktopEntry::Active(pill) = entry
                     && pill.agent.id == id

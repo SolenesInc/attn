@@ -14,7 +14,7 @@ use super::asks::{
 };
 use super::chat_tile::{COMPOSER, focused, two_chats_with};
 use super::desktops::key_label;
-use super::queue::{ago, changes, one_desktop, queue, sent_ids, snoozed, turn};
+use super::queue::{ago, changes, one_desktop, plain, queue, sent_ids, snoozed, turn};
 use super::sidebar::{chord, session};
 
 /// The home's order of `places`, where an id that starts with "a-" is an ask's. What comes after
@@ -144,10 +144,6 @@ fn the_queue_holds_each_agent_once_with_its_asks_and_each_ask_with_no_agent_left
     assert_eq!(said(&world, "queue.waiting-head"), "3 waiting");
     assert_eq!(said(&world, "queue-turn.working.age"), "20m");
     assert_eq!(said(&world, "queue-ask.a-cache.age"), "10m");
-    assert_eq!(
-        said(&world, "queue-ask.a-cache.subtitle"),
-        "no agent · Faster builds"
-    );
     assert!(said(&world, "titlebar.asks").starts_with("Asks"));
 
     let world = World::start(Daemon::scripted().state(three_places(false)));
@@ -261,7 +257,7 @@ fn the_sessions_module_lists_the_same_queue_in_the_sidebar_and_counts_it_in_the_
         places(world, "module.sidebar") == ["stopped", "working", "Move the build cache?"]
     });
     let words = super::drawn_words(&world, "module.sidebar").unwrap_or_default();
-    for said in ["3 waiting", "no agent · Faster builds", "20m", "10m"] {
+    for said in ["3 waiting", "20m", "10m"] {
         assert!(words.contains(said), "{said:?} in {words}");
     }
 
@@ -934,10 +930,13 @@ impl List {
             return Vec::new();
         }
         (world.screen().descendants(Target::key(within)).into_iter())
-            .filter(|node| node.role == "list-item")
+            .filter(|node| {
+                node.role == "list-item" || (node.role == "button" && node.level.is_some())
+            })
             .filter_map(|node| {
                 let name = node.name?;
-                let name = name.strip_prefix("Open ").unwrap_or(&name).to_owned();
+                let name = name.strip_prefix("Open ").unwrap_or(&name);
+                let name = name.split(", ").next().unwrap_or(name).to_owned();
                 Some((name, node.level))
             })
             .collect()
@@ -1019,11 +1018,7 @@ fn expand_shows_what_waits_under_the_agents_that_started_it_and_fold_only_what_w
             },
         )
         .unwrap_or_default();
-        for said in [
-            "Orchestrator · working",
-            "Pathfinder · idle",
-            "Builder · from chief",
-        ] {
+        for said in ["working", "idle", "from chief"] {
             assert!(words.contains(said), "{list:?}: {said:?} in {words}");
         }
 
@@ -1047,6 +1042,78 @@ fn expand_shows_what_waits_under_the_agents_that_started_it_and_fold_only_what_w
         let rows = list.rows(&world);
         let order = order.map(|name| (name.to_owned(), None));
         assert_eq!(rows[..order.len()], order, "{list:?}");
+    }
+}
+
+#[test]
+fn a_run_of_agents_at_rest_opens_in_place_and_closes_from_any_of_its_lines() {
+    let under = |by: &str, agent: Session| Session {
+        dispatcher_session_id: Some(SessionID::new(by)),
+        ..agent
+    };
+    let agents = || {
+        vec![
+            session("plan", "working"),
+            under("plan", session("study", "idle")),
+            under("study", session("lead", "working")),
+            under("lead", turn("build", 10)),
+        ]
+    };
+    for list in List::ALL {
+        let message = with_queue_v2(queue(one_desktop(agents())), vec![], true);
+        let mut world = list.opened(in_order(message, &["build"]));
+        let first = |world: &World, rows: usize| {
+            let mut shown = list.rows(world);
+            shown.truncate(rows);
+            shown
+        };
+        let at = |rows: &[(&str, u64)]| -> Vec<(String, Option<u64>)> {
+            let row = |(name, level): &(&str, u64)| ((*name).to_owned(), Some(*level));
+            rows.iter().map(row).collect()
+        };
+        let closed = at(&[("lead", 1), ("build", 2)]);
+        let open = at(&[("plan", 1), ("study", 1), ("lead", 1), ("build", 2)]);
+        let opened = |world: &World, line: &str| {
+            let node = world.screen().get(Target::role("button").name(line));
+            (node.is("expanded"), node.is("collapsed"))
+        };
+        assert_eq!(first(&world, 2), closed, "{list:?}");
+        assert_eq!(
+            opened(&world, "lead, 2 more agents"),
+            (false, true),
+            "{list:?}"
+        );
+
+        list.press(&mut world, "lead, 2 more agents");
+        assert_eq!(first(&world, 4), open, "{list:?}");
+        assert_eq!(
+            opened(&world, "study, 2 more agents"),
+            (true, false),
+            "{list:?}"
+        );
+
+        list.press(&mut world, "study, 2 more agents");
+        assert_eq!(first(&world, 2), closed, "{list:?}");
+        assert!(shown(&world).is_empty(), "{list:?} opened an agent");
+
+        if matches!(list, List::Home) {
+            world.gesture(|app| app.key(chord(Action::DesktopSelect1)));
+        } else {
+            click(&mut world, "queue.agents-toggle");
+            world.gesture(|app| app.key(plain(rune::Key::Down)));
+        }
+        let mut press = |key| world.gesture(|app| app.key(plain(key)));
+        press(rune::Key::Enter);
+        press(rune::Key::Up);
+        press(rune::Key::Enter);
+        assert_eq!(first(&world, 2), closed, "{list:?} from the keyboard");
+        world.gesture(|app| app.key(plain(rune::Key::Enter)));
+        assert_eq!(
+            first(&world, 4),
+            open,
+            "{list:?} from the line that closed it"
+        );
+        assert!(shown(&world).is_empty(), "{list:?} opened an agent");
     }
 }
 
@@ -1082,6 +1149,8 @@ struct Cases {
 struct Case {
     case: String,
     agents: BTreeMap<String, CaseAgent>,
+    #[serde(default)]
+    pinned: Vec<String>,
     steps: Vec<Step>,
 }
 
@@ -1102,6 +1171,15 @@ struct Step {
     offline: Vec<String>,
     order: Vec<String>,
     next: Vec<Option<String>>,
+    rows: Vec<(u64, CaseRow)>,
+}
+
+/// A row of the tree: an agent that waits, or a run of agents that do not.
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum CaseRow {
+    Waits(String),
+    Run(Vec<String>),
 }
 
 impl Case {
@@ -1112,6 +1190,7 @@ impl Case {
                 label: about.title.clone(),
                 dispatcher_session_id: about.started_by.as_deref().map(SessionID::new),
                 priority: step.priority.contains(id).then_some(true),
+                chief_of_staff: self.pinned.contains(id).then_some(true),
                 turn_owed: waits.map(|_| true),
                 turn_opened_at: waits.map(|at| format!("2026-01-01T{at}:00Z")),
                 ..session(
@@ -1135,38 +1214,21 @@ impl Case {
 }
 
 impl Case {
-    /// Asserts that `rows` shows what waits in the home's order: each in its place when `folded`,
-    /// else each once, and the agents that one agent started in the order of the first of each
-    /// that waits or has one that waits below it.
-    fn lists(&self, step: &Step, rows: &[String], folded: bool, at: &str) {
-        let waits = self.titles(step);
-        let listed: Vec<&str> = (rows.iter().map(String::as_str))
-            .filter(|row| waits.contains(row))
-            .collect();
+    /// The rows that show `step`: what waits in the home's order when `folded`, else the tree, with
+    /// the last agent of each run on its line.
+    fn rows(&self, step: &Step, folded: bool) -> Vec<(String, Option<u64>)> {
         if folded {
-            assert_eq!(listed, waits, "{at}");
-            return;
+            let waits = self.titles(step).into_iter();
+            return waits.map(|title| (title.to_owned(), None)).collect();
         }
-        assert_eq!(listed.len(), waits.len(), "{at}: {rows:?}");
-        let mut met: Vec<&String> = Vec::new();
-        for id in &step.order {
-            let mut branch = Some(id);
-            while let Some(id) = branch.filter(|id| !met.contains(id)) {
-                met.push(id);
-                branch = self.agents[id].started_by.as_ref();
-            }
-        }
-        let by = |id: &String| self.agents[id].started_by.as_ref();
-        for id in &met {
-            let siblings: Vec<&str> = (met.iter())
-                .filter(|other| by(other) == by(id))
-                .map(|other| self.agents[*other].title.as_str())
-                .collect();
-            let shown: Vec<&str> = (rows.iter().map(String::as_str))
-                .filter(|row| siblings.contains(row))
-                .collect();
-            assert_eq!(shown, siblings, "{at}: {rows:?}");
-        }
+        let shown = |(level, row): &(u64, CaseRow)| {
+            let id = match row {
+                CaseRow::Waits(id) => id,
+                CaseRow::Run(run) => run.last().unwrap(),
+            };
+            (self.agents[id].title.clone(), Some(*level))
+        };
+        step.rows.iter().map(shown).collect()
     }
 }
 
@@ -1228,8 +1290,11 @@ fn every_case_goes_as_home_says(list: List, folded: bool) {
                 }
                 orders(&mut world, Some(step.order(at as i64 + 1)));
             }
-            let rows: Vec<String> = list.rows(&world).into_iter().map(|(row, _)| row).collect();
-            case.lists(step, &rows, folded, &format!("{at_step}, {list:?}"));
+            let (mut rows, expected) = (list.rows(&world), case.rows(step, folded));
+            if !matches!(list, List::Sidebar) {
+                rows.truncate(expected.len());
+            }
+            assert_eq!(rows, expected, "{at_step}, {list:?}");
             if !goes_on {
                 continue;
             }

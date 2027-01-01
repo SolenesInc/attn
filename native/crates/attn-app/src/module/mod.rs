@@ -1010,7 +1010,7 @@ pub(crate) struct Feed {
     drag: Option<Option<(String, Option<String>)>>,
     following: Option<bool>,
     asks_from: [usize; 5],
-    queue_from: ([usize; 10], bool),
+    queue_from: ([usize; 10], bool, BTreeSet<String>),
 }
 
 /// What the app alone knows, fed beside the home's data.
@@ -1026,6 +1026,7 @@ pub(crate) struct Seen<'a> {
     now_ms: i64,
     bots: &'a crate::sidebar::bots::ProfileState,
     merged: &'a HashSet<String>,
+    open_runs: &'a BTreeSet<String>,
 }
 
 fn at<T>(arc: &Arc<T>) -> usize {
@@ -1218,11 +1219,12 @@ impl Feed {
                 at(&facts.harnesses),
             ],
             facts.machine.connected,
+            seen.open_runs.clone(),
         );
         if queue_from != self.queue_from {
             self.queue_from = queue_from;
             self.slice("queue", app_data::queue(facts, seen.now_ms), &mut changes);
-            let tree = app_data::queue_tree(facts, seen.now_ms);
+            let tree = app_data::queue_tree(facts, seen.open_runs, seen.now_ms);
             self.slice("queue_tree", tree, &mut changes);
         }
         if at(&facts.crew) != self.crew_at || self.chief != seen.chief {
@@ -1631,6 +1633,7 @@ pub(crate) fn feed(
         chief: crate::chief::view(state),
         bots: &state.window.profile.bots,
         merged: &state.window.pull_requests.merged,
+        open_runs: &state.window.open_runs,
     };
     let changes = state.modules.feed(&state.facts, seen);
     state.modules.chats_global_at = chats_global_key;

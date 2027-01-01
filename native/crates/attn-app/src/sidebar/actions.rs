@@ -5,6 +5,7 @@ use attn_protocol::{
 use rune::Tx;
 
 use super::queue::{self, Entry, QUEUE_MODE, Turn};
+use super::queue_view::Opens;
 use super::{keyboard_to_screen, open_agent, show_agent};
 use crate::State;
 use crate::setting;
@@ -39,6 +40,13 @@ pub(crate) fn open_entry(state: &mut State, entry: Entry, tx: &mut Tx) {
             None => open_agent(state, &id, tx),
         },
         Entry::Ask(ask) => crate::asks::show(state, Some(&ask), tx),
+    }
+}
+
+pub(super) fn open_line(state: &mut State, opens: Opens, tx: &mut Tx) {
+    match opens {
+        Opens::Entry(entry) => open_entry(state, entry, tx),
+        Opens::Run(run) => super::queue::toggle_run(state, run[0].as_str()),
     }
 }
 
@@ -81,7 +89,7 @@ pub(crate) fn list_key(state: &mut State, ev: &rune::KeyEvent, tx: &mut Tx) -> b
         rune::Key::Down | rune::Key::Up => walk(state, ev.key == rune::Key::Down, tx),
         rune::Key::Enter => match cursor_row(state) {
             Some(row) => {
-                open_entry(state, row.entry, tx);
+                open_line(state, row.opens, tx);
                 true
             }
             None => false,
@@ -165,12 +173,12 @@ fn target(state: &State, tx: &Tx) -> Option<Target> {
         .then(|| cursor_row(state))
         .flatten();
     match row {
-        Some(row) => match row.entry {
-            Entry::Agent(session) => Some(Target {
+        Some(row) => match row.opens {
+            Opens::Entry(Entry::Agent(session)) => Some(Target {
                 session,
                 row: Some(row.key),
             }),
-            Entry::Ask(_) => None,
+            Opens::Entry(Entry::Ask(_)) | Opens::Run(_) => None,
         },
         None => state
             .window

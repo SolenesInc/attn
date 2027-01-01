@@ -128,8 +128,7 @@ wait for you in two places. Queue v2 puts both in the queue. Turn it on in
 
 - Each agent is in the queue once, as long as it owes a turn or has an open ask.
   Its place counts from the first of them.
-- An ask whose agent is gone has its own place, marked "no agent", and opens in
-  Asks.
+- An ask whose agent is gone has its own place and opens in Asks.
 - An agent opens on its oldest open ask, inside its tile. The tile's header has
   a track with each ask and, last, the agent's terminal or chat. Click a thing on
   the track to see it, or step with `]` and `[`. While you type in an answer,
@@ -142,10 +141,16 @@ wait for you in two places. Queue v2 puts both in the queue. Turn it on in
   checked, while the agent still waits for you.
 - Each waiting agent appears in a tree under the agent that started it, all the
   way up its agent chain. The agents above appear even when they aren't waiting
-  for you, without adding to the waiting count. Waiting agents from the same
-  chain come one after another in queue order. Click **Fold** above the list to
-  show only waiting agents in that order, and **Expand** to bring the tree back.
-  Your choice applies across the profile's windows and paired phones.
+  for you, without adding to the waiting count. On the computer, an agent that
+  isn't waiting is a thin line that says its state, such as "closed". Click the
+  line to open that agent. Several of them share one line when each is the only
+  one under the one before it in the tree. The line names the agent nearest to
+  the ones that wait, and "+3" means that it stands for three more. Click the
+  line to open them in place, and click any of them to close them again. Waiting
+  agents from the same chain come one after another in queue order. Click
+  **Fold** above the list to show only waiting agents in that order, and
+  **Expand** to bring the tree back. Your choice applies across the profile's
+  windows and paired phones.
 - The sidebar's full agent list has no default shortcut. Cmd+K (Ctrl+Shift+K on
   Linux) finds every agent by name, role, or the name of an agent above it, and
   shows the highlighted agent's chain. With the sidebar hidden, Cmd+K opens

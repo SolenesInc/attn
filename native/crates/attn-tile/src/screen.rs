@@ -1296,6 +1296,25 @@ impl Screen {
                 .any(|list| list.shown && !list.clocked.is_empty())
     }
 
+    /// Puts the cursor on the row `key`, a list's key and an item's as `<list key>/<item key>`. The
+    /// key of the `ui.list` that draws the row.
+    pub(crate) fn cursor_onto(&self, key: &str) -> Option<String> {
+        let mut lists = self.lists.borrow_mut();
+        let drawing = lists.iter_mut().find_map(|list| {
+            let (drawing, item) = (list.drawn.iter()).find_map(|drawn| {
+                let item = key.strip_prefix(&drawn.key)?.strip_prefix('/')?;
+                Some((drawn.clone(), item))
+            })?;
+            list.draws(&drawing.shows, item).then(|| {
+                list.move_cursor(item);
+                drawing
+            })
+        })?;
+        drop(lists);
+        self.moved();
+        Some(drawing.key)
+    }
+
     /// Puts the cursor of the `ui.list` keyed `key` on its first row when it is on none of its
     /// rows, as the screen hands that list the keyboard. Whether that list has a row for it.
     pub(crate) fn cursor_into(&self, key: &str) -> bool {

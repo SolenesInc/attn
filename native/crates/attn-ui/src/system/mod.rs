@@ -94,7 +94,7 @@ pub use icon_button::{IconButton, drawn_icon_button, icon_button};
 pub use icon_size::{IconSize, glyph, icon};
 pub use layers::{hover_layer, pressed_layer};
 pub use link::Link;
-pub use list_row::{ListRow, Reveal, TreeLines};
+pub use list_row::{ListRow, Reveal, TreeLead, TreeLines};
 pub use long_text::LongText;
 pub use mark::{
     bar_stack, code_span, dot_on_line, grounded, inked_line, marked, meter, meter_of, meter_ticked,

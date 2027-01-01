@@ -332,6 +332,7 @@ fn agent_row<S: 'static>(
                 .at_cursor(args.flag("atCursor"))
                 .ringed(args.flag("ring") || look.opened)
                 .priority(args.flag("priority"))
+                .strong(args.flag("strong"))
                 .asks(asks)
                 .trailing(trailing)
                 .subtitle(args.string("subtitle").map(str::to_owned))
@@ -399,6 +400,7 @@ fn agent_row<S: 'static>(
                 | "offline"
                 | "slot"
                 | "priority"
+                | "strong"
                 | "asks"
                 | "trailing"
                 | "subtitle"

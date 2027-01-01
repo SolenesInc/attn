@@ -95,8 +95,8 @@ local function entry(it): { any }
 	return { it.place }
 end
 
-local function branch(it): { any }
-	return { it.at }
+local function branch(it, _read, id: string): { any }?
+	return if trees.hidden(id, it) then nil else { it.at }
 end
 
 return { entry = entry, branch = branch, TURN = TURN, SNOOZED = SNOOZED, GROUPS = GROUPS, STILL_RUNNING = STILL_RUNNING, agent = agent, follows = follows, ask = ask, wait = wait }

@@ -7,7 +7,7 @@ use std::rc::Rc;
 use attn_ui::blocks::{AgentState, Inline, Refusal, error_box};
 use attn_ui::system::{
     self, DotSize, GroupHead, IconButton, IconSize, ListRow, PillFace, PillLook, PillWears, Size,
-    TreeLines, Type,
+    TreeLead, TreeLines, Type,
 };
 use attn_ui::{Glyph, Tokens};
 use rune::{Color, El, ScrollSpec, Tx, el};
@@ -46,7 +46,8 @@ pub(crate) fn fields(args: &NodeArgs, prop: &str) -> Result<Option<Fields>, Stri
     }
 }
 
-/// Where a row stands in a tree, as its `tree = { depth, through, more, level }` says.
+/// Where a row stands in a tree, as its `tree = { depth, through, more, below, joined, level }`
+/// says.
 pub(crate) struct Stands {
     pub(crate) depth: u8,
     pub(crate) lines: TreeLines,
@@ -79,7 +80,9 @@ impl Stands {
             lines: TreeLines {
                 through,
                 more: field("more") == Some(Data::Bool(true)),
-                full_lead: false,
+                below: field("below") == Some(Data::Bool(true)),
+                joined: field("joined") == Some(Data::Bool(true)),
+                lead: TreeLead::Dot,
             },
             level: whole("level")?.unwrap_or(depth + 1),
         })
@@ -279,6 +282,10 @@ fn list_row<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
             true => line.quiet_title(title),
             false => line.title(title),
         };
+        line = line.strong(args.flag("strong"));
+        if args.flag("thin") {
+            line = line.thin(&t);
+        }
         if let Some(subtitle) = args.string("subtitle") {
             line = line.subtitle(subtitle.to_owned(), &t);
         }
@@ -309,7 +316,15 @@ fn list_row<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
         {
             line = line.expanded(*open);
         }
+        let expanded = match args.data("expanded") {
+            Some(Data::Bool(open)) => Some(open),
+            _ => None,
+        };
+        if let Some(open) = expanded {
+            line = line.expanded(open);
+        }
         line = match (args.press_later("onPress"), screen.row_opens()) {
+            (None, Some(true)) if expanded.is_some() => line,
             (Some(p), _) => line.on_press(move |s: &mut S, tx: &mut Tx| p.run(s, tx, vec![])),
             (None, Some(true)) => line.role("listitem"),
             (None, _) => line.still(),
@@ -336,6 +351,9 @@ fn list_row<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
                 | "title"
                 | "label"
                 | "quiet"
+                | "strong"
+                | "thin"
+                | "expanded"
                 | "subtitle"
                 | "tree"
                 | "detail"
@@ -543,8 +561,9 @@ fn gap() -> HostNode {
     .props(|_| false)
 }
 
-/// A script's `ui.treeLines({ depth, through, more, h, full })`: the indent of a row in a tree that
-/// the script draws itself, with the lines that `tree` of a `ui.listRow` draws.
+/// A script's `ui.treeLines({ depth, through, more, below, joined, h, full, thin })`: the indent of
+/// a row in a tree that the script draws itself, with the lines that `tree` of a `ui.listRow`
+/// draws.
 fn tree_lines(doors: SharedDoors) -> HostNode {
     attn_part("treeLines", &[], move |args| {
         let stands = Stands::read(|name| args.data(name))?;
@@ -553,13 +572,22 @@ fn tree_lines(doors: SharedDoors) -> HostNode {
             Some(Data::Number(h)) => h as f32,
             _ => return Err("needs h, how tall its row is".into()),
         };
-        let lines = match args.flag("full") {
-            true => stands.lines.full_lead(),
-            false => stands.lines,
+        let lines = TreeLines {
+            lead: match (args.flag("full"), args.flag("thin")) {
+                (_, true) => TreeLead::Circle,
+                (true, false) => TreeLead::Full,
+                (false, false) => TreeLead::Dot,
+            },
+            ..stands.lines
         };
         Ok(lines.indent(stands.depth, height, &tokens(args, &doors)))
     })
-    .props(|n| matches!(n, "depth" | "through" | "more" | "level" | "h" | "full"))
+    .props(|n| {
+        matches!(
+            n,
+            "depth" | "through" | "more" | "below" | "joined" | "level" | "h" | "full" | "thin"
+        )
+    })
 }
 
 /// A script's `ui.column({ key, scroll }, { ... })`: rows, heads and notes one under another, as

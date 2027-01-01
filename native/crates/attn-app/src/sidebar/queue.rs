@@ -224,6 +224,14 @@ pub(crate) fn folded(facts: &Facts) -> bool {
     setting::on(&facts.settings, QUEUE_FOLD)
 }
 
+/// Opens the run of agents that `first` begins in the queue's tree, or closes it.
+pub(crate) fn toggle_run(state: &mut crate::State, first: &str) {
+    let opened = &mut state.window.open_runs;
+    if !opened.remove(first) {
+        opened.insert(first.to_owned());
+    }
+}
+
 pub(crate) fn set_folded(state: &crate::State, folded: bool) {
     let value = if folded { "true" } else { "false" };
     crate::picker::set_setting(state, QUEUE_FOLD, value);

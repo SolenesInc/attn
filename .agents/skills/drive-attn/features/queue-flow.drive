@@ -12,6 +12,7 @@ cat > "$W/.attn-mock-agent.json" <<J
   {"includes": "snooze-it", "actions": [{"type": "capture", "name": "who", "pattern": "snooze-it (\\\\S+)"}, {"type": "attn", "args": ["session", "snooze", "{{who}}", "--until", "1h"]}]},
   {"includes": "prioritize", "actions": [{"type": "capture", "name": "who", "pattern": "prioritize (\\\\S+)"}, {"type": "attn", "args": ["session", "priority", "on", "--session", "{{who}}"]}]},
   {"includes": "hand-off", "actions": [{"type": "attn", "args": ["delegate", "--agent", "claude", "--model", "default", "--brief", "Queue drive", "--cwd", "$W", "--name", "queue-worker"]}]},
+  {"includes": "pass-on", "actions": [{"type": "attn", "args": ["delegate", "--agent", "claude", "--model", "default", "--brief", "Queue drive", "--cwd", "$W", "--name", "queue-second"]}]},
   {"includes": "exit-now", "actions": [{"type": "exec", "cmd": "sh", "args": ["-c", "kill -TERM \$PPID"]}]},
   {"includes": "unread items", "actions": [{"type": "attn", "args": ["agent", "inbox"]}, {"type": "reply", "text": "Nothing to add."}]}
 ]}
@@ -719,3 +720,23 @@ drive "Turns, their order, snoozes and priority survive a daemon restart"
   above "queue-turn.$B" "queue-turn.$A"
   attn session priority off --session "$B"
   above "queue-turn.$A" "queue-turn.$B"
+
+drive "With Queue v2 on, agents at rest in a row share one line, which a press opens in place and closes again"
+  _second() { SECOND=$(wsctl list 2> /dev/null | jq -r '.sessions[] | select(.label == "queue-second") | .id'); [ -n "$SECOND" ]; }
+  say "$A" "hand-off"
+  worker_starts
+  closes "$WORKER"
+  say "$WORKER" "pass-on"
+  WITHIN=30 _until _second || _fail "the delegate's own delegate does not start"
+  closes "$SECOND"
+  settle "$A"
+  settle "$WORKER"
+  setting queue_v2_enabled true
+  owe "$SECOND"
+  named "queue-above.$WORKER" "queue-worker, 1 more agent"
+  hides "queue-above.$A"
+  press "queue-above.$WORKER"
+  above "queue-above.$A" "queue-above.$WORKER"
+  press "queue-above.$A"
+  hides "queue-above.$A"
+  shows "queue-above.$WORKER"

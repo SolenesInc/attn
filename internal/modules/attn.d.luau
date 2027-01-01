@@ -11,7 +11,8 @@
 --   queue         key: session or ask id  Queued: each agent, and each open ask with no agent left, that needs the
 --                                      person, while queue_v2_enabled and queue_mode_enabled are on
 --   queue_tree    key: session or ask id  Branch: since api 5: the same queue as a tree, each agent under the one that
---                                      started it, with the agents above it that are not waiting or are closed
+--                                      started it, with the agents above it that are not waiting or are closed;
+--                                      in a closed run only the entry that line names has a row
 --   seeds         key: seed id         Seed: each seed an agent's seed_id names (the seed the agent was dispatched on,
 --                                      not every seed it tends); and the seed that a shown screen's subject names as
 --                                      seed, with every seed below it (including closed ones). To list or search all
@@ -78,16 +79,24 @@ export type Branch = {
 	depth: number, -- indent depth to draw, from 0, capped where names no longer fit; pass as Tree.depth
 	waits: boolean, -- true when it waits for the person and appears in queue
 	below: { string }, -- keys of the waiting items under it
-	name: string?, -- the agent's name; this and the fields below are absent for an ask
-	said: string?, -- the agent's role, state, and who started its branch, such as "Builder · idle · from Chief"
-	role: string?, -- the same without the state; "" when neither is known
-	mark: { icon: string?, letter: string? }?, -- its role mark, in the shape lead.mark of ui.listRow takes
+	name: string?, -- the agent's name, absent for an ask
+	role: string?, -- the agent's role, such as "Builder"
+	from: string?, -- who started the first agent of a branch, such as "Chief", when that one has a row elsewhere
+	said: string?, -- for an agent that does not wait: its state, such as "closed", or "+3" when its row stands for three more
+	-- Agents that do not wait and have one agent below them, which does not wait either, form a run with it. A run of
+	-- two or more shares one row, its last agent's, until queue.run opens it:
+	run: string?, -- the run's first agent, which queue.run takes
+	more: number?, -- how many other agents the run has
+	open: boolean?, -- whether each of its agents has a row
+	line: string?, -- the run's last agent, the only one with a row while the run is closed: its name, role and said stand in the entries of the others too
 }
 
 export type Tree = { -- since api 5: where a row sits in a tree and the lines drawn in its indent
 	depth: number, -- from 0
 	through: { boolean }?, -- for each level above the row's parent, outermost first: whether its line goes on below the row
 	more: boolean?, -- whether the row's parent has a later child
+	below: boolean?, -- whether a line goes down from the row's own mark, to a row under it or the next of its run
+	joined: boolean?, -- whether the row goes on a run: the line comes down from the row above, at the same depth
 	level: number?, -- what a screen reader says, from 1; depth + 1 when absent
 }
 
@@ -646,6 +655,8 @@ declare attn: {
 	--   queue.fold               { on? }          since api 5: sets whether the queue lists only waiting agents,
 	--                                              without the agents above them, across windows and paired phones;
 	--                                              without on, flips it
+	--   queue.run                { id }           since api 5: opens or closes the run id names, a run in queue_tree, in
+	--                                              this window until attn restarts
 	-- On the ask or the seed id names:
 	--   asks.show                { id? }          opens the ask in attn's Asks panel; an open ask from a bot,
 	--                                              its workers or its routines opens the bot's chat at its card
@@ -741,7 +752,7 @@ declare attn: {
 	viewOnly: () -> boolean, -- true where the screen may show things but change nothing, such as a bot's details on the phone
 	screenIdle: (seconds: number) -> boolean, -- true after that many seconds without a pointer move, drag, or key press in the screen. Read it in render, which re-runs only when the result changes
 	scrollIntoView: (key: string) -> (), -- scrolls the part keyed key into view, inside the screen's own drawing; for a ui.virtualList's row, key is what its rowKey returns
-	focus: (key: string) -> (), -- hands the keyboard to the ui.field, ui.editor, ui.list, ui.choice, ui.steps or ui.keys keyed key
+	focus: (key: string) -> (), -- hands the keyboard to the ui.field, ui.editor, ui.list, ui.choice, ui.steps or ui.keys keyed key; since api 5, "<list key>/<item key>" puts a ui.list's cursor on that row
 	-- Returns what the tile, chat card, or linked-file ask panel was opened for, or nil when
 	-- opened for nothing. The subject never changes for that drawing. When module.toml declares
 	-- subject (or opens, which implies subject = "file"), attn passes a value of that type
@@ -923,6 +934,9 @@ declare ui: {
 		key: string,
 		title: string | number,
 		label: string?, -- what a screen reader says; the title when absent
+		strong: boolean?, -- since api 5: the title stands out on a row of one line, as of what waits for the person
+		thin: boolean?, -- since api 5: one quiet, lower line led by an open circle, between rows that matter more
+		expanded: boolean?, -- since api 5: the row opens and closes what is under it, and is open or not
 		quiet: boolean?, -- the title is secondary until the row is current, as for a place
 		subtitle: string?, -- a line under the title
 		tree: Tree?, -- since api 5: where the row sits in a tree
@@ -930,7 +944,7 @@ declare ui: {
 		keys: string?, -- a shortcut, shown at the end
 		lead: { -- one of these
 			icon: string?, -- one of attn's icons
-			mark: { icon: string?, letter: string? }?, -- since api 5: a role mark, as in Chain and Branch
+			mark: { icon: string?, letter: string? }?, -- since api 5: a role mark, as in Chain
 			dot: string?, -- an agent's state, such as "working", or a palette color
 			offline: boolean?, -- with dot: struck through
 			size: string?, -- with dot: "small"
@@ -954,7 +968,7 @@ declare ui: {
 		onPress: (() -> ())?, -- in a ui.list, leave it out: the list's onOpen hears the press
 		[string]: any,
 	}, asides: { Child }?) -> any, -- a row of attn's lists; its children stand at its end
-	treeLines: (props: Props) -> any, -- since api 5: { depth, through, more, h, full }: tree-line indent for a custom row of height h. Place the 16-wide row lead right after it, and set full = true when the lead fills that width (such as an icon)
+	treeLines: (props: Props) -> any, -- since api 5: { depth, through, more, below, joined, h, full, thin }: tree-line indent for a custom row of height h. Place the 16-wide row lead right after it, and set full = true when the lead fills that width (such as an icon), or thin = true when it is a 5-wide open circle
 	agentRow: (props: {
 		key: string,
 		id: string?, -- the session; needed for attn's own agent card
@@ -966,9 +980,10 @@ declare ui: {
 		offline: boolean?, -- its machine is out of reach
 		slot: (string | number)?, -- the number of its desktop
 		priority: boolean?,
+		strong: boolean?, -- since api 5: its name stands out whatever its state, as of an agent that waits for the person
 		asks: number?, -- how many asks it has open
 		trailing: string?, -- how long it has waited, or when it wakes
-		subtitle: string?, -- since api 5: a line under the name, such as its role
+		subtitle: string?, -- since api 5: a line under the name, such as who started it
 		tree: Tree?, -- since api 5: as in ui.listRow
 		on: string?, -- "well" for an agent that owes the person a turn, in a ui.well
 		inView: boolean?, -- it is on screen

@@ -1,11 +1,11 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use attn_client::{Facts, Notifications};
 use attn_protocol::{PR, Seed, SeedWaitView, Session};
 use attn_tile::Data;
 
-use crate::desktop::agent_card::Link;
-use crate::sidebar::family::{self, Above, Branch, Member};
+use crate::desktop::agent_card::{Link, name_of};
+use crate::sidebar::family::{self, Member};
 use crate::sidebar::queue::{self, Place};
 use crate::sidebar::queue_view::QueueAsk;
 use crate::{Action, Keymap, State};
@@ -228,14 +228,21 @@ pub(super) fn queue(facts: &Facts, now_ms: i64) -> BTreeMap<String, Data> {
 }
 
 /// The queue as a tree, by the id of each row's agent or ask: what waits, and the agents above it.
-pub(super) fn queue_tree(facts: &Facts, now_ms: i64) -> BTreeMap<String, Data> {
+/// An agent in a closed run has an entry without a row, which names the row that stands for it.
+pub(super) fn queue_tree(
+    facts: &Facts,
+    opened: &BTreeSet<String>,
+    now_ms: i64,
+) -> BTreeMap<String, Data> {
     if !queue::holds_asks(facts) {
         return BTreeMap::new();
     }
     let bands = queue::bands(facts, now_ms);
-    let row = |(at, branch): (usize, Branch<'_, '_>)| {
-        let (id, link) = match branch.member {
-            Member::Above(link) => (link.id(), Some(link)),
+    let mut entries = BTreeMap::new();
+    let tree = family::tree(&bands.places(), opened, facts);
+    for (at, branch) in tree.into_iter().enumerate() {
+        let (id, link) = match &branch.member {
+            Member::Rests(resting) => (resting.agent.id(), Some(resting.agent)),
             Member::Waits(Place::Agent(row)) => {
                 (row.session.id.as_str(), Some(Link::Live(row.session)))
             }
@@ -253,21 +260,32 @@ pub(super) fn queue_tree(facts: &Facts, now_ms: i64) -> BTreeMap<String, Data> {
             ("below".to_owned(), Data::List(below)),
         ]);
         if let Some(link) = link {
-            let from = branch.from.as_deref();
-            let above = Above::of(link, from, facts, now_ms);
-            fields.insert("name".to_owned(), Data::from(above.name.as_str()));
-            fields.insert("said".to_owned(), Data::from(above.said.as_str()));
-            let role = family::role_said(link.role(), from);
-            fields.insert("role".to_owned(), Data::from(role.as_str()));
-            let (kind, name) = family::mark_named(above.mark.as_ref());
-            let mark = BTreeMap::from([(kind.to_owned(), Data::from(name.as_str()))]);
-            fields.insert("mark".to_owned(), Data::Map(mark));
+            fields.insert("name".to_owned(), Data::from(name_of(link, facts).as_str()));
+            let role = link.role().map(|role| Data::from(role.name.as_str()));
+            fields.extend(role.map(|role| ("role".to_owned(), role)));
         }
-        (id.to_owned(), Data::Map(fields))
-    };
-    (family::tree(&bands.places(), facts).into_iter().enumerate())
-        .map(row)
-        .collect()
+        let from = branch.from.as_deref().map(Data::from);
+        fields.extend(from.map(|from| ("from".to_owned(), from)));
+        if let Member::Rests(resting) = &branch.member {
+            let said = resting.said(facts, now_ms);
+            fields.insert("said".to_owned(), Data::from(said.as_str()));
+            if let Some(first) = resting.opens() {
+                fields.insert("run".to_owned(), Data::from(first));
+                let others = resting.run.len() as i64 - 1;
+                fields.insert("more".to_owned(), Data::Integer(others));
+                fields.insert("open".to_owned(), Data::Bool(resting.open));
+                let line = resting.run.last().map(|last| Data::from(*last));
+                fields.extend(line.map(|line| ("line".to_owned(), line)));
+            }
+            if !resting.open {
+                for inside in resting.run.iter().filter(|inside| **inside != id) {
+                    entries.insert((*inside).to_owned(), Data::Map(fields.clone()));
+                }
+            }
+        }
+        entries.insert(id.to_owned(), Data::Map(fields));
+    }
+    entries
 }
 
 /// Every ask that waits for an answer, by ask id.

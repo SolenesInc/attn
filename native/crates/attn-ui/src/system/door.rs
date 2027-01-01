@@ -185,6 +185,11 @@ pub(crate) fn corner(e: El, radius: Radius) -> El {
     e.radius(radius.pt())
 }
 
+/// `e` rounded by `points` only where its start meets its lower edge, as a tree's line turns.
+pub(crate) fn corner_below_start(e: El, points: f32) -> El {
+    e.corners([0.0, 0.0, 0.0, points])
+}
+
 /// `e` rounded at `radius` but square on the side where it meets the control it is joined to.
 pub(crate) fn corner_joined(e: El, radius: Radius, join: super::Join) -> El {
     let r = radius.pt();

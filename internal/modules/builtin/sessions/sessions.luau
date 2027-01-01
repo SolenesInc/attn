@@ -236,7 +236,7 @@ local queued = from_attn.list("queue", {
 local branches: any
 branches = from_attn.list("queue_tree", {
 	order = function(entry, read, key)
-		return { if branch_chosen(key, entry, read) then groups.TURN else UNMATCHED .. groups.TURN, entry.at }
+		return if trees.hidden(key, entry) then nil else { if branch_chosen(key, entry, read) then groups.TURN else UNMATCHED .. groups.TURN, entry.at }
 	end,
 	row = function(entry, read, at)
 		local section = if branch_chosen(at.key, entry, read) then groups.TURN else UNMATCHED .. groups.TURN
@@ -454,6 +454,15 @@ local function open_key(event)
 		return run("asks.show", { id = event.key })
 	end
 	open_agent(event.key)
+end
+
+local function open_branch(event)
+	local entry = from_attn.read.value("queue_tree", event.key)
+	if entry and entry.run then
+		attn.focus("queue.turns/" .. entry.line)
+		return run("queue.run", { id = entry.run })
+	end
+	open_key(event)
 end
 
 local function critical(): any
@@ -969,7 +978,7 @@ local function held_agent_sections(prefix: string): ({ string }, { string })
 end
 
 local function list(key: string, sections: { string }, folded: { string }?, from: any?)
-	return ui.list({ key = key, from = from or agents, sections = sections, folded = folded, scrollY = false, rowHeight = 32, onOpen = open_key })
+	return ui.list({ key = key, from = from or agents, sections = sections, folded = folded, scrollY = false, rowHeight = 32, onOpen = if from == branches then open_branch else open_key })
 end
 
 return {

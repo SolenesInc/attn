@@ -1,10 +1,10 @@
 //! What waits in the queue as a tree: each agent under the one that started it, with the agents
-//! above it open in view.
+//! above it that wait for nothing on thin lines.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::rc::Rc;
 
 use attn_client::Facts;
-use attn_protocol::SessionDelegationRole;
 use attn_ui::system::{ListRow, TreeLines};
 
 use super::model::AgentState;
@@ -30,41 +30,42 @@ pub(crate) struct Branch<'b, 'a> {
     pub below: Vec<&'a str>,
 }
 
-#[derive(Clone, Copy)]
 pub(crate) enum Member<'b, 'a> {
     Waits(Place<'b, 'a>),
-    /// An agent that waits for nothing and has one below it that does.
-    Above(Link<'a>),
+    Rests(Resting<'a>),
 }
 
-/// An agent above those that wait, as its row shows it.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct Above {
-    pub id: String,
-    pub name: String,
-    pub said: String,
-    pub mark: Option<Mark>,
+/// A thin line for agents that wait for nothing and have one below them that does. A run is such
+/// an agent and each next one while it is the only one below and rests too.
+pub(crate) struct Resting<'a> {
+    /// The agent the line names: the last of a closed run, or its own in an open one.
+    pub agent: Link<'a>,
+    /// Every agent of the run, the first one first.
+    pub run: Rc<[&'a str]>,
+    pub open: bool,
 }
 
-impl Above {
-    pub(crate) fn of(link: Link<'_>, from: Option<&str>, facts: &Facts, now_ms: i64) -> Above {
-        let role = link.role();
-        let said = [
-            role.map(|role| role.name.clone()),
-            Some(state_said(link, facts, now_ms).to_owned()),
-            from.map(from_said),
-        ];
-        Above {
-            id: link.id().to_owned(),
-            name: name_of(link, facts),
-            said: said.into_iter().flatten().collect::<Vec<_>>().join(" · "),
-            mark: role.map(|role| Mark::of(Some(role))),
+impl Resting<'_> {
+    /// How many further agents the line stands for.
+    pub(crate) fn more(&self) -> usize {
+        match self.open {
+            true => 0,
+            false => self.run.len() - 1,
         }
     }
-}
 
-fn from_said(from: &str) -> String {
-    format!("from {from}")
+    /// The name of a run of several, which opens and closes: its first agent.
+    pub(crate) fn opens(&self) -> Option<&str> {
+        (self.run.len() > 1).then(|| self.run[0])
+    }
+
+    /// What the line says at its end.
+    pub(crate) fn said(&self, facts: &Facts, now_ms: i64) -> String {
+        match self.more() {
+            0 => state_said(self.agent, facts, now_ms).to_owned(),
+            more => format!("+{more}"),
+        }
+    }
 }
 
 pub(crate) fn state_said(link: Link<'_>, facts: &Facts, now_ms: i64) -> &'static str {
@@ -81,12 +82,6 @@ pub(crate) fn state_said(link: Link<'_>, facts: &Facts, now_ms: i64) -> &'static
             state => state.spoken(),
         },
     }
-}
-
-/// The line under a waiting agent's name: its role, and who started its branch.
-pub(crate) fn role_said(role: Option<&SessionDelegationRole>, from: Option<&str>) -> String {
-    let said = [role.map(|role| role.name.clone()), from.map(from_said)];
-    said.into_iter().flatten().collect::<Vec<_>>().join(" · ")
 }
 
 fn pinned(link: Link<'_>) -> bool {
@@ -139,13 +134,25 @@ impl<'a> Grown<'a> {
         }
     }
 
-    fn rows(&self) -> Vec<(&'a str, usize)> {
+    /// The rows of the tree and the level of each: an agent that `waits`, or a run of those that
+    /// do not.
+    fn rows(&self, waits: impl Fn(&str) -> bool) -> Vec<(Rc<[&'a str]>, usize)> {
+        let children = |id: &str| self.children.get(id).map_or(&[][..], Vec::as_slice);
         let mut pending: Vec<(&str, usize)> = self.roots.iter().rev().map(|id| (*id, 0)).collect();
         let mut rows = Vec::new();
         while let Some((id, level)) = pending.pop() {
-            rows.push((id, level));
-            let children = self.children.get(id).into_iter().flatten().rev();
-            pending.extend(children.map(|child| (*child, level + 1)));
+            let mut run = vec![id];
+            let mut last = id;
+            while let [only] = children(last)
+                && !waits(last)
+                && !waits(only)
+            {
+                run.push(only);
+                last = only;
+            }
+            rows.push((run.into(), level));
+            let below = children(last).iter().rev();
+            pending.extend(below.map(|child| (*child, level + 1)));
         }
         rows
     }
@@ -180,8 +187,13 @@ pub(crate) fn levels() -> usize {
     ListRow::levels_within(super::width::MIN, NAME_AND_ENDS)
 }
 
-/// `places` as a tree. Branches, and the agents under one agent, stand in the order of `places`.
-pub(crate) fn tree<'b, 'a>(places: &[Place<'b, 'a>], facts: &'a Facts) -> Vec<Branch<'b, 'a>> {
+/// `places` as a tree. Branches, and the agents under one agent, stand in the order of `places`. A
+/// run whose first agent is in `opened` has a line for each of its agents.
+pub(crate) fn tree<'b, 'a>(
+    places: &[Place<'b, 'a>],
+    opened: &BTreeSet<String>,
+    facts: &'a Facts,
+) -> Vec<Branch<'b, 'a>> {
     let links: HashMap<&str, Link<'a>> = links(facts);
     let mut grown = Grown::default();
     let mut waits: HashMap<&str, Place<'b, 'a>> = HashMap::new();
@@ -198,30 +210,37 @@ pub(crate) fn tree<'b, 'a>(places: &[Place<'b, 'a>], facts: &'a Facts) -> Vec<Br
             }
         }
     }
-    let rows = grown.rows();
+    let rows = grown.rows(|id| waits.contains_key(id));
     let fits = levels();
     let depths: Vec<usize> = rows.iter().map(|(_, level)| (*level).min(fits)).collect();
-    (rows.iter().enumerate())
-        .filter_map(|(i, (id, level))| {
-            let member = match waits.get(id) {
-                Some(place) => Member::Waits(*place),
-                None => Member::Above(*links.get(id)?),
+    let mut branches = Vec::new();
+    for (i, (run, level)) in rows.iter().enumerate() {
+        let open = run.len() > 1 && opened.contains(run[0]);
+        let shown = match open {
+            true => &run[..],
+            false => &run[run.len() - 1..],
+        };
+        for (at, id) in shown.iter().enumerate() {
+            let member = match (waits.get(id), links.get(id)) {
+                (Some(place), _) => Member::Waits(*place),
+                (None, Some(agent)) => Member::Rests(Resting {
+                    agent: *agent,
+                    run: run.clone(),
+                    open,
+                }),
+                (None, None) => continue,
             };
-            Some(Branch {
+            branches.push(Branch {
                 member,
                 level: *level,
                 depth: depths[i],
-                lines: TreeLines::among(&depths, i),
+                lines: TreeLines::among(&depths, i).in_run(at, shown.len()),
                 from: grown.from.get(id).cloned(),
                 below: grown.below.get(id).cloned().unwrap_or_default(),
-            })
-        })
-        .collect()
-}
-
-/// The mark as a script names it, an agent's own icon for one with no role.
-pub(crate) fn mark_named(mark: Option<&Mark>) -> (&'static str, String) {
-    mark.map_or_else(|| ("icon", "agent".to_owned()), Mark::named)
+            });
+        }
+    }
+    branches
 }
 
 /// The mark, or an agent's own icon for one with no role.

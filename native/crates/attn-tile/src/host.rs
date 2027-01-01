@@ -2197,7 +2197,10 @@ pub(crate) fn flush_doors_focus(doors: &SharedDoors, screen: &Screen, tx: &mut T
         let mut d = doors.borrow_mut();
         (d.focus.take(), d.name.clone(), d.reveal.take())
     };
-    let focused = if let Some(ask) = asked.filter(|ask| ask.agents || !doors.borrow().unseen) {
+    let focused = if let Some(mut ask) = asked.filter(|ask| ask.agents || !doors.borrow().unseen) {
+        if let Some(list) = screen.cursor_onto(&ask.key) {
+            ask.key = list;
+        }
         let on_a_row = screen.cursor_into(&ask.key);
         let target = screen.drawn_key(ask.key);
         if ask.agents {
