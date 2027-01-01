@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "278302c0c4d26dc0dec8c2fb49ad2f9f370bc525",
+  "head": "b136d3d4e6f37538dc16f3584f44d26405b67935",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 398.408,
+    "ranOn": "b136d3d4e6f37538dc16f3584f44d26405b67935"
+  },
+  "noMediaReason": "The setting that turns this on is not offered in the app, so nothing looks different",
+  "recordings": []
+}
