@@ -3,8 +3,9 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { loadGhosttyFromBytes, type Ghostty } from './ghostty/index'
+import type { Target } from '../mentions'
 import { fileUnderTap } from '../sessionFiles'
-import { lineText, linkNear, rowsNear, textLines } from './screenText'
+import { lineText, linkNear, referenceAt, rowsNear, textLines } from './screenText'
 
 const wasmPath = fileURLToPath(new URL('../../vendor/ghostty-vt/ghostty-vt.wasm', import.meta.url))
 
@@ -71,6 +72,92 @@ describe('the link under a tap', () => {
 
   it('finds a URL that has scrolled into history', () => {
     expect(tap(`${url}\r\na\r\nb\r\nc\r\nd`, 0, 4, { rows: 3 })).toBe(url)
+  })
+})
+
+const heron = '3f9a2c4e-8b1d-4c6e-9a7f-2d5e8c1b4a6f'
+const toHeron: Target = { kind: 'session', id: heron }
+const toCheckout: Target = { kind: 'seed', id: 's-8yn82w' }
+
+describe('the seed or session under a tap', () => {
+  const hitAt = (output: string, row: number, col: number, size?: { cols?: number; rows?: number }) => {
+    const terminal = shown(output, size)
+    const rows = terminal.getScrollbackLength() + terminal.rows
+    return referenceAt(textLines(terminal, 0, rows), terminal.cols, row, col)
+  }
+  const local = `http://attn.localhost/#session/${heron}`
+  const reply = `${hyperlink(local, 'Heron')} fixed ${hyperlink('http://attn.localhost/#seed/s-8yn82w', 'checkout')}.\r\nA heron waded.`
+
+  it.each<[string, string, number, number, ReturnType<typeof hitAt>]>([
+    ['the name of a local session link', reply, 0, 4, { names: { target: toHeron }, from: 0, to: 5 }],
+    ['the words between two links', reply, 0, 5, null],
+    ['the phrase of a local seed link', reply, 0, 12, { names: { target: toCheckout }, from: 12, to: 20 }],
+    ['the same name without a link', reply, 1, 3, null],
+    [
+      'a link in the form of a chat',
+      hyperlink('attn://seed/s-8yn82w', 'checkout'),
+      0,
+      0,
+      { names: { target: toCheckout }, from: 0, to: 8 },
+    ],
+    [
+      'the part of a wrapped link on the row that was hit',
+      `so then ${hyperlink('attn://seed/s-8yn82w', 'the long checkout fix')}`,
+      1,
+      1,
+      { names: { target: toCheckout }, from: 0, to: 9 },
+    ],
+    [
+      'an address that the program printed',
+      '(attn://seed/s-8yn82w)',
+      0,
+      3,
+      { names: { target: toCheckout }, from: 1, to: 20 },
+    ],
+    ['a bot', hyperlink('attn://bot/b-4m2k8p', 'Ledger'), 0, 1, null],
+    ['a seed id', 'ask s-8yn82w, ok', 0, 4, { names: { words: ['s-8yn82w'] }, from: 4, to: 12 }],
+    ['the comma after it', 'ask s-8yn82w, ok', 0, 12, null],
+    ['the blank before it', 'ask s-8yn82w, ok', 0, 3, null],
+    ['the empty row under it', 'ask s-8yn82w, ok\r\n', 1, 5, null],
+    ['a short session id', 'ag-7yd2rk', 0, 8, { names: { words: ['ag-7yd2rk'] }, from: 0, to: 9 }],
+    [
+      'the rest of a wrapped full session id',
+      `by ${heron}`,
+      1,
+      2,
+      { names: { words: [heron] }, from: 0, to: 19 },
+    ],
+    [
+      'an id inside a word like a slug',
+      'fix-s-8yn82w',
+      0,
+      6,
+      { names: { words: ['fix-s-8yn82w', 's-8yn82w'] }, from: 0, to: 12 },
+    ],
+    [
+      'an id after wide characters',
+      '漢字 s-8yn82w',
+      0,
+      5,
+      { names: { words: ['s-8yn82w'] }, from: 5, to: 13 },
+    ],
+    ['the right half of a wide character beside an id', '漢s-8yn82w', 0, 1, null],
+  ])('%s', (_name, output, row, col, hit) => {
+    expect(hitAt(output, row, col)).toEqual(hit)
+  })
+
+  it('finds a link that has scrolled into history', () => {
+    expect(hitAt(`${reply}\r\nb\r\nc\r\nd`, 0, 1, { rows: 3 })?.names).toEqual({ target: toHeron })
+  })
+
+  it.each([0, 1, 2])('never gives the browser a link to one, tapped on row %i', (row) => {
+    for (const address of [local, 'http://attn.localhost/#seed/s-8yn82w', 'attn://seed/s-8yn82w'])
+      for (const written of [hyperlink(address, 'Heron'), address])
+        expect(tap(`\r\n${written}\r\n`, row, 1, { cols: 90 })).toBe(null)
+  })
+
+  it('still finds a web link beside one', () => {
+    expect(tap(`${hyperlink(local, 'Heron')}\r\n\r\n${url}`, 1, 1, { cols: 90 })).toBe(url)
   })
 })
 

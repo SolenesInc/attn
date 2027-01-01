@@ -387,6 +387,32 @@ describe('a module’s card in a chat', () => {
     ),
   )
 
+  it.effect('opens a link to a seed here and never in the browser, whichever form its address has', () =>
+    Effect.forEach(['attn://seed/s-4n8r2k', 'http://attn.localhost/#seed/s-4n8r2k'], (url) =>
+      Effect.forEach(['the card', 'the home'], (opener) =>
+        inChat((w) =>
+          Effect.gen(function* () {
+            yield* drawn(w)
+            if (opener === 'the card') yield* asks(w, run('link.open', { url }))
+            else {
+              yield* asks(w, run('pr.show'))
+              yield* w.replyTo(w.home(personal).request('module_run'), {
+                event: 'module_result',
+                outcome: 'ok',
+                opens: { url },
+              })
+            }
+            assert.strictEqual(w.home(personal).request('seed_get').command['seed_id'], 's-4n8r2k')
+            assert.deepStrictEqual(
+              w.device.log().filter(({ _tag }) => _tag === 'OpenURL'),
+              [],
+            )
+          }),
+        ),
+      ),
+    ),
+  )
+
   it.effect('draws a surface with the phone’s own controls and runs its actions at the module', () =>
     inChat(
       (w) =>

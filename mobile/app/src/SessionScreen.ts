@@ -10,6 +10,8 @@ import { Effect, Schema } from 'effect'
 import { BellLocal, BellPanel, bellAfter, bellButtonText, bellSaid, closedBell } from './Bell'
 import { ChatScreen } from './chat/ChatScreen'
 import { AppMessage, TappedSession, isOwnerMessage, type OpenSession, type OwnerModel } from './model'
+import { pressTarget } from './mentions'
+import { SessionTitle } from './Reference'
 import { composerKey } from './chatDrafts'
 import { Owner, emptyComposer, hideKeyboard, notConnected } from './Owner'
 import { paletteOf } from './Page'
@@ -57,13 +59,19 @@ const keyLabels: Record<TerminalKey, string> = {
 }
 
 export const islandMessage =
-  (homeName: string) =>
+  (homeName: string, pairingId: string) =>
   (event: IslandEvent): AppMessage => {
     switch (event._tag) {
       case 'Status':
         return AppMessage.ChangedTerminalStatus({ text: event.text })
       case 'Tapped':
-        return AppMessage.TappedTerminal({ near: event.near })
+        return AppMessage.TappedTerminal({ near: event.near, named: event.named })
+      case 'Referenced': {
+        const { target, at } = event
+        return event.held
+          ? AppMessage.HeldReference({ pairingId, target, at })
+          : AppMessage.TappedTerminalReference({ pairingId, target })
+      }
       case 'PressedLink':
         return AppMessage.PressedLink({ url: event.url })
       case 'NotSent':
@@ -155,19 +163,23 @@ const SessionBody = (h: H, owner: OwnerModel, open: OpenSession, local: SessionL
               terminalId: session.terminalId,
               scrollToBottom: session.scrollToBottom,
               askCommand: null,
-            }).pipe(Mount.map(islandMessage(home.pairing.homeName))),
+            }).pipe(Mount.map(islandMessage(home.pairing.homeName, open.pairingId))),
           )
   return KeyboardAvoidingView(h, {
     view: (avoiding) =>
       avoiding.root(h.view.style({ flex: 1 })).children(
         header(
           Main(h).children(
-            Title(
+            SessionTitle(
               h,
-              palette,
-              palette.text,
-              session.crewMemberName ?? (session.title || session.id),
-              session.chief,
+              session,
+              Title(
+                h,
+                palette,
+                palette.text,
+                session.crewMemberName ?? (session.title || session.id),
+                session.chief,
+              ),
             ),
             Line(
               h,
@@ -268,7 +280,13 @@ export const Session = Native.component({
         const go =
           target === null ? null : navigationOf(AppMessage.PressedFile({ pairingId, sessionId, target }))
         if (go) return $.run(go)
+        if (message.named !== null)
+          return $.send(Owner, AppMessage.TappedWords({ pairingId, ...message.named }))
         return $.model.keyboardHeight > 0 ? $.run(hideKeyboard) : $.model
+      }
+      case 'TappedTerminalReference': {
+        const go = navigationOf(pressTarget($.reads.owner, message))
+        return go ? $.run(go) : $.model
       }
       case 'ChangedKeyboard':
         return $.evolve({ keyboardHeight: message.height })

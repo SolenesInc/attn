@@ -12,9 +12,18 @@ import {
   type Run,
 } from 'attn-phone-core/attndoc/codec'
 import type { GardenSeed, SeedDetail } from 'attn-phone-core/garden/seed'
-import { mentionOf } from 'attn-phone-core/mentions'
-import { type MentionFont, MentionWords, type ShowMention } from './mentions'
+import {
+  mentionOf,
+  mentionOfWhole,
+  noIds,
+  writtenIds,
+  type Mention,
+  type MentionedIds,
+  type MentionIndex,
+} from 'attn-phone-core/mentions'
+import { type KnownMention, type MentionFont, MentionWords, type ShowMention } from './mentions'
 import { AppMessage, type DiagramState } from './model'
+import { LinkedText } from './Reference'
 import { monospace } from './monospace'
 import { pictureShape, pictureWidth, type H, type Palette } from './ui'
 import { diagramPage, webView } from './WebView'
@@ -29,6 +38,7 @@ export type AttnDocContext = {
   readonly seeds: ReadonlyArray<GardenSeed>
   readonly diagram: (code: string) => DiagramState
   readonly mention: ShowMention
+  readonly mentions: MentionIndex | null
   readonly press: (href: string) => AppMessage
   /** Opens the note that a chip names by its path in the Notebook. */
   readonly openNote?: (path: string) => AppMessage
@@ -56,6 +66,8 @@ type TableColSpec = {
 const minTableColWidth = 88
 const baseTableWidth = 320
 const maxTableColWidth = 240
+
+const codeSize = 14
 
 const headingSizes: Readonly<Record<string, number>> = { h1: 22, h2: 19, h3: 17 }
 
@@ -238,14 +250,31 @@ const markArgString = (mark: Mark, index: number): string | null => {
 type ParsedAttnDoc = {
   readonly parsed: ParseResult
   readonly diagrams: ReadonlyArray<string>
+  readonly ids: MentionedIds
 }
 
 const seedDocCache = new WeakMap<SeedDetail, ParsedAttnDoc>()
 const seedIndexCache = new WeakMap<ReadonlyArray<GardenSeed>, ReadonlyMap<string, GardenSeed>>()
 
+const naming: ReadonlySet<string> = new Set(['link', 'seed', 'session'])
+
+/** The words of a doc, and what its links and chips name, as one text. */
+const mentionTextOf = ({ blocks }: { readonly blocks: ReadonlyArray<Block> }): string => {
+  const textOf = (block: Block): ReadonlyArray<string> => [
+    (block.c ?? []).map(({ text }) => text).join(''),
+    ...(block.c ?? []).flatMap(({ marks }) =>
+      marks.filter(({ tag }) => naming.has(tag)).map((mark) => markArgString(mark, 0) ?? ''),
+    ),
+    ...(block.kids ?? []).flatMap(textOf),
+  ]
+  return blocks.flatMap(textOf).join('\n')
+}
+
 const readAttnDoc = (json: string): ParsedAttnDoc => {
   const parsed = parseAttnDocTolerant(json)
-  return { parsed, diagrams: parsed.ok ? mermaidCodesOfDoc(parsed.doc) : [] }
+  return parsed.ok
+    ? { parsed, diagrams: mermaidCodesOfDoc(parsed.doc), ids: writtenIds(mentionTextOf(parsed.doc), false) }
+    : { parsed, diagrams: [], ids: noIds }
 }
 
 export const parsedSeedAttnDoc = (detail: SeedDetail): ParsedAttnDoc | null => {
@@ -306,7 +335,32 @@ export const AttnDocBody = (h: H, context: AttnDocContext, parsed: ParseResult) 
     return (mark && markArgString(mark, 0)) || null
   }
 
-  const renderRun = (run: Run, key: string, before: Run | undefined, font: MentionFont): Inline => {
+  const words = (key: string, shown: KnownMention, font: MentionFont, text: string) =>
+    MentionWords(h, shown, font, text, [text]).key(key)
+
+  const known = (mention: Mention | null): KnownMention | null => {
+    const shown = mention && context.mention(mention)
+    return shown?.status === 'known' ? shown : null
+  }
+
+  const textPieces = (text: string, key: string, font: MentionFont): ReadonlyArray<Inline> =>
+    (context.mentions?.split(text) ?? [text]).map((piece, index) => {
+      if (typeof piece === 'string') return piece
+      const shown = known(piece.mention)
+      return shown === null ? piece.text : words(`${key}/m${index}`, shown, font, piece.text)
+    })
+
+  const codePieces = (text: string, font: MentionFont): ReadonlyArray<Inline> => {
+    const shown = known(mentionOfWhole(context.mentions, text))
+    return [shown === null ? text : MentionWords(h, shown, { ...font, wordSize: codeSize }, text, [text])]
+  }
+
+  const renderRun = (
+    run: Run,
+    key: string,
+    before: Run | undefined,
+    font: MentionFont,
+  ): Inline | ReadonlyArray<Inline> => {
     let bold = false
     let italic = false
     let strike = false
@@ -368,19 +422,27 @@ export const AttnDocBody = (h: H, context: AttnDocContext, parsed: ParseResult) 
         if (resolved) {
           const label =
             resolved.title.trim() !== '' ? `${resolved.id} · ${resolved.title.trim()}` : resolved.id
-          return h.text
+          return LinkedText(
+            h,
+            resolved.title || resolved.id,
+            AppMessage.PressedSeed({ pairingId: context.pairingId, seedId: resolved.id }),
+            { pairingId: context.pairingId, target: { kind: 'seed', id: resolved.id } },
+          )
             .key(key)
             .prop('testID', 'attndoc-seed-chip')
             .prop('accessibilityRole', 'button')
-            .prop('accessibilityLabel', resolved.title || resolved.id)
             .style({
               color: palette.accent,
               backgroundColor: palette.sunken,
               fontWeight: '600',
             })
-            .on('press', () => AppMessage.PressedSeed({ pairingId: context.pairingId, seedId: resolved.id }))
             .children(` ${label} `)
         }
+      }
+
+      if ((chipMark.tag === 'seed' || chipMark.tag === 'session') && !crossProfile) {
+        const shown = context.mention({ kind: chipMark.tag, id: target })
+        if (shown.status === 'known') return words(key, shown, font, fallback)
       }
 
       if (
@@ -441,7 +503,7 @@ export const AttnDocBody = (h: H, context: AttnDocContext, parsed: ParseResult) 
     if (decoration) style['textDecorationLine'] = decoration
     if (code) {
       style['fontFamily'] = monospace.fontFamily
-      style['fontSize'] = 14
+      style['fontSize'] = codeSize
       style['color'] = palette.code
     }
     if (bgColor) style['backgroundColor'] = bgColor
@@ -469,12 +531,21 @@ export const AttnDocBody = (h: H, context: AttnDocContext, parsed: ParseResult) 
         .prop('accessibilityLabel', run.text)
         .prop('accessibilityHint', linkHref)
         .style(style)
-        .on('press', () => context.press(linkHref))
+        .on(
+          'press',
+          () => (mentioned?.status === 'unserved' ? mentioned.press : null) ?? context.press(linkHref),
+        )
         .children(run.text)
     }
     if (textColor) style['color'] = textColor
-    if (Object.keys(style).length === 0) return run.text
-    return h.text.key(key).style(style).children(run.text)
+    const pieces = code ? codePieces(run.text, font) : textPieces(run.text, key, font)
+    if (Object.keys(style).length === 0) return pieces
+    return [
+      h.text
+        .key(key)
+        .style(style)
+        .children(...pieces),
+    ]
   }
 
   const renderRuns = (
@@ -482,7 +553,7 @@ export const AttnDocBody = (h: H, context: AttnDocContext, parsed: ParseResult) 
     key: string,
     font: MentionFont = bodyStyle,
   ): ReadonlyArray<Inline> =>
-    runs ? runs.map((run, index) => renderRun(run, `${key}/r${index}`, runs[index - 1], font)) : []
+    runs ? runs.flatMap((run, index) => renderRun(run, `${key}/r${index}`, runs[index - 1], font)) : []
 
   const renderCodeBox = (key: string, text: string, lang: string | null): BlockView =>
     h.view

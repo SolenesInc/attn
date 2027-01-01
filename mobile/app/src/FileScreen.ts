@@ -6,7 +6,6 @@ import { isFileLink } from 'attn-phone-core/files'
 import { clockTime, dayName, sameDay } from 'attn-phone-core/chat/words'
 import { HomeGatewayFileKind } from 'attn-phone-core/homeGateway/generated'
 import { homeFilesApi, homeNotebookApi, homeSessionFilesApi } from 'attn-phone-core/link'
-import { addressedIds } from 'attn-phone-core/mentions'
 import { splitFrontmatter } from 'attn-phone-core/plans'
 import type { Home } from 'attn-phone-core/queue'
 import { Effect, Schema, Stream } from 'effect'
@@ -16,7 +15,7 @@ import { ReadComments, commentedFile, emptyComment, fileKey, shownByOf, takesCom
 import { textBlocks } from './longText'
 import { AppMessage, FileComments, FileNamed, isOwnerMessage, type OwnerModel, type Passage } from './model'
 import { Markdown, plainContext, pressLink, type MarkdownContext } from './Markdown'
-import { mentionedIn, mentionsShown } from './mentions'
+import { idsInText, mentionedIn, mentionsShown, wordsShown } from './mentions'
 import { monospace } from './monospace'
 import { Owner } from './Owner'
 import { Page, ZoomView, diagramShown, pageScroll, paletteOf, zoomWidths } from './Page'
@@ -170,11 +169,16 @@ const visualsOf = (state: FileState, pairingId: string) => {
   const text = state.status === 'saved' ? state.text : null
   const none = { markdowns: [], diagrams: [], mentioned: [], ages: true }
   if (state.status !== 'saved' || text === null) return none
-  const mentioned = () => mentionedIn(pairingId, addressedIds(text))
-  if (isAttnDoc(state.file))
-    return { ...none, diagrams: [...parsedAttnDocText(text).diagrams], mentioned: mentioned() }
+  if (isAttnDoc(state.file)) {
+    const { diagrams, ids } = parsedAttnDocText(text)
+    return { ...none, diagrams: [...diagrams], mentioned: mentionedIn(pairingId, ids) }
+  }
   return state.file.kind === HomeGatewayFileKind.Markdown
-    ? { ...none, markdowns: [splitFrontmatter(text).body], mentioned: mentioned() }
+    ? {
+        ...none,
+        markdowns: [splitFrontmatter(text).body],
+        mentioned: mentionedIn(pairingId, idsInText(text)),
+      }
     : none
 }
 
@@ -229,6 +233,7 @@ const Doc = (h: H, owner: OwnerModel, pairingId: string, file: SavedFile, text: 
         seeds: home?.garden ?? [],
         diagram: diagramShown(owner),
         mention: mentionsShown(owner, pairingId),
+        mentions: wordsShown(owner, pairingId),
         press: pressIn(pairingId, file),
         ...(file.notebookPath === undefined
           ? {}
@@ -259,7 +264,7 @@ const passageOf = (file: SavedFile, text: string, from: number, to: number): Pas
   }
 }
 
-type Drawing = Pick<OwnerModel, 'homes' | 'lookedUp' | 'logos' | 'dark' | 'os' | 'diagrams'>
+type Drawing = Pick<OwnerModel, 'homes' | 'lookedUp' | 'words' | 'logos' | 'dark' | 'os' | 'diagrams'>
 
 const passagesOf = (
   h: H,
@@ -302,6 +307,7 @@ const drawMarkdown = (
   takesPassages: boolean,
   homes: Drawing['homes'],
   lookedUp: Drawing['lookedUp'],
+  words: Drawing['words'],
   logos: Drawing['logos'],
   diagrams: Drawing['diagrams'],
   dark: boolean,
@@ -309,7 +315,7 @@ const drawMarkdown = (
 ) =>
   MarkdownFile(
     h,
-    { homes, lookedUp, logos, diagrams, dark, os },
+    { homes, lookedUp, words, logos, diagrams, dark, os },
     pairingId,
     file,
     text,
@@ -321,7 +327,7 @@ const LazyMarkdown = (h: H, owner: OwnerModel, named: FileNamed, file: SavedFile
   const { pairingId } = named
   const commented = commentedFile(named, file)
   const chosen = commented === null ? null : (owner.commentDrafts[fileKey(commented)]?.passage ?? null)
-  const { homes, lookedUp, logos, diagrams, dark, os } = owner
+  const { homes, lookedUp, words, logos, diagrams, dark, os } = owner
   return h.lazy(
     drawMarkdown,
     pairingId,
@@ -331,6 +337,7 @@ const LazyMarkdown = (h: H, owner: OwnerModel, named: FileNamed, file: SavedFile
     commented !== null,
     homes,
     lookedUp,
+    words,
     logos,
     diagrams,
     dark,
@@ -375,6 +382,7 @@ const MarkdownFile = (
             palette,
             diagramShown(owner),
             mentionsShown(owner, pairingId),
+            wordsShown(owner, pairingId),
             pressIn(pairingId, file),
           ),
           ...(takesPassages ? passagesOf(h, palette, chosen, body) : {}),
@@ -738,6 +746,7 @@ export const FileScreen = Native.component({
               palette,
               diagramShown(owner),
               mentionsShown(owner, h.props.pairingId),
+              wordsShown(owner, h.props.pairingId),
               pressIn(h.props.pairingId, state.file),
             ),
           )

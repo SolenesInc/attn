@@ -3,6 +3,7 @@ import * as Mount from '@effect/ui/Mount'
 import * as Native from '@effect/ui-native/Native'
 import { Schema } from 'effect'
 import { placeText } from './Markdown'
+import { pressTarget } from './mentions'
 import { AppMessage, isOwnerMessage, type OwnerModel } from './model'
 import { Owner, askRowOf, hideKeyboard } from './Owner'
 import { paletteOf } from './Page'
@@ -68,7 +69,7 @@ const AskCommandBody = (
               terminalId,
               scrollToBottom: null,
               askCommand: { askId: open.askId, index },
-            }).pipe(Mount.map(islandMessage(home.pairing.homeName))),
+            }).pipe(Mount.map(islandMessage(home.pairing.homeName, open.pairingId))),
           ),
         TerminalStatus(h, palette, local.terminalStatus),
         KeyBar(h, palette, local.keyboardHeight, true),
@@ -92,7 +93,15 @@ export const AskCommand = Native.component({
       case 'PressedHideKeyboard':
         return $.run(hideKeyboard)
       case 'TappedTerminal':
-        return $.model.keyboardHeight > 0 ? $.run(hideKeyboard) : $.model
+        return message.named !== null
+          ? $.send(Owner, AppMessage.TappedWords({ pairingId: $.props.pairingId, ...message.named }))
+          : $.model.keyboardHeight > 0
+            ? $.run(hideKeyboard)
+            : $.model
+      case 'TappedTerminalReference': {
+        const go = navigationOf(pressTarget($.reads.owner, message))
+        return go ? $.run(go) : $.model
+      }
       case 'ChangedKeyboard':
         return $.evolve({ keyboardHeight: message.height })
       case 'ChangedTerminalStatus':

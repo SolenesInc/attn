@@ -141,6 +141,16 @@ appropriate for ASCII-8BIT` unless `LANG=en_US.UTF-8`.
   paragraph's line height from its first character, so a zero-width space goes
   before the view. iOS raises text to the middle of its line height but not the
   view, so `textRaise` adds that distance.
+- On Android a native parent other than React Native's own clips its children, and
+  React Native drops a view that only lays out. Give a view that draws over the app
+  `collapsable: false`, as `src/ReferenceOverlay.ts` does, or the shadows of its
+  children are cut off.
+- TalkBack ignores a request for focus while a finger is down, and
+  `accessibilityViewIsModal` is for iOS only. To bring it to what opens on a hold,
+  hide the rest with `importantForAccessibility`, as `src/App.ts` does, on a view
+  that is `collapsable: false`. Without that, React Native adds the native view at
+  that moment and moves everything into it, and an open `Modal` closes and opens again.
+  `adb shell input` skips TalkBack; `adb emu event mouse` reaches it.
 - `pnpm run icons` redraws the role, chat and seed icons from `web/icons.ts` and the
   desktop's `icon.rs`, and runs only on macOS.
 

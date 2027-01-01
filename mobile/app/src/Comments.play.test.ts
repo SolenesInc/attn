@@ -1,10 +1,10 @@
-import type { TestHost } from '@effect/ui/testing'
+import { Locator, type TestHost } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import { HomeGatewayFileKind } from 'attn-phone-core/homeGateway/generated'
 import { homeCommentsApi, homeNotebookApi } from 'attn-phone-core/link'
 import { Effect } from 'effect'
 import type { KeptComment } from './model'
-import { nth, now, personal, phone, role, testId, textbox, type World } from './world'
+import { nth, now, personal, phone, role, seed, testId, textbox, type World } from './world'
 
 const plan = [
   '---',
@@ -129,6 +129,51 @@ describe('comments on a note', () => {
         })
         yield* w.press(role('button', '1 comment'))
         yield* w.expect(testId('comment-thread')).toHaveText(/You · .*Shorten this\..*Gandalf · .*Done\./)
+      }),
+    ),
+  )
+
+  it.effect('offers the id of a seed held in a comment over the comments, and opens it in their place', () =>
+    onPlan((w) =>
+      Effect.gen(function* () {
+        yield* w.home(personal).garden([seed('s-4n8r2k', 'Fix the rounding')])
+        yield* opensPlan(w)
+        yield* readsComments(w, {
+          threads: [
+            {
+              id: 't1',
+              quote: '',
+              is_passage_gone: false,
+              is_resolved: false,
+              messages: [
+                {
+                  id: 'm1',
+                  by: 'Gandalf',
+                  is_user: false,
+                  text: 'See [the total](attn://seed/s-4n8r2k).',
+                  at: new Date(now),
+                },
+              ],
+            },
+          ],
+        })
+        const inSheet = (locator: Locator.Locator) => Locator.inside(Locator.tag('modal'), locator)
+        const holds = Effect.suspend(() => w.fire(role('link', 'the total'), 'longPress', { x: 90, y: 300 }))
+        yield* w.press(role('button', '1 comment'))
+        yield* holds
+        yield* w.press(inSheet(role('menuitem', 'Copy ID')))
+        const copy = w.take('copy')
+        assert.strictEqual(copy.text, 's-4n8r2k')
+        yield* w.answer(copy, undefined)
+        yield* w.expect(inSheet(testId('copy-feedback'))).toHaveText('Seed id copied')
+        yield* holds
+        yield* w.fire(Locator.tag('modal'), 'requestClose', {})
+        yield* w.expect(inSheet(role('menuitem', 'Open seed'))).toBeAbsent()
+        yield* w.expect(testId('comments')).toExist()
+        yield* holds
+        yield* w.press(inSheet(role('menuitem', 'Open seed')))
+        yield* w.expect(testId('comments')).toBeAbsent()
+        assert.strictEqual(w.home(personal).request('seed_get').command['seed_id'], 's-4n8r2k')
       }),
     ),
   )

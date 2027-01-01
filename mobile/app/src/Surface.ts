@@ -7,7 +7,6 @@ import * as Subscription from '@effect/ui/Subscription'
 import { shownBySurface } from 'attn-phone-core/moduleCards'
 import { HomeGatewayFileKind } from 'attn-phone-core/homeGateway/generated'
 import { homeSurfacesApi } from 'attn-phone-core/link'
-import { addressedIds } from 'attn-phone-core/mentions'
 import type { Home } from 'attn-phone-core/queue'
 import {
   answersAround,
@@ -48,7 +47,7 @@ import {
   type SurfaceWork,
 } from './model'
 import { Markdown, plainContext, pressLink } from './Markdown'
-import { mentionedIn, mentionsShown } from './mentions'
+import { idsInText, mentionedIn, mentionsShown, wordsShown } from './mentions'
 import { Owner, noSurfaceWork, surfaceKey } from './Owner'
 import { Page, carries, diagramShown, pageScroll, paletteOf } from './Page'
 import { Phone, type FileNews } from './Phone'
@@ -76,7 +75,7 @@ const Prose = Native.component({
       report: (_, { pairingId, text }) => ({
         markdowns: [text],
         diagrams: [],
-        mentioned: mentionedIn(pairingId, addressedIds(text)),
+        mentioned: mentionedIn(pairingId, idsInText(text)),
         ages: false,
       }),
     },
@@ -96,6 +95,7 @@ const Prose = Native.component({
         paletteOf(owner),
         diagramShown(owner),
         mentionsShown(owner, named.pairingId),
+        wordsShown(owner, named.pairingId),
         pressLink(named),
       ),
       text,

@@ -2,6 +2,7 @@ import { Locator } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import type { PhoneAsk } from 'attn-phone-core/asks/ask'
 import type { ChatRow } from 'attn-phone-core/chat/rows'
+import { homeReferencesApi } from 'attn-phone-core/link'
 import type { QueueSession } from 'attn-phone-core/queue'
 import { Effect } from 'effect'
 import { now, personal, phone, role, seed, session, testId, type World } from './world'
@@ -71,7 +72,12 @@ const marked = (words: string, state: string): Locator.Locator => ({
 const answerSeeds = (
   w: World,
   seeds: ReadonlyArray<{ readonly id: string; readonly slug?: string; readonly status: string }>,
-) => w.replyTo(w.home(personal).request('seed_lookup'), { event: 'seed_lookup_result', seeds })
+) =>
+  w.replyTo(w.home(personal).request('seed_lookup'), {
+    event: 'seed_lookup_result',
+    seeds,
+    resolved_slugs: seeds.flatMap(({ id, slug }) => (slug === undefined ? [] : [{ slug, seed_id: id }])),
+  })
 
 const answerSessions = (w: World, closed: ReadonlyArray<string>, workers?: ReadonlyArray<object>) =>
   w.replyTo(w.home(personal).request('sessions_closed'), {
@@ -247,7 +253,7 @@ describe('a seed’s slug in a chat', () => {
           yield* w.press(link('old-export'))
           assert.strictEqual(w.home(personal).request('seed_get').command['seed_id'], 's-0d0d0d')
         }),
-      41,
+      homeReferencesApi,
     ),
   )
 
@@ -261,7 +267,7 @@ describe('a seed’s slug in a chat', () => {
           yield* w.expect(marked('s-4n8r2k', 'Growing')).toExist()
           yield* w.expect(role('link')).toHaveCount(1)
         }),
-      41,
+      homeReferencesApi,
     ),
   )
 
@@ -282,7 +288,7 @@ describe('a seed’s slug in a chat', () => {
           yield* w.expect(marked('new-export', 'Planted')).toExist()
           yield* w.expect(role('link')).toHaveCount(1)
         }),
-      41,
+      homeReferencesApi,
     ),
   )
 
@@ -296,11 +302,11 @@ describe('a seed’s slug in a chat', () => {
           yield* answers(w, 'See old-export and new-export')
           assert.deepStrictEqual(slugsAsked(w), [['old-export'], ['new-export']])
         }),
-      41,
+      homeReferencesApi,
     ),
   )
 
-  it.effect('stays plain with a home older than api 41', () =>
+  it.effect('stays plain with a home older than api 63', () =>
     inChat(
       'I planted fix-the-rounding (s-4n8r2k), and old-export.',
       (w) =>
@@ -309,7 +315,7 @@ describe('a seed’s slug in a chat', () => {
           yield* w.expect(role('link')).toHaveCount(1)
           assert.strictEqual(w.sent('seed_lookup').length, 0)
         }),
-      40,
+      homeReferencesApi - 1,
     ),
   )
 })
@@ -344,7 +350,7 @@ const namingAsk: PhoneAsk = {
 it.effect('marks the seeds that an ask names, and one its garden no longer lists', () =>
   phone({ pairings: [personal] }, (w) =>
     Effect.gen(function* () {
-      yield* w.home(personal).welcome(41)
+      yield* w.home(personal).welcome(homeReferencesApi)
       yield* w.home(personal).sessions([])
       yield* w.home(personal).garden([])
       yield* w.home(personal).asks([namingAsk])
@@ -370,6 +376,9 @@ it.effect('marks the seeds that an ask names, and one its garden no longer lists
           const hit = bySlug.get(slug)
           return hit ? [hit] : []
         }),
+        resolved_slugs: asked.flatMap((slug) =>
+          bySlug.has(slug) ? [{ slug, seed_id: bySlug.get(slug)!.id }] : [],
+        ),
       })
       assert.deepStrictEqual(slugsAsked(w), [['old-work']])
       assert.strictEqual(w.sent('ask_seed_mentions').length, 0)
@@ -384,7 +393,7 @@ it.effect('marks the seeds that an ask names, and one its garden no longer lists
 it.effect('keeps the subject of an ask when only it names a seed in backticks', () =>
   phone({ pairings: [personal] }, (w) =>
     Effect.gen(function* () {
-      yield* w.home(personal).welcome(41)
+      yield* w.home(personal).welcome(homeReferencesApi)
       yield* w.home(personal).sessions([])
       yield* w.home(personal).garden([seed('s-4n8r2k', 'Fix the rounding', { status: 'growing' })])
       yield* w.home(personal).asks([

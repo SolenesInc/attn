@@ -2,6 +2,12 @@
 
 export const BROUGHT_FILES_FOLDER = 'file-cache/files'
 
+export const ID_ALPHABET = '0123456789abcdefghjkmnpqrstvwxyz'
+
+export const ID_BODY_LEN = 6
+
+export const SESSION_SHORT_ID_PREFIX = 'ag-'
+
 export const ASK_SHELLS = ['sh', 'bash', 'zsh', 'fish', 'shell'] as const
 
 export const KITTY_IMAGE_FORMAT_NAMES = ['rgb', 'rgba', 'gray_alpha', 'gray'] as const

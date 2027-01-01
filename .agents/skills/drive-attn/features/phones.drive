@@ -572,6 +572,19 @@ tap() {
   read -r x y right bottom <<< "$(_node "$1" | sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/')"
   handset shell input tap $(((x + right) / 2)) $(((y + bottom) / 2))
 }
+holds_on_phone() {
+  local x y right bottom
+  scrolls_to "$1"
+  read -r x y right bottom <<< "$(_node "$1" | sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/')"
+  handset shell input swipe $(((x + right) / 2)) $(((y + bottom) / 2)) $(((x + right) / 2)) $(((y + bottom) / 2)) 700
+}
+pastes_into() {
+  tap "$1"
+  _until _field || _fail "the phone app does not take typing into $1"
+  handset shell input keycombination CTRL_LEFT V
+  _until _field_is "$2" || _fail "the phone app pasted other words than $2" "$FIELD"
+  hide_keyboard
+}
 _keyboard_up() { [[ "$(handset shell dumpsys window InputMethod)" == *isVisible=true* ]]; }
 back() { handset shell input keyevent BACK; }
 hide_keyboard() { ! _keyboard_up || back; }
@@ -662,6 +675,7 @@ if [ -n "$HANDSET" ]; then
   handset shell pm clear "$APP_ID" > /dev/null
   handset shell pm grant "$APP_ID" android.permission.POST_NOTIFICATIONS
   handset shell settings put global hide_error_dialogs 1
+  handset shell settings put secure stylus_handwriting_enabled 0
 fi
 
 drive "Phone access stays off until the user turns it on, and turning it off disconnects every phone and drops the connection to Attn Cloud"
@@ -1508,6 +1522,22 @@ drive "In the phone app, a seed's id and its slug become links in an ask, includ
   app_shows "Mend the old fence $N"
   back
   app_shows "After lunch"
+
+drive "In the phone app, holding a seed's id in an ask copies it"
+  plant "Coil the old rope $N"
+  tell "Read $SEED." --subject "Copies$N"
+  tab Queue
+  tap "Copies$N"
+  holds_on_phone "$SEED"
+  tap "Copy ID"
+  pastes_into Note "$SEED"
+
+drive "In the phone app, a tap on the id under a seed's title copies it"
+  plant "Oil the old gate $N"
+  tab Garden
+  tap "Oil the old gate $N"
+  tap "Copy $SEED"
+  pastes_into Note "$SEED"
 
 drive "In the phone app, a file linked in an ask opens from the home's copy after the file is deleted, and the user can share it"
   echo "High at noon." > "$H/tides-$N.md"

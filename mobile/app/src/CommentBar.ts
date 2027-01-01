@@ -7,6 +7,7 @@ import { commentsApiOf, emptyComment, fileKey, fileWord, named, takesComments } 
 import { Markdown, type MarkdownContext } from './Markdown'
 import { AppMessage, type FileComments, type FileNamed, type OwnerModel, type Passage } from './model'
 import { paletteOf } from './Page'
+import { ReferenceOverlay } from './ReferenceOverlay'
 import { Alert, QuietButton, chatDark, chatLight, type H, type Palette } from './ui'
 
 const wordsIn = (node: Nodes): string => {
@@ -255,8 +256,9 @@ const when = (at: number, now: number) =>
 export const CommentSheet = (h: H, owner: OwnerModel, comments: FileComments, context: MarkdownContext) => {
   const palette = paletteOf(owner)
   const shade = (owner.dark ? chatDark : chatLight).shade
+  const menuOpen = owner.reference?.shown === 'menu'
   return Modal(h, {
-    onRequestClose: AppMessage.PressedCloseComments(),
+    onRequestClose: menuOpen ? AppMessage.ClosedReferenceMenu() : AppMessage.PressedCloseComments(),
     animationType: 'fade',
     transparent: true,
   }).children(
@@ -271,6 +273,7 @@ export const CommentSheet = (h: H, owner: OwnerModel, comments: FileComments, co
       }),
       SafeArea(h)
         .key('safe')
+        .prop('importantForAccessibility', menuOpen ? 'no-hide-descendants' : 'auto')
         .style({ flex: 1 })
         .children(
           h.view
@@ -363,6 +366,11 @@ export const CommentSheet = (h: H, owner: OwnerModel, comments: FileComments, co
                 ),
             ),
         ),
+      ReferenceOverlay(h, {
+        key: 'reference',
+        props: { menuOpen },
+        onEmit: () => AppMessage.PressedCloseComments(),
+      }),
     ),
   )
 }

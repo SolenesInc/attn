@@ -483,6 +483,24 @@ If the board or page was deleted, what you drew there is not saved. The phone
 tells you in both cases. If a message you sent is refused after you left the
 Board, the phone shows your words again so that you can copy them.
 
+## Open or copy an id
+
+In chats, asks, seeds and notes, the phone links the ids of your agents and seeds,
+such as `ag-7yd2rk` and `s-7k3f9m`, and your seeds' slugs of two words or more.
+A name that two of them share stays plain text.
+
+- Tap a link to open the agent or the seed. The agent or seed of a link in a
+  terminal opens in the same way.
+- Touch and hold a link, or an agent or seed whose row shows no title, to choose
+  **Copy ID**, **Open agent** or **Open seed**. An agent's id is copied in its
+  short form, `ag-` and six characters.
+- Tap an id that is not a link, such as the one under a seed's title, to copy it.
+  In a terminal, tap an id or a slug that the agent printed as plain text. Touch
+  and hold it to select text as before.
+
+Links need attn on the computer to be recent. With an older one, short ids and
+slugs stay plain text, and full ids still link.
+
 ## Open a session's files
 
 Tap **Files** at the top of an agent's terminal, or the folder at the top of a

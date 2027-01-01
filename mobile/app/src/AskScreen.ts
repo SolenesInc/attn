@@ -44,6 +44,7 @@ import {
 } from './Markdown'
 import { mentionsShown, wordsShown } from './mentions'
 import { AppMessage, Copied, Zoom, isOwnerMessage, type GalleryPicture, type OwnerModel } from './model'
+import { PlainId } from './Reference'
 import { Owner, answeringOf, askMarkdowns, askRowOf, draftOf, imageKey, unsentIn } from './Owner'
 import {
   Page,
@@ -891,6 +892,10 @@ export const AskScreen = (
           ...surfacesIn(markdown),
         ]
       })
+  const asker =
+    ask.seedId !== undefined && row.from === ask.seedSlug
+      ? PlainId(h, { kind: 'seed', id: ask.seedId }, h.text.children(row.from))
+      : row.from
   return h.view
     .prop('testID', 'ask-screen')
     .style({ gap: 14, paddingTop: 4 })
@@ -911,7 +916,7 @@ export const AskScreen = (
             })
             .children(...InlineMarkdown(h, context, ask.subject, { fontSize: subjectSize })),
       shows === 'whole ask'
-        ? Muted(h, palette, `${row.from} · ${where(row.pairing)} · ${age(ask.createdAt, now)}`)
+        ? Muted(h, palette, '').children(asker, ` · ${where(row.pairing)} · ${age(ask.createdAt, now)}`)
         : null,
       ask.stranded && !ask.reply
         ? h.text
@@ -1240,7 +1245,7 @@ export const Ask = Native.component({
       palette,
       row
         ? askContext(owner, model.copied, palette, row)
-        : plainContext(palette, diagramShown(owner), mentionsShown(owner, pairingId)),
+        : plainContext(palette, diagramShown(owner), mentionsShown(owner, pairingId), null),
       {
         row,
         draft: draftOf(owner, key),

@@ -2,10 +2,12 @@ import * as Mount from '@effect/ui/Mount'
 import * as Native from '@effect/ui-native/Native'
 import type { NativeNode } from '@effect/ui-native/NativeHost'
 import type { OpenTerminal, TerminalRequest, TerminalSink } from 'attn-phone-core/link'
+import type { Target } from 'attn-phone-core/mentions'
 import type { Tapped } from 'attn-phone-core/sessionFiles'
 import type { TerminalKey } from 'attn-phone-core/terminal/keys'
 import { Effect, FiberSet, Queue, Schema, Stream } from 'effect'
-import { TappedRows } from '../model'
+import { Anchor, CopyTarget, TappedRows } from '../model'
+import { OnScreen } from '../onScreen'
 import { replyFailure } from '../Owner'
 import { Phone } from '../Phone'
 import { bytesToBase64, type FromPage, type ToPage } from './bridge'
@@ -14,13 +16,16 @@ import { terminalPage } from './page.generated'
 
 const Size = { cols: Schema.Finite, rows: Schema.Finite }
 
+const TappedNames = Schema.NullOr(Schema.Struct({ words: Schema.Array(Schema.String), at: Anchor }))
+
 const FromPage: Schema.Codec<FromPage> = Schema.Union([
   Schema.Struct({ t: Schema.Literal('open'), ...Size }),
   Schema.Struct({ t: Schema.Literal('resize'), ...Size }),
   Schema.Struct({ t: Schema.Literal('input'), data: Schema.String }),
   Schema.Struct({ t: Schema.Literal('grant'), bytes: Schema.Finite }),
   Schema.Struct({ t: Schema.Literal('status'), text: Schema.String }),
-  Schema.Struct({ t: Schema.Literal('tap'), near: TappedRows }),
+  Schema.Struct({ t: Schema.Literal('tap'), near: TappedRows, named: TappedNames }),
+  Schema.Struct({ t: Schema.Literal('reference'), target: CopyTarget, held: Schema.Boolean, at: Anchor }),
   Schema.Struct({ t: Schema.Literal('link'), url: Schema.String }),
 ])
 
@@ -56,7 +61,13 @@ export const TerminalWebView = (pairingId: string, terminalId: string) =>
 
 export type IslandEvent =
   | { readonly _tag: 'Status'; readonly text: string }
-  | { readonly _tag: 'Tapped'; readonly near: Tapped }
+  | { readonly _tag: 'Tapped'; readonly near: Tapped; readonly named: typeof TappedNames.Type }
+  | {
+      readonly _tag: 'Referenced'
+      readonly target: Target
+      readonly held: boolean
+      readonly at: Anchor
+    }
   | { readonly _tag: 'PressedLink'; readonly url: string }
   | { readonly _tag: 'NotSent' }
 
@@ -79,10 +90,15 @@ export const TerminalIsland = Mount.makeStream(
       Effect.gen(function* () {
         const host = yield* Native.Host
         const phone = yield* Phone
+        const onScreen = yield* OnScreen
         const opens = yield* FiberSet.make()
         const runFork = yield* FiberSet.runtime(opens)<never>()
         const name = islandName(pairingId, terminalId)
         const post = (message: ToPage) => host.command(node, 'postMessage', [JSON.stringify(message)])
+        const inWindow = ({ x, top, bottom }: Anchor): Anchor => {
+          const page = onScreen(node) ?? { x: 0, y: 0 }
+          return { x: page.x + x, top: page.y + top, bottom: page.y + bottom }
+        }
         const emit = (event: IslandEvent) => Queue.offerUnsafe(queue, event)
         let open: OpenTerminal | null = null
         let size: TerminalRequest = { cols: 0, rows: 0 }
@@ -150,7 +166,18 @@ export const TerminalIsland = Mount.makeStream(
             case 'status':
               return emit({ _tag: 'Status', text: value.text })
             case 'tap':
-              return emit({ _tag: 'Tapped', near: value.near })
+              return emit({
+                _tag: 'Tapped',
+                near: value.near,
+                named: value.named && { ...value.named, at: inWindow(value.named.at) },
+              })
+            case 'reference':
+              return emit({
+                _tag: 'Referenced',
+                target: value.target,
+                held: value.held,
+                at: inWindow(value.at),
+              })
             case 'link':
               return emit({ _tag: 'PressedLink', url: value.url })
           }

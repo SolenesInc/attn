@@ -15,6 +15,7 @@ import { AskEntry } from './AskScreen'
 import { BotEntry } from './Bots'
 import { EndedWaitEntry, OpenWaitEntry } from './GardenScreen'
 import { AppMessage, isOwnerMessage, type CrewStart, type Forget, type OwnerModel } from './model'
+import type { Reference } from './Reference'
 import { Owner, askRows } from './Owner'
 import { UnsentComments } from './CommentBar'
 import { ListPlace, listNavigationOf, opensBeside } from './routes'
@@ -90,12 +91,17 @@ const roleMarkOf = (session: QueueSession): RoleMark | null =>
     session.delegationRole,
   )
 
+const unnamedSession = ({ pairing, session }: SessionRow): Reference | null =>
+  (session.crewMemberName ?? session.title)
+    ? null
+    : { pairingId: pairing.id, target: { kind: 'session', id: session.id } }
+
 const ChatEntry = (h: H, owner: OwnerModel, row: SessionRow, place: ListPlace) => {
   const { session } = row
   const palette = owner.dark ? chatDark : chatLight
   const press = AppMessage.PressedSession({ pairingId: row.pairing.id, sessionId: session.id })
   const isOpen = opensBeside(press, place)
-  return Row(h, palette, row.key, press, undefined, isOpen).children(
+  return Row(h, palette, row.key, press, undefined, isOpen, unnamedSession(row)).children(
     SessionMark(h, palette, {
       state: session.state,
       live: row.live,
@@ -153,7 +159,15 @@ const SessionEntry = (
             ? palette.working
             : palette.muted
   const press = AppMessage.PressedSession({ pairingId: row.pairing.id, sessionId: session.id })
-  return Row(h, palette, row.key, press, undefined, opensBeside(press, place)).children(
+  return Row(
+    h,
+    palette,
+    row.key,
+    press,
+    undefined,
+    opensBeside(press, place),
+    title === undefined ? unnamedSession(row) : null,
+  ).children(
     Main(h).children(
       MarkedTitle(
         h,
@@ -299,7 +313,7 @@ const QueueBody = (h: H, owner: OwnerModel, palette: Palette, place: ListPlace) 
               palette,
               row,
               place,
-              row.session.crewMemberName ?? row.session.title ?? row.session.id,
+              (row.session.crewMemberName ?? row.session.title) || undefined,
             ),
       ),
     ),

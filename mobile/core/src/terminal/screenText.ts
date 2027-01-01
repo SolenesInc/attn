@@ -1,3 +1,4 @@
+import { isTarget, mentionOf, wordsAt, type Target } from '../mentions'
 import type { Tapped } from '../sessionFiles'
 import type { GhosttyCell, GhosttyTerminal } from './ghostty/index'
 
@@ -8,7 +9,7 @@ export type TextLine = { readonly row: number; readonly cells: ReadonlyArray<Tex
 const joinedRows = 10
 
 const webScheme = /^(?:https?|mailto):/i
-const written = /(?<![A-Za-z0-9_])(?:https?:\/\/|mailto:)[^\s<>()"`]+/gi
+const written = /(?<![A-Za-z0-9_])(?:https?:\/\/|mailto:|attn:\/\/)[^\s<>()"`]+/gi
 const trailing = /[.,;:!?'\]]+$/
 
 const wraps = (terminal: GhosttyTerminal, row: number): boolean => {
@@ -71,20 +72,46 @@ export const lineText = (line: TextLine): string =>
     .join('')
     .trimEnd()
 
+/** The cells that hold the characters of a line's text from `from` up to `to`. */
+const cellsOf = (line: TextLine, from: number, to: number) => {
+  let length = 0
+  let start = 0
+  for (const [index, { text }] of line.cells.entries()) {
+    if (length <= from) start = index
+    length += text.length
+    if (length >= to) return { start, end: index + 1 }
+  }
+  return { start, end: line.cells.length }
+}
+
 const textBefore = (line: TextLine, index: number) =>
   line.cells.slice(0, index).reduce((length, { text }) => length + text.length, 0)
 
-const linkOnRow = (line: TextLine, index: number): string | null => {
-  const cell = line.cells[index]
-  if (!cell) return null
-  if (cell.uri !== null) return webScheme.test(cell.uri) ? cell.uri : null
+type Address = { readonly url: string; readonly start: number; readonly end: number }
+
+const addressOnRow = (line: TextLine, index: number): Address | null => {
+  const uri = line.cells[index]?.uri
+  if (uri === undefined) return null
+  if (uri !== null) {
+    let start = index
+    let end = index + 1
+    while (line.cells[start - 1]?.uri === uri) start -= 1
+    while (line.cells[end]?.uri === uri) end += 1
+    return { url: uri, start, end }
+  }
   const at = textBefore(line, index)
   const text = line.cells.map((one) => one.text).join('')
   for (const match of text.matchAll(written)) {
     const url = match[0].replace(trailing, '')
-    if (at >= match.index && at < match.index + url.length) return url
+    if (at >= match.index && at < match.index + url.length)
+      return { url, ...cellsOf(line, match.index, match.index + url.length) }
   }
   return null
+}
+
+const targetOf = (url: string): Target | null => {
+  const mention = mentionOf(url)
+  return mention !== null && isTarget(mention) ? mention : null
 }
 
 const rowsMeant = (row: number) => [row, row - 1, row + 1]
@@ -97,10 +124,47 @@ export const linkNear = (
 ): string | null => {
   for (const near of rowsMeant(row)) {
     const line = lines.findLast((candidate) => candidate.row <= near)
-    const link = line ? linkOnRow(line, (near - line.row) * cols + col) : null
-    if (link !== null) return link
+    const url = line ? addressOnRow(line, (near - line.row) * cols + col)?.url : undefined
+    if (url !== undefined && webScheme.test(url) && targetOf(url) === null) return url
   }
   return null
+}
+
+/** A seed or session under a tap: the one a link names, or the words that the home may know as one. */
+export type ReferenceHit = {
+  readonly names: { readonly target: Target } | { readonly words: ReadonlyArray<string> }
+  /** The columns that it fills in the row that the tap hit. */
+  readonly from: number
+  readonly to: number
+}
+
+export const referenceAt = (
+  lines: ReadonlyArray<TextLine>,
+  cols: number,
+  row: number,
+  col: number,
+): ReferenceHit | null => {
+  const line = lines.findLast((candidate) => candidate.row <= row)
+  if (line === undefined) return null
+  const rowStart = (row - line.row) * cols
+  let index = rowStart + col
+  while (index > 0 && line.cells[index]?.text === '') index -= 1
+  const hit = (names: ReferenceHit['names'], { start, end }: Pick<Address, 'start' | 'end'>) => ({
+    names,
+    from: Math.max(start, rowStart) - rowStart,
+    to: Math.min(end, rowStart + cols) - rowStart,
+  })
+  const address = addressOnRow(line, index)
+  if (address !== null) {
+    const target = targetOf(address.url)
+    return target && hit({ target }, address)
+  }
+  const at = textBefore(line, index)
+  const found = wordsAt(line.cells.map(({ text }) => text).join(''), at)
+  const [first] = found
+  return first === undefined
+    ? null
+    : hit({ words: found.map(({ word }) => word) }, cellsOf(line, first.at, first.at + first.word.length))
 }
 
 // A path that a program broke itself goes on over at most this many lines to each side of a tap.

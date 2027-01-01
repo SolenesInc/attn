@@ -3,9 +3,18 @@ import { Image } from '@effect/ui-native/kit'
 import type * as Native from '@effect/ui-native/Native'
 import type { GardenSeed, SeedStatus } from 'attn-phone-core/garden/seed'
 import { homeMentionsApi } from 'attn-phone-core/link'
-import { wordIndex, type Mention, type MentionedIds, type MentionIndex } from 'attn-phone-core/mentions'
+import {
+  shortId,
+  wordIndex,
+  writtenIds,
+  type Mention,
+  type MentionedIds,
+  type MentionIndex,
+  type Target,
+} from 'attn-phone-core/mentions'
 import { isFailed, type QueueSession } from 'attn-phone-core/queue'
 import { SessionMark, logoUriOf, sessionStateLabel } from './chat/Marks'
+import { LinkedText, pressReference, type Reference } from './Reference'
 import { AppMessage, type Mentioned, type OwnerModel } from './model'
 import { seedIcons } from './seedIcons.generated'
 import { chatDark, chatLight, type ChatPalette, type H } from './ui'
@@ -25,6 +34,8 @@ type Mark =
 
 export type KnownMention = {
   readonly status: 'known'
+  /** What a hold on the mention copies, or null for a bot, which has no id to copy. */
+  readonly reference: Reference | null
   readonly mark: Mark
   readonly ink: string
   readonly line: string
@@ -39,18 +50,39 @@ export type MentionFont = {
   readonly wordSize?: number
 }
 
-export type MentionShown = KnownMention | { readonly status: 'absent' } | { readonly status: 'unserved' }
+export type MentionShown =
+  | KnownMention
+  | { readonly status: 'absent' }
+  /** The home is too old to tell what it knows. `press` opens a seed or a session. */
+  | { readonly status: 'unserved'; readonly press: AppMessage | null }
 
 export type ShowMention = (mention: Mention) => MentionShown
 
 export const mentionKey = (pairingId: string, id: string) => `${pairingId}/${id}`
 
 export const mentionedIn = (pairingId: string, ids: MentionedIds): ReadonlyArray<Mentioned> =>
-  ids.seeds.length + ids.sessions.length + ids.slugs.length === 0 ? [] : [{ pairingId, ...ids }]
+  Object.values(ids).every((some) => some.length === 0) ? [] : [{ pairingId, ...ids }]
 
-/** The ids in a text, and the words that the home knows as a seed's slug. */
-export const wordsShown = (owner: OwnerModel, pairingId: string): MentionIndex =>
-  wordIndex((slug) => owner.slugs[mentionKey(pairingId, slug)]?.seedId ?? null)
+const textsRead = 8
+const idsOfText = new Map<string, MentionedIds>()
+
+/** Every id and name in a whole text. It keeps the last few texts, which a screen asks for at each change. */
+export const idsInText = (text: string): MentionedIds => {
+  const ids = idsOfText.get(text) ?? writtenIds(text, false)
+  idsOfText.delete(text)
+  idsOfText.set(text, ids)
+  for (const oldest of idsOfText.keys()) {
+    if (idsOfText.size <= textsRead) break
+    idsOfText.delete(oldest)
+  }
+  return ids
+}
+
+/** The ids in a text, and the words that the home knows as a seed's slug or a session's short id. */
+export const wordsShown = (owner: Pick<OwnerModel, 'words'>, pairingId: string): MentionIndex => {
+  const named = (word: string) => owner.words[mentionKey(pairingId, word)]?.id ?? null
+  return wordIndex({ seed: named, session: named })
+}
 
 const seedLabels: Record<SeedStatus, string> = {
   planted: 'Planted',
@@ -115,10 +147,15 @@ export const mentionsShown = (
 ): ShowMention => {
   const home = owner.homes.find((candidate) => candidate.pairing.id === pairingId)
   if (home === undefined) return () => ({ status: 'absent' })
-  if (home.api > 0 && home.api < homeMentionsApi) return () => ({ status: 'unserved' })
+  if (home.api > 0 && home.api < homeMentionsApi)
+    return ({ kind, id }) => ({
+      status: 'unserved',
+      press: kind === 'bot' ? null : pressReference({ pairingId, target: { kind, id } }),
+    })
   const palette = owner.dark ? chatDark : chatLight
-  const known = (mark: Mark, press: AppMessage): MentionShown => ({
+  const known = (mark: Mark, press: AppMessage, target: Target | null): MentionShown => ({
     status: 'known',
+    reference: target === null || shortId(target) === null ? null : { pairingId, target },
     mark,
     ink: palette.text,
     line: palette.offline,
@@ -137,6 +174,7 @@ export const mentionsShown = (
       return known(
         { drawn: 'seed', status, color: palette.seeds[status], label: seedLabels[status] },
         AppMessage.PressedSeed({ pairingId, seedId: id }),
+        { kind, id },
       )
     }
     const session =
@@ -155,7 +193,11 @@ export const mentionsShown = (
               palette,
               label: sessionStateLabel(session.state, live, isFailed(session)),
             }
-      return known(mark, AppMessage.PressedSession({ pairingId, sessionId: session.id }))
+      return known(
+        mark,
+        AppMessage.PressedSession({ pairingId, sessionId: session.id }),
+        kind === 'bot' ? null : { kind, id },
+      )
     }
     const found = kind === 'session' ? lookedUp(id) : undefined
     return found?.found === 'closed'
@@ -172,9 +214,19 @@ export const mentionsShown = (
           found.workerSeed === null
             ? AppMessage.PressedSession({ pairingId, sessionId: id })
             : AppMessage.PressedSeed({ pairingId, seedId: found.workerSeed }),
+          { kind: 'session', id },
         )
       : { status: 'absent' }
   }
+}
+
+/** Opens a seed or session that a person named outright, also one that the phone knows nothing of. */
+export const pressTarget = (
+  owner: Parameters<typeof mentionsShown>[0],
+  { pairingId, target }: Reference,
+): AppMessage => {
+  const shown = mentionsShown(owner, pairingId)(target)
+  return shown.status === 'known' ? shown.press : pressReference({ pairingId, target })
 }
 
 // Sizes at a 15 pt text, from the look the user chose. `middle` is how far the mark's middle stands above the baseline.
@@ -188,39 +240,51 @@ const iosFontLine = 1.193
 const textRaise = ({ fontSize, lineHeight = 0 }: MentionFont) =>
   Math.max(0, (lineHeight - fontSize * iosFontLine) / 2)
 
+export const MarkPicture = (
+  h: H,
+  mark: Mark,
+  side: number,
+  place: object = { position: 'absolute', left: 0, top: 0 },
+) =>
+  mark.drawn === 'seed'
+    ? Image(h, { source: { uri: seedIcons[mark.status].uri } }).style({
+        ...place,
+        width: side,
+        height: side,
+        tintColor: mark.color,
+      })
+    : mark.drawn === 'session'
+      ? h.view.style({ ...place, width: side, height: side }).children(
+          SessionMark(h, mark.palette, {
+            state: mark.state,
+            live: mark.live,
+            failed: mark.failed,
+            logoUri: mark.logoUri,
+            size: side,
+            ground: mark.palette.surface,
+            accessible: false,
+          }),
+        )
+      : h.view.style({
+          ...place,
+          width: side,
+          height: side,
+          borderRadius: side / 2,
+          ...(mark.drawn === 'dot'
+            ? { backgroundColor: mark.color }
+            : { borderWidth: (1.5 * side) / dotSize.width, borderColor: mark.color }),
+        })
+
 const MarkView = (h: H, mark: Mark, fontSize: number, raise: number) => {
   const scale = fontSize / 15
   const { width, gap, middle } =
     mark.drawn === 'seed' ? seedSize : mark.drawn === 'session' ? sessionSize : dotSize
   const side = width * scale
-  const place = { position: 'absolute', left: 0, top: 0, width: side, height: side } as const
   return h.view
     .key('mark')
     .prop('accessibilityLabel', mark.label)
     .style({ width: side + gap * scale, height: middle * scale + side / 2 + raise })
-    .children(
-      mark.drawn === 'seed'
-        ? Image(h, { source: { uri: seedIcons[mark.status].uri } }).style({ ...place, tintColor: mark.color })
-        : mark.drawn === 'session'
-          ? h.view.style(place).children(
-              SessionMark(h, mark.palette, {
-                state: mark.state,
-                live: mark.live,
-                failed: mark.failed,
-                logoUri: mark.logoUri,
-                size: side,
-                ground: mark.palette.surface,
-                accessible: false,
-              }),
-            )
-          : h.view.style({
-              ...place,
-              borderRadius: side / 2,
-              ...(mark.drawn === 'dot'
-                ? { backgroundColor: mark.color }
-                : { borderWidth: 1.5 * scale, borderColor: mark.color }),
-            }),
-    )
+    .children(MarkPicture(h, mark, side))
 }
 
 const zeroWidthSpace = String.fromCharCode(0x200b)
@@ -229,25 +293,28 @@ const wordJoiner = String.fromCharCode(0x2060)
 
 export const MentionWords = (
   h: H,
-  { mark, ink, line, textIsRaised, press }: Omit<KnownMention, 'mark'> & { readonly mark: Mark | null },
+  {
+    mark,
+    ink,
+    line,
+    textIsRaised,
+    press,
+    reference,
+  }: Omit<KnownMention, 'mark'> & { readonly mark: Mark | null },
   font: MentionFont,
   label: string,
   words: ReadonlyArray<View.Content<AppMessage, any> | string>,
 ): Native.TextElement<AppMessage, any, Native.TextEvents> =>
-  h.text
-    .prop('accessibilityRole', 'link')
-    .prop('accessibilityLabel', label)
-    .on('press', () => press)
-    .children(
-      ...(mark === null
-        ? []
-        : [
-            zeroWidthSpace,
-            MarkView(h, mark, font.wordSize ?? font.fontSize, textIsRaised ? textRaise(font) : 0),
-            wordJoiner,
-          ]),
-      h.text
-        .key('words')
-        .style({ color: ink, textDecorationLine: 'underline', textDecorationColor: line })
-        .children(...words),
-    )
+  LinkedText(h, label, press, reference).children(
+    ...(mark === null
+      ? []
+      : [
+          zeroWidthSpace,
+          MarkView(h, mark, font.wordSize ?? font.fontSize, textIsRaised ? textRaise(font) : 0),
+          wordJoiner,
+        ]),
+    h.text
+      .key('words')
+      .style({ color: ink, textDecorationLine: 'underline', textDecorationColor: line })
+      .children(...words),
+  )

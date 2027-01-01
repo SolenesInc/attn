@@ -3,7 +3,6 @@ import * as Native from '@effect/ui-native/Native'
 import * as Command from '@effect/ui/Command'
 import { counted } from 'attn-phone-core/chat/words'
 import { homePlansApi } from 'attn-phone-core/link'
-import { addressedIds } from 'attn-phone-core/mentions'
 import {
   partOfMark,
   revisedPlan,
@@ -16,7 +15,7 @@ import {
 import { Effect, Schema } from 'effect'
 import { passageWords } from './CommentBar'
 import { ParsedMarkdown, plainContext, pressLink, type Block, type MarkdownContext } from './Markdown'
-import { mentionedIn, mentionsShown } from './mentions'
+import { idsInText, mentionedIn, mentionsShown, wordsShown } from './mentions'
 import {
   AppMessage,
   PlanRead,
@@ -166,7 +165,7 @@ const SentCard = (
     )
 }
 
-type Drawing = Pick<OwnerModel, 'homes' | 'lookedUp' | 'logos' | 'dark' | 'os' | 'diagrams'>
+type Drawing = Pick<OwnerModel, 'homes' | 'lookedUp' | 'words' | 'logos' | 'dark' | 'os' | 'diagrams'>
 
 const samePart = (a: PlanPart | null, b: PlanPart | undefined) => a !== null && a.index === b?.index
 
@@ -199,12 +198,13 @@ const drawPlan = (
   hidesChanges: boolean,
   homes: Drawing['homes'],
   lookedUp: Drawing['lookedUp'],
+  words: Drawing['words'],
   logos: Drawing['logos'],
   diagrams: Drawing['diagrams'],
   dark: boolean,
   os: string,
 ) => {
-  const owner = { homes, lookedUp, logos, diagrams, dark, os }
+  const owner = { homes, lookedUp, words, logos, diagrams, dark, os }
   const palette = chatPaletteOf(dark)
   const read = readOf(page)
   const sentMarks = page.review?.marks ?? []
@@ -297,6 +297,7 @@ const drawPlan = (
             palette,
             diagramShown(owner),
             mentionsShown(owner, props.pairingId),
+            wordsShown(owner, props.pairingId),
             pressLink(
               props.seedId === undefined
                 ? { pairingId: props.pairingId, notebook: props.note ?? '' }
@@ -569,7 +570,7 @@ const visualsOf = (page: PlanPage, pairingId: string) => {
   return {
     markdowns: [text, ...(review === null ? [] : [review.text])].map((one) => splitFrontmatter(one).body),
     diagrams: [],
-    mentioned: mentionedIn(pairingId, addressedIds(text)),
+    mentioned: mentionedIn(pairingId, idsInText(text)),
     ages: true,
   }
 }
@@ -675,7 +676,7 @@ export const ReviewScreen = Native.component({
     const plan = h.props
     const review = reviewOf(owner, plan)
     const read = page.status === 'loaded' ? page.read : null
-    const { homes, lookedUp, logos, diagrams, dark, os } = owner
+    const { homes, lookedUp, words, logos, diagrams, dark, os } = owner
     const edit = review.edit
     return h.view.style({ flex: 1 }).children(
       Page(
@@ -707,6 +708,7 @@ export const ReviewScreen = Native.component({
                     hidesChanges,
                     homes,
                     lookedUp,
+                    words,
                     logos,
                     diagrams,
                     dark,

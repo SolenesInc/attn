@@ -98,6 +98,7 @@ export const plainContext = (
   palette: Palette,
   diagram: MarkdownContext['diagram'],
   mention: ShowMention,
+  mentions: MentionIndex | null,
   press: MarkdownContext['press'] = (url) => AppMessage.PressedLink({ url }),
 ): MarkdownContext => ({
   palette,
@@ -107,7 +108,7 @@ export const plainContext = (
       : { status: 'link' },
   diagram,
   mention,
-  mentions: null,
+  mentions,
   files: new Map(),
   press,
   commands: null,
@@ -255,7 +256,7 @@ const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<strin
       .prop('accessibilityLabel', label)
       .prop('accessibilityHint', href)
       .style({ color: palette.accent, textDecorationLine: 'underline' })
-      .on('press', () => context.press(href))
+      .on('press', () => shown?.press ?? context.press(href))
       .children(...inlineChildren(node, true, images, font, effects))
     return file
       ? h.text

@@ -2,7 +2,7 @@ import { Locator, TestHost } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import type { PhoneAsk } from 'attn-phone-core/asks/ask'
 import type { GardenSeed, SeedDetail } from 'attn-phone-core/garden/seed'
-import { homeSlugsApi } from 'attn-phone-core/link'
+import { homeReferencesApi } from 'attn-phone-core/link'
 import { Effect } from 'effect'
 import {
   layOutViewsAround,
@@ -75,7 +75,7 @@ const swipeBack = (w: World, on: Locator.Locator, dx: number, vx = 0) =>
 const onIPhone = <E>(body: (w: World) => Effect.Effect<void, E, TestHost.TestHost>) =>
   phone({ pairings: [personal], platform: 'ios' }, (w) =>
     Effect.gen(function* () {
-      yield* w.home(personal).welcome(homeSlugsApi)
+      yield* w.home(personal).welcome(homeReferencesApi)
       yield* w.online(personal)
       yield* body(w)
     }),
@@ -89,7 +89,11 @@ const openLinkedAsk = (w: World) =>
     yield* w.press(testId('ask-entry'))
     yield* w.replyTo(
       w.home(personal).request('seed_lookup', (command) => Array.isArray(command['slugs'])),
-      { event: 'seed_lookup_result', seeds: [{ id: 's-abcdef', slug: 'old-work', status: 'withered' }] },
+      {
+        event: 'seed_lookup_result',
+        seeds: [{ id: 's-abcdef', slug: 'old-work', status: 'withered' }],
+        resolved_slugs: [{ slug: 'old-work', seed_id: 's-abcdef' }],
+      },
     )
   })
 
@@ -187,7 +191,7 @@ describe('an edge swipe on the iPhone goes back as ‹ does', () => {
   it.effect('takes no swipe on a full-screen view on Android', () =>
     phone({ pairings: [personal], platform: 'android' }, (w) =>
       Effect.gen(function* () {
-        yield* w.home(personal).welcome(homeSlugsApi)
+        yield* w.home(personal).welcome(homeReferencesApi)
         yield* w.online(personal)
         yield* openLinkedAsk(w)
         yield* w.press(role('imagebutton', 'Open the board full screen'))

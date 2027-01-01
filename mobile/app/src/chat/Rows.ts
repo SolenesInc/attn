@@ -120,7 +120,7 @@ const contextOf = (
   row: ChatAssistantRow | ChatReasoningRow,
   size: 'answer' | 'work',
 ): MarkdownContext => ({
-  ...plainContext(palette, diagram, mention, pressLink({ ...open, entryId: row.id })),
+  ...plainContext(palette, diagram, mention, mentions, pressLink({ ...open, entryId: row.id })),
   ...(row._tag === 'assistant'
     ? {
         image: (src) =>
@@ -130,7 +130,6 @@ const contextOf = (
           }),
       }
     : {}),
-  mentions,
   ...(files === undefined
     ? {}
     : {

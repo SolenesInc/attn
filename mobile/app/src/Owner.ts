@@ -1,4 +1,4 @@
-import { AppState, Appearance, Keyboard, Linking, StatusBar } from '@effect/ui-native/kit'
+import { AccessibilityInfo, AppState, Appearance, Keyboard, Linking, StatusBar } from '@effect/ui-native/kit'
 import * as Native from '@effect/ui-native/Native'
 import * as Command from '@effect/ui/Command'
 import * as Subscription from '@effect/ui/Subscription'
@@ -46,7 +46,7 @@ import {
 } from 'attn-phone-core/chat/look'
 import { boardModule } from 'attn-phone-core/boards'
 import { fromBase64, toBase64 } from 'attn-phone-core/bytes'
-import { fromHomeGatewaySeed, type GardenSeed } from 'attn-phone-core/garden/seed'
+import { fromHomeGatewaySeed, type GardenSeed, type SeedStatus } from 'attn-phone-core/garden/seed'
 import { stillOf } from 'attn-phone-core/gif'
 import type {
   HomeGatewayChatDraft,
@@ -60,13 +60,21 @@ import {
   homeAttachmentsApi,
   homeForgetApi,
   homeMentionsApi,
-  homeSlugsApi,
+  homeReferencesApi,
   homePushReconcileApi,
   homeTreeApi,
   type LinkEvent,
   type Reply,
 } from 'attn-phone-core/link'
-import { writtenIds, type MentionedIds } from 'attn-phone-core/mentions'
+import {
+  isHexRef,
+  mentionOf,
+  shortId,
+  wordKind,
+  writtenIds,
+  type MentionedIds,
+  type Target,
+} from 'attn-phone-core/mentions'
 import { cardSurface } from 'attn-phone-core/moduleCards'
 import { Pairing, linkTarget, pairingId as pairingIdOf, type LinkTarget } from 'attn-phone-core/pairing'
 import {
@@ -130,6 +138,8 @@ import {
 } from './attachments'
 import { AppRoute, askInChat, showRoot } from './routes'
 import {
+  Anchor,
+  CopyTarget,
   OwnerMessage,
   OwnerModel,
   SeedVisuals,
@@ -142,13 +152,13 @@ import {
   type HomeChatDraft,
   type ImageState,
   type LookedUp,
-  type SlugLookedUp,
   type SubmitFailure,
   type NoteDraft,
   type OpenSession,
   type PendingDiscard,
   type StagedUpload,
   type SurfaceWork,
+  type WordLookedUp,
 } from './model'
 import { ImageRefusedError, Phone, type PushEvent } from './Phone'
 import { PushToken, pushHomeKey, type PushHome } from 'attn-phone-core/push'
@@ -557,30 +567,154 @@ export class LookUp extends Command.Service<LookUp>()('attn/LookUp', {
   )
 }
 
-export class LookUpSlugs extends Command.Service<LookUpSlugs>()('attn/LookUpSlugs', {
-  args: { pairingId: Schema.String, slugs: Schema.Array(Schema.String) },
+/** What the home names for words: the one seed of a slug, and the one session of a short id. */
+type WordsNamed = {
+  readonly ids: Readonly<Record<string, string>>
+  readonly seeds: Readonly<Record<string, SeedStatus>>
+}
+
+const slugsNamedIn = (reply: Reply): WordsNamed | null =>
+  reply.event === 'seed_lookup_result' && !reply.error && reply.resolved_slugs !== undefined
+    ? {
+        ids: Object.fromEntries(reply.resolved_slugs.map(({ slug, seed_id }) => [slug, seed_id])),
+        seeds: Object.fromEntries(reply.seeds.map(({ id, status }) => [id, status])),
+      }
+    : null
+
+const refsNamedIn = (reply: Reply): WordsNamed | null =>
+  reply.event === 'sessions_closed_result' && !reply.error && reply.resolved !== undefined
+    ? { ids: Object.fromEntries(reply.resolved.map(({ ref, session_id }) => [ref, session_id])), seeds: {} }
+    : null
+
+export class LookUpWords extends Command.Service<LookUpWords>()('attn/LookUpWords', {
+  args: {
+    pairingId: Schema.String,
+    kind: Schema.Literals(['slugs', 'refs']),
+    words: Schema.Array(Schema.String),
+    round: Schema.Finite,
+  },
   success: OwnerMessage,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const phone = yield* Phone
-      return ({ pairingId, slugs }) =>
-        phone.request(pairingId, { cmd: 'seed_lookup', ids: [], slugs }).pipe(
+      return ({ pairingId, kind, words, round }) =>
+        phone
+          .request(
+            pairingId,
+            kind === 'slugs'
+              ? { cmd: 'seed_lookup', ids: [], slugs: words }
+              : { cmd: 'sessions_closed', ids: [], refs: words },
+          )
+          .pipe(
+            Effect.match({
+              onSuccess: (reply) => {
+                const named = kind === 'slugs' ? slugsNamedIn(reply) : refsNamedIn(reply)
+                return named === null
+                  ? OwnerMessage.FailedLookUpWords({ pairingId, words, round })
+                  : OwnerMessage.SucceededLookUpWords({ pairingId, words, round, ...named })
+              },
+              onFailure: () => OwnerMessage.FailedLookUpWords({ pairingId, words, round }),
+            }),
+          )
+    }),
+  )
+}
+
+/** Asks the home which seed or session each word under a tap names. */
+export class AskTappedWords extends Command.Service<AskTappedWords>()('attn/AskTappedWords', {
+  args: {
+    pairingId: Schema.String,
+    words: Schema.Array(Schema.String),
+    at: Anchor,
+    attempt: Schema.Finite,
+    namesWords: Schema.Boolean,
+  },
+  success: OwnerMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      const ask = (
+        pairingId: string,
+        ids: ReadonlyArray<string>,
+        names: ReadonlyArray<string>,
+        kind: Target['kind'],
+      ): Effect.Effect<ReadonlyArray<readonly [string, Target]>> =>
+        ids.length + names.length === 0
+          ? Effect.succeed([])
+          : phone
+              .request(
+                pairingId,
+                kind === 'seed'
+                  ? { cmd: 'seed_lookup', ids, ...(names.length > 0 && { slugs: names }) }
+                  : { cmd: 'sessions_closed', ids, ...(names.length > 0 && { refs: names }) },
+              )
+              .pipe(
+                Effect.map((reply) => {
+                  const named = (kind === 'seed' ? slugsNamedIn(reply) : refsNamedIn(reply))?.ids ?? {}
+                  const exact = Array.from(answersOf(reply)?.keys() ?? []).filter((id) => ids.includes(id))
+                  return [...exact.map((id) => [id, id] as const), ...Object.entries(named)].map(
+                    ([word, id]) => [word, { kind, id }] as const,
+                  )
+                }),
+                Effect.orElseSucceed(() => []),
+              )
+      return ({ pairingId, words, at, attempt, namesWords }) => {
+        const those = (kind: ReturnType<typeof wordKind>) => words.filter((word) => wordKind(word) === kind)
+        return Effect.all(
+          [
+            ask(pairingId, those('seed'), namesWords ? those('slug') : [], 'seed'),
+            ask(pairingId, those('session'), namesWords ? those('ref') : [], 'session'),
+          ],
+          { concurrency: 'unbounded' },
+        ).pipe(
+          Effect.map((found) =>
+            OwnerMessage.AnsweredTappedWords({
+              pairingId,
+              words,
+              at,
+              attempt,
+              found: Object.fromEntries(found.flat()),
+            }),
+          ),
+        )
+      }
+    }),
+  )
+}
+
+export class CopyReference extends Command.Service<CopyReference>()('attn/CopyReference', {
+  args: {
+    text: Schema.String,
+    target: CopyTarget,
+    at: Schema.NullOr(Anchor),
+    attempt: Schema.Finite,
+  },
+  success: OwnerMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return ({ text, ...copied }) =>
+        phone.copy(text).pipe(
           Effect.match({
-            onSuccess: (reply) =>
-              reply.event === 'seed_lookup_result' && !reply.error
-                ? OwnerMessage.SucceededLookUpSlugs({
-                    pairingId,
-                    slugs,
-                    seeds: reply.seeds.map(({ id, slug, status }) => ({ id, slug, status })),
-                  })
-                : OwnerMessage.FailedLookUpSlugs({ pairingId, slugs }),
-            onFailure: () => OwnerMessage.FailedLookUpSlugs({ pairingId, slugs }),
+            onSuccess: () => OwnerMessage.SucceededCopyReference(copied),
+            onFailure: () => OwnerMessage.FailedCopyReference(copied),
           }),
         )
     }),
   )
 }
+
+export const referenceFeedbackMs = 2000
+
+const WaitBeforeReferenceFeedbackEnds = Command.make(
+  'attn/WaitBeforeReferenceFeedbackEnds',
+  { args: { attempt: Schema.Finite }, mode: 'switch' },
+  ({ attempt }) =>
+    Effect.as(Effect.sleep(referenceFeedbackMs), OwnerMessage.CompletedReferenceFeedback({ attempt })),
+)
 
 export const workerSeedIn = ({ workers }: HomeGatewaySessionsClosedResult, id: string): string | null =>
   workers?.find((worker) => worker.id === id)?.worker_seed ?? null
@@ -845,7 +979,10 @@ type AppCommand =
   | ReturnType<typeof EndWait.make>
   | ReturnType<typeof FetchHarnessLogo.make>
   | ReturnType<typeof LookUp.make>
-  | ReturnType<typeof LookUpSlugs.make>
+  | ReturnType<typeof LookUpWords.make>
+  | ReturnType<typeof CopyReference.make>
+  | ReturnType<typeof WaitBeforeReferenceFeedbackEnds.make>
+  | ReturnType<typeof announceCopy>
   | ReturnType<typeof reconcilePush>
   | ReturnType<typeof discardAttachmentCommand>
   | ReturnType<typeof removeUploadCommand>
@@ -1185,7 +1322,9 @@ const forgotten = (model: OwnerModel, pairingId: string) => {
     forgets: withKey(model.forgets, pairingId, null),
     crewStarts: withoutPrefix(model.crewStarts, crewRowKey(pairingId, '')),
     lookedUp: withoutPrefix(model.lookedUp, mentionKey(pairingId, '')),
-    slugs: withoutPrefix(model.slugs, mentionKey(pairingId, '')),
+    words: withoutPrefix(model.words, mentionKey(pairingId, '')),
+    reference:
+      model.reference?.shown === 'menu' && model.reference.pairingId === pairingId ? null : model.reference,
     images: withoutPrefix(model.images, imagesOf(pairingId)),
     logosAsked: withKey(model.logosAsked, pairingId, null),
     waitRequests: withoutPrefix(model.waitRequests, waitKey(pairingId, '')),
@@ -1586,7 +1725,8 @@ const inLookUps = (words: ReadonlyArray<string>): ReadonlyArray<ReadonlyArray<st
 
 const lookUpMentions = (model: OwnerModel): Out => {
   const lookedUp: Record<string, LookedUp> = { ...model.lookedUp }
-  const slugs: Record<string, SlugLookedUp> = { ...model.slugs }
+  const words: Record<string, WordLookedUp> = { ...model.words }
+  const round = model.lookUpRound + 1
   const commands: Array<AppCommand> = []
   for (const home of model.homes) {
     if (home.status !== 'online' || home.api < homeMentionsApi) continue
@@ -1600,10 +1740,19 @@ const lookUpMentions = (model: OwnerModel): Out => {
       ...model.seedVisuals.flatMap((shown) => shown.mentioned.filter((ids) => ids.pairingId === pairingId)),
       ...home.asks.filter((ask) => shownAsks.has(ask.id)).map(idsInAsk),
     ]
-    const ask = (kind: 'seeds' | 'sessions', held: ReadonlyArray<{ readonly id: string }>) => {
+    const written = (kind: keyof MentionedIds) => new Set(mentioned.flatMap((ids) => ids[kind]))
+    const slugs = [...written('slugs')]
+    const refs = [...written('refs')]
+    const namedBy = (some: ReadonlyArray<string>) =>
+      some.flatMap((word) => words[mentionKey(pairingId, word)]?.id ?? [])
+    const ask = (
+      kind: 'seeds' | 'sessions',
+      held: ReadonlyArray<{ readonly id: string }>,
+      named: ReadonlyArray<string>,
+    ) => {
       const known = new Set(held.map(({ id }) => id))
       const lacking: Array<string> = []
-      for (const id of new Set(mentioned.flatMap((ids) => ids[kind]))) {
+      for (const id of new Set([...written(kind), ...named])) {
         const key = mentionKey(pairingId, id)
         if (known.has(id)) delete lookedUp[key]
         else if (lookedUp[key] === undefined) {
@@ -1613,20 +1762,34 @@ const lookUpMentions = (model: OwnerModel): Out => {
       }
       for (const ids of inLookUps(lacking)) commands.push(LookUp.make({ pairingId, kind, ids }))
     }
-    if (home.garden !== null) ask('seeds', home.garden)
-    if (home.listed) ask('sessions', [...home.sessions, ...home.forBots])
-    if (home.garden !== null && home.api >= homeSlugsApi) {
-      const unasked = [...new Set(mentioned.flatMap((ids) => ids.slugs))].filter(
-        (slug) => !slugs[mentionKey(pairingId, slug)]?.asked,
-      )
-      for (const slug of unasked) {
-        const key = mentionKey(pairingId, slug)
-        slugs[key] = { seedId: slugs[key]?.seedId ?? null, asked: true }
+    const askWords = (kind: 'slugs' | 'refs', some: ReadonlyArray<string>) => {
+      const unasked = some.filter((word) => (words[mentionKey(pairingId, word)]?.round ?? null) === null)
+      for (const word of unasked) {
+        const key = mentionKey(pairingId, word)
+        words[key] = { id: words[key]?.id ?? null, round }
       }
-      for (const some of inLookUps(unasked)) commands.push(LookUpSlugs.make({ pairingId, slugs: some }))
+      for (const asked of inLookUps(unasked))
+        commands.push(LookUpWords.make({ pairingId, kind, words: asked, round }))
+    }
+    if (home.garden !== null) ask('seeds', home.garden, namedBy(slugs))
+    if (home.listed) ask('sessions', [...home.sessions, ...home.forBots], namedBy(refs))
+    if (home.api < homeReferencesApi) continue
+    if (home.garden !== null) askWords('slugs', slugs)
+    if (home.listed) {
+      const starts = new Set(
+        [
+          ...home.sessions.map(({ id }) => id),
+          ...home.forBots.map(({ id }) => id),
+          ...written('sessions'),
+        ].map((id) => id.slice(0, 8)),
+      )
+      askWords(
+        'refs',
+        refs.filter((ref) => !isHexRef(ref) || starts.has(ref)),
+      )
     }
   }
-  return { model: { ...model, lookedUp, slugs }, commands }
+  return { model: { ...model, lookedUp, words, lookUpRound: round }, commands }
 }
 
 const withoutLookUps = (
@@ -1640,17 +1803,71 @@ const withoutLookUps = (
   )
 }
 
-const slugsToAskAgain = (
-  slugs: OwnerModel['slugs'],
+const wordsToAskAgain = (
+  words: OwnerModel['words'],
   pairingId: string,
-  asks: (key: string) => boolean = () => true,
-): OwnerModel['slugs'] => {
+  asksAgain: (word: string, known: WordLookedUp) => boolean,
+): OwnerModel['words'] => {
   const prefix = mentionKey(pairingId, '')
   return Object.fromEntries(
-    Object.entries(slugs).map(([key, known]) =>
-      key.startsWith(prefix) && asks(key) ? [key, { ...known, asked: false }] : [key, known],
+    Object.entries(words).map(([key, known]) =>
+      key.startsWith(prefix) && asksAgain(key.slice(prefix.length), known)
+        ? [key, { ...known, round: null }]
+        : [key, known],
     ),
   )
+}
+
+const isRef = (word: string) => wordKind(word) === 'ref'
+
+const sessionIdsOf = (home: OwnerModel['homes'][number] | undefined) =>
+  new Set([...(home?.sessions ?? []), ...(home?.forBots ?? [])].map(({ id }) => id))
+
+const isSameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) =>
+  a.size === b.size && [...a].every((one) => b.has(one))
+
+const copyReference = (model: OwnerModel, target: Target, at: Anchor | null): Out => {
+  const text = shortId(target)
+  if (text === null) return { model }
+  const attempt = model.referenceAttempt + 1
+  return {
+    model: { ...model, reference: null, referenceAttempt: attempt },
+    commands: [CopyReference.make({ text, target, at, attempt })],
+  }
+}
+
+const copiedText: Record<Target['kind'], string> = {
+  seed: 'Seed id copied',
+  session: 'Session id copied',
+}
+
+export const copyFeedbackText = (shown: 'copied' | 'failed', { kind }: Target) =>
+  shown === 'copied' ? copiedText[kind] : 'Couldn’t copy'
+
+const announceCopy = (announcement: string) =>
+  AccessibilityInfo.Announce.make({ announcement }).pipe(Command.asNoop)
+
+const answerCopy = (
+  model: OwnerModel,
+  shown: 'copied' | 'failed',
+  { target, at, attempt }: { readonly target: Target; readonly at: Anchor | null; readonly attempt: number },
+): Out => {
+  if (attempt !== model.referenceAttempt) return { model }
+  const said = copyFeedbackText(shown, target)
+  return {
+    model: { ...model, reference: { shown, target, at, attempt } },
+    commands: [
+      announceCopy(`${said}${shown === 'copied' ? ',' : ''} ${shortId(target)}`),
+      WaitBeforeReferenceFeedbackEnds.make({ attempt }),
+    ],
+  }
+}
+
+/** The seed or session of this exact id, when the phone holds it. */
+const heldTarget = (home: OwnerModel['homes'][number] | undefined, word: string): Target | null => {
+  const kind = wordKind(word)
+  if (kind === 'seed' && home?.garden?.some(({ id }) => id === word)) return { kind, id: word }
+  return kind === 'session' && sessionIdsOf(home).has(word) ? { kind, id: word } : null
 }
 
 const receiveGarden = (
@@ -1661,7 +1878,7 @@ const receiveGarden = (
   ...model,
   homes: updateHome(model.homes, pairingId, (home) => ({ ...home, garden: seeds })),
   waitRequests: requestsStillWaiting(model.waitRequests, pairingId, seeds),
-  slugs: slugsToAskAgain(model.slugs, pairingId),
+  words: wordsToAskAgain(model.words, pairingId, (word) => !isRef(word)),
 })
 
 const receiveAsks = (model: OwnerModel, pairingId: string, asks: ReadonlyArray<PhoneAsk>): Out => {
@@ -1928,7 +2145,10 @@ export const initialModel: OwnerModel = {
   seedChanges: {},
   seedVisuals: [],
   lookedUp: {},
-  slugs: {},
+  words: {},
+  lookUpRound: 0,
+  reference: null,
+  referenceAttempt: 0,
   waitRequests: {},
   pushToken: null,
   pushNote: '',
@@ -2164,6 +2384,7 @@ export const Owner = Native.component({
                 entry.agentLogo !== null &&
                 $.model.logos[entry.agentLogo] === undefined),
           ),
+        words: (words) => wordsToAskAgain(words, pairingId, isRef),
         logosAsked: (asked) => withKey(asked, pairingId, null),
         pushSync: (sync) => withKey(sync, pairingId, null),
         pushPrefsRequests: (requests) => withKey(requests, pairingId, null),
@@ -2197,9 +2418,13 @@ export const Owner = Native.component({
       const updatedHome = synced.ready
         ? homes.find((home) => home.pairing.id === pairingId && home.api >= homePushReconcileApi)
         : undefined
+      const before = sessionIdsOf($.model.homes.find((home) => home.pairing.id === pairingId))
       const out = lookUpMentions({
         ...$.model,
         homes,
+        words: isSameSet(before, new Set([...sessions, ...forBots].map(({ id }) => id)))
+          ? $.model.words
+          : wordsToAskAgain($.model.words, pairingId, isRef),
         pushSync: synced.sync,
         crewStarts: startsStillBetweenSessions($.model.crewStarts, pairingId, crewBetweenSessions),
       })
@@ -3119,7 +3344,8 @@ export const Owner = Native.component({
             diagrams: (diagrams) => ({ ...diagrams, [code]: { status: 'failed' as const, message } }),
           })
         : $.model,
-    PressedLink: ($, { url }) => $.set($.model).run(Linking.Open.make({ url }).pipe(Command.asNoop)),
+    PressedLink: ($, { url }) =>
+      mentionOf(url) === null ? $.set($.model).run(Linking.Open.make({ url }).pipe(Command.asNoop)) : $.model,
     UpdatedSeedNote: ($, { pairingId, seedId, value }) =>
       withNote($.model, seedKey(pairingId, seedId), (note) => ({ ...note, text: value, error: '' })),
     DraftedSurface: ($, { pairingId, surfaceId, change, answers }) => {
@@ -3290,7 +3516,9 @@ export const Owner = Native.component({
       const lookedUp = {
         ...$.model.lookedUp,
         ...Object.fromEntries(
-          Object.entries(answers).map(([id, answer]) => [mentionKey(pairingId, id), answer]),
+          Object.entries(answers)
+            .map(([id, answer]) => [mentionKey(pairingId, id), answer] as const)
+            .filter(([key]) => $.model.lookedUp[key]?.found === 'asking'),
         ),
       }
       const fetched = askLogos(
@@ -3308,36 +3536,92 @@ export const Owner = Native.component({
         lookedUp: (lookedUp) => withoutLookUps(lookedUp, pairingId, (key) => failed.has(key)),
       })
     },
-    SucceededLookUpSlugs: ($, { pairingId, slugs, seeds }) => {
+    SucceededLookUpWords: ($, { pairingId, words, round, ids, seeds }) => {
+      const current = words.filter((word) => $.model.words[mentionKey(pairingId, word)]?.round === round)
+      if (current.length === 0) return $.model
       const garden = $.model.homes.find((home) => home.pairing.id === pairingId)?.garden ?? []
       const held = new Set(garden.map(({ id }) => id))
-      const named = new Map(seeds.map(({ id, slug }) => [slug, id]))
+      const named = new Set(current.flatMap((word) => ids[word] ?? []))
+      const out = lookUpMentions({
+        ...$.model,
+        words: {
+          ...$.model.words,
+          ...Object.fromEntries(
+            current.map((word) => [mentionKey(pairingId, word), { id: ids[word] ?? null, round }]),
+          ),
+        },
+        lookedUp: {
+          ...$.model.lookedUp,
+          ...Object.fromEntries(
+            Object.entries(seeds)
+              .filter(([id]) => named.has(id) && !held.has(id))
+              .map(([id, status]) => [mentionKey(pairingId, id), { found: 'seed' as const, status }]),
+          ),
+        },
+      })
+      return $.set(out.model).run(...(out.commands ?? []))
+    },
+    FailedLookUpWords: ($, { pairingId, words, round }) => {
+      const failed = new Set(words)
       return $.evolve({
-        slugs: (known) => ({
-          ...known,
-          ...Object.fromEntries(
-            slugs.map((slug) => {
-              const key = mentionKey(pairingId, slug)
-              return [key, { seedId: named.get(slug) ?? null, asked: known[key]?.asked ?? false }]
-            }),
-          ),
-        }),
-        lookedUp: (lookedUp) => ({
-          ...lookedUp,
-          ...Object.fromEntries(
-            seeds
-              .filter(({ id }) => !held.has(id))
-              .map(({ id, status }): [string, LookedUp] => [
-                mentionKey(pairingId, id),
-                { found: 'seed', status },
-              ]),
-          ),
-        }),
+        words: (known) =>
+          wordsToAskAgain(known, pairingId, (word, { round: asked }) => asked === round && failed.has(word)),
       })
     },
-    FailedLookUpSlugs: ($, { pairingId, slugs }) => {
-      const failed = new Set(slugs.map((slug) => mentionKey(pairingId, slug)))
-      return $.evolve({ slugs: (known) => slugsToAskAgain(known, pairingId, (key) => failed.has(key)) })
+    HeldReference: ($, held) =>
+      shortId(held.target) === null
+        ? $.model
+        : $.evolve({
+            reference: () => ({ shown: 'menu', ...held }),
+            referenceAttempt: (attempt) => attempt + 1,
+          }),
+    ClosedReferenceMenu: ($) =>
+      $.model.reference?.shown === 'menu' ? $.evolve({ reference: () => null }) : $.model,
+    PressedCopyReference: ($, { target, at }) => {
+      const out = copyReference($.model, target, at)
+      return $.set(out.model).run(...(out.commands ?? []))
+    },
+    SucceededCopyReference: ($, copy) => {
+      const out = answerCopy($.model, 'copied', copy)
+      return $.set(out.model).run(...(out.commands ?? []))
+    },
+    FailedCopyReference: ($, copy) => {
+      const out = answerCopy($.model, 'failed', copy)
+      return $.set(out.model).run(...(out.commands ?? []))
+    },
+    TappedWords: ($, { pairingId, words, at }) => {
+      const home = $.model.homes.find((candidate) => candidate.pairing.id === pairingId)
+      const [first] = words
+      const held = first === undefined ? null : heldTarget(home, first)
+      if (held !== null) {
+        const out = copyReference($.model, held, at)
+        return $.set(out.model).run(...(out.commands ?? []))
+      }
+      if (home?.status !== 'online' || home.api < homeMentionsApi) return $.run(hideKeyboard)
+      const attempt = $.model.referenceAttempt + 1
+      return $.evolve({ referenceAttempt: attempt }).run(
+        AskTappedWords.make({
+          pairingId,
+          words,
+          at,
+          attempt,
+          namesWords: home.api >= homeReferencesApi,
+        }),
+      )
+    },
+    AnsweredTappedWords: ($, { pairingId, words, at, attempt, found }) => {
+      if (attempt !== $.model.referenceAttempt) return $.model
+      const home = $.model.homes.find((candidate) => candidate.pairing.id === pairingId)
+      const target = words.map((word) => heldTarget(home, word) ?? found[word]).find(Boolean)
+      if (target === undefined) return $.run(hideKeyboard)
+      const out = copyReference($.model, target, at)
+      return $.set(out.model).run(...(out.commands ?? []))
+    },
+    CompletedReferenceFeedback: ($, { attempt }) => {
+      const { reference } = $.model
+      return reference !== null && reference.shown !== 'menu' && reference.attempt === attempt
+        ? $.evolve({ reference: () => null })
+        : $.model
     },
     PressedWakeNow: ($, { pairingId, seedId }) => {
       const out = sendWaitEnd($.model, pairingId, seedId, 'wake_now')
@@ -3749,5 +4033,9 @@ export const Owner = Native.component({
     pushTokens,
     notificationTaps,
   ],
-  parts: (_, model) => ({ dark: model.dark, attachOpen: model.attachSheet !== null }),
+  parts: (_, model) => ({
+    dark: model.dark,
+    attachOpen: model.attachSheet !== null,
+    menuOpen: model.reference?.shown === 'menu',
+  }),
 })

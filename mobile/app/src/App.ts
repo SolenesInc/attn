@@ -51,7 +51,9 @@ import {
   LoadImage,
   LoadPairings,
   LookUp,
-  LookUpSlugs,
+  LookUpWords,
+  AskTappedWords,
+  CopyReference,
   Owner,
   PairWithCode,
   ReconcilePush,
@@ -80,6 +82,7 @@ import { Pairings } from './PairingsScreen'
 import { Phone } from './Phone'
 import { Queue } from './QueueScreen'
 import { ListSessionFiles } from './sessionFiles'
+import { ReferenceOverlay } from './ReferenceOverlay'
 import { Board } from './BoardScreen'
 import { BotDetails } from './BotDetailsScreen'
 import { SessionFiles } from './SessionFilesScreen'
@@ -301,7 +304,7 @@ export const AppNoDeps = Native.component({
   ],
   view: (h, { stack, width, tabs }) =>
     Owner(h, {
-      view: ({ dark: isDark, attachOpen }) => {
+      view: ({ dark: isDark, attachOpen, menuOpen }) => {
         const palette = isDark ? dark : light
         const top = topOf(stack)
         const columns = top === 'Board' ? null : columnsIn(width)
@@ -319,6 +322,8 @@ export const AppNoDeps = Native.component({
           .children(
             h.view
               .prop('testID', 'window')
+              .prop('collapsable', false)
+              .prop('importantForAccessibility', menuOpen ? 'no-hide-descendants' : 'auto')
               .style({ flex: 1 })
               .on('layout', ({ layout }) => RootMessage.MeasuredWindow({ width: layout.width }))
               .children(
@@ -349,6 +354,7 @@ export const AppNoDeps = Native.component({
                 DiagramRenderers(h, { key: 'diagrams' }),
                 attachOpen ? AttachSheet(h, { key: 'attach-sheet', props: { dark: isDark } }) : null,
               ),
+            ReferenceOverlay(h, { key: 'reference', props: { menuOpen } }),
           )
       },
     }),
@@ -435,7 +441,9 @@ export const appLayers = Layer.mergeAll(
   EndWait.layer,
   FetchHarnessLogo.layer,
   LookUp.layer,
-  LookUpSlugs.layer,
+  LookUpWords.layer,
+  AskTappedWords.layer,
+  CopyReference.layer,
   RunTiming.layer,
 )
 

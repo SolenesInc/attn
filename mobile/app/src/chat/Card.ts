@@ -8,6 +8,7 @@ import type { ChatCardRow } from 'attn-phone-core/chat/rows.generated'
 import type { HomeGatewayCardOpens } from 'attn-phone-core/homeGateway/generated'
 import type { CardShown } from 'attn-phone-core/moduleCards'
 import { homeModuleMessagesApi } from 'attn-phone-core/link'
+import { mentionOf } from 'attn-phone-core/mentions'
 import { agentMessage, awaitPicture, pictureTaken, sendModuleMessage } from 'attn-phone-core/moduleMessage'
 import { homeBotDetailsApi, sessionOf, type Home } from 'attn-phone-core/queue'
 import { Effect, Schema, Stream } from 'effect'
@@ -333,7 +334,12 @@ const openSession = (home: Home | undefined, pairingId: string, sessionId: strin
 
 const webAddress = (url: string) => /^https?:\/\//i.test(url)
 
-const openUrl = (url: string) => Linking.Open.make({ url }).pipe(Command.asNoop)
+const openLink = (home: Home | undefined, pairingId: string, url: string) => {
+  const mention = mentionOf(url)
+  if (mention?.kind === 'seed') return open(AppRoute.Seed({ params: { pairingId, seedId: mention.id } }))
+  if (mention?.kind === 'session') return openSession(home, pairingId, mention.id)
+  return webAddress(url) ? Linking.Open.make({ url }).pipe(Command.asNoop) : null
+}
 
 /** The commands of attn's that open something, which open the phone's own page. */
 const pageOf = (home: Home | undefined, pairingId: string, command: string, args: unknown) => {
@@ -362,21 +368,13 @@ const pageOf = (home: Home | undefined, pairingId: string, command: string, args
     case 'seed.open':
       return byId((seedId) => open(AppRoute.Seed({ params: { pairingId, seedId } })))
     case 'link.open': {
-      const [, kind, id] = /^attn:\/\/(seed|session)\/([^/?#]+)$/.exec(text('url')) ?? []
-      if (id !== undefined)
-        return {
-          refusal: '',
-          page:
-            kind === 'seed'
-              ? open(AppRoute.Seed({ params: { pairingId, seedId: id } }))
-              : openSession(home, pairingId, id),
-        }
-      return webAddress(text('url'))
-        ? { refusal: '', page: openUrl(text('url')) }
-        : {
+      const page = openLink(home, pairingId, text('url'))
+      return page === null
+        ? {
             refusal:
               'attn.run("link.open") needs url, an http or https address, or attn://seed/<id> or attn://session/<id>',
           }
+        : { refusal: '', page }
     }
     default:
       return null
@@ -509,8 +507,11 @@ export const Card = Native.component({
     Ran: ($, { opens }) => {
       if (opens?.session !== undefined)
         return $.set($.model).run(open(sessionPage($.props.pairingId, opens.session)))
-      if (opens?.url !== undefined) return $.set($.model).run(openUrl(opens.url))
-      return $.model
+      if (opens?.url === undefined) return $.model
+      const { pairingId } = $.props
+      const home = $.reads.owner.homes.find(({ pairing }) => pairing.id === pairingId)
+      const page = openLink(home, pairingId, opens.url)
+      return page === null ? $.model : $.set($.model).run(page)
     },
   },
   subscriptions: ({ model, props }) => [

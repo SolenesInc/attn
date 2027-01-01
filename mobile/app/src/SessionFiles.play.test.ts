@@ -215,7 +215,11 @@ describe('the files of a session', () => {
 
 describe('a path that a session wrote', () => {
   const tap = (w: World, rows: ReadonlyArray<string>, row: number, word: string) =>
-    w.page(personal, 't-1', { t: 'tap', near: { rows, spots: [{ row, at: rows[row]!.indexOf(word) }] } })
+    w.page(personal, 't-1', {
+      t: 'tap',
+      near: { rows, spots: [{ row, at: rows[row]!.indexOf(word) }] },
+      named: null,
+    })
 
   it.effect('opens from a tap in the terminal, also when it is broken over two rows', () =>
     inSession((w) =>

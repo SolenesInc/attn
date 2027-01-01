@@ -4,7 +4,12 @@ import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import type { CommandBlock, CommandRun, Part, PhoneAsk, Question } from 'attn-phone-core/asks/ask'
 import { toBase64 } from 'attn-phone-core/bytes'
-import { homeArtifactsApi, homeAskDismissApi, homeAttachmentsApi, homeSlugsApi } from 'attn-phone-core/link'
+import {
+  homeArtifactsApi,
+  homeAskDismissApi,
+  homeAttachmentsApi,
+  homeReferencesApi,
+} from 'attn-phone-core/link'
 import type { Pairing } from 'attn-phone-core/pairing'
 import type { QueueSession } from 'attn-phone-core/queue'
 import { Effect } from 'effect'
@@ -216,7 +221,7 @@ describe('asks on the phone', () => {
   it.effect('opens a mentioned seed and returns to the unfinished ask', () =>
     phone({ pairings: [personal] }, (w) =>
       Effect.gen(function* () {
-        yield* w.home(personal).welcome(homeSlugsApi)
+        yield* w.home(personal).welcome(homeReferencesApi)
         yield* w.online(personal)
         const linked = ask(
           'a-linked',
@@ -230,7 +235,11 @@ describe('asks on the phone', () => {
         const slugLookup = (found: ReadonlyArray<{ id: string; slug: string; status: string }>) =>
           w.replyTo(
             w.home(personal).request('seed_lookup', (command) => Array.isArray(command['slugs'])),
-            { event: 'seed_lookup_result', seeds: found },
+            {
+              event: 'seed_lookup_result',
+              seeds: found,
+              resolved_slugs: found.map(({ id, slug }) => ({ slug, seed_id: id })),
+            },
           )
         yield* w.home(personal).garden([])
         yield* arrive(w, personal, [linked])

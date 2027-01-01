@@ -287,12 +287,13 @@ export const PushControlState = Schema.Union([
 ])
 export type PushControlState = typeof PushControlState.Type
 
-/** The seeds and sessions that a screen's texts name, and their words that may be a seed's slug. */
+/** The seeds and sessions that a screen's texts name, and their words that the home may know as one. */
 export const Mentioned = Schema.Struct({
   pairingId: Schema.String,
   seeds: Schema.Array(Schema.String),
   sessions: Schema.Array(Schema.String),
   slugs: Schema.Array(Schema.String),
+  refs: Schema.Array(Schema.String),
 })
 export type Mentioned = typeof Mentioned.Type
 
@@ -309,9 +310,38 @@ export const LookedUp = Schema.Union([
 ])
 export type LookedUp = typeof LookedUp.Type
 
-/** The seed that the home last named for a slug, and whether the phone asked since the home's garden changed. */
-export const SlugLookedUp = Schema.Struct({ seedId: Schema.NullOr(Schema.String), asked: Schema.Boolean })
-export type SlugLookedUp = typeof SlugLookedUp.Type
+/**
+ * The seed or session that the home last named for a slug or for a session's short id. `round` is the request that
+ * asks or asked for it, or null once the home's seeds or sessions changed and the phone must ask again.
+ */
+export const WordLookedUp = Schema.Struct({
+  id: Schema.NullOr(Schema.String),
+  round: Schema.NullOr(Schema.Finite),
+})
+export type WordLookedUp = typeof WordLookedUp.Type
+
+export const CopyTarget = Schema.Struct({ kind: Schema.Literals(['seed', 'session']), id: Schema.String })
+
+/** The text that a person touched, in points of the window. */
+export const Anchor = Schema.Struct({ x: Schema.Finite, top: Schema.Finite, bottom: Schema.Finite })
+export type Anchor = typeof Anchor.Type
+
+/** The menu of a seed or session that a person holds, or what came of copying its id. */
+export const ReferenceShown = Schema.Union([
+  Schema.Struct({
+    shown: Schema.Literal('menu'),
+    pairingId: Schema.String,
+    target: CopyTarget,
+    at: Schema.NullOr(Anchor),
+  }),
+  Schema.Struct({
+    shown: Schema.Literals(['copied', 'failed']),
+    target: CopyTarget,
+    at: Schema.NullOr(Anchor),
+    attempt: Schema.Finite,
+  }),
+])
+export type ReferenceShown = typeof ReferenceShown.Type
 
 export const SeedVisuals = Schema.Struct({
   markdowns: Schema.Array(Schema.String),
@@ -571,7 +601,11 @@ export const OwnerModel = Schema.Struct({
   seedChanges: Schema.Record(Schema.String, Schema.Finite),
   seedVisuals: Schema.Array(SeedVisuals),
   lookedUp: Schema.Record(Schema.String, LookedUp),
-  slugs: Schema.Record(Schema.String, SlugLookedUp),
+  words: Schema.Record(Schema.String, WordLookedUp),
+  lookUpRound: Schema.Finite,
+  reference: Schema.NullOr(ReferenceShown),
+  /** How many copies of an id, and searches for one under a tap, ran since the app started. */
+  referenceAttempt: Schema.Finite,
   waitRequests: Schema.Record(Schema.String, WaitRequest),
   pushToken: Schema.NullOr(PushToken),
   pushNote: Schema.String,
@@ -909,12 +943,41 @@ const ownerCases = {
   ShowedSeeds: { visuals: Schema.Array(SeedVisuals) },
   SucceededLookUp: { pairingId: Schema.String, answers: Schema.Record(Schema.String, LookedUp) },
   FailedLookUp: { pairingId: Schema.String, ids: Schema.Array(Schema.String) },
-  SucceededLookUpSlugs: {
+  SucceededLookUpWords: {
     pairingId: Schema.String,
-    slugs: Schema.Array(Schema.String),
-    seeds: Schema.Array(Schema.Struct({ id: Schema.String, slug: Schema.String, status: SeedStatus })),
+    words: Schema.Array(Schema.String),
+    round: Schema.Finite,
+    ids: Schema.Record(Schema.String, Schema.String),
+    seeds: Schema.Record(Schema.String, SeedStatus),
   },
-  FailedLookUpSlugs: { pairingId: Schema.String, slugs: Schema.Array(Schema.String) },
+  FailedLookUpWords: {
+    pairingId: Schema.String,
+    words: Schema.Array(Schema.String),
+    round: Schema.Finite,
+  },
+  HeldReference: { pairingId: Schema.String, target: CopyTarget, at: Schema.NullOr(Anchor) },
+  ClosedReferenceMenu: {},
+  PressedCopyReference: { target: CopyTarget, at: Schema.NullOr(Anchor) },
+  SucceededCopyReference: {
+    target: CopyTarget,
+    at: Schema.NullOr(Anchor),
+    attempt: Schema.Finite,
+  },
+  FailedCopyReference: {
+    target: CopyTarget,
+    at: Schema.NullOr(Anchor),
+    attempt: Schema.Finite,
+  },
+  CompletedReferenceFeedback: { attempt: Schema.Finite },
+  /** A tap on words of a terminal that may name a seed or a session, the one that wins first. */
+  TappedWords: { pairingId: Schema.String, words: Schema.Array(Schema.String), at: Anchor },
+  AnsweredTappedWords: {
+    pairingId: Schema.String,
+    words: Schema.Array(Schema.String),
+    at: Anchor,
+    attempt: Schema.Finite,
+    found: Schema.Record(Schema.String, CopyTarget),
+  },
 }
 
 const screenCases = {
@@ -1019,7 +1082,11 @@ const screenCases = {
   FailedToggleSeedTodo: { ...Seeded, blockId: Schema.String, message: Schema.String },
   PressedKey: { key: Schema.Literals(terminalKeys) },
   PressedHideKeyboard: {},
-  TappedTerminal: { near: TappedRows },
+  TappedTerminal: {
+    near: TappedRows,
+    named: Schema.NullOr(Schema.Struct({ words: Schema.Array(Schema.String), at: Anchor })),
+  },
+  TappedTerminalReference: { pairingId: Schema.String, target: CopyTarget },
   ChangedKeyboard: { height: Schema.Finite },
   ChangedTerminalStatus: { text: Schema.String },
   LoadedArtifact: { version: Schema.Finite, html: Schema.String, nonce: Schema.String },
@@ -1111,6 +1178,7 @@ const screenCases = {
   SucceededReadFileDiff: { path: Schema.String, diff: FileDiff },
   FailedReadFileDiff: { path: Schema.String, message: Schema.String },
   LearnedReduceMotion: { reduced: Schema.Boolean },
+  MeasuredOverlay: { width: Schema.Finite, height: Schema.Finite },
   PressedShowStart: {},
   PressedContinueChat: {},
   SucceededContinueChat: {},

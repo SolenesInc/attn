@@ -404,6 +404,7 @@ const gatewayAsk = (ask: PhoneAsk): HomeGatewayAsk => ({
           },
         }),
   })),
+  ...(ask.seedId === undefined ? {} : { seed_id: ask.seedId }),
   ...(ask.seedSlug === null ? {} : { seed_slug: ask.seedSlug }),
   ...(ask.seedTitle === null ? {} : { seed_title: ask.seedTitle }),
   ...(ask.crewMember === null ? {} : { crew_member: ask.crewMember }),

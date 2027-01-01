@@ -29,12 +29,12 @@ import {
 } from 'attn-phone-core/garden/wait'
 import type { Pairing } from 'attn-phone-core/pairing'
 import { homeGardenApi } from 'attn-phone-core/link'
-import { addressedIds } from 'attn-phone-core/mentions'
+import { joinedIds } from 'attn-phone-core/mentions'
 import type { LinkStatus } from 'attn-phone-core/queue'
 import { Effect, Schema } from 'effect'
 import { AttnDoc, parsedSeedAttnDoc, type AttnDocContext } from './AttnDoc'
 import { Markdown, plainContext, pressLink, type MarkdownContext } from './Markdown'
-import { mentionedIn, mentionsShown } from './mentions'
+import { idsInText, mentionedIn, mentionsShown, wordsShown } from './mentions'
 import {
   AppMessage,
   MoveDraft,
@@ -46,6 +46,7 @@ import {
   isOwnerMessage,
   type OwnerModel,
 } from './model'
+import { PlainId, copyAction, holdOf, type Reference } from './Reference'
 import { Owner, SeedResult, emptyNote, replyFailure, seedKey, seedResultMessage } from './Owner'
 import {
   Page,
@@ -447,6 +448,7 @@ export const SeedScreen = (
     seeds: open.gardenSeeds,
     diagram: context.diagram,
     mention: context.mention,
+    mentions: context.mentions,
     press: context.press,
     toggleOpen: (blockId, defaultCollapsed) => open.toggledBlocks[blockId] ?? !defaultCollapsed,
     optimisticTodo: (blockId) => (open.todoToggle.blockId === blockId ? open.todoToggle.checked : null),
@@ -466,7 +468,7 @@ export const SeedScreen = (
         .prop('accessibilityRole', 'header')
         .style({ fontSize: 22, fontWeight: '700', color: palette.text })
         .children(seed.title),
-      Line(h, palette.muted, `${seed.slug} · ${seed.id}`),
+      PlainId(h, { kind: 'seed', id: seed.id }, Line(h, palette.muted, `${seed.slug} · ${seed.id}`)),
       h.text.style({ fontSize: 14, fontWeight: '600', color: palette.text }).children(status),
       seed.reason ? h.text.style({ fontSize: 15, color: palette.text }).children(seed.reason) : null,
       open.live
@@ -689,6 +691,11 @@ const SeedWaitCard = (
   )
 }
 
+const unnamedSeed = ({ pairing, seed, wait }: WaitRow): Reference | null =>
+  seed.title && waiterName(seed, wait) !== seed.id
+    ? null
+    : { pairingId: pairing.id, target: { kind: 'seed', id: seed.id } }
+
 export const OpenWaitEntry = (
   h: H,
   palette: Palette,
@@ -701,6 +708,12 @@ export const OpenWaitEntry = (
   const isOpen = opensBeside(press, place)
   const { seed, wait } = row
   const risky = wait.atRisk !== null || wait.resumeBlocked !== null
+  const unnamed = unnamedSeed(row)
+  const entry = Pressable(h, {
+    onPress: press,
+    onLongPress: holdOf(unnamed),
+    props: { pressedStyle: { opacity: 0.7 } },
+  })
   return h.view
     .key(row.key)
     .prop('testID', 'wait-entry')
@@ -712,7 +725,7 @@ export const OpenWaitEntry = (
       ...(isOpen ? { backgroundColor: palette.line } : {}),
     })
     .children(
-      Pressable(h, { onPress: press, props: { pressedStyle: { opacity: 0.7 } } })
+      (unnamed === null ? entry : copyAction(entry, unnamed.target))
         .prop('accessibilityRole', 'button')
         .prop('accessibilityState', isOpen ? { selected: true } : {})
         .style({ flexDirection: 'row', alignItems: 'flex-start', gap: 12 })
@@ -755,7 +768,7 @@ export const EndedWaitEntry = (
   const { seed, wait } = row
   const press = AppMessage.PressedSeed({ pairingId: row.pairing.id, seedId: seed.id })
   const ended = wait.ended!
-  return Row(h, palette, row.key, press, 'wait-entry', opensBeside(press, place)).children(
+  return Row(h, palette, row.key, press, 'wait-entry', opensBeside(press, place), unnamedSeed(row)).children(
     Main(h).children(
       Title(h, palette, palette.muted, seed.title || seed.slug, false),
       Line(h, palette.muted, [waiterName(seed, wait), where(row.pairing)].filter(Boolean).join(' · ')),
@@ -1029,11 +1042,11 @@ const visualsOfPage = (page: SeedPage, pairingId: string): SeedVisuals => {
   if (page.status !== 'loaded') return { markdowns: [], diagrams: [], mentioned: [], ages: true }
   const { detail } = page
   const logMarkdowns = detail.log.map((entry) => entry.body)
+  const parsedDoc = parsedSeedAttnDoc(detail)
   const mentioned = mentionedIn(
     pairingId,
-    addressedIds([detail.bodyDocJson ?? detail.body, ...logMarkdowns].join('\n')),
+    joinedIds([parsedDoc?.ids ?? idsInText(detail.body), ...logMarkdowns.map(idsInText)]),
   )
-  const parsedDoc = parsedSeedAttnDoc(detail)
   if (parsedDoc !== null) {
     return {
       markdowns: logMarkdowns,
@@ -1223,6 +1236,7 @@ export const Seed = Native.component({
                   palette,
                   diagramShown(owner),
                   mentionsShown(owner, pairingId),
+                  wordsShown(owner, pairingId),
                   pressLink({ pairingId, seedId: h.props.seedId }),
                 ),
                 {

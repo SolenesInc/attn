@@ -60,7 +60,6 @@ export const homeFilesApi = 36
 export const homeMentionsApi = 37
 export const homeSurfacesApi = 39
 export const homeCardsApi = 40
-export const homeSlugsApi = 41
 export const homeTreeApi = 46
 export const homeNotebookApi = 47
 export const homeCommentsApi = 48
@@ -71,6 +70,8 @@ export const homeFailureApi = 58
 export const homeAgentLogoApi = 59
 export const homePlansApi = 60
 export const homeModelsApi = 61
+/** From this api a home says which one seed a slug names, and which one session a short id names. */
+export const homeReferencesApi = 63
 const firstRetryMs = 100
 const maxRetryMs = 10_000
 

@@ -4,6 +4,7 @@ import type { SeedStatus } from 'attn-phone-core/garden/seed'
 import type { Pairing } from 'attn-phone-core/pairing'
 import type { AppMessage } from './model'
 import { monospace } from './monospace'
+import { copyAction, holdOf, type Reference } from './Reference'
 
 export type H = Native.H<AppMessage>
 export type Scroll = Native.ScrollElement<AppMessage, never, Native.ScrollEvents, 'scroll'>
@@ -187,11 +188,17 @@ export const Row = (
   onPress: AppMessage | undefined,
   testID = 'queue-entry',
   isOpen = false,
+  /** The seed or session that the row opens and names only by its id. */
+  unnamed: Reference | null = null,
 ) => {
   const row = (
     onPress === undefined
       ? h.view
-      : Pressable(h, { onPress, props: { pressedStyle: { backgroundColor: palette.line } } })
+      : Pressable(h, {
+          onPress,
+          onLongPress: holdOf(unnamed),
+          props: { pressedStyle: { backgroundColor: palette.line } },
+        })
   )
     .key(key)
     .prop('testID', testID)
@@ -205,9 +212,10 @@ export const Row = (
       borderBottomWidth: 1,
       borderBottomColor: palette.line,
     })
+  const shown = unnamed === null ? row : copyAction(row, unnamed.target)
   return isOpen
-    ? row.prop('accessibilityState', { selected: true }).style({ backgroundColor: palette.line })
-    : row
+    ? shown.prop('accessibilityState', { selected: true }).style({ backgroundColor: palette.line })
+    : shown
 }
 
 export const Title = (h: H, palette: Palette, color: string, text: string, chief: boolean) =>

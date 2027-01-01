@@ -6,6 +6,7 @@ import { sessionOf } from 'attn-phone-core/queue'
 import { Schema } from 'effect'
 import { Grouped, ItemList, Words, absenceOf, type WordsItem } from './itemList'
 import { AppMessage, isOwnerMessage, type OpenSession, type SessionFilesListing } from './model'
+import { SessionTitle } from './Reference'
 import { Owner } from './Owner'
 import { Page, pageScroll, paletteOf } from './Page'
 import { mounted, navigationOf } from './routes'
@@ -147,9 +148,13 @@ export const SessionFiles = Native.component({
               .children('Files'),
             open === undefined
               ? null
-              : Line(h, palette.muted, open.crewMemberName ?? (open.title || open.id)).prop(
-                  'numberOfLines',
-                  1,
+              : SessionTitle(
+                  h,
+                  open,
+                  Line(h, palette.muted, open.crewMemberName ?? (open.title || open.id)).prop(
+                    'numberOfLines',
+                    1,
+                  ),
                 ),
             away === null ? null : Line(h, palette.muted, away).prop('testID', 'session-files-away'),
           ),

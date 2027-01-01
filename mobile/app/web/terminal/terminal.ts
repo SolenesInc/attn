@@ -2,6 +2,7 @@ import { keyBytes, type TerminalKey } from 'attn-phone-core/terminal/keys'
 import { WebGlTerminalRenderer } from './render/GhosttyWebGlRenderer'
 import { enableGraphemeClustering } from 'attn-phone-core/terminal/render/terminalGraphemeMode'
 import type { GhosttyTerminal } from 'attn-phone-core/terminal/ghostty/index'
+import type { TouchedAt } from '../../src/terminal/bridge'
 import { loadGhostty } from './ghostty/wasm'
 import {
   FONT_FAMILY,
@@ -11,8 +12,15 @@ import {
 } from './render/terminalSizing'
 import { createTextLayer } from './textLayer'
 import { applicationWheelInput, scrolledViewportCells } from 'attn-phone-core/terminal/render/ghosttyScroll'
+import { wordKind, type Target } from 'attn-phone-core/mentions'
 import type { Tapped } from 'attn-phone-core/sessionFiles'
-import { linkNear, rowsNear, textLines } from 'attn-phone-core/terminal/screenText'
+import {
+  linkNear,
+  referenceAt,
+  rowsNear,
+  textLines,
+  type TextLine,
+} from 'attn-phone-core/terminal/screenText'
 import {
   terminalCreditBytes,
   type OpenTerminal,
@@ -35,6 +43,8 @@ export type MountedTerminal = { readonly sendKey: (key: TerminalKey) => boolean 
 export let activeTerminal: MountedTerminal | null = null
 
 const fontSize = 13
+const holdMs = 500
+const holdSlop = 10
 const returnCreditAt = terminalCreditBytes / 4
 
 const colorNumber = (value: string) => Number.parseInt(value.slice(1), 16)
@@ -43,7 +53,11 @@ export const mountTerminal = (
   element: HTMLElement,
   openTerminal: OpenTerminalOn,
   onStatus: (text: string) => void,
-  onTap: (near: Tapped) => void,
+  onTap: (
+    near: Tapped,
+    named: { readonly words: ReadonlyArray<string>; readonly at: TouchedAt } | null,
+  ) => void,
+  onReference: (target: Target, held: boolean, at: TouchedAt) => void,
   onLink: (url: string) => void,
   scrollToBottom: () => string | null,
 ): (() => void) => {
@@ -219,23 +233,70 @@ export const mountTerminal = (
   const shownLines = (shown: GhosttyTerminal) =>
     textLines(shown, shown.getScrollbackLength() - shownHistory, shown.rows)
 
+  const referenceUnder = (event: MouseEvent, shown: GhosttyTerminal, lines: ReadonlyArray<TextLine>) => {
+    const box = canvas.getBoundingClientRect()
+    const isInside =
+      event.clientX >= box.left &&
+      event.clientX < box.right &&
+      event.clientY >= box.top &&
+      event.clientY < box.bottom
+    if (!isInside) return null
+    const { col, row } = cellAt(event, shown)
+    const hit = referenceAt(lines, shown.cols, shown.getScrollbackLength() - shownHistory + row, col)
+    if (hit === null) return null
+    const cellHeight = box.height / shown.rows
+    const middle = ((hit.from + hit.to) / 2) * (box.width / shown.cols)
+    const top = box.top + row * cellHeight
+    return { names: hit.names, at: { x: box.left + middle, top, bottom: top + cellHeight } }
+  }
+
+  let holding: ReturnType<typeof setTimeout> | null = null
+  let hasHeld = false
+  const stopHolding = () => {
+    if (holding !== null) clearTimeout(holding)
+    holding = null
+  }
+
+  let pressedAt = { x: 0, y: 0 }
   let dragFrom: { x: number; y: number } | null = null
   let dismissing = false
   const down = (event: PointerEvent) => {
     dragFrom = { x: event.clientX, y: event.clientY }
+    pressedAt = dragFrom
+    stopHolding()
+    hasHeld = false
     dismissing = textLayer.selecting()
     if (dismissing || !terminal || !renderer) return
     const first = terminal.getScrollbackLength() - shownHistory
-    textLayer.show(shownLines(terminal), first, terminal.cols, renderer.cellWidth, renderer.cellHeight)
+    const lines = shownLines(terminal)
+    const reference = referenceUnder(event, terminal, lines)
+    if (reference !== null && 'target' in reference.names) {
+      const { target } = reference.names
+      textLayer.clear()
+      holding = setTimeout(() => {
+        holding = null
+        hasHeld = true
+        onReference(target, true, reference.at)
+      }, holdMs)
+      return
+    }
+    textLayer.show(lines, first, terminal.cols, renderer.cellWidth, renderer.cellHeight)
   }
   const tap = (event: MouseEvent) => {
+    stopHolding()
+    if (hasHeld) return
     if (dismissing) return textLayer.clear()
-    if (!terminal) return onTap({ rows: [], spots: [] })
+    if (!terminal) return onTap({ rows: [], spots: [] }, null)
     const { col, row } = cellAt(event, terminal)
     const bufferRow = terminal.getScrollbackLength() - shownHistory + row
     const lines = shownLines(terminal)
-    const link = linkNear(lines, terminal.cols, bufferRow, col)
-    if (link === null) onTap(rowsNear(lines, terminal.cols, bufferRow, col))
+    const reference = referenceUnder(event, terminal, lines)
+    if (reference !== null && 'target' in reference.names)
+      return onReference(reference.names.target, false, reference.at)
+    const named = reference && 'words' in reference.names ? { ...reference.names, at: reference.at } : null
+    const isOnId = named?.words.some((word) => wordKind(word) !== 'slug') === true
+    const link = isOnId ? null : linkNear(lines, terminal.cols, bufferRow, col)
+    if (link === null) onTap(rowsNear(lines, terminal.cols, bufferRow, col), named)
     else onLink(link)
   }
   const wheelAt = (event: MouseEvent, lines: number) => {
@@ -265,6 +326,7 @@ export const mountTerminal = (
     place()
   }
   const move = (event: PointerEvent) => {
+    if (Math.hypot(event.clientX - pressedAt.x, event.clientY - pressedAt.y) > holdSlop) stopHolding()
     if (!dragFrom || textLayer.selecting()) return
     const frame = scrollFrame()
     panX += event.clientX - dragFrom.x
@@ -278,6 +340,7 @@ export const mountTerminal = (
     place()
   }
   const up = () => {
+    stopHolding()
     dragFrom = null
   }
   viewport.addEventListener('pointerdown', down)
@@ -311,6 +374,7 @@ export const mountTerminal = (
 
   return () => {
     disposed = true
+    stopHolding()
     if (activeTerminal === handle) activeTerminal = null
     if (rafId !== null) cancelAnimationFrame(rafId)
     observer.disconnect()

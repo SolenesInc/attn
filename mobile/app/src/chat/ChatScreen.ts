@@ -47,7 +47,7 @@ import {
   homePushBellApi,
   homeTreeApi,
 } from 'attn-phone-core/link'
-import { writtenIds, type MentionedIds } from 'attn-phone-core/mentions'
+import { joinedIds, writtenIds, type MentionedIds } from 'attn-phone-core/mentions'
 import type { ChatRow } from 'attn-phone-core/chat/rows'
 import {
   activePushBell,
@@ -67,6 +67,7 @@ import { CopyText } from '../AskScreen'
 import { BellLocal, BellPanel, bellAfter, bellSaid, closedBell } from '../Bell'
 import { BotTop, HeaderButton, RingedQuestionSign } from '../Bots'
 import { mentionedIn, mentionsShown, wordsShown } from '../mentions'
+import { SessionTitle } from '../Reference'
 import { sessionFilesOf } from '../sessionFiles'
 import {
   AppMessage,
@@ -717,13 +718,17 @@ const Header = (
             size: 20,
             ground: palette.page,
           }),
-          Title(
+          SessionTitle(
             h,
-            palette,
-            palette.text,
-            session.crewMemberName ?? (session.title || session.id),
-            session.chief,
-          ).style({ fontSize: 17, lineHeight: 22 }),
+            session,
+            Title(
+              h,
+              palette,
+              palette.text,
+              session.crewMemberName ?? (session.title || session.id),
+              session.chief,
+            ).style({ fontSize: 17, lineHeight: 22 }),
+          ),
         ),
         h.view.style({ flexDirection: 'row', alignItems: 'center', gap: 10 }).children(
           h.text
@@ -1156,17 +1161,9 @@ const listIds = new WeakMap<ReadonlyArray<ChatRow>, MentionedIds>()
 const idsInList = (rows: ReadonlyArray<ChatRow>): MentionedIds => {
   const known = listIds.get(rows)
   if (known) return known
-  const seeds = new Set<string>()
-  const sessions = new Set<string>()
-  const slugs = new Set<string>()
-  for (const row of rows) {
-    if (row._tag !== 'assistant' && row._tag !== 'reasoning') continue
-    const ids = idsInRow(row)
-    for (const id of ids.seeds) seeds.add(id)
-    for (const id of ids.sessions) sessions.add(id)
-    for (const slug of ids.slugs) slugs.add(slug)
-  }
-  const result = { seeds: [...seeds], sessions: [...sessions], slugs: [...slugs] }
+  const result = joinedIds(
+    rows.flatMap((row) => (row._tag === 'assistant' || row._tag === 'reasoning' ? [idsInRow(row)] : [])),
+  )
   listIds.set(rows, result)
   return result
 }
@@ -1181,21 +1178,7 @@ const idsInRows = (view: ChatView): MentionedIds => {
   for (const work of view.unfolded.values()) {
     if (work.rows.length > 0) lists.push(work.rows)
   }
-  let result: MentionedIds
-  if (lists.length === 1) {
-    result = idsInList(lists[0]!)
-  } else {
-    const seeds = new Set<string>()
-    const sessions = new Set<string>()
-    const slugs = new Set<string>()
-    for (const shown of lists) {
-      const ids = idsInList(shown)
-      for (const id of ids.seeds) seeds.add(id)
-      for (const id of ids.sessions) sessions.add(id)
-      for (const slug of ids.slugs) slugs.add(slug)
-    }
-    result = { seeds: [...seeds], sessions: [...sessions], slugs: [...slugs] }
-  }
+  const result = joinedIds(lists.map(idsInList))
   viewIds.set(view, result)
   return result
 }

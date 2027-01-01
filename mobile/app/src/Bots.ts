@@ -2,6 +2,7 @@ import { Css, Pressable } from '@effect/ui-native/kit'
 import { isFailed, type BotRow, type QueueSession } from 'attn-phone-core/queue'
 import { BotStateMark, Icon, chatWhere, turning } from './chat/Marks'
 import { AppMessage, type OwnerModel } from './model'
+import { SessionTitle, type Reference } from './Reference'
 import { opensBeside, type ListPlace } from './routes'
 import { Main, Row, chatDark, chatLight, waitedFor, type ChatPalette, type H, type Line } from './ui'
 
@@ -242,7 +243,10 @@ export const BotEntry = (
       ? BotStateMark(h, palette, row.key, session.state, row.live, failed)
       : null
   const line = underName(row, owner.homes.length)
-  return Row(h, palette, row.key, press, 'bot-entry', isOpen)
+  const unnamed: Reference | null = session.title
+    ? null
+    : { pairingId: row.pairing.id, target: { kind: 'session', id: session.id } }
+  return Row(h, palette, row.key, press, 'bot-entry', isOpen, unnamed)
     .prop('accessibilityLabel', `Open ${session.title}`)
     .prop('accessibilityValue', { text: botWords(row) })
     .style({ gap: 15, minHeight: 70 })
@@ -330,10 +334,14 @@ export const BotTop = (
         .children(
           BotPicture(h, palette, 'header', session, live, palette.page),
           h.view.style({ flex: 1, minWidth: 0 }).children(
-            h.text
-              .prop('numberOfLines', 1)
-              .style({ fontSize: 17, lineHeight: 21, fontWeight: '600', color: palette.text })
-              .children(session.title || session.id),
+            SessionTitle(
+              h,
+              session,
+              h.text
+                .prop('numberOfLines', 1)
+                .style({ fontSize: 17, lineHeight: 21, fontWeight: '600', color: palette.text })
+                .children(session.title || session.id),
+            ),
             under === null
               ? null
               : h.text
