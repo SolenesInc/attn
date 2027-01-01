@@ -104,6 +104,8 @@ pub struct ChatTurn {
     pub snapshot: Option<bool>,
     /// The MCP servers given to a stand-in Claude chat on initialize.
     pub mcp_servers: Value,
+    /// What the session had before the prompt, each with who said it.
+    pub remembers: Vec<String>,
     argv: Vec<String>,
     env: Vec<String>,
 }

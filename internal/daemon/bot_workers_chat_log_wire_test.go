@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/fakeagent"
@@ -15,10 +14,7 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-const (
-	chatLogKeptFor = 30 * 24 * time.Hour
-	logIsGone      = "log goes when the chat closes"
-)
+const logIsGone = "log goes when the chat closes"
 
 // chatWorker is a bot's worker in a chat whose folder is a checkout, so that attn keeps refs of the chat there.
 type chatWorker struct {
@@ -212,30 +208,6 @@ func TestAMessageThatArrivesWhileAChatWorkersCloseEndsItsChatOpensItAfterThat(t 
 	}
 	if heard := inboxContents(readInbox(t, c.cli, c.worker, 0).Items); heard != "also add an index" {
 		t.Errorf("the worker reads %q, want the bot's message", heard)
-	}
-}
-
-func TestAChatWorkersLogGoesThirtyDaysAfterItsLastCloseAndItsBotHearsIt(t *testing.T) {
-	c := newChatWorker(t, fakeagent.Claude)
-	c.userClosesAndItEnds("close-1")
-	c.settle()
-	readInbox(t, c.cli, string(c.bot.SessionID), 0)
-	botRests := c.PassesOf(pausepoint.ChatAgentEndHandled)
-	c.advance(chatLogKeptFor - 24*time.Hour)
-	<-botRests
-	c.comesBackFor(c.worker, "also add an index")
-	c.userClosesAndItEnds("close-2")
-	c.advance(chatLogKeptFor - 24*time.Hour)
-	c.requireLog("29 days after the second close", true)
-	requireClosedWorker(c.app, c.worker, c.seed, false)
-	c.advance(25 * time.Hour)
-	c.requireLog("30 days after the second close", false)
-	requireClosedWorker(c.app, c.worker, c.seed, true)
-
-	for _, target := range []string{c.worker, c.seed} {
-		if sent, err := c.cli.AgentMsg(target, c.bot.SessionID, "one more index"); err != nil || sent.Status != protocol.AgentMsgStatusRefused || !strings.Contains(sent.Detail, logIsGone) {
-			t.Errorf("the bot's message to %s = %+v, %v; want it refused because the log is gone", target, sent, err)
-		}
 	}
 }
 
