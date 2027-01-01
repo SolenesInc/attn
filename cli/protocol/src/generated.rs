@@ -7,9 +7,9 @@ use crate::wire_types::{wire_enum, wire_scalar};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "fb62ed4997fb";
+pub const PROTOCOL_VERSION: &str = "b1971be8f2e2";
 pub const MODULE_API_OLDEST: i64 = 1;
-pub const MODULE_API_NEWEST: i64 = 4;
+pub const MODULE_API_NEWEST: i64 = 5;
 
 pub trait ResponseField {
     const FIELD: &'static str;

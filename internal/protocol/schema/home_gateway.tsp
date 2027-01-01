@@ -93,10 +93,11 @@ using TypeSpec.JsonSchema;
 // session, and the phone closes a session and opens it again.
 // Since api 67, sessions says whether the profile's queue is folded, and the
 // phone folds it with queue_fold_set.
+// Since api 68, the phone draws modules that need module API 5.
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 67;
+const HOME_GATEWAY_API_VERSION = 68;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;

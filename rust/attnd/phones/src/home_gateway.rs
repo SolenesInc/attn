@@ -100,6 +100,9 @@ pub const MODULE_API_3_API: i64 = 62;
 /// The first phone api whose app draws a module that needs module API 4.
 pub const MODULE_API_4_API: i64 = 64;
 
+/// The first phone api whose app draws a module that needs module API 5.
+pub const MODULE_API_5_API: i64 = 68;
+
 pub const BOARD_API: i64 = 56;
 
 pub const FAILURE_API: i64 = 58;
