@@ -198,7 +198,7 @@ async fn fence(
     let halted = servers.halt(ctx, server, conversation).await;
     halted.map_err(|err| {
         format!(
-            "Attnx did not stop, so it may still act on your last messages and attn has not given them back. Send a message to try again. ({err})"
+            "Attnx did not stop and may still act on your last messages, so attn did not return them to the message box. Send a message to try again. ({err})"
         )
     })
 }

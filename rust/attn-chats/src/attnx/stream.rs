@@ -265,7 +265,7 @@ impl StreamStep<'_> {
         self.st.set_agent_session(self.ctx.session);
         let is_new = self.config.conversation == 0;
         if is_new && self.is_in_server() && self.stream.turn.open && self.state.sending.is_empty() {
-            let why = "Attnx went on with this chat in a new session";
+            let why = "Attnx started a new session for this chat.";
             let end = End::cut_short(why, self.stream.tail.unreturned(self.ctx.session));
             self.end_run(format!("end/{}", self.st.agent.id), end);
         }

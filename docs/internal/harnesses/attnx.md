@@ -2,9 +2,9 @@
 
 attnx is attn's own agent, a Rust program from SolenesInc/attnx. It runs in a
 chat, behind `chat_agents_enabled` and `attnx_chat_enabled`. Rules for adding
-claims: [Harness behavior](../harnesses.md). With `attnx_server_enabled` on, the
-chats use [one server for each profile](#one-server-for-each-profile) instead of
-an attnx of their own.
+claims: [Harness behavior](../harnesses.md). When `attnx_server_enabled` is on,
+chats share [one server per profile](#one-server-per-profile) instead of one
+attnx process per chat.
 
 ## Chat
 
@@ -194,43 +194,49 @@ the release binary in attn against a loopback OpenAI stand-in.
   with `kind: "skill"`. An empty `skills` list clears earlier skills, and older
   attnx builds that send no `skills` message leave the list empty.
 
-## One server for each profile
+## One server per profile
 
-With `attnx_server_enabled` on, attn runs `attnx serve --socket <socket>
---session <database>`, protocol 2, once for each profile on each machine. All
-claims here are of `[e9f35d7]`, which no release has yet. The tests build it
-with `scripts/lib/pinned-attnx.sh`. Live turn measured: no. Settings does not
-offer the setting, and with an older attnx the chats say to update it or to turn
-the setting off.
+When `attnx_server_enabled` is on, attn runs one `attnx serve --socket <socket>
+--session <database>` process (protocol 2) per profile on each machine. All
+claims in this section come from `[e9f35d7]`, which is not in any release yet.
+Tests build that revision with `scripts/lib/pinned-attnx.sh`. Live turn
+measured: no. Settings does not offer `attnx_server_enabled`. With an older
+attnx binary, chats tell the user to update Attnx or turn off
+`attnx_server_enabled`.
 
-- **What it serves:** the attnx chats of the profile, over one connection. The
-  chats of bots and routines keep an attnx of their own, because the server
-  offers the same tools to every chat.
-- **Its files:** `chat-databases/<profile>/attnx.db` in the data folder, and a
-  socket in a private folder under `/tmp`. The terminal
-  `attnx-server-<profile>` holds the process, so it outlives attn.
-- **Its life:** it starts with the first message, and attn stops it once nothing
-  has run for 15 minutes. attn puts another attnx in place only while nothing
-  runs. New keys, models and tools reach it at once, without a restart.
-- **After a crash:** attn starts it again and goes on with every chat from the
-  last `position`. attn stops the run of each chat that was at work and stored
-  nothing while the server ended 11 times in a row. Chats that stored an entry in
-  between go on. attn ends a server that gives no answer within 10 seconds, and
-  starts another.
-- **Its configuration:** an attn that cannot read the keys, as on an outpost
-  whose home is away, connects to a running server without them. The server
-  keeps those it has until attn can send them.
-- **Closing a chat** stops its run. Its background commands go on, and attnx may
-  start a run by itself when one ends.
-- **Words that nobody has read** go back to the message box only after attnx has
-  accepted the stop, or no longer has the conversation. attn replaces a server
-  that does not answer the stop within 10 seconds, but not one that refuses it.
-  Until a stop is accepted, the words stay with the chat and the chat says why.
-- **A damaged database** (exit code 10) is set aside beside the new one as
-  `attnx.db.corrupt-<time>`, and each chat goes on from attn's own log. One that a
-  newer attnx wrote (exit code 11) stays as it is, and the chats say to update
-  Attnx.
-- **Turning the setting on or off** moves a chat over with the next message that
-  starts its agent. The chat goes on from attn's own log.
-- **Deleting a profile** stops its server on the home and on each outpost, and
-  then removes its folder. attn goes on with an unfinished removal when it starts.
+- **What it serves:** the server handles the profile's attnx chats over one
+  connection. Bot chats and routine chats keep their own attnx process because
+  the server offers the same tools to every chat.
+- **Files and process:** each server uses `chat-databases/<profile>/attnx.db` in
+  the data folder and a socket in a private folder under `/tmp`. The terminal
+  `attnx-server-<profile>` runs the process, so the server outlives attn.
+- **Lifecycle:** the server starts on the first message, and attn stops it after
+  15 minutes with no active work. attn switches to another attnx binary only
+  while nothing runs. New keys, models, and tools reach the server immediately
+  without a restart.
+- **After a crash:** attn restarts the server and continues each chat from its
+  last `position`. If the server exits 11 times in a row while a chat is active
+  and stores no new entry, attn stops that chat's run. Chats that stored an
+  entry between crashes keep running. If the server does not respond within 10
+  seconds, attn stops it and starts a new one.
+- **Configuration:** if attn cannot read provider keys (for example, on an
+  outpost whose home is unreachable), attn connects to a running server without
+  them. The server keeps the keys it has until attn can send them.
+- **Closing a chat:** closing a chat stops its run. Its background commands keep
+  running, and attnx may start a new run on its own when a command finishes.
+- **Unread messages:** unread messages return to the message box only after
+  attnx accepts the stop request or no longer has the conversation. If the
+  server does not respond to a stop within 10 seconds, attn replaces it. If the
+  server refuses the stop, attn leaves the server running. Until the server
+  accepts the stop, the messages stay in the chat and the chat explains why.
+- **Database errors:** if the database is damaged (exit code 10), attn sets it
+  aside beside a new database as `attnx.db.corrupt-<time>`, and each chat
+  continues from attn's own chat log. If a newer version of attnx wrote the
+  database (exit code 11), attn leaves it untouched and chats tell the user to
+  update Attnx.
+- **Changing the setting:** turning `attnx_server_enabled` on or off moves a
+  chat on the next message that starts its agent. The chat continues from attn's
+  own chat log.
+- **Deleting a profile:** deleting a profile stops its server on the home and on
+  each outpost, then removes its database folder. When attn starts, it finishes
+  any unfinished removal.

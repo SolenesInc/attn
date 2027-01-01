@@ -77,13 +77,13 @@ impl Harness {
                 && held.kind == SessionKind::Chat
         });
         if session.is_empty() || !is_its_own || chat_anchor(&session).as_str() != anchor {
-            let message = format!("no open chat of profile {profile} made this call");
+            let message = format!("this call did not come from an open chat in profile {profile}");
             return Identified {
                 who,
                 refusal: Some(Refusal {
                     code: "no_session".into(),
                     message,
-                    fix: "Call the tool from an open chat of this profile.".into(),
+                    fix: "Call this tool from an open chat in this profile.".into(),
                 }),
                 ..Identified::default()
             };

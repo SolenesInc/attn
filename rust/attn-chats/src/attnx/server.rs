@@ -617,7 +617,7 @@ impl ProfileServers {
                 seen.handshake = match message.protocol {
                     PROTOCOL_V2 => Handshake::Ready,
                     speaks => Handshake::Refused(format!(
-                        "this attnx speaks protocol {speaks}, and attn speaks {PROTOCOL_V2}"
+                        "This version of Attnx uses protocol {speaks}, but attn requires protocol {PROTOCOL_V2}."
                     )),
                 };
                 seen.models = message.models.text().into();
@@ -773,9 +773,10 @@ impl ProfileServers {
                 state.owe_stop(*conversation);
             }
             let brought_up = match is_hopeless {
-                true => {
-                    Err("Attnx ended again and again, so attn does not start it by itself.".into())
-                }
+                true => Err(
+                    "Attnx stopped repeatedly, so attn will not start it again automatically. Send a message to try again."
+                        .into(),
+                ),
                 false => self.ensure(life.ctx(), &server.profile).await.map(drop),
             };
             if life.ended() {
@@ -793,7 +794,7 @@ impl ProfileServers {
             for agent in goes_on {
                 if stuck.contains(&agent.conversation()) {
                     agent
-                        .give_up("Attnx ended each time it went on with this chat")
+                        .give_up("Attnx stopped each time it tried to continue this chat.")
                         .await;
                 }
             }
@@ -1066,10 +1067,10 @@ impl Waited for Bringing {
         let code = self.server.state.seen.lock().exit;
         let said = self.last_words().await;
         match (code, &said[..]) {
-            (Some(EXIT_NEWER_SCHEMA), _) => "A newer Attnx wrote the chats of this profile, and nothing is lost. Update Attnx in Settings → Chat to go on with them.".into(),
-            (Some(EXIT_USAGE), _) => "This Attnx cannot run several chats in one server. Update Attnx, or turn attnx_server_enabled off.".into(),
+            (Some(EXIT_NEWER_SCHEMA), _) => "A newer version of Attnx saved this profile's chats. Nothing is lost. Update Attnx in Settings → Chat to continue.".into(),
+            (Some(EXIT_USAGE), _) => "This version of Attnx cannot run multiple chats on one server. Update Attnx, or turn off attnx_server_enabled.".into(),
             (_, "") => format!(
-                "the attnx server ended before it answered: {}",
+                "Attnx stopped before it responded: {}",
                 last.map_or_else(|| "it said nothing".into(), |last| last.to_string())
             )
             .into(),
@@ -1079,7 +1080,7 @@ impl Waited for Bringing {
 
     async fn timed_out(&mut self, last: Option<Error>) -> Error {
         let last = last.map_or_else(|| "it said nothing".into(), |last| last.to_string());
-        format!("the attnx server did not answer: {last}").into()
+        format!("Attnx did not respond in time: {last}").into()
     }
 }
 

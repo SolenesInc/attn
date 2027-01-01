@@ -435,7 +435,7 @@ impl DriverStep<'_> {
         if is_idle {
             return self.st.restart(!self.stored.is_empty());
         }
-        let why = "Attnx no longer has this chat. Your next message goes to a new Attnx session, which reads the chat first.";
+        let why = "Attnx no longer has this chat, but attn still has the full history. Your next message will start a new Attnx session with that history.";
         self.refuse(FailureKind::NotStarted, why.into()).await;
     }
 

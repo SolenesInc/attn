@@ -166,7 +166,7 @@ fn a_chat_that_ends_the_server_each_time_is_given_up_while_a_busy_one_goes_on() 
         attnx.hang_up();
     }
     let end = screen.await_row(|row| row["_tag"] == "end");
-    let why = "Attnx ended each time it went on with this chat";
+    let why = "Attnx stopped each time it tried to continue this chat.";
     assert_eq!(end["failure"]["details"], why, "{end}");
     rests(&app, &breaking);
     let stopped = json!({"conversation": attnx.conversation(breaks.id.as_str())});
@@ -211,7 +211,7 @@ fn an_attnx_that_has_no_server_says_what_to_do() {
         m.kind = Some(SessionKind::Chat);
         m.model = Some("openai/gpt-6.1-terra".into());
     });
-    let why = "This Attnx cannot run several chats in one server. Update Attnx, or turn attnx_server_enabled off.";
+    let why = "This version of Attnx cannot run multiple chats on one server. Update Attnx, or turn off attnx_server_enabled.";
     assert_eq!(refused.error.as_deref(), Some(why));
 }
 
@@ -286,7 +286,7 @@ fn a_database_of_a_newer_attnx_stays_and_the_person_reads_what_to_do() {
     app.say_to_chat(chat.id.as_str(), "and now?");
     screen.await_row(|row| {
         let details = row["failure"]["details"].as_str().unwrap_or_default();
-        details.starts_with("A newer Attnx wrote the chats of this profile")
+        details.starts_with("A newer version of Attnx saved this profile's chats.")
     });
     assert_eq!(fs::read(database).unwrap(), before);
 }
@@ -440,7 +440,7 @@ fn words_stay_with_a_chat_that_the_server_neither_shows_nor_stops() {
     fails(&app, &working);
     screen.await_row(|row| {
         let text = row["text"].as_str().unwrap_or_default();
-        text.starts_with("Attnx did not stop, so it may still act on your last messages")
+        text.starts_with("Attnx did not stop and may still act on your last messages")
     });
     w.settle();
     let drafts = app.take_events::<DraftUpdatedMessage>("draft_updated");
@@ -571,7 +571,10 @@ fn a_server_calls_attn_only_for_an_open_chat_of_its_own_profile() {
     ];
     for meta in forged {
         let answer = call(meta.clone());
-        assert!(answer.contains("made this call"), "{meta}: {answer}");
+        assert!(
+            answer.contains("did not come from an open chat in profile"),
+            "{meta}: {answer}"
+        );
     }
 }
 
