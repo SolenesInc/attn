@@ -73,6 +73,8 @@ try {
     await launchFreshAppAndConnect(client, observer);
     observer.send({ cmd: 'set_setting', key: 'queue_mode_enabled', value: 'true' });
     await driver.waitFor({ key: 'sidebar.queue' });
+    const home = observer.desktops.find((desktop) => desktop.kind === 'home');
+    await observer.profileCommand('desktop_show_leaf', { desktop_id: home.id, leaf_id: 'tile-module-sessions-home' });
     const agents = await observer.createDesktop();
     await observer.setCurrentDesktop(agents.id);
   });
