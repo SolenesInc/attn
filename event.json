@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: attnx resumed runs before hello brought the keys",
+  "at": "2027-01-01T06:42:18.832Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/53095712432",
+  "repairs": "99f5f82857"
+}
