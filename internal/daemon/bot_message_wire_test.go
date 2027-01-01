@@ -63,11 +63,18 @@ func (p *botPair) reads(from protocol.Bot, message, answer, text string) *fakeag
 	return note
 }
 
+func (r chatRow) isExchangeLine() bool { return r.Tag == "card" && r.Screen == "exchange" }
+
+func (p *botPair) awaitLine(bot protocol.Bot, line string) {
+	p.t.Helper()
+	p.awaitRow(bot.SessionID, func(row chatRow) bool { return row.isExchangeLine() && row.Text == line })
+}
+
 func (p *botPair) lines(bot protocol.Bot) []string {
 	p.t.Helper()
 	var lines []string
 	for _, row := range p.rows(bot.SessionID) {
-		if row.Tag == "card" && row.Screen == "exchange" {
+		if row.isExchangeLine() {
 			lines = append(lines, row.Text)
 		}
 	}
@@ -400,6 +407,7 @@ func TestABotInTheMiddleHasAnExchangeOfItsOwnWithAThirdBot(t *testing.T) {
 	second := p.writes(p.bot, atlas, "How far is it?", nil)
 	p.reads(p.bot, second, "wanted", "How far is it?").Answer(noWords)
 	middle.Answer(noWords)
+	p.awaitLine(p.bot, "Asked Atlas")
 	p.settle()
 	p.requireLines(p.iris, "Asked Ledger")
 	p.requireLines(p.bot, "Iris asked", "Asked Atlas")
@@ -423,6 +431,7 @@ func TestQuestionsToSeveralBotsInOneTurnShareAGroupAndOneLineInTheWritersChat(t 
 	third := p.writes(p.iris, p.bot, "And where?", nil)
 	p.reads(p.iris, third, "wanted", "And where?").Answer(noWords)
 	writing.Answer("I asked both.")
+	p.awaitLine(p.iris, "Asked 2 bots")
 	p.settle()
 	p.requireLines(p.iris, "Asked 2 bots")
 	if asked := p.exchanges(first)[0].Messages; len(asked) != 2 || asked[0].ID != first || asked[1].ID != third {
