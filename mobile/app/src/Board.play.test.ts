@@ -256,6 +256,22 @@ describe('the Board on a phone', () => {
       }),
     )
 
+    it.effect('says nothing of a board that was only opened, here and on the computer', () =>
+      phone({ pairings: [personal] }, (w) =>
+        Effect.gen(function* () {
+          yield* reads(w)
+          yield* leavesApp(w)
+          yield* w.press(role('button', '‹ Back'))
+          yield* opens(w, 'Plan', 'plan')
+          yield* asks(w, { id: 'u-1', path: ['boards', 'plan', 'used'], value: '2026-12-02T10:00:00Z' })
+          const opened = { ...plan, value: { ...plan.value, used: '2026-12-03T10:00:00Z' } }
+          yield* connects(w, opened, other, drawn)
+          assert.deepStrictEqual(w.notices(), [])
+          assert.deepStrictEqual(w.disk(), [])
+        }),
+      ),
+    )
+
     it.effect('removes no page without a connection, since the computer may have more on it', () =>
       phone({ pairings: [personal] }, (w) =>
         Effect.gen(function* () {
