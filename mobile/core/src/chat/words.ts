@@ -99,6 +99,9 @@ export const callSaid = (call: ChatCallRow): string | undefined => {
   return summary
 }
 
+/** The call in a few words, for a screen reader. */
+export const callNamed = (call: ChatCallRow): string => callSaid(call) ?? (callSubject(call) || call.name)
+
 const countDelimiters = (
   line: string,
   delim: '**' | '__',

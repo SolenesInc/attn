@@ -36,6 +36,8 @@ export const FileDiff = Schema.Union([
   Schema.Struct({ none: Schema.Literals(['binary', 'too long']) }),
 ])
 
+export const CallAct = Schema.Literals(['stop', 'background'])
+
 export const PermissionChoice = Schema.Literals(['now', 'session', 'always', 'refuse'])
 export type PermissionChoice = typeof PermissionChoice.Type
 
@@ -1206,6 +1208,14 @@ const screenCases = {
   PressedConfirmStop: { requestId: Schema.String },
   SucceededStopChat: {},
   FailedStopChat: { requestId: Schema.String, refused: Schema.Boolean, message: Schema.String },
+  PressedCallAct: { call: Schema.String, act: CallAct, requestId: Schema.String },
+  SucceededCallAct: {},
+  FailedCallAct: {
+    call: Schema.String,
+    act: CallAct,
+    refused: Schema.Boolean,
+    message: Schema.String,
+  },
   PressedTree: {},
   FadedTree: {},
   PressedReadTree: {},

@@ -662,6 +662,23 @@ describe('a chat the phone drives', () => {
     expect(sent('chat_stop')).toEqual([{ cmd: 'chat_stop', session_id: 's', target, request_id: 'stop-1' }])
   })
 
+  it('stops or moves the one call named, and says why the home refused', async () => {
+    const { home, chat } = await open()
+    answering(home, ({ cmd }) => {
+      if (cmd === 'chat_background') return { event: 'chat_result' }
+      if (cmd === 'chat_call_stop') return { event: 'chat_result', error: 'This call is no longer running.' }
+      return undefined
+    })
+    await chat.act('c/build', 'background', 'move-1')
+    await expect(chat.act('c/build', 'stop', 'stop-1')).rejects.toEqual(
+      new ChatRefused('This call is no longer running.'),
+    )
+    const named = { session_id: 's', call: 'c/build' }
+    expect(sent('chat_background')).toEqual([{ cmd: 'chat_background', ...named, request_id: 'move-1' }])
+    expect(sent('chat_call_stop')).toEqual([{ cmd: 'chat_call_stop', ...named, request_id: 'stop-1' }])
+    expect(sent('chat_stop')).toEqual([])
+  })
+
   it.each([
     ['took', {}],
     ['refused', { error: 'already answered' }],

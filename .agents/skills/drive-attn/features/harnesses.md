@@ -27,7 +27,7 @@ attn runs Claude Code, Codex, and other coding agents as they are, with your own
 - **Slash commands:** `/` lists `/compact`, `/effort`, and `/model` beside harness commands. Bare `/effort` and `/model` open pickers; arguments switch directly. OpenCode and no-effort models omit `/effort`. Claude Code, Codex, Pi, and Attnx mark skills.
 - **Background tasks:** a Claude chat's commands and subagents, and an Attnx chat's commands, show over the composer after the turn ends. The agent reads working meanwhile, unless attn judges it waits on the user.
 - **Failures and stops:** failure cards, press and pick bars, stopping, Continue, and returned unread messages are covered in [chat-failures.md](chat-failures.md).
-- **Live line:** it folds calls and heading-only thoughts. Prose stays, as do calls that wait, run in the background, hold other calls, made a rule or were refused or cancelled.
+- **Live line:** it folds calls and heading-only thoughts. Prose stays, as do calls that wait, offer "Move to background" or "Stop", run in the background, hold other calls, made a rule or were refused or cancelled.
 - **Rules:** a session rule counts in its chat alone, while an "Always" rule applies to the profile.
 - **Stash and prompt history:** chats in a profile share a stash that survives closing a chat. Prompt history keeps text alone.
 - **Drafts:** a popped-out chat keeps its composer. Edits on two devices show both versions ([phones.md](phones.md)). At quit, pending uploads return as unsent drafts. Closing a chat drops its draft.

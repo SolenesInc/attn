@@ -52,8 +52,14 @@ const thoughtsFrom = ({ rows, state }: Chat, from: number): number => {
 const madeRules = ({ approval }: ChatCallRow): boolean =>
   approval?.choice === 'session' || approval?.choice === 'always'
 
+const offersAct = ({ can = [] }: ChatCallRow): boolean => can.length > 0
+
 const staysInTranscript = (call: ChatCallRow): boolean =>
-  call.approval?.state === 'waiting' || holdsRows(call) || madeRules(call) || heldBack(call)
+  offersAct(call) ||
+  call.approval?.state === 'waiting' ||
+  holdsRows(call) ||
+  madeRules(call) ||
+  heldBack(call)
 
 export const liveWork = (chat: Chat): LiveWork => {
   if (!works(chat) || chat.state?.bot === true) return nothing

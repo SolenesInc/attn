@@ -8,7 +8,8 @@ import { Locator, Play, TestHost } from '@effect/ui/testing'
 import { toBase64 } from 'attn-phone-core/bytes'
 import type { PhoneAsk } from 'attn-phone-core/asks/ask'
 import type { AttachmentOwner, UploadedAttachment } from 'attn-phone-core/uploads'
-import type { ModelPick, ChatAnswer, ChatView } from 'attn-phone-core/chat/chat'
+import { ChatRefused, type ModelPick, type ChatAnswer, type ChatView } from 'attn-phone-core/chat/chat'
+import type { ChatCallAct } from 'attn-phone-core/chat/rows.generated'
 import type { GardenSeed, SeedDetail } from 'attn-phone-core/garden/seed'
 import type { SeedWait } from 'attn-phone-core/garden/wait'
 import type {
@@ -500,10 +501,10 @@ const gatewayAsk = (ask: PhoneAsk): HomeGatewayAsk => ({
 
 type Pending<A> = {
   readonly succeed: (value: A) => void
-  readonly fail: (error: PhoneError | ImageRefusedError) => void
+  readonly fail: (error: PhoneError | ImageRefusedError | ChatRefused) => void
 }
 
-type ChatAsked = 'answer' | 'stop' | 'continue' | 'dismissFailure' | 'pickModel'
+type ChatAsked = 'answer' | 'stop' | 'act' | 'continue' | 'dismissFailure' | 'pickModel'
 
 export type Call =
   | ({
@@ -542,6 +543,7 @@ export type Call =
       readonly asked: ChatAsked
       readonly answered?: { readonly call: string } & ChatAnswer
       readonly stopped?: { readonly target: HomeGatewayChatStopTarget; readonly requestId: string }
+      readonly acted?: { readonly call: string; readonly act: ChatCallAct; readonly requestId: string }
       readonly dismissed?: { readonly requestId: string; readonly target?: 'run' | 'pick' }
       readonly picked?: ModelPick & { readonly requestId: string }
     } & Pending<void>)
@@ -1014,7 +1016,10 @@ const makeWorld = (options: Options) =>
           if (chat === undefined) return Effect.fail(new PhoneError({ message: 'this chat is not open' }))
           const ask = (
             asked: ChatAsked,
-            what: Pick<Extract<Call, { kind: 'chat' }>, 'answered' | 'stopped' | 'dismissed' | 'picked'> = {},
+            what: Pick<
+              Extract<Call, { kind: 'chat' }>,
+              'answered' | 'stopped' | 'acted' | 'dismissed' | 'picked'
+            > = {},
           ) =>
             new Promise<void>((succeed, fail) => {
               calls.push({ kind: 'chat', sessionId, asked, ...what, succeed, fail })
@@ -1028,6 +1033,7 @@ const makeWorld = (options: Options) =>
             reopen: () => void chat.told.push('reopen'),
             answer: (call, answer) => ask('answer', { answered: { call, ...answer } }),
             stop: (target, requestId) => ask('stop', { stopped: { target, requestId } }),
+            act: (call, act, requestId) => ask('act', { acted: { call, act, requestId } }),
             continue: () => ask('continue'),
             dismissFailure: (requestId, target) =>
               ask('dismissFailure', {
@@ -1422,6 +1428,11 @@ const makeWorld = (options: Options) =>
         detail: SeedDetail,
         extra?: { readonly bodySha256?: string; readonly bodyDocSha256?: string },
       ) => answer(call, gatewayDetail(detail, `r-${++requestCount}`, extra) as Reply),
+      refuseChat: (call: Extract<Call, { kind: 'chat' }>, message: string) =>
+        Effect.andThen(
+          Effect.sync(() => call.fail(new ChatRefused(message))),
+          settle,
+        ),
       refuseImage: (call: Extract<Call, { kind: 'fetchImage' }>, message: string) =>
         Effect.andThen(
           Effect.sync(() => call.fail(new ImageRefusedError({ message }))),

@@ -15,6 +15,7 @@ import type {
 import { answerOf, patternWords } from 'attn-phone-core/chat/rules'
 import {
   answered,
+  callNamed,
   callSaid,
   callSubject,
   callVerb,
@@ -42,6 +43,7 @@ import type { ShowMention } from '../mentions'
 import { AppMessage, type HeldRule, type OpenSession } from '../model'
 import { monospace } from '../monospace'
 import type { ChatPalette, H } from '../ui'
+import { CallActions, type Acting } from './CallActions'
 import { CallCard, Counts } from './CallCard'
 import { FailureCard, FailureLine } from './Failure'
 import { Fade, Icon, Spinner, ToolApprovalMark, callIcon, turning } from './Marks'
@@ -61,6 +63,7 @@ export type Shown = {
   readonly state: ChatState | undefined
   readonly failureContext: StandingContext
   readonly canAct: boolean
+  readonly actsSent: Acting['sent']
   readonly dismissingFailure: boolean
   readonly compacting: boolean
   readonly ringed: string | undefined
@@ -524,6 +527,19 @@ const Call = (
             paddingBottom: 6,
           })
           .children(did),
+    call.can?.length
+      ? h.view
+          .key('can')
+          .style({ marginLeft: 24, paddingBottom: 8 })
+          .children(
+            CallActions(
+              h,
+              palette,
+              { sent: shown.actsSent, canAct: shown.canAct },
+              { id: call.id, said: callNamed(call), can: call.can },
+            ),
+          )
+      : null,
     open && (showsMore(call) || refused)
       ? CallCard(h, palette, call, (text, label) => CopyButton(h, shown, `${call.id}/card`, text, label))
       : null,

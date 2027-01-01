@@ -7,7 +7,7 @@ import type {
 import type { Command, Reply } from '../link'
 import { newCourier } from './courier'
 import { holdsRows, readPage, waits, type ChatRow, type FoldedRow, type Page } from './rows'
-import type { ChatCallRow, ChatState } from './rows.generated'
+import type { ChatCallAct, ChatCallRow, ChatState } from './rows.generated'
 import { applyLoad, extendedBack, repairOf, repaired, shownRows, type Timeline } from './timeline'
 import { readTree, type ChatTree } from './tree'
 
@@ -90,6 +90,8 @@ export type Chat = {
   readonly reopen: () => void
   readonly answer: (call: string, answer: ChatAnswer) => Promise<void>
   readonly stop: (target: HomeGatewayChatStopTarget, requestId: string) => Promise<void>
+  /** Stops one call alone, or lets the agent go on while it runs, as the `can` of its row offers. */
+  readonly act: (call: string, act: ChatCallAct, requestId: string) => Promise<void>
   readonly continue: () => Promise<void>
   readonly dismissFailure: (requestId: string, target?: 'run' | 'pick') => Promise<void>
   readonly pickModel: (requestId: string, pick: ModelPick) => Promise<void>
@@ -553,6 +555,8 @@ export const newChat = (sessionId: string, changed: () => void): Chat => {
     },
     answer: (call, answer) => ask({ cmd: 'chat_approve', call, ...answer }).finally(refreshWaits),
     stop: (target, requestId) => ask({ cmd: 'chat_stop', target }, requestId),
+    act: (call, act, requestId) =>
+      ask({ cmd: act === 'stop' ? 'chat_call_stop' : 'chat_background', call }, requestId),
     continue: () => ask({ cmd: 'chat_continue' }),
     dismissFailure: (requestId, target) =>
       ask({ cmd: 'chat_dismiss_failure', ...(target === undefined ? {} : { target }) }, requestId),

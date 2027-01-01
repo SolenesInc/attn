@@ -11,6 +11,7 @@ import { Approvals } from './ApprovalsScreen'
 import { Artifact, LoadArtifact, SendArtifactComments } from './ArtifactScreen'
 import { AskCommand } from './AskCommandScreen'
 import {
+  ActOnCall,
   AnswerCall,
   CompactChat,
   ContinueChat,
@@ -397,6 +398,7 @@ export const appLayers = Layer.mergeAll(
   ReadDiff.layer,
   ReadRestored.layer,
   StopChat.layer,
+  ActOnCall.layer,
   AnswerCall.layer,
   ReadRules.layer,
   RevokeRule.layer,

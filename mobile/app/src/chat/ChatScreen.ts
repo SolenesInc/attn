@@ -74,6 +74,7 @@ import { SessionTitle } from '../Reference'
 import { sessionFilesOf } from '../sessionFiles'
 import {
   AppMessage,
+  CallAct,
   FollowedChatView,
   HeldRule,
   PermissionChoice,
@@ -102,6 +103,7 @@ import { Composer, StopDialog, draftNote, showCaret, showStart } from './Compose
 import { PickFailureBar, PressFailureBar, StandingFailureBar } from './Failure'
 import { Icon, SessionMark, Spinner, chatWhere, logoUriOf, type ChatIcon } from './Marks'
 import { Limits, LimitsCard, limitsClock } from './Limits'
+import { actKey } from './CallActions'
 import { LiveCard } from './LiveCard'
 import {
   ModelButton,
@@ -362,6 +364,40 @@ export class StopChat extends Command.Service<StopChat>()('attn/StopChat', {
   )
 }
 
+export class ActOnCall extends Command.Service<ActOnCall>()('attn/ActOnCall', {
+  args: {
+    pairingId: Schema.String,
+    sessionId: Schema.String,
+    requestId: Schema.String,
+    call: Schema.String,
+    act: CallAct,
+  },
+  success: AppMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return ({ pairingId, sessionId, requestId, call, act }) =>
+        phone.followedChat(pairingId, sessionId).pipe(
+          Effect.mapError(({ message }) => ({ refused: false, message })),
+          Effect.flatMap((chat) =>
+            Effect.tryPromise({
+              try: () => chat.act(call, act, requestId),
+              catch: (error) => ({
+                refused: error instanceof ChatRefused,
+                message: error instanceof Error ? error.message : String(error),
+              }),
+            }),
+          ),
+          Effect.match({
+            onSuccess: () => AppMessage.SucceededCallAct(),
+            onFailure: (failed) => AppMessage.FailedCallAct({ call, act, ...failed }),
+          }),
+        )
+    }),
+  )
+}
+
 export class AnswerCall extends Command.Service<AnswerCall>()('attn/AnswerCall', {
   args: {
     pairingId: Schema.String,
@@ -517,6 +553,7 @@ const ChatLocal = Schema.Struct({
       status: Schema.Literals(['confirming', 'sent']),
     }),
   ),
+  actsSent: Schema.ReadonlySet(Schema.String),
   refused: Schema.NullOr(
     Schema.Struct({
       sentence: Schema.String,
@@ -1307,6 +1344,7 @@ export const ChatScreen = Native.component({
     modelReads: noModelReads,
     modelSheet: null,
     stop: null,
+    actsSent: new Set<string>(),
     refused: null,
     pressDetailsOpen: false,
     dismissedFailure: null,
@@ -1652,6 +1690,25 @@ export const ChatScreen = Native.component({
           pressDetailsOpen: false,
         })
         return refused ? failed.send(Owner, AppMessage.RefusedStop({ ...props, requestId })) : failed
+      }
+      case 'PressedCallAct': {
+        const { call, act, requestId } = message
+        const key = actKey(call, act)
+        if (model.actsSent.has(key)) return model
+        return startPress({ actsSent: new Set([...model.actsSent, key]) }).run(
+          ActOnCall.make({ ...props, requestId, call, act }),
+        )
+      }
+      case 'SucceededCallAct':
+        return model
+      case 'FailedCallAct': {
+        const { call, act, refused, message: why } = message
+        const unsent = act === 'stop' ? 'Could not stop it' : 'Could not move it to the background'
+        return $.evolve({
+          actsSent: new Set(without(model.actsSent, [actKey(call, act)])),
+          refused: refused ? pressFailure(why) : pressFailure(unsent, why),
+          pressDetailsOpen: false,
+        })
       }
       case 'PressedTree': {
         if (model.tree !== 'open')
@@ -2181,6 +2238,7 @@ export const ChatScreen = Native.component({
       state: view?.state,
       failureContext,
       canAct: sends,
+      actsSent: local.actsSent,
       dismissingFailure: local.dismissingFailure,
       compacting: local.compacting,
       ringed: calls.length > 1 ? (askedCall(local.permission) ?? calls[0]!.id) : undefined,
