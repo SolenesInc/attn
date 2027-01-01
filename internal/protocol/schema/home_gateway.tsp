@@ -91,10 +91,12 @@ using TypeSpec.JsonSchema;
 // in it, and the phone settles a session's turn with session_settle.
 // Since api 66, sessions carries the order of the queue and who started each
 // session, and the phone closes a session and opens it again.
+// Since api 67, sessions says whether the profile's queue is folded, and the
+// phone folds it with queue_fold_set.
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 66;
+const HOME_GATEWAY_API_VERSION = 67;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -324,6 +326,21 @@ model HomeGatewaySessionSettle {
 
 model HomeGatewaySessionSettleResult {
   event: "session_settle_result";
+  request_id: string;
+  error?: string;
+}
+
+// Since api 67: folds the queue of the pairing's profile, or unfolds it, on the
+// desktop and on every phone. The home answers with queue_fold_set_result and
+// then sends sessions.
+model HomeGatewayQueueFoldSet {
+  cmd: "queue_fold_set";
+  request_id: string;
+  fold: boolean;
+}
+
+model HomeGatewayQueueFoldSetResult {
+  event: "queue_fold_set_result";
   request_id: string;
   error?: string;
 }
@@ -919,6 +936,9 @@ model HomeGatewaySessions {
   queue_holds_asks?: boolean;
   // Since api 66, while queue_holds_asks is on.
   queue_order?: HomeGatewayQueueOrder;
+  // Since api 67, with queue_order: the profile's queue lists only what waits,
+  // without the sessions above it. Its desktop apps and phones share the choice.
+  queue_fold?: boolean;
 }
 
 // No longer sent: the phone shows no module screens. This message and

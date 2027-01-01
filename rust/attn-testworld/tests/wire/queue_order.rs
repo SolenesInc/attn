@@ -238,3 +238,32 @@ fn a_profile_folds_its_queue_for_itself_and_over_a_restart() {
     app.set("queue.fold", "");
     assert_eq!(folds(&w.app()), "false");
 }
+
+#[test]
+fn a_phone_folds_the_queue_of_its_profile_as_the_desktop_does() {
+    let mut w = World::with_cloud(&[CLAUDE]);
+    let first = w.app();
+    let other = create_profile(&first, "Other shop").id;
+    let app = w.app_on(other.as_str());
+    let phone = w.phone(&app);
+    first.set("queue.fold", "true");
+    app.set("queue_mode_enabled", "true");
+    app.set("queue_v2_enabled", "true");
+    let folded = |told: &Value| told["queue_order"].is_object() && told["queue_fold"] == true;
+    let unfolded = |told: &Value| told["queue_order"].is_object() && told["queue_fold"].is_null();
+    phone.await_event("sessions", unfolded);
+
+    app.set("queue.fold", "true");
+    phone.await_event("sessions", folded);
+
+    let asked = json!({"cmd": "queue_fold_set", "request_id": "unfold", "fold": false});
+    let answered = phone.request(&asked, "queue_fold_set_result", "unfold");
+    assert!(answered["error"].is_null(), "{answered}");
+    phone.await_event("sessions", unfolded);
+    app.await_event("settings_updated", |told: &SettingsUpdatedMessage| {
+        let settings = told.settings.as_ref();
+        settings.is_some_and(|settings| settings["queue.fold"] == "false")
+    });
+    let of_first = w.app().initial.settings.as_ref().unwrap()["queue.fold"].clone();
+    assert_eq!(of_first, "true");
+}

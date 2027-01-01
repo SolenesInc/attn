@@ -179,6 +179,7 @@ unread! {
     push_bell_clear_unread: HomeGatewayPushBellClearResult { request_id: request, session_id: session };
     push_bell_set_unread: HomeGatewayPushBellSetResult { request_id: request, session_id: session };
     push_prefs_set_unread: HomeGatewayPushPrefsSetResult { request_id: request };
+    queue_fold_set_unread: HomeGatewayQueueFoldSetResult { request_id: request };
     seed_get_unread: HomeGatewaySeedError { request_id: request }, message;
     seed_lookup_unread: HomeGatewaySeedLookupResult { request_id: request };
     seed_result_unread: HomeGatewaySeedResult { request_id: request, seed_id: seed };

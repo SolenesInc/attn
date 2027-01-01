@@ -30,7 +30,7 @@ use crate::cloud::{
 use crate::watched::Watched;
 use crate::{App, ChatScreen, World};
 
-const API_VERSION: i64 = 66;
+const API_VERSION: i64 = 67;
 const HANDSHAKE_PAIR: u8 = 4;
 const PSK_PATTERN: &str = "Noise_IKpsk2_25519_ChaChaPoly_SHA256";
 const MLKEM_CT_BYTES: usize = 1088;
@@ -76,7 +76,7 @@ impl World {
             .cloud_url()
             .expect("World::with_cloud is needed before pairing a phone");
         app.set("phone_access_enabled", "true");
-        let trusted = self.trusted_app();
+        let trusted = self.trusted_app_on(&app.selected_profile());
         let profile_id = app
             .initial
             .selected_profile_id

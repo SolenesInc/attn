@@ -26,6 +26,7 @@ import {
   type HomeGatewayArtifactError,
   type HomeGatewayAskAnswerResult,
   type HomeGatewayAskDismissResult,
+  type HomeGatewayQueueFoldSetResult,
   type HomeGatewaySessionCloseResult,
   type HomeGatewaySessionReopenResult,
   type HomeGatewaySessionSettleResult,
@@ -102,6 +103,7 @@ export type HomeGatewayEvent =
   | HomeGatewayAsks
   | HomeGatewayAskAnswerResult
   | HomeGatewayAskDismissResult
+  | HomeGatewayQueueFoldSetResult
   | HomeGatewaySessionCloseResult
   | HomeGatewaySessionReopenResult
   | HomeGatewaySessionSettleResult
@@ -379,6 +381,8 @@ export function decodeHomeGatewayEvent(frame: string): HomeGatewayEvent | null {
       return Convert.toHomeGatewayAskAnswerResult(frame)
     case 'ask_dismiss_result':
       return Convert.toHomeGatewayAskDismissResult(frame)
+    case 'queue_fold_set_result':
+      return Convert.toHomeGatewayQueueFoldSetResult(frame)
     case 'session_close_result':
       return Convert.toHomeGatewaySessionCloseResult(frame)
     case 'session_reopen_result':

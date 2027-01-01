@@ -4315,6 +4315,45 @@
     ],
     "type": "object"
   },
+  "HomeGatewayQueueFoldSet": {
+    "properties": {
+      "cmd": {
+        "const": "queue_fold_set",
+        "type": "string"
+      },
+      "fold": {
+        "type": "boolean"
+      },
+      "request_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "fold"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayQueueFoldSetResult": {
+    "properties": {
+      "error": {
+        "type": "string"
+      },
+      "event": {
+        "const": "queue_fold_set_result",
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "event",
+      "request_id"
+    ],
+    "type": "object"
+  },
   "HomeGatewayQueueOrder": {
     "properties": {
       "places": {
@@ -5405,6 +5444,9 @@
           "$ref": "HomeGatewaySession.json"
         },
         "type": "array"
+      },
+      "queue_fold": {
+        "type": "boolean"
       },
       "queue_holds_asks": {
         "type": "boolean"

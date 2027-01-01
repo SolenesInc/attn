@@ -532,6 +532,7 @@ const openSocket = (
       case 'chat_draft_save_result':
       case 'ask_answer_result':
       case 'ask_dismiss_result':
+      case 'queue_fold_set_result':
       case 'session_close_result':
       case 'session_reopen_result':
       case 'session_settle_result':

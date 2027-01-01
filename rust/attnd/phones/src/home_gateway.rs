@@ -109,6 +109,7 @@ pub const AGENT_LOGO_API: i64 = 59;
 const QUEUE_API: i64 = 65;
 
 const QUEUE_ORDER_API: i64 = 66;
+const QUEUE_FOLD_API: i64 = 67;
 
 const SESSION_RENAMED: &str = "session.renamed";
 
@@ -862,6 +863,8 @@ impl Daemon {
             true => self.queue_order(profile).await.map(order_of),
             false => None,
         };
+        let folds = queue_order.is_some() && api >= QUEUE_FOLD_API;
+        let queue_fold = folds && self.queue_folds(profile).await;
         let mut open = store.sessions("").await;
         if api >= QUEUE_ORDER_API {
             self.show_dispatches(&mut open).await;
@@ -988,6 +991,7 @@ impl Daemon {
             board: (api >= BOARD_API && self.on(&BOARD_ENABLED)).then_some(true),
             queue_holds_asks: queue_holds_asks.then_some(true),
             queue_order,
+            queue_fold: queue_fold.then_some(true),
             ..HomeGatewaySessions::new()
         }
     }

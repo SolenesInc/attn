@@ -393,6 +393,24 @@ describe('the module cards a phone shows', () => {
   })
 })
 
+describe('the queue of a home', () => {
+  it('reads its order and whether it is folded, and folds it', async () => {
+    await connect()
+    const socket = cloudRelay.sockets[0]!
+    const queue_order = { revision: 4, places: [{ session_id: 'one', next: 1 }, { ask_id: 'a-1' }] }
+    socket.toPhone({ event: 'sessions', sessions: [], queue_order, queue_fold: true })
+    await vi.advanceTimersByTimeAsync(1)
+    expect(events.at(-1)).toMatchObject({ _tag: 'Sessions', queueOrder: queue_order, queueFolds: true })
+
+    const folded = link.request({ cmd: 'queue_fold_set', fold: false })
+    await vi.advanceTimersByTimeAsync(1)
+    const sent = cloudRelay.commands.find(({ cmd }) => cmd === 'queue_fold_set')!
+    expect(sent['fold']).toBe(false)
+    socket.toPhone({ event: 'queue_fold_set_result', request_id: sent['request_id'] })
+    await expect(folded).resolves.toMatchObject({ event: 'queue_fold_set_result' })
+  })
+})
+
 describe('a phone keeps its home’s garden', () => {
   const seed = (id: string, title: string) => ({
     id,

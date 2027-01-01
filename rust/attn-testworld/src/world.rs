@@ -480,7 +480,7 @@ impl World {
     }
 
     pub fn app(&mut self) -> App {
-        self.app_with(None)
+        self.app_with(None, None)
     }
 
     pub fn app_during_recovery(&mut self) -> App {
@@ -519,13 +519,21 @@ impl World {
     }
 
     pub fn trusted_app(&mut self) -> App {
-        let token = Uuid::new_v4().to_string();
-        fs::write(self.data().join("browser-host-token"), &token).unwrap();
-        self.app_with(Some(token))
+        self.trusted_app_with(None)
     }
 
-    fn app_with(&mut self, host_token: Option<String>) -> App {
-        let app = self.connect(None, host_token);
+    pub fn trusted_app_on(&mut self, profile: &str) -> App {
+        self.trusted_app_with(Some(profile.into()))
+    }
+
+    fn trusted_app_with(&mut self, profile: Option<String>) -> App {
+        let token = Uuid::new_v4().to_string();
+        fs::write(self.data().join("browser-host-token"), &token).unwrap();
+        self.app_with(profile, Some(token))
+    }
+
+    fn app_with(&mut self, profile: Option<String>, host_token: Option<String>) -> App {
+        let app = self.connect(profile, host_token);
         let speaks = app.initial.protocol_version.as_deref();
         assert_eq!(speaks, Some(PROTOCOL_VERSION), "the daemon's protocol");
         self.apps.push(app.clone());

@@ -9,7 +9,7 @@ use attn_rt::gojson;
 use serde::Serialize;
 use serde_json::Value;
 
-pub const API_VERSION: i64 = 66;
+pub const API_VERSION: i64 = 67;
 pub const OLDEST_API_VERSION: i64 = 10;
 
 pub type HomeGatewayActionOutcome = String;
@@ -1812,6 +1812,21 @@ gojson::from_json! {
     }
 
     #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayQueueFoldSet {
+        pub cmd: String,
+        pub fold: bool,
+        pub request_id: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayQueueFoldSetResult {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub error: Option<String>,
+        pub event: String,
+        pub request_id: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
     pub struct HomeGatewayQueueOrder {
         pub places: Vec<HomeGatewayQueuePlace>,
         pub revision: i64,
@@ -2204,6 +2219,8 @@ gojson::from_json! {
         pub event: String,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         pub for_bots: Vec<HomeGatewaySession>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub queue_fold: Option<bool>,
         #[serde(skip_serializing_if = "Option::is_none")]
         pub queue_holds_asks: Option<bool>,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -2653,6 +2670,8 @@ gojson::to_json!(HomeGatewayPushPrefsEvent);
 gojson::to_json!(HomeGatewayPushPrefsSet);
 gojson::to_json!(HomeGatewayPushPrefsSetResult);
 gojson::to_json!(HomeGatewayPushRules);
+gojson::to_json!(HomeGatewayQueueFoldSet);
+gojson::to_json!(HomeGatewayQueueFoldSetResult);
 gojson::to_json!(HomeGatewayQueueOrder);
 gojson::to_json!(HomeGatewayQueuePlace);
 gojson::to_json!(HomeGatewayRefused);
@@ -3825,6 +3844,28 @@ impl HomeGatewayPushPrefsSetResult {
         HomeGatewayPushPrefsSetResult {
             event: HomeGatewayPushPrefsSetResult::EVENT.into(),
             ..HomeGatewayPushPrefsSetResult::default()
+        }
+    }
+}
+
+impl HomeGatewayQueueFoldSet {
+    pub const CMD: &'static str = "queue_fold_set";
+
+    pub fn new() -> HomeGatewayQueueFoldSet {
+        HomeGatewayQueueFoldSet {
+            cmd: HomeGatewayQueueFoldSet::CMD.into(),
+            ..HomeGatewayQueueFoldSet::default()
+        }
+    }
+}
+
+impl HomeGatewayQueueFoldSetResult {
+    pub const EVENT: &'static str = "queue_fold_set_result";
+
+    pub fn new() -> HomeGatewayQueueFoldSetResult {
+        HomeGatewayQueueFoldSetResult {
+            event: HomeGatewayQueueFoldSetResult::EVENT.into(),
+            ..HomeGatewayQueueFoldSetResult::default()
         }
     }
 }

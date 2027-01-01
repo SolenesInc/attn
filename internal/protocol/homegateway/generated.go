@@ -2579,6 +2579,28 @@ type HomeGatewayPushRules struct {
 	Roles []string `json:"roles"`
 }
 
+type HomeGatewayQueueFoldSet struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Fold corresponds to the JSON schema field "fold".
+	Fold bool `json:"fold"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
+type HomeGatewayQueueFoldSetResult struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
 type HomeGatewayQueueOrder struct {
 	// Places corresponds to the JSON schema field "places".
 	Places []HomeGatewayQueuePlace `json:"places"`
@@ -3266,6 +3288,9 @@ type HomeGatewaySessions struct {
 
 	// ForBots corresponds to the JSON schema field "for_bots".
 	ForBots []HomeGatewaySession `json:"for_bots,omitempty,omitzero"`
+
+	// QueueFold corresponds to the JSON schema field "queue_fold".
+	QueueFold *bool `json:"queue_fold,omitempty,omitzero"`
 
 	// QueueHoldsAsks corresponds to the JSON schema field "queue_holds_asks".
 	QueueHoldsAsks *bool `json:"queue_holds_asks,omitempty,omitzero"`
