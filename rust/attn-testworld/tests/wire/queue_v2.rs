@@ -127,6 +127,39 @@ fn a_phone_shows_why_the_queue_holds_an_agent_and_settles_it() {
     phone.await_event("sessions", |told| told["queue_holds_asks"].is_null());
 }
 
+#[test]
+fn an_ask_that_opens_or_closes_while_no_app_runs_is_right_on_the_phone_and_in_the_next_app() {
+    let mut w = World::with_cloud(&[CLAUDE]);
+    let (app, cli) = (w.app(), w.client());
+    let phone = w.phone(&app);
+    app.set("queue_mode_enabled", "true");
+    app.set(QUEUE_V2, "true");
+    let (session, run) = working(&w, &app);
+
+    w.close_apps();
+    let first = ask(&cli, &session, "Ship it?", true);
+    phone.await_event("sessions", |told| {
+        told["sessions"][0]["needs_you"]["asks"] == json!([first])
+    });
+    let app = w.app();
+    app.await_shown(&session, |s| asks(s) == [first.as_str()]);
+    answer(&app, &first);
+    app.await_session(&session, |s| s.needs_you.is_none());
+
+    let second = ask(&cli, &session, "Tag it?", true);
+    app.await_session(&session, |s| asks(s) == [second.as_str()]);
+    w.close_apps();
+    let answer = json!({
+        "cmd": "ask_answer", "request_id": "tag", "ask_id": second,
+        "answers": [{"key": "go", "picked": ["Yes"]}],
+    });
+    let answered = phone.request(&answer, "ask_answer_result", "tag");
+    assert!(answered["error"].is_null(), "{answered}");
+    let app = w.app();
+    app.await_shown(&session, |s| s.needs_you.is_none());
+    drop(run);
+}
+
 fn settle(phone: &Phone, session: &str) -> Value {
     let request = format!("settle-{session}");
     let settle = json!({"cmd": "session_settle", "request_id": request, "session_id": session});

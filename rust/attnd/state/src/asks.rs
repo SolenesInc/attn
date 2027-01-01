@@ -1,5 +1,6 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+use std::sync::atomic::AtomicU64;
 use std::time::SystemTime;
 
 use attn_protocol::SessionID;
@@ -9,8 +10,19 @@ use attn_protocol::SessionID;
 pub struct Asks {
     /// Held while the row of an attachment and its files change together.
     pub attachments: tokio::sync::Mutex<()>,
-    /// Which session takes the answer of each open ask. None until the queue first reads it.
-    pub held: tokio::sync::Mutex<Option<Arc<HeldAsks>>>,
+    pub held: tokio::sync::Mutex<HeldAsksRead>,
+    /// Counts the facts that may have changed who holds an open ask.
+    pub held_changes: AtomicU64,
+}
+
+/// Which session takes the answer of each open ask, as it was last read for a client.
+#[derive(Default)]
+pub struct HeldAsksRead {
+    pub asks: Arc<HeldAsks>,
+    /// The `held_changes` that `asks` takes in. None until the first read.
+    pub changes: Option<u64>,
+    /// The sessions whose asks a read found changed, and that no app was sent since.
+    pub unsent: HashSet<SessionID>,
 }
 
 /// The open asks that wait for the user, by the session that takes the answer, oldest first.

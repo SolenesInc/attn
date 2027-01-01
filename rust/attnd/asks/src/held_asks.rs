@@ -1,9 +1,9 @@
 //! Which session the user finds each open ask at, for the queue.
 
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use attn_foundation::setting::QUEUE_V2_ENABLED;
-use attn_protocol::SessionID;
 use attn_rt::golang::parse_rfc3339;
 
 use crate::prelude::*;
@@ -12,22 +12,32 @@ use attnd_base::daemon::facts::{
 };
 use attnd_base::sessions::projections::SESSIONS_UPDATED;
 use attnd_macros::methods;
-use attnd_state::asks::{HeldAsk, HeldAsks};
+use attnd_state::asks::{HeldAsk, HeldAsks, HeldAsksRead};
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
 
+const CHANGES_HOLDERS: [&str; 6] = [
+    ASK_OPENED,
+    ASK_PASSED,
+    ASK_CLOSED,
+    CREW_BOUND,
+    CREW_RELEASED,
+    CREW_UPDATED,
+];
+
 pub fn register(f: &mut Features) {
-    f.projections.on(
-        [
-            ASK_OPENED,
-            ASK_PASSED,
-            ASK_CLOSED,
-            CREW_BOUND,
-            CREW_RELEASED,
-            CREW_UPDATED,
-        ],
-        |d, _| async move { d.project_held_asks().await },
-    );
+    f.reactions.on(CHANGES_HOLDERS, |d, _| async move {
+        d.asks.held_changes.fetch_add(1, Ordering::SeqCst);
+    });
+    f.reactions
+        .on(crate::projections::MAY_STRAND, |d, event| async move {
+            if d.on(&QUEUE_V2_ENABLED) && d.may_strand_shown_asks(&event).await {
+                d.asks.held_changes.fetch_add(1, Ordering::SeqCst);
+            }
+        });
+    f.projections.on(CHANGES_HOLDERS, |d, _| async move {
+        d.project_held_asks().await;
+    });
     f.projections
         .on(crate::projections::MAY_STRAND, |d, event| async move {
             if d.on(&QUEUE_V2_ENABLED) && d.may_strand_shown_asks(&event).await {
@@ -35,7 +45,7 @@ pub fn register(f: &mut Features) {
             }
         });
     f.setting_changed([&QUEUE_V2_ENABLED], |d, _| async move {
-        *d.asks.held.lock().await = None;
+        d.asks.held_changes.fetch_add(1, Ordering::SeqCst);
         d.project_snapshot(SESSIONS_UPDATED).await;
     });
 }
@@ -44,27 +54,34 @@ pub fn register(f: &mut Features) {
 impl Daemon {
     pub async fn held_asks(&self) -> Arc<HeldAsks> {
         let mut held = self.asks.held.lock().await;
-        if let Some(held) = &*held {
-            return held.clone();
+        self.freshen(&mut held).await;
+        held.asks.clone()
+    }
+
+    async fn freshen(&self, held: &mut HeldAsksRead) {
+        let changes = self.asks.held_changes.load(Ordering::SeqCst);
+        if held.changes == Some(changes) {
+            return;
         }
-        let read = Arc::new(self.read_held_asks().await);
-        *held = Some(read.clone());
-        read
+        let now = self.read_held_asks().await;
+        held.changes = Some(changes);
+        let before = std::mem::replace(&mut held.asks, Arc::new(now));
+        let now = &held.asks;
+        let changed =
+            (before.keys().chain(now.keys())).filter(|id| before.get(*id) != now.get(*id));
+        held.unsent.extend(changed.cloned());
     }
 
     async fn project_held_asks(&self) {
         if !self.on(&QUEUE_V2_ENABLED) {
             return;
         }
-        let (before, now) = {
+        let changed = {
             let mut held = self.asks.held.lock().await;
-            let now = Arc::new(self.read_held_asks().await);
-            (held.replace(now.clone()).unwrap_or_default(), now)
+            self.asks.held_changes.fetch_add(1, Ordering::SeqCst);
+            self.freshen(&mut held).await;
+            std::mem::take(&mut held.unsent)
         };
-        let all = before
-            .keys()
-            .chain(now.keys().filter(|id| !before.contains_key(*id)));
-        let changed: Vec<&SessionID> = all.filter(|id| before.get(*id) != now.get(*id)).collect();
         for session in changed {
             #[expect(
                 clippy::disallowed_methods,

@@ -409,7 +409,8 @@ impl World {
         self.faults.put_in_force(fault)
     }
 
-    fn close_apps(&mut self) {
+    /// The user quits attn: every app leaves the daemon, which runs on.
+    pub fn close_apps(&mut self) {
         for app in self.apps.drain(..) {
             app.close();
         }
