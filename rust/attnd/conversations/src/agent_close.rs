@@ -38,7 +38,7 @@ pub fn register(f: &mut Features) {
 }
 
 const CLOSE_FAILED: &str = "close_failed";
-const AGENT_ENDED: &str = "The agent that started it was done with it.";
+const AGENT_ENDED: &str = "the agent that started this session finished with it";
 
 /// Which session a close names.
 enum CloseTarget {

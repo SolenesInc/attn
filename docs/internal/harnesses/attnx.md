@@ -205,21 +205,22 @@ attnx binary, chats tell the user to update Attnx or turn off
 `attnx_server_enabled`.
 
 - **What it serves:** the server handles all of the profile's attnx chats over
-  one connection, including the chats of bots and routines. It offers every chat
-  the same tools, so attn refuses a call to a tool that the calling chat may not
-  use.
+  one connection, including bot chats and routine chats. The server shows attn's
+  bot tools only to the chats of bots and routines that may use them, and attn
+  refuses a call to them from any other chat.
 - **Agents that attnx starts:** the `agent` tool starts an agent inside the
-  server. attnx waits until attn has opened a session for it under the session
-  that started it, or has refused. Closing one of these sessions archives only
-  that agent's conversation. Agents that it started keep running.
+  server. attnx waits until attn opens a session for the new agent under the
+  session that started it, or refuses. Closing one of these sessions archives
+  only that agent's conversation. Any agents it started keep running.
 - **Agents that attnx archives:** attnx archives an agent started with
-  `once: true` after its task. attn then closes its session and keeps the chat
-  log. The session stays open while the chat holds unread messages, or while attn
-  refuses the close, such as for an open ask. If attnx restores the agent for a
-  later message, also while attn is away, attn reopens the session.
-- **Chats with a kept log:** attn keeps the log of a closed chat on the server for
-  30 days, so that it can reopen. Then attn prunes the conversation the next time
-  it connects to the server.
+  `once: true` when its task ends. attn then closes the agent's session and
+  keeps the chat log. The session stays open while the chat holds unread
+  messages, or when attn refuses the close, such as for an open ask. If attnx
+  restores the agent for a later message, even while attn is away, attn resumes
+  the session.
+- **Chats with a kept log:** attn keeps the chat log of a closed chat for 30
+  days so that the chat can resume. After that, attn prunes the conversation
+  from the server the next time it connects.
 - **Files and process:** each server uses `chat-databases/<profile>/attnx.db` in
   the data folder and a socket in a private folder under `/tmp`. The terminal
   `attnx-server-<profile>` runs the process, so the server outlives attn.
@@ -235,9 +236,9 @@ attnx binary, chats tell the user to update Attnx or turn off
 - **Configuration:** if attn cannot read provider keys (for example, on an
   outpost whose home is unreachable), attn connects to a running server without
   them. The server keeps the keys it has until attn can send them.
-- **Closing a chat:** closing a chat stops its run and archives its
-  conversation. Its background commands keep running. attnx adds their results to
-  the conversation but starts no run until the chat reopens.
+- **Closing a chat:** closing a chat stops its run and archives the
+  conversation. Background commands keep running. attnx adds their results to
+  the conversation but starts no run until the chat resumes.
 - **Unread messages:** unread messages return to the message box only after
   attnx accepts the stop request or no longer has the conversation. If the
   server does not respond to a stop within 10 seconds, attn replaces it. If the
