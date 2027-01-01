@@ -455,6 +455,7 @@ func TestExternalMCPTwoProfileIsolationAndCatalogSweep(t *testing.T) {
 	app, cli := w.TrustedApp(), w.Client()
 	setSetting(t, app, "external_mcp_enabled", "true")
 	setSetting(t, app, "asks_enabled", "true")
+	setSetting(t, app, "conversation_search_enabled", "true")
 	home := app.SelectedProfile()
 	private := createProfile(app, "Private")
 
@@ -471,13 +472,20 @@ func TestExternalMCPTwoProfileIsolationAndCatalogSweep(t *testing.T) {
 		m.Label = protocol.Ptr("HOME_SENTINEL_SESSION")
 		m.ProfileID = protocol.ProfileID(home)
 	})
-	w.Launched(homeSession)
+	sayIn := func(session, words string) {
+		t.Helper()
+		run := w.Launched(session)
+		app.TypeLine(session, words)
+		run.Prompted()
+		run.Reply("Heard. <!-- attn:state=idle -->")
+	}
+	sayIn(homeSession, "HOME_SENTINEL_WORDS")
 	selectProfile(app, string(private.ID))
 	privateSession := w.Spawn(app, fakeagent.Claude, privateDir, func(m *protocol.SpawnSessionMessage) {
 		m.Label = protocol.Ptr("PRIVATE_SENTINEL_SESSION")
 		m.ProfileID = private.ID
 	})
-	w.Launched(privateSession)
+	sayIn(privateSession, "PRIVATE_SENTINEL_WORDS")
 	privatePeer := w.Spawn(app, fakeagent.Claude, privateDir, func(m *protocol.SpawnSessionMessage) {
 		m.Label = protocol.Ptr("PRIVATE_SENTINEL_PEER")
 		m.ProfileID = private.ID
@@ -695,6 +703,7 @@ func TestExternalMCPTwoProfileIsolationAndCatalogSweep(t *testing.T) {
 			"seed pulse":         {expr: fmt.Sprintf(`seed_pulse({seed: %q, pulse: "cross"})`, privateSeed.ID), mustFail: true},
 			"session transcript": {expr: fmt.Sprintf(`session_transcript({id: %q})`, privateSession), mustFail: true},
 			"session list":       {expr: `session_list({})`},
+			"session search":     {expr: fmt.Sprintf(`[session_search({query: "PRIVATE_SENTINEL_WORDS"}), session_search({query: "PRIVATE_SENTINEL_WORDS", profile: %q})]`, private.ID), mustContain: `"conversations":[]`, forbid: `"matches"`},
 			"session show":       {expr: fmt.Sprintf(`session_show({id: %q})`, privateSession), mustFail: true},
 			"session wait":       {expr: fmt.Sprintf(`session_wait({targets: [%q], timeout: 1})`, privateSession), mustFail: true},
 			"session priority":   {expr: fmt.Sprintf(`session_priority({target: %q, priority: "on"})`, privateSession), mustFail: true},
@@ -702,6 +711,14 @@ func TestExternalMCPTwoProfileIsolationAndCatalogSweep(t *testing.T) {
 			"session unsnooze":   {expr: fmt.Sprintf(`session_unsnooze({ids: [%q]})`, privateSession), mustContain: `"error":`},
 			"session rename":     {expr: fmt.Sprintf(`session_rename({target: %q, name: "hacked"})`, privateSession), mustFail: true},
 			"skill":              {expr: `skill({})`},
+		}
+		w.settle()
+		var saidInPrivate protocol.SessionSearchResult
+		if err := cli.RunCommand("session search", protocol.SessionID(privateSession), map[string]any{"query": "PRIVATE_SENTINEL_WORDS"}, &saidInPrivate); err != nil {
+			t.Fatal(err)
+		}
+		if saidInPrivate.TotalMessages != 1 {
+			t.Fatalf("the private profile finds %d of its own messages, want 1", saidInPrivate.TotalMessages)
 		}
 		missing := strings.NewReplacer(
 			privateSession, uuid.NewString(),
@@ -807,6 +824,7 @@ func TestExternalMCPTwoProfileIsolationAndCatalogSweep(t *testing.T) {
 			ask_show: ask_show({ask: %q}),
 			crew_list: crew_list({}),
 			session_list: session_list({}),
+			session_search: session_search({query: "HOME_SENTINEL_WORDS"}),
 			seed_bed_ls: seed_bed_ls({}),
 		}`, homeSeed.ID, homeSeed.ID, homeAsk.ID)
 		readText, readFailed := ext.script(t, "attn_read", readProbeScript)
@@ -821,6 +839,7 @@ func TestExternalMCPTwoProfileIsolationAndCatalogSweep(t *testing.T) {
 			"HOME_SENTINEL_ASK",
 			"home-crew",
 			"HOME_SENTINEL_BED",
+			"HOME_SENTINEL_WORDS",
 		} {
 			if !strings.Contains(readText, want) {
 				t.Errorf("positive read probes missing %q in %s", want, readText)
