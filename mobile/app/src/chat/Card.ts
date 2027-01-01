@@ -1,6 +1,7 @@
 import { Linking } from '@effect/ui-native/kit'
 import * as Native from '@effect/ui-native/Native'
 import * as Command from '@effect/ui/Command'
+import * as Renderer from '@effect/ui/Renderer'
 import * as Router from '@effect/ui/Router'
 import * as Subscription from '@effect/ui/Subscription'
 import * as UiSchema from '@effect/ui/UiSchema'
@@ -8,13 +9,16 @@ import type { ChatCardRow } from 'attn-phone-core/chat/rows.generated'
 import type { HomeGatewayCardOpens } from 'attn-phone-core/homeGateway/generated'
 import type { CardShown } from 'attn-phone-core/moduleCards'
 import { homeModuleMessagesApi } from 'attn-phone-core/link'
-import { mentionOf } from 'attn-phone-core/mentions'
+import { isTarget, mentionOf, namingWords } from 'attn-phone-core/mentions'
 import { agentMessage, awaitPicture, pictureTaken, sendModuleMessage } from 'attn-phone-core/moduleMessage'
 import { homeBotDetailsApi, sessionOf, type Home } from 'attn-phone-core/queue'
-import { Effect, Schema, Stream } from 'effect'
+import { Effect, Option, Schema, Stream } from 'effect'
+import { Anchor, AppMessage } from '../model'
+import { OnScreen } from '../onScreen'
 import { Owner, workerSeedIn } from '../Owner'
 import { paletteOf } from '../Page'
 import { Phone, type HomeCommand } from '../Phone'
+import { anchorOf, textWithIds } from '../Reference'
 import { AppRoute, open } from '../routes'
 import { Surface } from '../Surface'
 import { cardInstance, type CardAction, type CardAnswer } from '../tileCards'
@@ -42,7 +46,7 @@ const PictureOfScreen = Schema.Struct({
 
 const Wants = Schema.Array(Schema.Array(Schema.String))
 
-/** What a script asked for, as `View::take_asks` in `native/crates/attn-tile-mobile` gives it: a command, a write, a picture, the picture of the screen that a message awaits, a search of the garden, or data that the home withholds. */
+/** What a script asked for, as `View::take_asks` in `native/crates/attn-tile-mobile` gives it: a command, a write, a picture, the picture of the screen that a message awaits, a search of the garden, data that the home withholds, or an id that the person touched. */
 const CardAsk = Schema.Union([
   Schema.Struct({
     id: Schema.String,
@@ -59,6 +63,12 @@ const CardAsk = Schema.Union([
   Schema.Struct({ id: Schema.String, taken: PictureOfScreen }),
   Schema.Struct({ id: Schema.String, seeds: SeedsAsk }),
   Schema.Struct({ id: Schema.String, wants: Wants }),
+  Schema.Struct({
+    id: Schema.String,
+    named: Schema.String,
+    held: Schema.Boolean,
+    at: Schema.Tuple([Schema.Finite, Schema.Finite]),
+  }),
 ])
 type CardAsk = typeof CardAsk.Type
 type HomeAsk = Extract<CardAsk, { command: string } | { path: ReadonlyArray<string> }>
@@ -78,6 +88,11 @@ const Message = UiSchema.TaggedEnum({
   Asked: { asks: Schema.String },
   Ran: { opens: Schema.NullOr(Opens) },
   TookKeyboard: {},
+  TouchedWords: {
+    words: Schema.Array(Schema.String),
+    held: Schema.Boolean,
+    at: Schema.NullOr(Anchor),
+  },
 })
 type Message = typeof Message.Type
 
@@ -297,6 +312,38 @@ export class WantCardData extends Command.Service<WantCardData>()('attn/WantCard
   )
 }
 
+const ScreenRef = Native.ref('CardScreen')
+
+/** The words that an id in a script's screen, or the address of a link there, may name. */
+const wordsNamed = (named: string): ReadonlyArray<string> => {
+  const mention = mentionOf(named)
+  if (mention !== null) return isTarget(mention) ? [mention.id] : []
+  return namingWords(named).flatMap((piece) => (typeof piece === 'string' ? [] : piece.words))
+}
+
+/** Finds where on the phone a person touched a script's screen. */
+const PlaceTouch = Command.make(
+  'attn/PlaceTouch',
+  {
+    args: {
+      words: Schema.Array(Schema.String),
+      held: Schema.Boolean,
+      x: Schema.Finite,
+      y: Schema.Finite,
+    },
+  },
+  ({ words, held, x, y }) =>
+    Effect.gen(function* () {
+      const boxOf = yield* OnScreen
+      const screen = yield* Renderer.Refs.use((refs) => refs.lookup(ScreenRef)).pipe(
+        Effect.map(Option.getOrUndefined),
+      )
+      const box = screen === undefined ? undefined : boxOf(screen)
+      const at = box === undefined ? null : anchorOf({ x: box.x + x, y: box.y + y })
+      return Message.TouchedWords({ words, held, at })
+    }),
+)
+
 const sessionPage = (pairingId: string, sessionId: string) =>
   AppRoute.Session({ params: { pairingId, sessionId }, search: {} })
 
@@ -485,6 +532,12 @@ export const Card = Native.component({
         ...all.flatMap((ask) =>
           'wants' in ask ? [WantCardData.make({ instance, wants: ask.wants }).pipe(Command.asNoop)] : [],
         ),
+        ...all.flatMap((ask) => {
+          if (!('named' in ask)) return []
+          const words = wordsNamed(ask.named)
+          const [x, y] = ask.at
+          return words.length === 0 ? [] : [PlaceTouch.make({ words, held: ask.held, x, y })]
+        }),
         ...asked.flatMap(({ ask, opened }) =>
           opened === null && !isMessage(ask)
             ? [RunCard.make({ pairingId, instance, module: row.module, ask })]
@@ -504,6 +557,8 @@ export const Card = Native.component({
       )
     },
     TookKeyboard: ($) => $.emit(Events.TookKeyboard()),
+    TouchedWords: ($, { words, held, at }) =>
+      $.send(Owner, AppMessage.TouchedWords({ pairingId: $.props.pairingId, words, held, at })),
     Ran: ($, { opens }) => {
       if (opens?.session !== undefined)
         return $.set($.model).run(open(sessionPage($.props.pairingId, opens.session)))
@@ -531,10 +586,14 @@ export const Card = Native.component({
       height > 0 || (fills && view.status === 'script')
         ? null
         : fills
-          ? h.text
-              .key('text')
-              .style({ padding: 48, textAlign: 'center', fontSize: 14, color: palette.muted })
-              .children(row.text)
+          ? textWithIds(
+              h,
+              h.text
+                .key('text')
+                .style({ padding: 48, textAlign: 'center', fontSize: 14, color: palette.muted }),
+              row.text,
+              Message.TouchedWords,
+            )
           : h.view
               .key('text')
               .style({
@@ -546,14 +605,19 @@ export const Card = Native.component({
                 paddingHorizontal: 12,
               })
               .children(
-                h.text
-                  .prop('selectable', true)
-                  .style({ fontSize: 15, lineHeight: 21, color: palette.text })
-                  .children(row.text),
+                textWithIds(
+                  h,
+                  h.text
+                    .prop('selectable', true)
+                    .style({ fontSize: 15, lineHeight: 21, color: palette.text }),
+                  row.text,
+                  Message.TouchedWords,
+                ),
               ),
       view.status === 'script'
         ? tileView
             .key('screen')
+            .ref(ScreenRef)
             .prop('testID', 'chat-card-screen')
             .prop('instance', instance)
             .prop('fits', !fills)

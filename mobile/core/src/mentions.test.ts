@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mentionOf, shortId, wordIndex, writtenIds } from './mentions'
+import { mentionOf, namingWords, shortId, wordIndex, writtenIds } from './mentions'
 
 const heron = '3f9a2c4e-8b1d-4c6e-9a7f-2d5e8c1b4a6f'
 
@@ -85,5 +85,19 @@ describe('the words of a text that name something', () => {
       slugs: [],
       refs: ['1ae70d37'],
     })
+  })
+  it('cuts a text at each word that may name something, with the ids inside a longer word after it', () => {
+    expect(namingWords(`s-4n8r2k by ${heron}, fix-ag-7yd2rk at 1ae70d37 in s-4n8r2kx`)).toEqual([
+      { text: 's-4n8r2k', words: ['s-4n8r2k'] },
+      ' by ',
+      { text: heron, words: [heron] },
+      ', ',
+      { text: 'fix-ag-7yd2rk', words: ['fix-ag-7yd2rk', 'ag-7yd2rk'] },
+      ' at ',
+      { text: '1ae70d37', words: ['1ae70d37'] },
+      ' in ',
+      { text: 's-4n8r2kx', words: ['s-4n8r2kx'] },
+    ])
+    expect(namingWords('Ship it')).toEqual(['Ship it'])
   })
 })

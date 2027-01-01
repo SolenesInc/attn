@@ -76,6 +76,7 @@ import {
   type Target,
 } from 'attn-phone-core/mentions'
 import { cardSurface } from 'attn-phone-core/moduleCards'
+import type { Reference } from './Reference'
 import { Pairing, linkTarget, pairingId as pairingIdOf, type LinkTarget } from 'attn-phone-core/pairing'
 import {
   KnownPushBellScope,
@@ -711,12 +712,13 @@ export class LookUpWords extends Command.Service<LookUpWords>()('attn/LookUpWord
   )
 }
 
-/** Asks the home which seed or session each word under a tap names. */
-export class AskTappedWords extends Command.Service<AskTappedWords>()('attn/AskTappedWords', {
+/** Asks the home which seed or session each word under a touch names. */
+export class AskTouchedWords extends Command.Service<AskTouchedWords>()('attn/AskTouchedWords', {
   args: {
     pairingId: Schema.String,
     words: Schema.Array(Schema.String),
-    at: Anchor,
+    held: Schema.Boolean,
+    at: Schema.NullOr(Anchor),
     attempt: Schema.Finite,
     namesWords: Schema.Boolean,
   },
@@ -750,7 +752,7 @@ export class AskTappedWords extends Command.Service<AskTappedWords>()('attn/AskT
                 }),
                 Effect.orElseSucceed(() => []),
               )
-      return ({ pairingId, words, at, attempt, namesWords }) => {
+      return ({ pairingId, words, held, at, attempt, namesWords }) => {
         const those = (kind: ReturnType<typeof wordKind>) => words.filter((word) => wordKind(word) === kind)
         return Effect.all(
           [
@@ -760,9 +762,10 @@ export class AskTappedWords extends Command.Service<AskTappedWords>()('attn/AskT
           { concurrency: 'unbounded' },
         ).pipe(
           Effect.map((found) =>
-            OwnerMessage.AnsweredTappedWords({
+            OwnerMessage.AnsweredTouchedWords({
               pairingId,
               words,
+              held,
               at,
               attempt,
               found: Object.fromEntries(found.flat()),
@@ -1933,6 +1936,23 @@ const copyReference = (model: OwnerModel, target: Target, at: Anchor | null): Ou
     commands: [CopyReference.make({ text, target, at, attempt })],
   }
 }
+
+const holdReference = (model: OwnerModel, held: Reference & { readonly at: Anchor | null }): Out =>
+  shortId(held.target) === null
+    ? { model }
+    : {
+        model: {
+          ...model,
+          reference: { shown: 'menu', ...held },
+          referenceAttempt: model.referenceAttempt + 1,
+        },
+      }
+
+const touchReference = (
+  model: OwnerModel,
+  touched: Reference & { readonly at: Anchor | null },
+  held: boolean,
+): Out => (held ? holdReference(model, touched) : copyReference(model, touched.target, touched.at))
 
 const copiedText: Record<Target['kind'], string> = {
   seed: 'Seed id copied',
@@ -3764,13 +3784,8 @@ export const Owner = Native.component({
           wordsToAskAgain(known, pairingId, (word, { round: asked }) => asked === round && failed.has(word)),
       })
     },
-    HeldReference: ($, held) =>
-      shortId(held.target) === null
-        ? $.model
-        : $.evolve({
-            reference: () => ({ shown: 'menu', ...held }),
-            referenceAttempt: (attempt) => attempt + 1,
-          }),
+    HeldReference: ($, { pairingId, target, at }) =>
+      $.set(holdReference($.model, { pairingId, target, at }).model),
     ClosedReferenceMenu: ($) =>
       $.model.reference?.shown === 'menu' ? $.evolve({ reference: () => null }) : $.model,
     PressedCopyReference: ($, { target, at }) => {
@@ -3785,32 +3800,33 @@ export const Owner = Native.component({
       const out = answerCopy($.model, 'failed', copy)
       return $.set(out.model).run(...(out.commands ?? []))
     },
-    TappedWords: ($, { pairingId, words, at }) => {
+    TouchedWords: ($, { pairingId, words, held, at }) => {
       const home = $.model.homes.find((candidate) => candidate.pairing.id === pairingId)
       const [first] = words
-      const held = first === undefined ? null : heldTarget(home, first)
-      if (held !== null) {
-        const out = copyReference($.model, held, at)
+      const target = first === undefined ? null : heldTarget(home, first)
+      if (target !== null) {
+        const out = touchReference($.model, { pairingId, target, at }, held)
         return $.set(out.model).run(...(out.commands ?? []))
       }
       if (home?.status !== 'online' || home.api < homeMentionsApi) return $.run(hideKeyboard)
       const attempt = $.model.referenceAttempt + 1
       return $.evolve({ referenceAttempt: attempt }).run(
-        AskTappedWords.make({
+        AskTouchedWords.make({
           pairingId,
           words,
+          held,
           at,
           attempt,
           namesWords: home.api >= homeReferencesApi,
         }),
       )
     },
-    AnsweredTappedWords: ($, { pairingId, words, at, attempt, found }) => {
+    AnsweredTouchedWords: ($, { pairingId, words, held, at, attempt, found }) => {
       if (attempt !== $.model.referenceAttempt) return $.model
       const home = $.model.homes.find((candidate) => candidate.pairing.id === pairingId)
       const target = words.map((word) => heldTarget(home, word) ?? found[word]).find(Boolean)
       if (target === undefined) return $.run(hideKeyboard)
-      const out = copyReference($.model, target, at)
+      const out = touchReference($.model, { pairingId, target, at }, held)
       return $.set(out.model).run(...(out.commands ?? []))
     },
     CompletedReferenceFeedback: ($, { attempt }) => {

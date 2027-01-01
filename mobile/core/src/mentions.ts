@@ -174,3 +174,25 @@ export const wordsAt = (
   [...slugWords(text), ...text.matchAll(bareWords)]
     .filter(({ 0: word, index }) => at >= index && at < index + word.length)
     .map(({ 0: word, index }) => ({ word, at: index }))
+
+/** A word of a text that may name a seed or a session, with what it may mean, the one that wins first. */
+export type NamingWord = { readonly text: string; readonly words: ReadonlyArray<string> }
+
+/** A text cut at the words that may name a seed or a session. */
+export const namingWords = (text: string): ReadonlyArray<string | NamingWord> => {
+  const found = [...slugWords(text), ...text.matchAll(bareWords)].sort(
+    (a, b) => a.index - b.index || b[0].length - a[0].length,
+  )
+  const pieces: Array<string | NamingWord> = []
+  let last = 0
+  for (const { 0: word, index } of found) {
+    if (index < last) continue
+    if (index > last) pieces.push(text.slice(last, index))
+    last = index + word.length
+    const end = last
+    const inside = found.filter((other) => other.index >= index && other.index + other[0].length <= end)
+    pieces.push({ text: word, words: inside.map(([each]) => each) })
+  }
+  if (last < text.length) pieces.push(text.slice(last))
+  return pieces
+}

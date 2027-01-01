@@ -1,6 +1,6 @@
 import { Pressable } from '@effect/ui-native/kit'
 import type * as Native from '@effect/ui-native/Native'
-import { shortId, type Target } from 'attn-phone-core/mentions'
+import { isHexRef, namingWords, shortId, wordKind, type Target } from 'attn-phone-core/mentions'
 import { AppMessage, type Anchor } from './model'
 import type { H } from './ui'
 
@@ -15,7 +15,11 @@ export const pressReference = ({ pairingId, target: { kind, id } }: Reference): 
 // Half of the line of text that a finger covers, in points.
 const halfLine = 11
 
-const anchorOf = ({ x, y }: Native.PressPayload): Anchor => ({ x, top: y - halfLine, bottom: y + halfLine })
+export const anchorOf = ({ x, y }: Native.PressPayload): Anchor => ({
+  x,
+  top: y - halfLine,
+  bottom: y + halfLine,
+})
 
 const held = (reference: Reference) => (press: Native.PressPayload) =>
   AppMessage.HeldReference({ ...reference, at: anchorOf(press) })
@@ -72,3 +76,86 @@ export const SessionTitle = (
   title: Words,
 ): Words =>
   (session.crewMemberName ?? session.title) ? title : PlainId(h, { kind: 'session', id: session.id }, title)
+
+/** What a touch on words that may name a seed or a session sends. The words that win first come first. */
+export type Touched<Msg> = (touch: {
+  readonly words: ReadonlyArray<string>
+  readonly held: boolean
+  readonly at: Anchor | null
+}) => Msg
+
+/** How the words of a text lift what holds them, in the place of offering an id. */
+type Lifts<Msg> = { readonly onLongPress: Msg; readonly onPressOut: Msg }
+
+type TextOf<Msg> = Native.TextElement<Msg, never, Native.TextEvents>
+
+// Eight hex digits may be any commit, and a slug any words joined by hyphens.
+const spokenId = (word: string) => {
+  const kind = wordKind(word)
+  if (kind === 'session') return shortId({ kind, id: word })
+  return kind === 'slug' || isHexRef(word) ? null : word
+}
+
+const idsIn = (text: string) =>
+  namingWords(text).flatMap((piece) => (typeof piece === 'string' ? [] : [piece]))
+
+/** A text that a tap does nothing to, where a tap on an id copies it and a hold offers that. */
+export const textWithIds = <Msg>(
+  h: Native.H<Msg>,
+  element: TextOf<Msg>,
+  text: string,
+  touched: Touched<Msg>,
+  lifts: Lifts<Msg> | null = null,
+): TextOf<Msg> =>
+  element.children(
+    ...namingWords(text).map((piece, index) => {
+      if (typeof piece === 'string') return piece
+      const { words } = piece
+      const id = spokenId(piece.text)
+      const pressed = Pressable<Msg, TextOf<Msg>>(h, {
+        element: h.text,
+        onPress: (press) => touched({ words, held: false, at: anchorOf(press) }),
+        ...(lifts ?? {
+          onLongPress: (press: Native.PressPayload) => touched({ words, held: true, at: anchorOf(press) }),
+        }),
+      }).key(String(index))
+      const named =
+        id === null
+          ? pressed
+          : pressed.prop('accessibilityRole', 'link').prop('accessibilityLabel', `Copy ${id}`)
+      return named.children(piece.text)
+    }),
+  )
+
+/** What a hold does on a control that says `text`: it offers the one id that the control says. */
+export const holdIdIn = <Msg>(text: string, touched: Touched<Msg>) => {
+  const named = idsIn(text)
+  const ids = named.filter(({ text: word }) => wordKind(word) !== 'slug')
+  const [only, ...others] = ids.length > 0 ? ids : named
+  return only === undefined || others.length > 0
+    ? undefined
+    : (press: Native.PressPayload) => touched({ words: only.words, held: true, at: anchorOf(press) })
+}
+
+/** Lets a screen reader copy each id that an element says and does not itself copy. */
+export const copiesIdsIn = <Msg, B extends Native.ViewElement<Msg, any, any, any>>(
+  element: B,
+  text: string,
+  touched: Touched<Msg>,
+): B => {
+  const named = idsIn(text).filter(({ text: word }) => spokenId(word) !== null)
+  return named.length === 0
+    ? element
+    : (element
+        .prop(
+          'accessibilityActions',
+          named.map(({ text: word }) => ({ name: word, label: `Copy ${spokenId(word)}` })),
+        )
+        .on('accessibilityAction', ({ actionName }: Native.AccessibilityActionPayload) =>
+          touched({
+            words: named.find(({ text: word }) => word === actionName)?.words ?? [],
+            held: false,
+            at: null,
+          }),
+        ) as B)
+}

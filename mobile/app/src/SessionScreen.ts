@@ -353,7 +353,7 @@ export const Session = Native.component({
           target === null ? null : navigationOf(AppMessage.PressedFile({ pairingId, sessionId, target }))
         if (go) return $.run(go)
         if (message.named !== null)
-          return $.send(Owner, AppMessage.TappedWords({ pairingId, ...message.named }))
+          return $.send(Owner, AppMessage.TouchedWords({ pairingId, held: false, ...message.named }))
         return $.model.keyboardHeight > 0 ? $.run(hideKeyboard) : $.model
       }
       case 'TappedTerminalReference': {

@@ -54,7 +54,7 @@ import {
   LoadPairings,
   LookUp,
   LookUpWords,
-  AskTappedWords,
+  AskTouchedWords,
   CopyReference,
   Owner,
   PairWithCode,
@@ -450,7 +450,7 @@ export const appLayers = Layer.mergeAll(
   FetchHarnessLogo.layer,
   LookUp.layer,
   LookUpWords.layer,
-  AskTappedWords.layer,
+  AskTouchedWords.layer,
   CopyReference.layer,
   RunTiming.layer,
 )

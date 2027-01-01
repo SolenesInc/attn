@@ -5,7 +5,19 @@ import type { ChatView } from 'attn-phone-core/chat/chat'
 import { HomeGatewayFileKind } from 'attn-phone-core/homeGateway/generated'
 import { homeSurfacesApi } from 'attn-phone-core/link'
 import { Effect } from 'effect'
-import { minutesAgo, now, nth, personal, phone, role, session, testId, textbox, type World } from './world'
+import {
+  minutesAgo,
+  now,
+  nth,
+  personal,
+  phone,
+  role,
+  seed,
+  session,
+  testId,
+  textbox,
+  type World,
+} from './world'
 
 const surfaceId = 'sf-7k3f9m'
 
@@ -362,6 +374,99 @@ describe('a surface an ask links', () => {
 
         yield* w.press(role('radio', 'Wait'))
         assert.strictEqual(w.sent('ask_answer').length, 1)
+      }),
+    ),
+  )
+
+  const withGarden = (w: World) =>
+    w.home(personal).garden([seed('s-4n8r2k', 'Fix the rounding'), seed('s-7k3f9m', 'Ship it')])
+  const copyId = (id: string) => role('link', `Copy ${id}`)
+  const takesCopy = (w: World, text: string) =>
+    Effect.gen(function* () {
+      const copy = w.take('copy')
+      assert.strictEqual(copy.text, text)
+      yield* w.answer(copy, undefined)
+    })
+  const at = { x: 120, y: 300 }
+
+  it.effect('copies an id in its labels on a tap, offers that on a hold, and leaves a link to open', () =>
+    onAsk((w) =>
+      Effect.gen(function* () {
+        yield* withGarden(w)
+        const labels = {
+          said: node('text', '', 'a', { text: 'Now s-4n8r2k' }),
+          badge: node('badge', '', 'a', { text: 's-4n8r2k' }),
+          facts: node('facts', '', 'a', { rows: [['Seed', 's-4n8r2k']] }),
+          table: node('table', '', 'a', { head: ['Seed'], rows: [['s-4n8r2k']] }),
+          media: node('media', '', 'a', { src: '/tmp/a.png', caption: 'From s-4n8r2k' }),
+        }
+        for (const [id, label] of Object.entries(labels)) {
+          yield* shows(w, { [id]: label })
+          yield* w.press(inSurface(copyId('s-4n8r2k')))
+          yield* takesCopy(w, 's-4n8r2k')
+          yield* w.expect(testId('copy-feedback')).toHaveText('Seed id copied')
+        }
+        yield* w.fire(copyId('s-4n8r2k'), 'longPress', at)
+        yield* w.press(role('menuitem', 'Copy ID'))
+        yield* takesCopy(w, 's-4n8r2k')
+
+        yield* shows(w, {
+          md: node('md', '', 'a', { text: 'See [the total](attn://seed/s-4n8r2k)' }),
+          typed: node('field', '', 'b', { label: 'Tag', value: 's-7k3f9m' }),
+        })
+        yield* w.expect(copyId('s-7k3f9m')).toBeAbsent()
+        yield* w.press(role('link', 'the total'))
+        assert.strictEqual(w.home(personal).request('seed_get').command['seed_id'], 's-4n8r2k')
+        assert.deepStrictEqual(ran(w), [])
+      }),
+    ),
+  )
+
+  it.effect('presses a control on a tap on the id it says, and offers the id on a hold', () =>
+    onAsk((w) =>
+      Effect.gen(function* () {
+        yield* withGarden(w)
+        yield* shows(w, {
+          go: node('button', '', 'a', { label: 'Close s-4n8r2k', actions: { press: 'close' } }),
+          card: node('card', '', 'b', { actions: { press: 'open' } }),
+          said: node('text', 'card', 'a', { text: 'Then s-7k3f9m' }),
+          inner: node('button', 'card', 'b', { label: 'Skip s-4n8r2k', actions: { press: 'skip' } }),
+        })
+        const card = Locator.inside(testId('surface/card'), nth(role('button'), 0))
+        for (const [control, id] of [
+          [button('Close s-4n8r2k'), 's-4n8r2k'],
+          [card, 's-7k3f9m'],
+        ] as const) {
+          yield* w.fire(control, 'longPress', at)
+          yield* w.press(role('menuitem', 'Copy ID'))
+          yield* takesCopy(w, id)
+        }
+        yield* w.fire(button('Close s-4n8r2k'), 'accessibilityAction', { actionName: 's-4n8r2k' })
+        yield* takesCopy(w, 's-4n8r2k')
+        yield* w.expect(copyId('s-7k3f9m')).toBeAbsent()
+        assert.deepStrictEqual(ran(w), [])
+
+        yield* w.press(button('Close s-4n8r2k'))
+        yield* w.press(card)
+        assert.deepStrictEqual(
+          ran(w).map(({ action }) => action),
+          ['close', 'open'],
+        )
+      }),
+    ),
+  )
+
+  it.effect('lifts a card by an id in it, and copies the id on a tap', () =>
+    onAsk((w) =>
+      Effect.gen(function* () {
+        yield* withGarden(w)
+        yield* shows(w, { ...board, oneId: node('text', 'one', 'b', { text: 's-4n8r2k' }) })
+        yield* w.press(copyId('s-4n8r2k'))
+        yield* takesCopy(w, 's-4n8r2k')
+        yield* w.fire(copyId('s-4n8r2k'), 'longPress', at)
+        yield* w.expect(testId('surface-lifted')).toExist()
+        yield* w.expect(Locator.inside(testId('surface-lifted'), copyId('s-4n8r2k'))).toBeAbsent()
+        yield* w.expect(testId('reference-menu')).toBeAbsent()
       }),
     ),
   )

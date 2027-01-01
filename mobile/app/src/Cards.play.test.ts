@@ -1,12 +1,12 @@
 import { Locator } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import type { ChatRow } from 'attn-phone-core/chat/rows'
-import { homeModuleMessagesApi, homeCardsApi } from 'attn-phone-core/link'
+import { homeModuleMessagesApi, homeCardsApi, homeReferencesApi } from 'attn-phone-core/link'
 import { HomeGatewayFileKind } from 'attn-phone-core/homeGateway/generated'
 import type { QueueSession } from 'attn-phone-core/queue'
 import { Effect } from 'effect'
 import { TestClock } from 'effect/testing'
-import { minutesAgo, now, personal, phone, role, session, testId, type World } from './world'
+import { minutesAgo, now, personal, phone, role, seed, session, testId, type World } from './world'
 
 const chat: QueueSession = {
   ...session('s-1', 'Plan the release', 'waiting', minutesAgo(4)),
@@ -410,6 +410,65 @@ describe('a module’s card in a chat', () => {
           }),
         ),
       ),
+    ),
+  )
+
+  it.effect('copies an id that a person taps in its screen, and offers that on a hold', () =>
+    inChat(
+      (w) =>
+        Effect.gen(function* () {
+          yield* drawn(w)
+          yield* w.home(personal).garden([seed('s-4n8r2k', 'Fix the rounding')])
+          yield* w.stands('chat-card-screen', { x: 20, y: 300, width: 350, height: 180 })
+          const touched = (named: string, held: boolean) =>
+            asks(w, { id: 't-1', named, held, at: [40, 30.5] })
+
+          yield* touched('s-4n8r2k', false)
+          const copy = w.take('copy')
+          assert.strictEqual(copy.text, 's-4n8r2k')
+          yield* w.answer(copy, undefined)
+          yield* w.expect(testId('copy-feedback')).toHaveText('Seed id copied')
+
+          for (const named of ['attn://seed/s-4n8r2k', 'http://attn.localhost/#seed/s-4n8r2k']) {
+            yield* touched(named, true)
+            yield* w.press(role('menuitem', 'Copy ID'))
+            const held = w.take('copy')
+            assert.strictEqual(held.text, 's-4n8r2k')
+            yield* w.answer(held, undefined)
+          }
+
+          yield* touched('fix-the-rounding', false)
+          yield* w.replyTo(
+            w.home(personal).request('seed_lookup', (command) => Array.isArray(command['slugs'])),
+            {
+              event: 'seed_lookup_result',
+              seeds: [],
+              resolved_slugs: [{ slug: 'fix-the-rounding', seed_id: 's-4n8r2k' }],
+            },
+          )
+          const named = w.take('copy')
+          assert.strictEqual(named.text, 's-4n8r2k')
+          yield* w.answer(named, undefined)
+
+          yield* touched('attn://bot/b-4m2k8p', true)
+          yield* w.expect(testId('reference-menu')).toBeAbsent()
+          assert.deepStrictEqual(w.sent('module_run'), [])
+          assert.deepStrictEqual(w.cardAnswers(), [])
+        }),
+      { api: homeReferencesApi },
+    ),
+  )
+
+  it.effect('copies an id in the text it shows in the place of its screen', () =>
+    inChat(
+      (w) =>
+        Effect.gen(function* () {
+          yield* w.home(personal).garden([seed('s-4n8r2k', 'Fix the rounding')])
+          yield* sees(w, 'Is s-4n8r2k done?')
+          yield* w.press(role('link', 'Copy s-4n8r2k'))
+          assert.strictEqual(w.take('copy').text, 's-4n8r2k')
+        }),
+      { cards: [row({ text: 'Is s-4n8r2k done?' })] },
     ),
   )
 

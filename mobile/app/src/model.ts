@@ -1005,12 +1005,18 @@ const ownerCases = {
     attempt: Schema.Finite,
   },
   CompletedReferenceFeedback: { attempt: Schema.Finite },
-  /** A tap on words of a terminal that may name a seed or a session, the one that wins first. */
-  TappedWords: { pairingId: Schema.String, words: Schema.Array(Schema.String), at: Anchor },
-  AnsweredTappedWords: {
+  /** A touch on words that may name a seed or a session, the one that wins first. A tap copies its id, and a hold offers that. */
+  TouchedWords: {
     pairingId: Schema.String,
     words: Schema.Array(Schema.String),
-    at: Anchor,
+    held: Schema.Boolean,
+    at: Schema.NullOr(Anchor),
+  },
+  AnsweredTouchedWords: {
+    pairingId: Schema.String,
+    words: Schema.Array(Schema.String),
+    held: Schema.Boolean,
+    at: Schema.NullOr(Anchor),
     attempt: Schema.Finite,
     found: Schema.Record(Schema.String, CopyTarget),
   },

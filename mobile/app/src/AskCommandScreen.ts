@@ -94,7 +94,10 @@ export const AskCommand = Native.component({
         return $.run(hideKeyboard)
       case 'TappedTerminal':
         return message.named !== null
-          ? $.send(Owner, AppMessage.TappedWords({ pairingId: $.props.pairingId, ...message.named }))
+          ? $.send(
+              Owner,
+              AppMessage.TouchedWords({ pairingId: $.props.pairingId, held: false, ...message.named }),
+            )
           : $.model.keyboardHeight > 0
             ? $.run(hideKeyboard)
             : $.model

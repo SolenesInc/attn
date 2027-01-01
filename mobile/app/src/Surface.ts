@@ -49,6 +49,7 @@ import {
 import { Markdown, plainContext, pressLink } from './Markdown'
 import { idsInText, mentionedIn, mentionsShown, wordsShown } from './mentions'
 import { Owner, noSurfaceWork, surfaceKey } from './Owner'
+import { copiesIdsIn, holdIdIn, textWithIds, type Touched } from './Reference'
 import { Page, carries, diagramShown, pageScroll, paletteOf } from './Page'
 import { Phone, type FileNews } from './Phone'
 import { OnScreen } from './onScreen'
@@ -61,8 +62,15 @@ type SurfaceNamed = typeof SurfaceNamed.Type
 const homeOf = (owner: OwnerModel, pairingId: string): Home | undefined =>
   owner.homes.find((home) => home.pairing.id === pairingId)
 
-const Said = (h: H, palette: Palette, text: string) =>
-  h.text.style({ fontSize: 14, lineHeight: 20, color: palette.muted }).children(text)
+type Text = Native.TextElement<AppMessage, never, Native.TextEvents>
+
+/** Gives an element its words, and what a touch on an id in them does. */
+type Says = (element: Text, text: string) => Text
+
+const plainly: Says = (element, text) => element.children(text)
+
+const Said = (h: H, palette: Palette, text: string, says = plainly) =>
+  says(h.text.style({ fontSize: 14, lineHeight: 20, color: palette.muted }), text)
 
 const Prose = Native.component({
   name: 'SurfaceProse',
@@ -204,8 +212,35 @@ type Look = {
   readonly named: SurfaceNamed
   readonly live: boolean
   readonly dark: boolean
-  readonly answersFinger: boolean
+  readonly touch: Touch
+  readonly says: Says
+  readonly touched: Touched<AppMessage>
 }
+
+/**
+ * What a touch on a node does: it may select its words (`reads`), only copy an id in them (`copies`), copy one or
+ * lift the node named (`lifts/<id>`), press what holds it (`presses`) or do nothing at all (`still`).
+ */
+type Touch = 'reads' | 'copies' | 'presses' | 'still' | `lifts/${string}`
+
+const saying =
+  (h: H, touch: Touch, touched: Touched<AppMessage>): Says =>
+  (element, text) => {
+    if (touch === 'still') return plainly(element, text)
+    if (touch === 'presses') return copiesIdsIn(plainly(element, text), text, touched)
+    return textWithIds(
+      h,
+      element,
+      text,
+      touched,
+      touch.startsWith('lifts/')
+        ? {
+            onLongPress: AppMessage.LiftedInSurface({ id: touch.slice('lifts/'.length) }),
+            onPressOut: AppMessage.LetGoInSurface(),
+          }
+        : null,
+    )
+  }
 
 const NodeRef = Native.ref('SurfaceNode')
 const RootRef = Native.ref('Surface')
@@ -229,16 +264,18 @@ const shortDay = (value: string) => {
   return name === undefined ? value : `${name} ${Number(day)}`
 }
 
-const Words = (h: H, color: string, text: string, size = 15) =>
-  h.text.style({ fontSize: size, lineHeight: Math.round(size * 1.4), color }).children(text)
+const Words = (h: H, color: string, text: string, size = 15, says = plainly) =>
+  says(h.text.style({ fontSize: size, lineHeight: Math.round(size * 1.4), color }), text)
 
-const Heading = (h: H, palette: Palette, text: string) =>
-  h.text
-    .prop('accessibilityRole', 'header')
-    .style({ fontSize: 15, lineHeight: 21, fontWeight: '600', color: palette.text })
-    .children(text)
+const Heading = (h: H, palette: Palette, text: string, says = plainly) =>
+  says(
+    h.text
+      .prop('accessibilityRole', 'header')
+      .style({ fontSize: 15, lineHeight: 21, fontWeight: '600', color: palette.text }),
+    text,
+  )
 
-const pill = (h: H, color: string, text: string) =>
+const pill = (h: H, color: string, text: string, says = plainly) =>
   h.view
     .style({
       borderRadius: 999,
@@ -248,7 +285,12 @@ const pill = (h: H, color: string, text: string) =>
       paddingVertical: 1,
       alignSelf: 'flex-start',
     })
-    .children(h.text.style({ fontSize: 12, lineHeight: 17, fontWeight: '600', color }).children(text))
+    .children(says(h.text.style({ fontSize: 12, lineHeight: 17, fontWeight: '600', color }), text))
+
+const holdsId = (text: string, touched: Touched<AppMessage> | null) => {
+  const onLongPress = touched === null ? undefined : holdIdIn(text, touched)
+  return onLongPress === undefined ? {} : { onLongPress }
+}
 
 type ButtonLook = 'plain' | 'primary' | 'quiet' | 'danger'
 
@@ -259,12 +301,18 @@ const Button = (
   look: ButtonLook,
   onPress: AppMessage,
   disabled: boolean,
+  touched: Touched<AppMessage> | null = null,
 ) => {
   const fill = { plain: palette.sunken, primary: palette.accent, quiet: undefined, danger: palette.sunken }[
     look
   ]
   const ink = { plain: palette.text, primary: 'white', quiet: palette.accent, danger: palette.error }[look]
-  return Pressable(h, { onPress, props: { disabled, pressedStyle: { opacity: 0.6 } } })
+  const button = Pressable(h, {
+    onPress,
+    ...holdsId(label, touched),
+    props: { disabled, pressedStyle: { opacity: 0.6 } },
+  })
+  return (touched === null ? button : copiesIdsIn(button, label, touched))
     .prop('accessible', true)
     .prop('accessibilityRole', 'button')
     .prop('accessibilityLabel', label)
@@ -291,8 +339,17 @@ const OptionRow = (
   recommended: boolean,
   onPress: AppMessage,
   disabled: boolean,
+  touched: Touched<AppMessage>,
 ) =>
-  Pressable(h, { onPress, props: { disabled, pressedStyle: { opacity: 0.7 } } })
+  copiesIdsIn(
+    Pressable(h, {
+      onPress,
+      ...holdsId(option, touched),
+      props: { disabled, pressedStyle: { opacity: 0.7 } },
+    }),
+    option,
+    touched,
+  )
     .key(option)
     .prop('accessible', true)
     .prop('accessibilityRole', multiple ? 'checkbox' : 'radio')
@@ -363,23 +420,25 @@ const ShowMore = (h: H, palette: Palette, id: string, total: number, upTo: numbe
         '/more',
       )
 
-const columns = (h: H, palette: Palette, head: ReadonlyArray<string>, rows: Props<'table'>['rows']) =>
+const columns = (h: H, { palette, says }: Look, head: ReadonlyArray<string>, rows: Props<'table'>['rows']) =>
   head.map((title, column) => {
     const cell = (text: string, index: number) =>
-      h.text
-        .key(String(index))
-        .prop('numberOfLines', 1)
-        .style({
-          paddingHorizontal: 10,
-          paddingVertical: 7,
-          fontSize: index === 0 ? 13 : 14,
-          lineHeight: 20,
-          borderTopWidth: index === 0 ? 0 : 1,
-          borderTopColor: palette.line,
-          color: index === 0 ? palette.muted : palette.text,
-          fontWeight: index === 0 ? '600' : '400',
-        })
-        .children(text)
+      says(
+        h.text
+          .key(String(index))
+          .prop('numberOfLines', 1)
+          .style({
+            paddingHorizontal: 10,
+            paddingVertical: 7,
+            fontSize: index === 0 ? 13 : 14,
+            lineHeight: 20,
+            borderTopWidth: index === 0 ? 0 : 1,
+            borderTopColor: palette.line,
+            color: index === 0 ? palette.muted : palette.text,
+            fontWeight: index === 0 ? '600' : '400',
+          }),
+        text,
+      )
     return h.view
       .key(String(column))
       .style({ flexGrow: 1 })
@@ -399,7 +458,7 @@ const drawings: { readonly [K in SurfaceKind]: Drawing<K> } = {
         gap: gaps[props.gap ?? 'normal'],
       })
       .children(...children('row')),
-  col: ({ h, look: { palette }, props, children }) =>
+  col: ({ h, look: { palette, says }, props, children }) =>
     h.view
       .style({
         gap: gaps[props.gap ?? 'normal'],
@@ -408,10 +467,10 @@ const drawings: { readonly [K in SurfaceKind]: Drawing<K> } = {
           : {}),
       })
       .children(
-        props.head === undefined ? null : Heading(h, palette, props.head).key('/head'),
+        props.head === undefined ? null : Heading(h, palette, props.head, says).key('/head'),
         ...children('column'),
       ),
-  card: ({ h, look: { palette, live }, node, props, held, children }) => {
+  card: ({ h, look: { palette, live, touched }, node, props, held, children }) => {
     const card = {
       gap: 6,
       padding: 12,
@@ -424,7 +483,9 @@ const drawings: { readonly [K in SurfaceKind]: Drawing<K> } = {
       ? h.view.style(card).children(...children('column'))
       : Pressable(h, {
           onPress: AppMessage.PressedInSurface({ id: node.id }),
-          ...(props.drag ? { onLongPress: AppMessage.LiftedInSurface({ id: node.id }) } : {}),
+          ...(props.drag
+            ? { onLongPress: AppMessage.LiftedInSurface({ id: node.id }) }
+            : holdsId(labelsIn(node), touched)),
           onPressOut: AppMessage.LetGoInSurface(),
           props: { disabled: !live || held, pressedStyle: { backgroundColor: palette.sunken } },
         })
@@ -433,11 +494,13 @@ const drawings: { readonly [K in SurfaceKind]: Drawing<K> } = {
           .style(card)
           .children(...children('column'))
   },
-  text: ({ h, look: { palette, answersFinger }, props }) =>
-    h.text
-      .prop('selectable', !answersFinger)
-      .style({ fontSize: 15, lineHeight: 21, color: tones(palette)[props.tone ?? 'normal'] })
-      .children(props.text),
+  text: ({ h, look: { palette, touch, says }, props }) =>
+    says(
+      h.text
+        .prop('selectable', touch === 'reads')
+        .style({ fontSize: 15, lineHeight: 21, color: tones(palette)[props.tone ?? 'normal'] }),
+      props.text,
+    ),
   md: ({ h, look: { named, standing }, node, props }) =>
     h.view.children(
       Prose(h, {
@@ -445,22 +508,29 @@ const drawings: { readonly [K in SurfaceKind]: Drawing<K> } = {
         props: { ...named, text: props.text },
       }),
     ),
-  badge: ({ h, look: { palette }, props }) => pill(h, tones(palette)[props.tone ?? 'accent'], props.text),
+  badge: ({ h, look: { palette, says }, props }) =>
+    pill(h, tones(palette)[props.tone ?? 'accent'], props.text, says),
   date: ({ h, look: { palette }, props }) =>
     h.text
       .prop('numberOfLines', 1)
       .style({ fontSize: 13, lineHeight: 19, color: tones(palette)[props.tone ?? 'muted'] })
       .children(shortDay(props.value)),
-  check: ({ h, look: { palette, live }, node, props, work, held }) => {
+  check: ({ h, look: { palette, live, touched }, node, props, work, held }) => {
     const checked = checkedIn(work.draft, node)
     const disabled = held || (!live && props.actions?.change !== undefined)
-    return Pressable(h, {
-      onPress: AppMessage.CheckedInSurface({ id: node.id, checked: !checked }),
-      props: { disabled, pressedStyle: { opacity: 0.6 } },
-    })
+    const label = props.label ?? 'Check'
+    return copiesIdsIn(
+      Pressable(h, {
+        onPress: AppMessage.CheckedInSurface({ id: node.id, checked: !checked }),
+        ...holdsId(label, touched),
+        props: { disabled, pressedStyle: { opacity: 0.6 } },
+      }),
+      label,
+      touched,
+    )
       .prop('accessible', true)
       .prop('accessibilityRole', 'checkbox')
-      .prop('accessibilityLabel', props.label ?? 'Check')
+      .prop('accessibilityLabel', label)
       .prop('accessibilityState', { checked, disabled })
       .style({ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 })
       .children(
@@ -470,7 +540,7 @@ const drawings: { readonly [K in SurfaceKind]: Drawing<K> } = {
           : h.view.style({ flexShrink: 1 }).children(Words(h, palette.text, props.label)),
       )
   },
-  field: ({ h, look: { palette, live }, node, props, work, held }) => {
+  field: ({ h, look: { palette, live, says }, node, props, work, held }) => {
     const sends = props.actions?.submit !== undefined
     const input = Field(h, palette, {
       label: props.label ?? props.placeholder ?? 'Text',
@@ -485,7 +555,7 @@ const drawings: { readonly [K in SurfaceKind]: Drawing<K> } = {
     return h.view
       .style({ gap: 4, alignSelf: 'stretch' })
       .children(
-        props.label === undefined ? null : Heading(h, palette, props.label).key('label'),
+        props.label === undefined ? null : Heading(h, palette, props.label, says).key('label'),
         sends && live
           ? input
               .prop('submitBehavior', 'submit')
@@ -493,7 +563,7 @@ const drawings: { readonly [K in SurfaceKind]: Drawing<K> } = {
           : input,
       )
   },
-  button: ({ h, look: { palette, live }, node, props, held }) =>
+  button: ({ h, look: { palette, live, touched }, node, props, held }) =>
     Button(
       h,
       palette,
@@ -501,8 +571,9 @@ const drawings: { readonly [K in SurfaceKind]: Drawing<K> } = {
       props.look ?? 'plain',
       AppMessage.PressedInSurface({ id: node.id }),
       !live || held || props.actions?.press === undefined,
+      touched,
     ),
-  form: ({ h, look: { palette, live }, node, props, held, run, children }) =>
+  form: ({ h, look: { palette, live, touched }, node, props, held, run, children }) =>
     h.view
       .style({ gap: gaps[props.gap ?? 'normal'] })
       .children(
@@ -516,17 +587,18 @@ const drawings: { readonly [K in SurfaceKind]: Drawing<K> } = {
               'primary',
               AppMessage.SubmittedInSurface({ id: node.id }),
               !live || held,
+              touched,
             ).key('/submit'),
         run?.status === 'sent' ? Said(h, palette, 'Sent.').key('/sent') : null,
       ),
-  choice: ({ h, look: { palette, live }, node, props, work, held }) => {
+  choice: ({ h, look: { palette, live, says, touched }, node, props, work, held }) => {
     const picked = pickedIn(work.draft, node)
     const disabled = held || (!live && props.actions?.change !== undefined)
     return h.view
       .prop('accessibilityRole', props.multiple ? 'none' : 'radiogroup')
       .style({ gap: 8, alignSelf: 'stretch' })
       .children(
-        props.label === undefined ? null : Words(h, palette.text, props.label).key('/label'),
+        props.label === undefined ? null : Words(h, palette.text, props.label, 15, says).key('/label'),
         ...props.options.map((option) =>
           OptionRow(
             h,
@@ -537,11 +609,12 @@ const drawings: { readonly [K in SurfaceKind]: Drawing<K> } = {
             option === props.recommended,
             AppMessage.PickedInSurface({ id: node.id, option }),
             disabled,
+            touched,
           ),
         ),
       )
   },
-  steps: ({ h, look: { palette, live }, node, props, work, run, held, child }) => {
+  steps: ({ h, look: { palette, live, touched }, node, props, work, run, held, child }) => {
     const { index, verdicts } = stepIn(work.draft, node)
     const items = node.children
     const item = items[index]
@@ -608,6 +681,7 @@ const drawings: { readonly [K in SurfaceKind]: Drawing<K> } = {
             const verdict = verdicts[one.id]
             return Pressable(h, {
               onPress: step({ to: 'item', index: at }),
+              ...holdsId(labelOf(one), touched),
               props: { pressedStyle: { opacity: 0.6 } },
             })
               .key(one.id)
@@ -621,7 +695,11 @@ const drawings: { readonly [K in SurfaceKind]: Drawing<K> } = {
                 borderTopColor: palette.line,
               })
               .children(
-                h.view.style({ flex: 1 }).children(Words(h, palette.text, `${at + 1}. ${labelOf(one)}`)),
+                h.view
+                  .style({ flex: 1 })
+                  .children(
+                    copiesIdsIn(Words(h, palette.text, `${at + 1}. ${labelOf(one)}`), labelOf(one), touched),
+                  ),
                 Words(
                   h,
                   verdictTone(palette, verdict),
@@ -640,6 +718,7 @@ const drawings: { readonly [K in SurfaceKind]: Drawing<K> } = {
             'primary',
             AppMessage.SubmittedInSurface({ id: node.id }),
             !live || held,
+            touched,
           ).key('send'),
         ),
       )
@@ -663,48 +742,67 @@ const drawings: { readonly [K in SurfaceKind]: Drawing<K> } = {
       ),
     )
   },
-  facts: ({ h, look: { palette }, props }) =>
+  facts: ({ h, look: { palette, says, touch, touched }, props }) =>
     h.view.style({ gap: 6, alignSelf: 'stretch' }).children(
       ...props.rows.map(([label = '', value = ''], index) =>
-        h.view
+        (touch === 'still' ? h.view : copiesIdsIn(h.view, `${label} ${value}`, touched))
           .key(String(index))
           .prop('accessible', true)
           .style({ flexDirection: 'row', gap: 12 })
           .children(
-            h.view.style({ width: 110 }).children(Words(h, palette.muted, label, 14)),
-            h.view.style({ flex: 1 }).children(Words(h, palette.text, value, 14)),
+            h.view.style({ width: 110 }).children(Words(h, palette.muted, label, 14, says)),
+            h.view.style({ flex: 1 }).children(Words(h, palette.text, value, 14, says)),
           ),
       ),
     ),
-  table: ({ h, look: { palette }, node, props, upTo }) =>
+  table: ({ h, look, node, props, upTo }) =>
     h.view.style({ gap: 6, alignSelf: 'stretch' }).children(
-      props.caption === undefined ? null : Heading(h, palette, props.caption).key('caption'),
+      props.caption === undefined ? null : Heading(h, look.palette, props.caption, look.says).key('caption'),
       h.scroll
         .key('table')
         .horizontal()
         .prop('nestedScrollEnabled', true)
         .prop('contentContainerStyle', { minWidth: '100%' })
-        .style({ borderWidth: 1, borderColor: palette.line, borderRadius: 10, flexGrow: 0 })
-        .children(...columns(h, palette, props.head, props.rows.slice(0, upTo))),
-      ShowMore(h, palette, node.id, props.rows.length, upTo),
+        .style({ borderWidth: 1, borderColor: look.palette.line, borderRadius: 10, flexGrow: 0 })
+        .children(...columns(h, look, props.head, props.rows.slice(0, upTo))),
+      ShowMore(h, look.palette, node.id, props.rows.length, upTo),
     ),
-  media: ({ h, look: { palette, named, standing }, node, props }) =>
+  media: ({ h, look: { palette, named, standing, says }, node, props }) =>
     h.view.style({ gap: 6, alignSelf: 'stretch' }).children(
       Media(h, {
         key: `${standing === 'lifted' ? 'lifted' : 'media'}/${node.id}`,
         props: { ...named, src: props.src, alt: props.alt ?? '' },
       }),
-      props.caption === undefined ? null : Said(h, palette, props.caption).key('caption'),
+      props.caption === undefined ? null : Said(h, palette, props.caption, says).key('caption'),
     ),
 }
 
 const answersPress = new Set(['card', 'button', 'check', 'field', 'choice'])
 
-/** Whether a touch on the node is its own to answer. Android would select the text under a long press instead of lifting the card. */
-const takesTouch = (node: SurfaceNode) =>
-  node.props['drag'] === true ||
-  typeof node.props['file'] === 'string' ||
-  (node.kind === 'card' && actionOf(node, 'press') !== undefined)
+const pressesCard = (node: SurfaceNode) => node.kind === 'card' && actionOf(node, 'press') !== undefined
+
+/** What a touch on the node itself does, where the node answers one. Android would select the text under a long press instead of lifting the card. */
+const touchOf = (node: SurfaceNode, drags: boolean): Touch | null => {
+  if (pressesCard(node)) return 'presses'
+  if (drags) return `lifts/${node.id}`
+  if (typeof node.props['file'] === 'string') return 'presses'
+  return node.props['drag'] === true ? 'copies' : null
+}
+
+const ownLabels = (node: SurfaceNode): ReadonlyArray<unknown> => {
+  const { text, head, rows, caption } = node.props
+  if (node.kind === 'md') return []
+  return [text, head, caption, rows].flat(2)
+}
+
+/** The labels that a press on the node presses, so not those of a control inside it. */
+const labelsIn = (node: SurfaceNode): string =>
+  [
+    ...ownLabels(node).filter((label) => typeof label === 'string'),
+    ...node.children
+      .filter((one) => !answersPress.has(one.kind) && touchOf(one, one.props['drag'] === true) === null)
+      .map(labelsIn),
+  ].join('\n')
 
 const placed = (place: Place, node: SurfaceNode) =>
   place === 'column'
@@ -718,7 +816,7 @@ const drawNode = (
   node: SurfaceNode,
   local: Local | null,
   place: Place,
-  inTouched: boolean,
+  around: Touch,
   standing: Standing,
   isDark: boolean,
   pairingId: string,
@@ -726,25 +824,29 @@ const drawNode = (
 ): any => {
   const live = standing !== 'away'
   const palette = isDark ? dark : light
-  const answersFinger = inTouched || takesTouch(node)
+  const work = local?.work ?? noSurfaceWork
+  const run = work.runs[node.id]
+  const held = run?.status === 'busy'
+  const drags = node.props['drag'] === true && live && !held
+  const touch = standing === 'lifted' ? 'still' : (touchOf(node, drags) ?? around)
+  const touched: Touched<AppMessage> = (words) => AppMessage.TouchedWords({ pairingId, ...words })
   const look: Look = {
     palette,
     named: { pairingId, surfaceId },
     standing,
     live,
     dark: isDark,
-    answersFinger,
+    touch,
+    says: saying(h, touch, touched),
+    touched,
   }
-  const work = local?.work ?? noSurfaceWork
-  const run = work.runs[node.id]
-  const held = run?.status === 'busy'
   const child = (one: SurfaceNode, inPlace: Place) =>
     h.lazy(
       drawNode,
       one,
       local?.touched.has(one.id) ? local : null,
       inPlace,
-      answersFinger,
+      touch,
       standing,
       isDark,
       pairingId,
@@ -768,16 +870,16 @@ const drawNode = (
     drawing === undefined
       ? Said(h, palette, 'Open this part on your computer.')
       : drawing({ h, look, node, props: node.props, work, run, held, children, child, upTo })
-  const drags = node.props['drag'] === true && live && !held
   const target = typeof node.props['file'] === 'string' && !drags ? node.props['file'] : null
   const opens = target === null ? null : AppMessage.PressedFile({ pairingId, surfaceId, target })
-  const presses =
-    answersPress.has(node.kind) && (node.kind !== 'card' || actionOf(node, 'press') !== undefined)
+  const presses = answersPress.has(node.kind) && (node.kind !== 'card' || pressesCard(node))
   const box =
     (drags || opens !== null) && !presses
       ? Pressable(h, {
           ...(opens === null ? {} : { onPress: opens }),
-          ...(drags ? { onLongPress: AppMessage.LiftedInSurface({ id: node.id }) } : {}),
+          ...(drags
+            ? { onLongPress: AppMessage.LiftedInSurface({ id: node.id }) }
+            : holdsId(labelsIn(node), touched)),
           onPressOut: AppMessage.LetGoInSurface(),
         }).prop('accessibilityRole', opens === null ? 'none' : 'button')
       : h.view
@@ -1085,11 +1187,15 @@ export const Surface = Native.component({
     const title =
       model.title === ''
         ? null
-        : h.text
-            .key('/title')
-            .prop('accessibilityRole', 'header')
-            .style({ fontSize: 16, lineHeight: 22, fontWeight: '700', color: palette.text })
-            .children(model.title)
+        : textWithIds(
+            h,
+            h.text
+              .key('/title')
+              .prop('accessibilityRole', 'header')
+              .style({ fontSize: 16, lineHeight: 22, fontWeight: '700', color: palette.text }),
+            model.title,
+            (words) => AppMessage.TouchedWords({ pairingId, ...words }),
+          )
     const { tree, lift, places } = model
     if (said !== null || tree === null) return box.children(title, Said(h, palette, said ?? '').key('/said'))
     const work = owner.surfaces[surfaceKey(pairingId, surfaceId)] ?? noSurfaceWork
@@ -1098,7 +1204,7 @@ export const Surface = Native.component({
     const rootsUpTo = model.drawn[''] ?? drawnAtFirst
     const standing = home?.status === 'online' ? 'live' : 'away'
     const draw = (node: SurfaceNode, about: Local | null): any =>
-      h.lazy(drawNode, node, about, 'column', false, standing, owner.dark, pairingId, surfaceId)
+      h.lazy(drawNode, node, about, 'column', 'reads', standing, owner.dark, pairingId, surfaceId)
     const liftedBox = lift === null ? undefined : places?.nodes.get(lift.id)
     return Pan(h, {
       element: box,
@@ -1136,7 +1242,7 @@ export const Surface = Native.component({
                 tree.at.get(lift.id)!.node,
                 null,
                 'column',
-                true,
+                'still',
                 'lifted',
                 owner.dark,
                 pairingId,
