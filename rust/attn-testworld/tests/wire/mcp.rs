@@ -43,6 +43,18 @@ pub(crate) fn mcp_tool_response(
     mcp_response(addr, path, authorization, &params)
 }
 
+/// The JSON that the daemon serves at the path.
+pub(crate) fn served(addr: &str, path: &str) -> Value {
+    let mut stream = TcpStream::connect(addr).unwrap();
+    let asked = format!("GET {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n");
+    stream.write_all(asked.as_bytes()).unwrap();
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).unwrap();
+    let (head, body) = answer.split_once("\r\n\r\n").unwrap();
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}\n{body}");
+    serde_json::from_str(body).unwrap()
+}
+
 /// What a call of a tool with these parameters is answered.
 pub(crate) fn mcp_response(addr: &str, path: &str, authorization: &str, params: &Value) -> Value {
     let body = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params});

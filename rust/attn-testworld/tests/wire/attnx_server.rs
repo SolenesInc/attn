@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 
 use crate::bot_worker_rules::{closes, reopens};
 use crate::connections::{OPEN_AI, enable_attnx, idle_attnx_chat};
-use crate::mcp::mcp_response;
+use crate::mcp::{mcp_response, served};
 use crate::session_ledger_profile::{create_profile, delete_profile, select_profile};
 
 /// So many in a row that attn stops the chat that they happen on.
@@ -242,6 +242,44 @@ fn a_run_stops_on_a_server_that_hangs_and_the_other_chats_go_on() {
     assert_ne!(w.attnx_server(), hung);
 }
 
+#[test]
+fn a_busy_chat_goes_on_without_repeating_its_command_when_another_has_the_server_replaced() {
+    let mut w = World::with_attnx_server();
+    let app = with_server(&mut w);
+    let command = "echo ran >> ran; echo started; sleep 60";
+    let replies = vec![
+        Reply::Whole(called("call", "bash", &json!({"command": command}))),
+        Reply::Whole(said("It was cut off.")),
+    ];
+    w.model().answers("name the tables", replies);
+    let (reply, _never) = Reply::held(said("Coun"));
+    w.model().answers("count the rows", vec![reply]);
+    let (counts, names) = (idle_attnx_chat(&w, &app), idle_attnx_chat(&w, &app));
+    let mut screen = app.watch_chat(names.id.as_str());
+    let naming = says(&app, &names, "name the tables");
+    screen.await_row(|row| row["output"]["text"] == "started");
+    let counting = says(&app, &counts, "count the rows");
+    w.model().await_asked("count the rows", 1);
+    let hung = w.attnx_server();
+    hung.freeze();
+
+    let since = w.clock_armings();
+    app.stop_chat(counts.id.as_str());
+    w.await_timer_since("chat-answer", since);
+    let since = w.clock_armings();
+    w.elapse(Duration::from_mins(3));
+    w.await_timer_since("attnx-server-stop", since);
+    w.elapse(Duration::from_secs(11));
+    rests(&app, &counting);
+    let rows = screen.rows_once(|row| row["text"] == "It was cut off.");
+    rests(&app, &naming);
+    assert_ne!(w.attnx_server(), hung);
+    let ran = fs::read_to_string(w.path("shop").join("ran")).unwrap();
+    assert_eq!(ran, "ran\n");
+    let interrupted = |row: &&Value| row["status"] == "interrupted";
+    assert_eq!(rows.iter().filter(interrupted).count(), 1, "{rows:?}");
+}
+
 fn stop_server(w: &World) {
     w.settle();
     w.advance(Duration::from_mins(16));
@@ -271,27 +309,48 @@ fn a_chat_goes_on_from_its_log_when_the_database_is_damaged() {
     assert!(kept.any(|name| name.starts_with("attnx.db.corrupt-")));
 }
 
+/// What `attn` tells about attnx when it lists the agents: its program, or why it cannot run.
+fn attnx_detail(w: &World) -> String {
+    let listed = served(&w.addr(), "/agents");
+    let mut agents = listed["agents"].as_array().unwrap().iter();
+    let attnx = agents.find(|agent| agent["name"] == "attnx").unwrap();
+    attnx["detail"].as_str().unwrap().into()
+}
+
 #[test]
 fn a_database_of_a_newer_attnx_stays_and_the_person_reads_what_to_do() {
     let mut w = World::with_attnx_server();
     let app = with_server(&mut w);
     let chat = told(&app, &idle_attnx_chat(&w, &app), "hello", "Fine.");
+    let rested = told(&app, &idle_attnx_chat(&w, &app), "hello", "Fine.");
     stop_server(&w);
     let database = &w.attnx_databases()[0];
-    let newer = Connection::open(database).unwrap();
-    newer
-        .execute("UPDATE session SET schema = 1000", [])
-        .unwrap();
-    drop(newer);
+    let has_schema = |change: &str| {
+        let change = format!("UPDATE session SET schema = {change}");
+        let database = Connection::open(database).unwrap();
+        database.execute(&change, []).unwrap();
+    };
+    has_schema("schema + 1000");
     let before = fs::read(database).unwrap();
 
+    let newer = "A newer version of Attnx saved this profile's chats.";
     let mut screen = app.watch_chat(chat.id.as_str());
     app.say_to_chat(chat.id.as_str(), "and now?");
     screen.await_row(|row| {
         let details = row["failure"]["details"].as_str().unwrap_or_default();
-        details.starts_with("A newer version of Attnx saved this profile's chats.")
+        details.starts_with(newer)
     });
+    w.settle();
+    let failed = app.await_session(chat.id.as_str(), |s| s.state == SessionState::Idle);
     assert_eq!(fs::read(database).unwrap(), before);
+    assert!(attnx_detail(&w).starts_with(newer), "{}", attnx_detail(&w));
+    let other = app.chat_state(rested.id.as_str());
+    assert_eq!(other.status, ChatStatus::Idle);
+
+    has_schema("schema - 1000");
+    told(&app, &failed, "and now?", "Fine.");
+    told(&app, &rested, "still there?", "Fine.");
+    assert_eq!(attnx_detail(&w), pinned_attnx());
 }
 
 #[test]

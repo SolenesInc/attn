@@ -19,6 +19,9 @@ use attn_protocol::{
     ProfileSelectMessage, Session,
 };
 use attn_testworld::{App, CODEX, World};
+
+use crate::attnx_server::{told, with_server};
+use crate::connections::idle_attnx_chat;
 use serde::Serialize;
 
 const HANG_GUARD: Duration = Duration::from_secs(20);
@@ -255,4 +258,21 @@ fn a_chat_agents_processes_belong_to_its_session_across_a_daemon_restart_and_hid
 
     release_fifo(&release);
     app.await_state_after(&working, rests);
+}
+
+#[test]
+fn a_chat_on_the_shared_attnx_server_starts_no_harness_host() {
+    let mut w = World::with_attnx_server();
+    let app = with_server(&mut w);
+    told(&app, &idle_attnx_chat(&w, &app), "hello", "Fine.");
+
+    let listed = list_processes(&w, &app, "ps-shared-server", true);
+    let data_dir = w.data().display().to_string();
+    let runs = |argument: &str| {
+        let is_it =
+            |p: &MachineProcess| p.command.contains(argument) && p.command.contains(&data_dir);
+        group_matching(&listed, is_it).is_some()
+    };
+    assert!(runs(" serve --socket "), "{listed:?}");
+    assert!(!runs("--harness-host"), "{listed:?}");
 }
