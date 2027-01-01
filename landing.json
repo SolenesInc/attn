@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "2ee99b932411482741017a1df0c6f5297aa63266",
+  "head": "331e903cb0ed35882e9f1192a3ed4357d6b1a66c",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 214.631,
+    "ranOn": "30ad492b1624ff19533d1aaa02798a3dd34961cb"
+  },
+  "noMediaReason": "End a watch when a chat that keeps its log closes",
+  "recordings": []
+}
