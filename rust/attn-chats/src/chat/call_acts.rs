@@ -32,7 +32,7 @@ impl fmt::Display for NoAct {
         to.write_str(match self {
             NoAct::Over => "This call is no longer running.",
             NoAct::InBackground => "This call is already running in the background.",
-            NoAct::NotAlone => "This call cannot be stopped or moved on its own.",
+            NoAct::NotAlone => "This call cannot be stopped or moved to the background on its own.",
         })
     }
 }

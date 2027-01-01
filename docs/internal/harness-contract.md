@@ -44,8 +44,8 @@ it.
   - `Custody.Uncertain`, `LaunchRequest.Note` (plugin RPC)
   - `TerminalEvent.{Handed,Working,Restarting}` (shared Codex)
   - `Failure.no_model` (attnx, the one harness whose connections gate fills it)
-  - `chat::Mapper::act_on_call` and `ChatCallRow.can` (attnx, the one harness through which attn stops one running
-    call or moves it to the background)
+  - `chat::Mapper::act_on_call` and `ChatCallRow.can` (attnx, the one harness that lets attn stop one program
+    or move it to the background)
 - **Not leaks:** `AdapterFacts` fields (every adapter states all of them), CLI
   hook adapters in `cli/attn/src/hooks/{claude,codex}.rs`, and `pty-host` title
   parsers selected via spawn `TitleKind`.

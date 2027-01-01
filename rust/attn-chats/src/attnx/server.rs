@@ -75,8 +75,8 @@ const MAX_CRASHES_TO_STOP: u32 = 2 * MAX_CRASHES;
 pub(super) const STOP: &str = "stop";
 pub(super) const MOVE: &str = "move";
 
-const NOT_CONNECTED: &str = "attn is not connected to Attnx at the moment. Try again.";
-const NO_ANSWER: &str = "Attnx did not answer. Try again.";
+const NOT_CONNECTED: &str = "attn is not connected to Attnx. Try again in a moment.";
+const NO_ANSWER: &str = "Attnx did not respond in time. Try again.";
 
 const LAUNCH: &str = r#"
 errors=$1

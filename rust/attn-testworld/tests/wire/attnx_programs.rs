@@ -157,7 +157,7 @@ fn a_call_that_is_no_program_is_not_stopped_alone_and_goes_on() {
     let row = screen.await_row(|row| row["output"]["text"] == "started");
     assert!(row["can"].is_null(), "{row}");
 
-    let alone = Some("This call cannot be stopped or moved on its own.");
+    let alone = Some("This call cannot be stopped or moved to the background on its own.");
     let count = id(&row);
     assert_eq!(stops(&app, &chat, &count, "stop").as_deref(), alone);
     assert_eq!(moves(&app, &chat.id, &count, "move").as_deref(), alone);
