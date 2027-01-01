@@ -1,0 +1,1 @@
+An agent that ends keeps its last screen again, and a launch that fails says again what the agent printed. Both were lost on main since the chats of Attnx learned to share a server (0daf690b28), also with that turned off.
