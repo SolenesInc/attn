@@ -6,7 +6,7 @@ using TypeSpec.JsonSchema;
 namespace Protocol;
 
 const MODULE_API_OLDEST = 1;
-const MODULE_API_NEWEST = 3;
+const MODULE_API_NEWEST = 4;
 
 scalar SessionID extends string;
 scalar TerminalID extends string;

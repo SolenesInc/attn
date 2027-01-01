@@ -568,6 +568,21 @@ pub(super) fn chat_entry(state: &State, s: &Session) -> Data {
     if let Some(label) = label.filter(|l| !l.is_empty()) {
         fields.insert("label".to_owned(), Data::from(label.as_str()));
     }
+    if let Some(chat) = state.facts.chats.get(s.id.as_str())
+        && let Some(permission) = crate::chat::permission::of(chat)
+    {
+        let shown = map([
+            (
+                "name",
+                Data::from(crate::chat::permission::label(&permission.mode)),
+            ),
+            (
+                "can_change",
+                Data::from(crate::chat::permission::has_a_choice(chat)),
+            ),
+        ]);
+        fields.insert("permission".to_owned(), shown);
+    }
     Data::Map(fields)
 }
 

@@ -86,10 +86,11 @@ using TypeSpec.JsonSchema;
 // Since api 62, the phone draws modules that need module API 3.
 // Since api 63, seed_lookup_result and sessions_closed_result say which slugs and
 // session references name one item alone, and an ask carries its seed's id.
+// Since api 64, the phone draws modules that need module API 4.
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 63;
+const HOME_GATEWAY_API_VERSION = 64;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;

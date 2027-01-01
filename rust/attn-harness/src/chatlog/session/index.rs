@@ -55,6 +55,8 @@ pub(crate) struct NoticeMeta {
     #[serde(default, skip_serializing_if = "is_default")]
     pub is_work: bool,
     #[serde(default, skip_serializing_if = "is_default")]
+    pub no_author: bool,
+    #[serde(default, skip_serializing_if = "is_default")]
     pub by_attn: bool,
     #[serde(default, skip_serializing_if = "is_default")]
     pub is_stop: bool,
@@ -234,6 +236,7 @@ impl EntryMeta {
                     at: notice.at,
                     quiet: notice.quiet(),
                     is_work: notice.is_work(),
+                    no_author: notice.author.is_none(),
                     by_attn: notice.by_attn,
                     is_stop: id.starts_with("stop/")
                         && notice.event == NoticeEvent::INTERRUPTED

@@ -2,7 +2,7 @@
 
 `module.toml` takes an optional whole-number `api` key (`1` or higher; defaults to `1`).
 
-attn supports a range of module API versions (currently `1` to `3`), declared in `internal/protocol/schema/main.tsp` and checked by the home daemon. Changing that range changes `PROTOCOL_VERSION` (`internal/protocol/protocol_version.go`), and the desktop app refuses a home whose protocol version differs (`native/crates/attn-client/src/link.rs`). Because a connected desktop app always matches its home's module APIs, only the home checks `api`.
+attn supports a range of module API versions (currently `1` to `4`), declared in `internal/protocol/schema/main.tsp` and checked by the home daemon. Changing that range changes `PROTOCOL_VERSION` (`internal/protocol/protocol_version.go`), and the desktop app refuses a home whose protocol version differs (`native/crates/attn-client/src/link.rs`). Because a connected desktop app always matches its home's module APIs, only the home checks `api`.
 
 ## What counts as the module API
 

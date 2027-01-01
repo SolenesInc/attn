@@ -248,7 +248,8 @@ fn place(entries: &[Entry], options: &Options) -> (Vec<Placed>, HashMap<String, 
                     continue;
                 }
                 placed.row = drawn(&notice_row(entry, notice));
-                placed.work = notice.is_work();
+                placed.work = notice.is_work()
+                    || tells_of_the_harness(&entry.id, &notice.event, notice.author.is_none());
                 placed.began = notice.at;
             }
             Data::Card(card) => {
@@ -457,6 +458,12 @@ fn present_approval(approval: &Approval, subject: &str) -> ChatCallApproval {
 fn lists<T: Clone>(of: &[Option<Vec<T>>]) -> Option<Vec<Vec<T>>> {
     let list = |list: &Option<Vec<T>>| list.clone().unwrap_or_default();
     (!of.is_empty()).then(|| of.iter().map(list).collect())
+}
+
+/// Whether a notice tells of the model, or of a person's switch of the permission mode. A bot's own chat leaves both
+/// to the bot page, and shows a mode that the agent refused.
+fn tells_of_the_harness(id: &str, event: &NoticeEvent, no_author: bool) -> bool {
+    *event == NoticeEvent::MODEL || id.starts_with("mode/") && !no_author
 }
 
 fn notice_row(entry: &Entry, notice: &Notice) -> ChatNoticeRow {
@@ -1074,7 +1081,8 @@ pub(super) fn plan_rows(
                     ended_at: 0,
                     held_children: Vec::new(),
                 });
-                item.work = notice.is_work;
+                item.work = notice.is_work
+                    || tells_of_the_harness(entry.id, &notice.event, notice.no_author);
                 item.began = notice.at;
             }
             EntryMeta::Card { at, has_run, .. } => {

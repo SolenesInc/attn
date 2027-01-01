@@ -36,6 +36,11 @@ defect. Keep the experience frictionless, keyboard-friendly, and simple.
   or change them, build primitives that any module can use, built-in or not,
   with modules as a whole in view, and then use them in your work. Never add one
   that serves a single feature.
+- Bots are a lightweight harness for knowledge work, not a coding harness. A
+  bot's own chat mirrors talking with a person in iChat or Telegram: it shows
+  messages and what needs the user, and never which harness or model runs the
+  bot. The bot page holds those and every other control. Subtract the coding
+  harness's UI from the chat; do not transform what stays, such as errors.
 - Never determine whether the terminal composer holds text. No behavior depends
   on it. Detecting typing activity is fine.
 - Everything belongs to one profile for life. Items in one profile do not exist

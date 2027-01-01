@@ -26,7 +26,7 @@ mod failed_run;
 pub(crate) mod failure;
 mod files;
 mod minimap;
-mod permission;
+pub(crate) mod permission;
 mod pictures;
 mod place;
 pub(crate) mod question;
@@ -1268,7 +1268,8 @@ pub(crate) fn body(
     let meters = [
         state_line::context_meter(pane, chat, t),
         state_line::week_meter(pane, chat, (now_ms, whole), t),
-    ];
+    ]
+    .map(|meter| meter.filter(|_| bot.is_none()));
     let bot_name = bot.map(|b| b.name.as_str());
     let chat_column = col()
         .key(format!("tile.{pane}.chat.body"))

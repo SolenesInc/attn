@@ -1440,7 +1440,7 @@ return {
     world.settle_until("bot page renders on Desktop 2 without its chat", |world| {
         world
             .screen()
-            .find(Target::role("button").name("Chat model: Sonnet 4.6"))
+            .find(Target::role("button").name("Chat model: Claude Code · Sonnet 4.6"))
             .is_some()
             && world
                 .screen()
@@ -1448,7 +1448,9 @@ return {
                 .is_some()
     });
 
-    world.gesture(|app| app.click(Target::role("button").name("Chat model: Sonnet 4.6")));
+    world.gesture(|app| {
+        app.click(Target::role("button").name("Chat model: Claude Code · Sonnet 4.6"))
+    });
     world.settle_until("chat.model opens from off-desktop bot page", picker_open);
     let bounds = world
         .screen()
@@ -1790,7 +1792,7 @@ fn three_dots_stand_below_a_bots_last_words_until_it_is_done_with_the_persons_me
 }
 
 #[test]
-fn a_bots_chat_has_no_model_selector_and_its_ways_to_one_lead_to_the_bots_page() {
+fn a_bots_chat_has_none_of_its_harnesss_controls_and_their_keys_lead_to_the_bots_page() {
     let mut ledger = bot("ledger", "Ledger", "s-ledger");
     ledger.instructions = "Keep totals concise.".into();
     let initial = |failure: Option<&str>| {
@@ -1846,7 +1848,11 @@ fn a_bots_chat_has_no_model_selector_and_its_ways_to_one_lead_to_the_bots_page()
     };
     fn shows(world: &mut World, seq: i64, status: Value, rows: Value) {
         let model = json!({"harness": "claude", "model": "claude-sonnet-4-6"});
+        let permission = json!({"mode": "yolo", "modes": ["accept_edits", "yolo"]});
         let state = json!({"status": status, "bot": true, "model": model,
+                           "permission": permission,
+                           "context": 50_000, "contextWindow": 200_000,
+                           "weeklyLimit": {"percent": 4, "resets_at": 4_000_000_000_i64},
                            "stopTarget": {"conversation": "c1", "entry": 1}});
         world.daemon.deliver(
             "wire-client/s-ledger",
@@ -1862,12 +1868,15 @@ fn a_bots_chat_has_no_model_selector_and_its_ways_to_one_lead_to_the_bots_page()
         key_event(&chord)
     };
     type Way<'a> = (&'a str, &'a dyn Fn(&mut World));
-    let ways: [Way; 3] = [
+    let ways: [Way; 4] = [
         ("the failure's step", &|world| {
             world.gesture(|app| app.click(Target::role("button").name("Choose another model")));
         }),
         ("the model's key", &|world| {
             world.gesture(|app| app.key(chord("mod+shift+m")));
+        }),
+        ("the permission mode's key", &|world| {
+            world.gesture(|app| app.key(chord("mod+alt+y")));
         }),
         ("/model", &|world| {
             world.gesture(|app| app.type_text("/model"));
@@ -1882,6 +1891,14 @@ fn a_bots_chat_has_no_model_selector_and_its_ways_to_one_lead_to_the_bots_page()
                 .is_none(),
             "the message box names no model"
         );
+        for control in ["permission", "meter", "week"] {
+            assert!(
+                (world.screen())
+                    .find(Target::key(format!("tile.p-bot.chat.{control}")))
+                    .is_none(),
+                "the message box shows no {control}"
+            );
+        }
         assert_eq!(
             world
                 .screen()
@@ -1894,11 +1911,34 @@ fn a_bots_chat_has_no_model_selector_and_its_ways_to_one_lead_to_the_bots_page()
         go(&mut world);
         world.settle_until(name, |world| {
             (world.screen())
-                .find(Target::role("button").name("Chat model: claude-sonnet-4-6"))
+                .find(Target::role("button").name("Chat model: Claude Code · claude-sonnet-4-6"))
                 .is_some()
         });
         assert!(!picker_open(&world), "{name} opens no model picker");
     }
+
+    let mut world = start(None);
+    world.daemon.on("chat_permission_mode", |request| {
+        vec![json!({
+            "event": "command_outcome",
+            "request_id": request["request_id"],
+            "outcome": "ok"
+        })]
+    });
+    world.gesture(|app| app.click(Target::role("button").name("Open Ledger's details")));
+    let permission = || Target::role("button").name("Permission mode: YOLO");
+    world.settle_until("the bot page names the permission mode", |world| {
+        world.screen().find(permission()).is_some()
+    });
+    world.gesture(|app| app.click(permission()));
+    world.settle();
+    world.gesture(|app| app.click(Target::key("chat.permission.accept_edits")));
+    world.settle();
+    let sent = &world.daemon.sent_of("chat_permission_mode")[0];
+    assert_eq!(
+        (&sent["session_id"], &sent["mode"]),
+        (&json!("s-ledger"), &json!("accept_edits"))
+    );
 
     let mut world = start(None);
     shows(

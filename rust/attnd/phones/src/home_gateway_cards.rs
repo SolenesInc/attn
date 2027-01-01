@@ -14,7 +14,9 @@ use serde::Serialize;
 use serde_json::Value;
 use serde_json::value::RawValue;
 
-use crate::home_gateway::{BOARD_API, BOT_DETAILS_API, MODULE_API_2_API, MODULE_API_3_API, Sent};
+use crate::home_gateway::{
+    BOARD_API, BOT_DETAILS_API, MODULE_API_2_API, MODULE_API_3_API, MODULE_API_4_API, Sent,
+};
 use crate::home_gateway_card_data::{CardData, HeldData};
 use crate::prelude::*;
 use attnd_base::asks::reading::some_text;
@@ -135,6 +137,7 @@ fn data_changes<'a>(held: &'a HeldCard, now: &'a HeldCard) -> Vec<CardChange<'a>
 /// The newest module API that a phone of this api draws.
 fn newest_module_api(phone: i64) -> i64 {
     match phone {
+        MODULE_API_4_API.. => 4,
         MODULE_API_3_API.. => 3,
         MODULE_API_2_API.. => 2,
         _ => 1,

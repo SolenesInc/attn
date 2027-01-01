@@ -6,6 +6,15 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
 
 ---
 
+## [2027-01-01]
+
+### Changed
+
+- **A bot's chat shows only the conversation.** It no longer names the agent or
+  the model behind the bot, or its permission mode, on your computer or your
+  phone. To see or change the agent, the model or the permission mode, open the
+  **Profile** tab of the bot's details on your computer.
+
 ## [2026-12-31]
 
 ### Added

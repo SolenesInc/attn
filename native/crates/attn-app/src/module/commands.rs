@@ -120,6 +120,7 @@ const COMMANDS: &[CommandSpec] = &[
     cmd("whatsNew.dismiss", Target::WhatsNew, On::Attn),
     cmd("agent.open", Target::Agent, On::Window),
     cmd("chat.model", Target::Agent, On::WindowWhen(names_no_model)),
+    cmd("chat.permission", Target::Agent, On::Window),
     cmd("session.settle", Target::Agent, On::Attn),
     cmd(
         "session.snooze",
@@ -1263,6 +1264,16 @@ fn on_agent(
                     ..ChatModelMessage::new()
                 },
             )
+        }
+        "chat.permission" => {
+            let chat = state.facts.chats.get(id.as_str());
+            if !chat.is_some_and(|chat| crate::chat::permission::has_a_choice(chat)) {
+                return Err(format!("{name} has no other permission mode to pick"));
+            }
+            let (Spot::Beside(anchor, _) | Spot::Over(anchor)) =
+                menu_anchor(state, press.tile, args);
+            crate::chat::permission::open_beside(state, id.as_str(), anchor, tx);
+            Ok(Ran::Here)
         }
         "session.settle" if !can.settle => Err(format!("{name} owes no turn to settle")),
         "session.settle" => at_home(

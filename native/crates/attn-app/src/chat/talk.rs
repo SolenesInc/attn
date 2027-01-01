@@ -2071,8 +2071,10 @@ pub(super) fn dock(
     let permission_open = tiles
         .permission_menu
         .as_ref()
-        .is_some_and(|m| m.pane == pane && m.session == session);
-    let permission = super::permission::chip((pane, session), chat, permission_open, t);
+        .is_some_and(|menu| menu.opens_from(pane));
+    let permission = (bot_name.is_none())
+        .then(|| super::permission::chip((pane, session), chat, permission_open, t))
+        .flatten();
     let can_continue = !stands
         && chip.is_none_or(|chip| chip.warning.is_none())
         && talk.showing().is_none()
@@ -2796,7 +2798,9 @@ pub(super) fn run_scoped(
         crate::keymap::ScopedCommand::ChatPermissionMode
             if super::permission::has_a_choice(chat) =>
         {
-            super::permission::toggle(state, pane, session, tx);
+            if !opened_where_a_bot_is_set_up(state, session, tx) {
+                super::permission::toggle(state, pane, session, tx);
+            }
             true
         }
         crate::keymap::ScopedCommand::ChatCalls if working(chat) => {

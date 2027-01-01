@@ -29,7 +29,7 @@
 --   bot_maker                          the name card that bot.new opens: open: boolean, busy: boolean, while attn
 --                                      makes the bot, and error: string, why the name was refused
 --   automations   key: automation id   Automation: each automation of the profile; one whose bot is set is that bot's routine
---   chats         key: session id      Chat: each chat session's current harness, model, effort and composer display label
+--   chats         key: session id      Chat: each chat session's current harness, model, effort, composer display label and permission mode
 --   harnesses     key: harness id      Harness: each harness a session's agent names
 --   runs          key: session id      Run: each agent an automation started, itself or through
 --                                      the agents that delegated to it
@@ -220,6 +220,9 @@ export type Chat = {
 	model: string?, -- the chat's chosen model id, when known
 	effort: string?, -- the chat's chosen effort, when set
 	label: string?, -- the model and effort label the chat's composer shows
+	permission: { name: string, can_change: boolean }?, -- since api 4: the chat's permission mode as its
+	                                                    -- composer names it, and whether its harness has another;
+	                                                    -- absent on a phone and until attn reads the chat
 }
 
 export type Harness = {
@@ -591,6 +594,7 @@ declare attn: {
 	--                                              which only a tile or a phone has. `attn module guide luau` says
 	--                                              which press sends it
 	--   chat.model               { id, harness?, model?, effort?, anchor? }  changes a chat's harness, model or effort; without them, opens attn's model picker
+	--   chat.permission          { id, anchor? }  since api 4: opens attn's menu of the chat's permission modes
 	--   session.settle           { id }           settles the agent's owed turn
 	--   session.snooze           { id, until? }   until: RFC 3339, or 30m, 1h, 2h, 4h, 8h, tomorrow,
 	--                                              saturday, monday; without until, opens attn's snooze menu

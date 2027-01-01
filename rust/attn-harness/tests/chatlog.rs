@@ -563,12 +563,16 @@ async fn a_bots_own_chat_shows_what_was_said_and_none_of_the_work() {
         ),
         (
             "a model that the harness changed by itself",
-            vec![switched(), text("sent", true)],
+            vec![
+                switched(),
+                notice(NoticeEvent::MODEL, None),
+                text("sent", true),
+            ],
             answered(),
-            "user, notice, sent, turn",
+            "user, sent, turn",
         ),
         (
-            "what a person changed, and a start without its history",
+            "what a person changed beside the model, and a start without its history",
             vec![
                 notice(NoticeEvent::INFO, Some("Ana")),
                 notice(NoticeEvent::MODEL, Some("Ana")),
@@ -576,12 +580,28 @@ async fn a_bots_own_chat_shows_what_was_said_and_none_of_the_work() {
                 text("sent", true),
             ],
             answered(),
-            "user, notice, notice, notice, sent, turn",
+            "user, notice, notice, sent, turn",
         ),
     ];
     for (name, did, ended, want) in runs {
         let chat = run_of(&log, name, true, did, ended).await;
         assert_eq!(seen(&chat).await, want, "{name}");
+    }
+
+    for (name, bot, by, want) in [
+        ("a person's switch", true, Some("Ana"), "user, turn"),
+        ("the agent's refusal", true, None, "user, turn, notice"),
+        ("no bot's", false, Some("Ana"), "user, turn, notice"),
+    ] {
+        let chat = run_of(&log, &format!("mode, {name}"), bot, vec![], answered()).await;
+        let data = notice(NoticeEvent::INFO, by);
+        let id = "mode/1".into();
+        let batch = Batch {
+            entries: vec![Change::Add(Add { id, data })],
+            ..Batch::default()
+        };
+        chat.commit(batch).await.unwrap();
+        assert_eq!(seen(&chat).await, want, "the permission mode: {name}");
     }
 
     let did = vec![read_file(), of(run("done")), text("done", false)];

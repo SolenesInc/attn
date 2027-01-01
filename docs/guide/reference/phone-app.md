@@ -80,8 +80,8 @@ number, on your computer too.
 Tap the **i** at the top of the chat for the bot's details: its profile, its
 instructions, what it remembers of what you told it, its skills, its routines and
 its workers. You can read them there, and search the workers.
-To change the model, tap its name in the message box. To change anything else,
-tell the bot, or open its details on your computer. Tap a
+To change the model, open the bot's details on your computer. To change anything
+else, tell the bot, or open its details there. Tap a
 worker, in the details or in the chat, to see its terminal or its chat. Tap one
 that waits for you to go to its question. A worker whose agent is closed opens the
 seed with its result.
@@ -167,7 +167,8 @@ Pick an agent, a model and an effort, then tap **Use …**. When the chat moves 
 another agent, that agent gets the messages and tool calls so far. If a reply is
 running, the current agent finishes it first. An agent that is not signed in has
 no models to pick until you sign in on your computer. Your unsent message stays.
-Against an older attn on your computer, the phone does not show the button.
+The phone does not show the button in a bot's chat, or against an older attn on
+your computer.
 
 The button at the end of the message box changes with the chat:
 

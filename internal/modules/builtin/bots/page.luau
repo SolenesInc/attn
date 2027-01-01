@@ -257,32 +257,26 @@ local function field_label(text: string)
 	return ui.text(text, { size = 12, color = "text-2" })
 end
 
+local function harness_name(id: string): string
+	local harness = from_attn.read.value("harnesses", id)
+	if harness and type(harness.name) == "string" and #harness.name > 0 then
+		return harness.name
+	end
+	return id
+end
+
 local function chat_model_label(session_id: string): string
 	local chat = from_attn.read.value("chats", session_id)
-	if chat then
-		if type(chat.label) == "string" and #chat.label > 0 then
-			return chat.label
-		end
-		if type(chat.model) == "string" and #chat.model > 0 then
-			return chat.model
-		end
-		if type(chat.harness) == "string" and #chat.harness > 0 then
-			local harness = from_attn.read.value("harnesses", chat.harness)
-			if harness and type(harness.name) == "string" and #harness.name > 0 then
-				return harness.name
-			end
-			return chat.harness
-		end
-	end
 	local session = from_attn.read.value("sessions", session_id)
-	if session and type(session.agent) == "string" and #session.agent > 0 then
-		local harness = from_attn.read.value("harnesses", session.agent)
-		if harness and type(harness.name) == "string" and #harness.name > 0 then
-			return harness.name
-		end
-		return session.agent
+	local harness = (chat and chat.harness) or (session and session.agent) or ""
+	local model = (chat and (chat.label or chat.model)) or ""
+	if harness == "" then
+		return if model ~= "" then model else "Default"
 	end
-	return "Default"
+	if model == "" or model == harness then
+		return harness_name(harness)
+	end
+	return harness_name(harness) .. " · " .. model
 end
 
 local function shown_text(key: string, name: string, text: string)
@@ -307,6 +301,31 @@ local function show_instructions(bot: any)
 		if #text > 0
 			then ui.text(text, { key = "instructions.text", size = 14, color = "text", wrap = true })
 			else ui.text("No instructions yet.", { key = "instructions.none", size = 13, color = "text-2" }),
+	})
+end
+
+local function picker(key: string, name: string, value: string, open: (() -> ())?)
+	return ui.row({
+		key = key,
+		role = if open then "button" else "group",
+		label = name .. ": " .. value,
+		px = 10,
+		py = 7,
+		radius = 6,
+		fill = "input",
+		border = "border",
+		hover = if open then "elevated" else nil,
+		align = "center",
+		onPress = open,
+	}, {
+		ui.text(value, {
+			key = key .. ".value",
+			size = 13,
+			color = "text",
+			grow = 1,
+			truncate = true,
+		}),
+		if open then ui.text("▾", { size = 12, color = "text-3" }) else nil,
 	})
 end
 
@@ -398,39 +417,27 @@ local function render_profile(bot: any)
 	table.insert(children, ui.box({ key = "profile.divider.1", h = 1, fill = "border-subtle" }))
 	table.insert(children, ui.col({ key = "profile.model", gap = 6 }, {
 		field_label("Chat model"),
-		ui.row({
-			key = "chat-model",
-			role = "button",
-			label = "Chat model: " .. model_text,
-			px = 10,
-			py = 7,
-			radius = 6,
-			fill = "input",
-			border = "border",
-			hover = "elevated",
-			align = "center",
-			onPress = function()
-				local result = attn.run("chat.model", { id = bot.session_id, anchor = "chat-model" })
-				if result.outcome ~= "ok" then
-					profile_error = result.reason or "Could not open the model picker."
-				else
-					profile_error = nil
-				end
-			end,
-		}, {
-			ui.text(model_text, {
-				key = "chat-model.value",
-				size = 13,
-				color = "text",
-				grow = 1,
-				truncate = true,
-			}),
-			ui.text("▾", {
-				size = 12,
-				color = "text-3",
-			}),
-		}),
+		picker("chat-model", "Chat model", model_text, function()
+			local result = attn.run("chat.model", { id = bot.session_id, anchor = "chat-model" })
+			if result.outcome ~= "ok" then
+				profile_error = result.reason or "Could not open the model picker."
+			else
+				profile_error = nil
+			end
+		end),
 	}))
+	local chat = from_attn.read.value("chats", bot.session_id)
+	if chat and chat.permission then
+		table.insert(children, ui.col({ key = "profile.permission", gap = 6 }, {
+			field_label("Permission mode"),
+			picker("permission-mode", "Permission mode", chat.permission.name, if chat.permission.can_change
+				then function()
+					local result = attn.run("chat.permission", { id = bot.session_id, anchor = "permission-mode" })
+					profile_error = if result.outcome ~= "ok" then result.reason else nil
+				end
+				else nil),
+		}))
+	end
 	table.insert(children, ui.col({ key = "profile.folder", gap = 6 }, {
 		field_label("Folder"),
 		ui.row({

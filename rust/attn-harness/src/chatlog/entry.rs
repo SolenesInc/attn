@@ -451,7 +451,9 @@ impl Notice {
             NoticeEvent::COMPACTED,
             NoticeEvent::COMPACTION_FAILED,
         ];
-        self.own_work || of_work.contains(&self.event) && !self.compacts_on_request()
+        self.own_work
+            || self.model.is_some()
+            || of_work.contains(&self.event) && !self.compacts_on_request()
     }
 
     /// Whether it tells of the compaction of a /compact.

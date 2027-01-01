@@ -11,10 +11,18 @@ use crate::State;
 
 pub(super) struct PermissionMenu {
     pub(super) session: String,
-    pub(super) pane: String,
+    key: String,
+    anchor: String,
+    placement: Placement,
 }
 
-fn label(mode: &ChatPermissionMode) -> &str {
+impl PermissionMenu {
+    pub(super) fn opens_from(&self, pane: &str) -> bool {
+        self.anchor == chip_key(pane)
+    }
+}
+
+pub(crate) fn label(mode: &ChatPermissionMode) -> &str {
     match mode {
         ChatPermissionMode::AcceptEdits => "Accept edits",
         ChatPermissionMode::Auto => "Auto",
@@ -23,11 +31,11 @@ fn label(mode: &ChatPermissionMode) -> &str {
     }
 }
 
-pub(super) fn of(chat: &Chat) -> Option<ChatPermission> {
+pub(crate) fn of(chat: &Chat) -> Option<ChatPermission> {
     ChatPermission::deserialize(chat.state()?.get("permission")?).ok()
 }
 
-pub(super) fn has_a_choice(chat: &Chat) -> bool {
+pub(crate) fn has_a_choice(chat: &Chat) -> bool {
     of(chat).is_some_and(|permission| permission.modes.len() > 1)
 }
 
@@ -87,32 +95,41 @@ pub(super) fn toggle(state: &mut State, pane: &str, session: &str, tx: &mut Tx) 
         close(state, tx);
         return;
     }
-    let chats = &mut state.window.desk.chats;
-    chats.permission_menu = Some(PermissionMenu {
+    let composer = crate::focus::FocusReturn::Control {
+        key: composer_key(pane),
+        ring: false,
+    };
+    let menu = PermissionMenu {
         session: session.to_owned(),
-        pane: pane.to_owned(),
-    });
+        key: chip_key(pane),
+        anchor: chip_key(pane),
+        placement: Placement::TopStart,
+    };
+    show(state, menu, composer);
+}
+
+pub(crate) fn open_beside(state: &mut State, session: &str, anchor: String, tx: &Tx) {
+    let menu = PermissionMenu {
+        session: session.to_owned(),
+        key: "chat.permission".to_owned(),
+        anchor,
+        placement: Placement::BottomStart,
+    };
+    show(state, menu, crate::focus::FocusReturn::from_tx(tx));
+}
+
+fn show(state: &mut State, menu: PermissionMenu, returns: crate::focus::FocusReturn) {
+    let chats = &mut state.window.desk.chats;
+    chats.permission_menu = Some(menu);
     chats.revision += 1;
-    state.window.push_overlay(
-        crate::focus::Overlay::ChatPermission,
-        crate::focus::FocusReturn::Control {
-            key: composer_key(pane),
-            ring: false,
-        },
-    );
+    (state.window).push_overlay(crate::focus::Overlay::ChatPermission, returns);
 }
 
 fn close(state: &mut State, tx: &mut Tx) {
     let chats = &mut state.window.desk.chats;
-    if let Some(menu) = chats.permission_menu.take() {
+    if chats.permission_menu.take().is_some() {
         chats.revision += 1;
-        if state
-            .window
-            .pop_overlay(crate::focus::Overlay::ChatPermission, tx)
-            .is_none()
-        {
-            tx.focus_and_reveal(composer_key(&menu.pane), false);
-        }
+        (state.window).pop_overlay(crate::focus::Overlay::ChatPermission, tx);
     }
 }
 
@@ -145,7 +162,7 @@ pub(super) fn overlay(state: &State, menu: &PermissionMenu, t: &Tokens, layers: 
     let items = permission.modes.iter().map(|mode| {
         let (session, picked) = (menu.session.clone(), mode.clone());
         MenuItem::new(label(mode))
-            .key(format!("{}.{mode}", chip_key(&menu.pane)))
+            .key(format!("{}.{mode}", menu.key))
             .checked(*mode == permission.mode)
             .on_select_tx(move |state: &mut State, tx: &mut Tx| {
                 close(state, tx);
@@ -154,10 +171,10 @@ pub(super) fn overlay(state: &State, menu: &PermissionMenu, t: &Tokens, layers: 
     });
     items
         .fold(
-            Menu::new(format!("{}.menu", chip_key(&menu.pane)), t)
+            Menu::new(format!("{}.menu", menu.key), t)
                 .label("Permission mode")
-                .anchor(chip_key(&menu.pane))
-                .placement(Placement::TopStart)
+                .anchor(menu.anchor.clone())
+                .placement(menu.placement)
                 .open(true)
                 .on_close_tx(close),
             Menu::item,
