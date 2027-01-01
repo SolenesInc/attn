@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: old-phone replay wants all card rows in one frame",
+  "at": "2027-01-01T06:33:00.414Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/53072352700",
+  "repairs": "9652b19e0c"
+}
