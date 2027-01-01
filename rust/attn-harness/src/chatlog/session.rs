@@ -22,13 +22,13 @@ use std::rc::Rc;
 
 use attn_rt::gojson::is_default;
 use attn_rt::golang::quote;
-use attnx_kernel::{
+use rusqlite::Connection;
+use serde::{Deserialize, Serialize};
+use tireless::{
     ConversationId, Document, DocumentAddress, DocumentQuery, EntryId, History, LatestFork,
     NewEntry, NewSubmission, Place, Point, ROOT_CONVERSATION, Scope, Session, SessionError,
     SubmissionId, Tx, delta,
 };
-use rusqlite::Connection;
-use serde::{Deserialize, Serialize};
 
 use super::go_back::SessionRef;
 use super::requests::NO_ENTRY;

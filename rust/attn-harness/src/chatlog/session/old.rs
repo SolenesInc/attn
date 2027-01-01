@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 
 use attn_rt::golang::{quote, tolerant_text};
-use attnx_kernel::{ROOT_CONVERSATION, Session, SessionError};
 use rusqlite::{OptionalExtension, Row as SqlRow, Transaction};
+use tireless::{ROOT_CONVERSATION, Session, SessionError};
 
 use super::super::{
     Author, BackgroundTask, Data, Head, Input, InputState, Kind, Mark as JournalMark, Result, Wait,
@@ -216,7 +216,7 @@ impl Old {
         let end = Kind::End.to_string();
         let ended = self.rows.iter().rev().find(|row| row.kind == end);
         let ended = ended.map_or(0, |row| row.seq);
-        let commit = async |tx: &mut attnx_kernel::Tx<'_>| {
+        let commit = async |tx: &mut tireless::Tx<'_>| {
             let small = self.small;
             tx.doc::<HeadDoc>((), HeadDoc::default).await?.kept = small.head;
             tx.doc::<StateDoc>((), StateDoc::default).await?.kept = small.state.unwrap_or_default();

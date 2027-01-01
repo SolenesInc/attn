@@ -20,8 +20,10 @@ until both have it.
   and types (`make check-migrations` checks against `origin/main`).
 - **Chats have no SQL migrations:** `internal/chatlog/migrations` is closed. It
   only brings a `chatlog.db` of an older attn up to date before the daemon
-  converts it to a session file per chat. A new field of a chat goes in the
-  session's documents, with a default for the files that lack it.
+  converts it to a session file per chat. Each chat is a session file of
+  tireless (SolenesInc/tireless), which brings its own stored form up to date
+  when it opens the file. A new field of a chat goes in the session's
+  documents, with a default for the files that lack it.
 - **System SQLite compatibility:** write SQL that the system SQLite on every
   supported platform can read (it may be older than the SQLite bundled with the
   daemon; packaged-app checks exercise system SQLite).

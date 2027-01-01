@@ -19,10 +19,10 @@ use attn_harness::chatlog::{
 use attn_harness::timeline::{Query, read_rows};
 use attn_rt::bus::Logf;
 use attn_rt::files::here;
-use attnx_kernel::SQLITE_SCHEMA_VERSION;
 use futures_util::future::BoxFuture;
 use rusqlite::{Connection, OpenFlags};
 use tempfile::TempDir;
+use tireless::SQLITE_SCHEMA_VERSION;
 use tokio::sync::Notify;
 
 fn opened(folder: &Path) -> Log {

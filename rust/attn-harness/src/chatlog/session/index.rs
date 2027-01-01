@@ -3,10 +3,10 @@ use std::rc::Rc;
 
 use attn_rt::gojson::is_default;
 use attn_rt::golang::quote;
-use attnx_kernel::{ConversationId, EntryId, ROOT_CONVERSATION, delta};
 use rusqlite::{Connection, Transaction, TransactionBehavior, params_from_iter};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use tireless::{ConversationId, EntryId, ROOT_CONVERSATION, delta};
 
 use super::super::{
     CallStatus, CompactTrigger, Data, Kind, NoticeEvent, Outcome, Result, StoredRequest, ToolKind,

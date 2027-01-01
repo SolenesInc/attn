@@ -1,4 +1,4 @@
-//! attnx's kernel over attn's own SQLite, and the one thread that has its sessions.
+//! tireless over attn's own SQLite, and the one thread that has its sessions.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::c_int;
@@ -13,12 +13,12 @@ use attn_rt::files::{self, Fs};
 use attn_rt::golang::filepath;
 use attn_rt::process::hand_back_freed_memory;
 use attn_rt::{clock, db, pausepoint};
-use attnx_kernel::{Clock, Session, SessionError, Sql, SqlValue, SqliteStorage, StorageError};
 use futures_util::FutureExt;
 use futures_util::future::{BoxFuture, LocalBoxFuture, ready};
 use rusqlite::hooks::Wal;
 use rusqlite::types::{Null, ValueRef};
 use rusqlite::{Connection, ErrorCode, ToSql, Transaction, TransactionBehavior, params_from_iter};
+use tireless::{Clock, Session, SessionError, Sql, SqlValue, SqliteStorage, StorageError};
 use tokio::runtime::Handle;
 use tokio::sync::{Mutex, Notify, mpsc, oneshot};
 use tokio::task::{JoinHandle, spawn_local};
@@ -974,8 +974,8 @@ mod tests {
     )]
 
     use attn_rt::files::here;
-    use attnx_storage_tests::{CASES, check_sql};
     use tempfile::TempDir;
+    use tireless_storage_tests::{CASES, check_sql};
 
     use super::*;
 
@@ -996,7 +996,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_session_file_passes_each_case_that_attnx_has_for_a_storage() {
+    async fn a_session_file_passes_each_case_that_tireless_has_for_a_storage() {
         for case in CASES {
             println!("{}", case.name);
             let (_folder, file) = new_file();

@@ -4,8 +4,8 @@
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
-use attnx_kernel::{ConversationId, ROOT_CONVERSATION, SessionError, Tx};
 use serde::{Deserialize, Serialize};
+use tireless::{ConversationId, ROOT_CONVERSATION, SessionError, Tx};
 
 use super::super::go_back::{
     AT_PLACE, BranchStart, CannotGoOn, GoBack, Leaving, NOT_IN_CHAT, STILL_GOING_BACK, SWITCHING,

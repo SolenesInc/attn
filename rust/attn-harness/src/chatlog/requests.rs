@@ -1,15 +1,15 @@
 use attn_rt::gojson::is_default;
-use attnx_kernel::{
+use serde::{Deserialize, Serialize};
+use tireless::{
     ContinueProgress, EntryId, Settlement, SubmissionProgress, SubmissionRecord, Unanswered,
 };
-use serde::{Deserialize, Serialize};
 
 use super::{Failure, FailureKind};
 use crate::Error;
 
 /// Sentinel `EntryId` used when a request settles `Done` in a commit that appends no kernel `Entry`.
-/// Verified against pinned `attnx-kernel` (`57fb364`): nothing in the kernel reads or follows
-/// `ContinueProgress::Done { answer }` across forks, go-back, or recovery. Tracked on `s-byh9zr`.
+/// `tireless` only stores the `answer` of `ContinueProgress::Done`: nothing in it reads or follows
+/// that entry across forks, go-back, or recovery.
 pub(super) const NO_ENTRY: EntryId = EntryId(0);
 
 /// The kind of client command stored in a chat's log.

@@ -3,7 +3,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use attn_rt::golang::quote;
-use attnx_kernel::ROOT_CONVERSATION;
+use tireless::ROOT_CONVERSATION;
 
 use super::super::go_back::Side;
 use super::super::{

@@ -392,8 +392,6 @@ dependencies = [
  "attn-protocol",
  "attn-rt",
  "attn-transcript",
- "attnx-kernel",
- "attnx-storage-tests",
  "base64 0.23.1",
  "futures-util",
  "libc",
@@ -404,6 +402,8 @@ dependencies = [
  "serde_json",
  "sha2 0.11.1",
  "tempfile",
+ "tireless",
+ "tireless-storage-tests",
  "tokio",
 ]
 
@@ -1671,29 +1671,6 @@ dependencies = [
  "tokio",
  "tokio-util",
  "unicode-normalization",
-]
-
-[[package]]
-name = "attnx-kernel"
-version = "0.1.13"
-source = "git+https://github.com/SolenesInc/attnx?rev=57fb364d2a884c39d8f6d890a206db8dca1f5510#57fb364d2a884c39d8f6d890a206db8dca1f5510"
-dependencies = [
- "futures",
- "indexmap",
- "serde",
- "serde_json",
- "thiserror",
-]
-
-[[package]]
-name = "attnx-storage-tests"
-version = "0.1.13"
-source = "git+https://github.com/SolenesInc/attnx?rev=57fb364d2a884c39d8f6d890a206db8dca1f5510#57fb364d2a884c39d8f6d890a206db8dca1f5510"
-dependencies = [
- "attnx-kernel",
- "futures",
- "serde",
- "serde_json",
 ]
 
 [[package]]
@@ -4484,6 +4461,29 @@ name = "tinyvec"
 version = "1.13.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
+
+[[package]]
+name = "tireless"
+version = "0.1.0"
+source = "git+https://github.com/SolenesInc/tireless?rev=867f68a9f2bdccb9070d76dbb567e5b43f792150#867f68a9f2bdccb9070d76dbb567e5b43f792150"
+dependencies = [
+ "futures",
+ "indexmap",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
+name = "tireless-storage-tests"
+version = "0.1.0"
+source = "git+https://github.com/SolenesInc/tireless?rev=867f68a9f2bdccb9070d76dbb567e5b43f792150#867f68a9f2bdccb9070d76dbb567e5b43f792150"
+dependencies = [
+ "futures",
+ "serde",
+ "serde_json",
+ "tireless",
+]
 
 [[package]]
 name = "tokio"
