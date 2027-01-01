@@ -11446,23 +11446,6 @@ type InjectTestSessionMessage struct {
 	Unplaced *bool `json:"unplaced,omitempty,omitzero"`
 }
 
-type InjectTestStartedConversationMessage struct {
-	// Cmd corresponds to the JSON schema field "cmd".
-	Cmd string `json:"cmd"`
-
-	// Conversation corresponds to the JSON schema field "conversation".
-	Conversation string `json:"conversation"`
-
-	// ParentSessionID corresponds to the JSON schema field "parent_session_id".
-	ParentSessionID SessionID `json:"parent_session_id"`
-
-	// Resume corresponds to the JSON schema field "resume".
-	Resume *bool `json:"resume,omitempty,omitzero"`
-
-	// Title corresponds to the JSON schema field "title".
-	Title *string `json:"title,omitempty,omitzero"`
-}
-
 type InspectCallerPathsMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`

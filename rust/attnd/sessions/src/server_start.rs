@@ -116,18 +116,6 @@ impl Daemon {
         ctx: &CancelCtx,
         m: StartServerConversationMessage,
     ) -> Result<StartServerConversationResult, Error> {
-        let origin = self.origin_of(ctx);
-        if let Some(origin) = &origin {
-            let anchor = self
-                .store
-                .started_live_anchor(m.parent_session_id.as_str())
-                .await
-                .unwrap_or_else(|| m.parent_session_id.clone());
-            if self.session_host(anchor.as_str()).await != origin.host {
-                let (session, name) = (&m.parent_session_id, &origin.name);
-                return Err(format!("session {session} does not run on {name}").into());
-            }
-        }
         let started = StartedConversation {
             parent: m.parent_session_id,
             conversation: m.conversation,
@@ -139,7 +127,7 @@ impl Daemon {
         if session.is_empty() {
             return Ok(result);
         }
-        if origin.is_some() {
+        if self.origin_of(ctx).is_some() {
             let copy = self.store.home().session_copy(session.as_str()).await?;
             result.copy = Some(copy);
         }
