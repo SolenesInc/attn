@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "751bcd6bcee795a03d983c451459a19d396c23be",
+  "head": "005ce1eacf8bf7059c8b3dc0fc21dc7a066fb151",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 377.578,
+    "ranOn": "1a287a305dd766532c9a356d3d7ac5e1dbfb7d2d"
+  },
+  "noMediaReason": "The setting is off by default and the app's look does not change; the note shows the flow in a diagram.",
+  "recordings": []
+}
