@@ -159,8 +159,9 @@ one forever from there.
   the agent. A desktop has one browser tile, so the next link opens in the same tile.
 - Attn knows the ids of your agents and seeds, and your seeds' slugs, such as
   `seed-slug-links`. In a terminal it underlines them, and in a live agent's short
-  id, its role's icon stands in place of `ag-`. Copying the id still gives its
-  text, `ag-` included. Markdown tiles, seeds, crew letters, chats and asks link
+  id, its role's icon stands in place of `ag-`. Selecting the id still
+  copies its text as printed, `ag-` included. Markdown tiles, seeds, crew
+  letters, chats and asks link
   the same ids and slugs — in prose, and in chats, seeds, reviews and asks when
   an inline code span holds nothing else. Everywhere, a slug links only when it
   has two words or more, and a slug two seeds share stays plain text.
