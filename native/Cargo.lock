@@ -146,6 +146,7 @@ dependencies = [
  "raw-window-handle",
  "rune",
  "rune-kit",
+ "rune-luau",
  "rune-mac",
  "rune-perf",
  "rusqlite",

@@ -114,6 +114,7 @@ impl Board {
 
     /// The board "plan" with `items`, and a board "costs" with `others`.
     fn beside(items: Value, others: Value) -> Board {
+        rune_luau::clock::count_time(Duration::ZERO);
         let data = json!({
             "boards": {
                 "plan": {"name": "Plan", "style": "hand", "made": 1},
