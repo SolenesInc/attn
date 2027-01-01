@@ -499,7 +499,7 @@ drive "What a closed session said is found by its words and read from its cursor
 
 drive "Sessions finds what was said, reads it beside the list without reopening it, and forgets it"
   setting conversation_search_enabled true
-  work said
+  work heard
   repository "$HERE"
   talked ledger-found
   CLOSED=$A
