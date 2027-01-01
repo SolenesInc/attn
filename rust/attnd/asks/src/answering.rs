@@ -10,6 +10,7 @@ use attn_documents::bot::Bot;
 use attn_foundation::command::{CommandError, HandlerError, RefusalCode};
 use attn_foundation::protocol::RefusedError;
 use attn_foundation::sessionref::short;
+use attn_foundation::setting::QUEUE_V2_ENABLED;
 use attn_foundation::who::Address;
 use attn_garden::garden::{NOTE_KIND_ANSWER, Note};
 use attn_garden::inbox::{ASK_ANSWER, Item};
@@ -642,6 +643,9 @@ impl Daemon {
     }
 
     async fn settle_dismissed_asker(self: &Arc<Self>, profile: &str, asker: &str) {
+        if self.on(&QUEUE_V2_ENABLED) {
+            return;
+        }
         let store = self.store.for_profile(profile);
         let session = store.session(asker).await;
         if !session.is_some_and(|session| session.state != SessionState::PendingApproval) {

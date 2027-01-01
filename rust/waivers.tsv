@@ -42,6 +42,7 @@ rust/attnd/agents/src/inbox_delivery.rs	publish_to	it is a projection: the fact 
 rust/attnd/api/src/daemon/bus.rs	publish_fact	it is the disallowed method
 rust/attnd/api/src/sessions/app_server_host.rs	publish_fact	the source of the snapshot changed, not the store, and the adapter supplies its own fact name
 rust/attnd/asks/src/drafts.rs	publish_to	project_draft runs directly rather than via a desktop-only projection so phone-only drafts sync when no desktop app is open
+rust/attnd/asks/src/held_asks.rs	publish_to	it is a projection: the fact came first
 rust/attnd/asks/src/projections.rs	publish_to	it is a projection: the fact came first
 rust/attnd/base/src/commands.rs	sync_fs	CLI command runs synchronously outside the daemon runtime
 rust/attnd/base/src/commands/instance/app.rs	spawn_thread	a command is a process of its own, without the daemon's clock

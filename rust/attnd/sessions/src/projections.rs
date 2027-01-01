@@ -3,9 +3,9 @@ use std::sync::Arc;
 
 use attn_foundation::protocol::AGENT_SHELL;
 use attn_foundation::setting;
-use attn_protocol::Session;
+use attn_protocol::{NeedsYou, Session};
 use attn_rt::bus::Event;
-use attn_rt::golang::parse_rfc3339;
+use attn_rt::golang::{parse_rfc3339, rfc3339_nano};
 use attn_rt::pausepoint;
 use attn_store::SessionLaunch;
 use serde_json::{Map, Value, json};
@@ -343,12 +343,30 @@ impl Daemon {
         let owes = session.turn_opened_at.is_some() && session.agent != AGENT_SHELL;
         session.turn_opened_at = session.turn_opened_at.filter(|_| owes);
         session.turn_owed = owes.then_some(true);
+        if self.on(&setting::QUEUE_V2_ENABLED) {
+            session.needs_you = self.needs_you(&session).await;
+        }
         self.decorate_session_attention(&mut session);
         session.hidden = self.hidden(session.id.as_str()).await.then_some(true);
         self.decorate_session_fork_offer(&mut session);
         name_after_repository(&mut session, launch.as_ref());
         session.launch = launch.map(wire_launch);
         session
+    }
+
+    async fn needs_you(&self, session: &Session) -> Option<NeedsYou> {
+        if session.turn_snoozed_until.is_some() {
+            return None;
+        }
+        let held = self.held_asks().await;
+        let held = held.get(&session.id).map(Vec::as_slice).unwrap_or_default();
+        let owed = session.turn_opened_at.as_deref().and_then(parse_rfc3339);
+        let asked = held.iter().filter_map(|ask| ask.since).min();
+        let since = [owed, asked].into_iter().flatten().min()?;
+        Some(NeedsYou {
+            since: rfc3339_nano(since),
+            asks: (!held.is_empty()).then(|| held.iter().map(|ask| ask.id.clone()).collect()),
+        })
     }
 
     pub fn show_shell_title(&self, session: &mut Session) {

@@ -235,6 +235,14 @@ model SessionDelegationRole {
   icon?: string;
 }
 
+// What the user owes a session. since: when the wait began, as the earlier of
+// its owed turn and its oldest open ask. asks: the open asks whose answer this
+// session takes, and its open tells, oldest first.
+model NeedsYou {
+  since: string;
+  asks?: string[];
+}
+
 model Session {
   command_terminal?: boolean;
   title?: string;
@@ -274,6 +282,7 @@ model Session {
   priority?: boolean;
   turn_settled_at?: string;     // ISO timestamp of the newest settle of this session's turn, whether one is owed now or not. Absent when none was settled yet.
   turn_by_agent?: boolean;      // True when the agent made the latest change to its turn: it opened the turn with `attn turn open`, settled it with `attn turn settle`, or went back to work on a notification, which settles a turn that opened on its own. The user answering the agent's ask also settles its turn this way: the answer hands the turn back to the agent. A notification run does not settle a turn the agent opened, and the app does not move the user when the turn they are looking at closes this way. Absent once the user or the session's state changes the turn.
+  needs_you?: NeedsYou;         // Why the queue shows this session, with queue_v2_enabled on. Derived at broadcast from the turn and the open asks; absent when nothing waits for the user, while the turn is snoozed, and always with the setting off.
   turn_snoozed_until?: string;  // ISO timestamp a live snooze runs to. Present only while the deferral holds; its presence is what puts the row in the sidebar's snoozed section, and while it is set no state can open a turn for this session except one that breaks through.
   auto_settle_fires_at?: string; // ISO timestamp the auto-settle countdown will close this session's turn. Present only while the countdown is running, which is the whole contract: it is what the terminal tile animates against, and its absence is what says nothing is pending. Absent during the arm delay, when auto-settle is off, and after a cancel.
   auto_settle_held?: boolean;   // True while the auto-settle countdown is frozen because the user is typing or moving the pointer in this session. Mutually exclusive with auto_settle_fires_at by construction: a frozen countdown has no deadline to animate against, so the tile draws a full paused bar and waits. It clears on its own five quiet seconds after the last interaction, when a fresh deadline replaces it.

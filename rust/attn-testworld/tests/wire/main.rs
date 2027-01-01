@@ -64,6 +64,7 @@ mod plan_reviews;
 mod plugin_modules;
 mod profile_instructions;
 mod pull_request_links;
+mod queue_v2;
 mod removed_worktrees;
 mod returned_words;
 mod seed_document;

@@ -198,6 +198,7 @@ pub const SETTINGS: &[Setting] = &[
     Setting { key: "outpost_last_error", machine: true, secret: false, default: "" },
     Setting { key: "capture.shortcut", machine: true, secret: false, default: "" },
     Setting { key: "queue_show_hidden_sessions", machine: false, secret: false, default: "true" },
+    Setting { key: "queue_v2_enabled", machine: false, secret: false, default: "" },
     Setting { key: "queue_quiet_notifications", machine: false, secret: false, default: "true" },
     Setting { key: "phone_hold_at_computer", machine: false, secret: false, default: "true" },
     Setting { key: "analytics.sharing_enabled", machine: false, secret: false, default: "" },

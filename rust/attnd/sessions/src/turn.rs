@@ -6,6 +6,7 @@ use attn_foundation::command::{
     CODE_NOT_ATTNS_TURN, CODE_THE_USER_WROTE, Caller, HandlerError, Then, TurnHideArgs,
     TurnOpenArgs, TurnSettleArgs, refuse,
 };
+use attn_foundation::setting::QUEUE_V2_ENABLED;
 use attn_harness::cause;
 use attn_harness::chatlog::{NotRunning, NoticeEvent, PersonWrote};
 use attn_protocol::{
@@ -124,9 +125,12 @@ pub fn register(f: &mut Features) {
 
 #[methods]
 impl Daemon {
-    /// Gives the turn back to the agent after the user answered it, unless the session still asks something.
+    /// Gives the turn back to the agent after the user answered it, unless the session still asks something. With Queue v2, only the user settles it.
     pub async fn hand_back_turn(self: &Arc<Self>, session: &str) {
-        if session.is_empty() || self.has_unanswered_asks(session).await {
+        if self.on(&QUEUE_V2_ENABLED)
+            || session.is_empty()
+            || self.has_unanswered_asks(session).await
+        {
             return;
         }
         let handed = self.monitor_command(session, "hand_back", None, "").await;

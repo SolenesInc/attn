@@ -20,6 +20,7 @@ use attnd_base::asks::ask_command_runs::AskCommandOpen;
 use attnd_base::asks::attachments::Places;
 use attnd_base::asks::reading::ShownAsk;
 use attnd_macros::interface;
+use attnd_state::asks::HeldAsks;
 use attnd_state::daemon::Daemon;
 
 #[interface(asks)]
@@ -98,6 +99,7 @@ pub trait AsksInterface {
     ) -> Result<Result<(), DraftError>, HandlerError>;
     async fn project_draft(self: &Arc<Self>, profile: &str, owner: DraftOwner);
     async fn may_strand_shown_asks(&self, event: &Event) -> bool;
+    async fn held_asks(&self) -> Arc<HeldAsks>;
     async fn shown_asks(&self) -> Vec<ShownAsk>;
     async fn asks_shown_in(&self, profile: &str) -> Vec<attn_protocol::Ask>;
     async fn require_ask_in_profile(&self, selected: &str, id: &str) -> Result<(), Denied>;

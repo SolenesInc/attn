@@ -24,7 +24,7 @@ use attnd_state::daemon::features::Features;
 
 const SETTING_CHANGED: &str = "setting.changed";
 
-const MAY_STRAND: [&str; 7] = [
+pub(crate) const MAY_STRAND: [&str; 7] = [
     SESSION_REGISTERED,
     SESSION_REREGISTERED,
     SESSION_CLOSED,

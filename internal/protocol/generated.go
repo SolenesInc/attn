@@ -12308,6 +12308,9 @@ type ListedSession struct {
 	// Model corresponds to the JSON schema field "model".
 	Model *string `json:"model,omitempty,omitzero"`
 
+	// NeedsYou corresponds to the JSON schema field "needs_you".
+	NeedsYou *NeedsYou `json:"needs_you,omitempty,omitzero"`
+
 	// ParentSessionID corresponds to the JSON schema field "parent_session_id".
 	ParentSessionID *SessionID `json:"parent_session_id,omitempty,omitzero"`
 
@@ -14734,6 +14737,14 @@ type MuteRepoMessage struct {
 
 	// Repo corresponds to the JSON schema field "repo".
 	Repo string `json:"repo"`
+}
+
+type NeedsYou struct {
+	// Asks corresponds to the JSON schema field "asks".
+	Asks []string `json:"asks,omitempty,omitzero"`
+
+	// Since corresponds to the JSON schema field "since".
+	Since string `json:"since"`
 }
 
 type NotebookBacklinksMessage struct {
@@ -20438,6 +20449,9 @@ type Session struct {
 
 	// Model corresponds to the JSON schema field "model".
 	Model *string `json:"model,omitempty,omitzero"`
+
+	// NeedsYou corresponds to the JSON schema field "needs_you".
+	NeedsYou *NeedsYou `json:"needs_you,omitempty,omitzero"`
 
 	// ParentSessionID corresponds to the JSON schema field "parent_session_id".
 	ParentSessionID *SessionID `json:"parent_session_id,omitempty,omitzero"`
