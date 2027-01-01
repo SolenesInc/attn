@@ -12,6 +12,7 @@ use attn_rt::receive::PartError;
 use attn_transcript::prompts;
 use uuid::Uuid;
 
+use crate::agent_limits::WhoseHit;
 use crate::machine_processes::Nothing;
 use crate::prelude::*;
 use attnd_macros::methods;
@@ -29,7 +30,12 @@ pub fn register(f: &mut Features) {
 
 #[methods]
 impl Daemon {
-    pub(super) async fn report_memory_hit(self: &Arc<Self>, hit: Hit, agents: Vec<String>) {
+    pub(super) async fn report_memory_hit(self: &Arc<Self>, hit: Hit, whose: WhoseHit) {
+        let WhoseHit {
+            agents,
+            on_server,
+            terminal,
+        } = whose;
         let largest = hit.largest.as_ref();
         self.logf(&format!(
             "agent limits: the kernel ended {} program(s) of agents {agents:?} (pid {}), the largest {largest:?}, met {:?}",
@@ -39,16 +45,12 @@ impl Daemon {
             return;
         }
         let shared = self.limits_now().await.ok().flatten();
-        let sessions = self.chat_agent_pids().into_iter().chain(
-            (self.backend.shell_pids().into_iter())
-                .filter_map(|(terminal, pid)| Some((self.terminals.owner(&terminal)?, pid))),
-        );
-        let on_server = !sessions.into_iter().any(|(_, pid)| pid == hit.root);
         let report = AgentMemoryHitMessage {
             id: Uuid::new_v4().to_string(),
             hit: AgentMemoryHit {
                 session_ids: agents.into_iter().map(SessionID::new).collect(),
                 on_server,
+                terminal,
                 met: match hit.met {
                     Met::Agent => AgentMemoryMet::Agent,
                     Met::Shared => AgentMemoryMet::Shared,
@@ -80,6 +82,12 @@ impl Daemon {
 
     async fn tell_of_memory_hit(&self, m: AgentMemoryHitMessage) {
         for session in &m.hit.session_ids {
+            let open = self
+                .store
+                .across_profiles("checks whether the agent to tell of a hit is still open");
+            if open.session(session.as_str()).await.is_none() {
+                continue;
+            }
             let item = Item {
                 id: format!("{}/{session}", m.id),
                 to: self.inbox_address_of(session.as_str()).await,
@@ -105,6 +113,7 @@ impl Daemon {
         };
         let more_helps = hit.met == AgentMemoryMet::Agent && hit.limit < hit.shared_limit;
         let disks = Some(hit.memory_disks).filter(|held| *held as u64 >= WORTH_DELETING);
+        let limited = hit.terminal.as_ref().unwrap_or(session);
         let tools = self.session_carries_agent_tools(session.as_str()).await;
         prompts::render_text(
             "memory",
@@ -119,7 +128,8 @@ impl Daemon {
                 ("on_server", &hit.on_server.to_string()),
                 ("disks", &size(disks)),
                 ("most", &size(hit.shared_limit.filter(|_| more_helps))),
-                ("session", &sessionref::short(session.as_str())),
+                ("in_terminal", &hit.terminal.is_some().to_string()),
+                ("session", &sessionref::short(limited.as_str())),
                 ("agent_tools", &tools.to_string()),
             ],
         )

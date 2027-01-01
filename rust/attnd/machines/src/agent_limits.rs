@@ -9,7 +9,7 @@ use attn_foundation::config;
 use attn_foundation::protocol::AGENT_SHELL;
 use attn_foundation::setting::{AGENT_MEMORY_LIMIT, AGENT_MEMORY_LIMITS_ENABLED, parse_bool};
 use attn_machine::agent_limits::{Agent, Applied, Asked, Failure, Limiter, Limits, check};
-use attn_protocol::{AgentMemoryLimits, AgentMemoryLimitsMessage, AgentMemoryLimitsSet};
+use attn_protocol::{AgentMemoryLimits, AgentMemoryLimitsMessage, AgentMemoryLimitsSet, SessionID};
 use attn_rt::receive::PartError;
 use attn_rt::{CancelCtx, pausepoint};
 
@@ -26,6 +26,14 @@ const BURST_TIMER: &str = "agent-memory-burst";
 const QUIET: Duration = Duration::from_secs(10);
 // A program that is ended and started again without end never goes quiet.
 const LONGEST_BURST: Duration = Duration::from_secs(60);
+
+#[derive(Default)]
+pub struct WhoseHit {
+    pub agents: Vec<String>,
+    pub on_server: bool,
+    /// The terminal where the programs ran, when the agent opened one for them.
+    pub terminal: Option<SessionID>,
+}
 
 pub fn register(f: &mut Features) {
     f.setting_check(
@@ -48,7 +56,7 @@ impl Daemon {
         let mut was_on = true;
         let mut burst = None;
         let mut burst_until = self.clock.now();
-        let mut hit: HashMap<i32, Vec<String>> = HashMap::new();
+        let mut hit: HashMap<i32, WhoseHit> = HashMap::new();
         loop {
             let on = parse_bool(&self.setting(&AGENT_MEMORY_LIMITS_ENABLED));
             if on || was_on {
@@ -70,8 +78,8 @@ impl Daemon {
                     _ = burst_ends => {
                         burst = None;
                         for hit_by in limiter.take_hits().await {
-                            let agents = hit.remove(&hit_by.root).unwrap_or_default();
-                            self.report_memory_hit(hit_by, agents).await;
+                            let whose = hit.remove(&hit_by.root).unwrap_or_default();
+                            self.report_memory_hit(hit_by, whose).await;
                         }
                         hit.clear();
                     }
@@ -82,8 +90,8 @@ impl Daemon {
                         }
                         let left = burst_until.duration_since(now).unwrap_or_default();
                         burst = Some(self.clock.new_timer(BURST_TIMER, QUIET.min(left)));
-                        if let Entry::Vacant(agents) = hit.entry(root) {
-                            agents.insert(self.agents_at_work_on(root).await);
+                        if let Entry::Vacant(whose) = hit.entry(root) {
+                            whose.insert(self.whose_hit(root).await);
                         }
                     }
                 }
@@ -171,17 +179,19 @@ impl Daemon {
         })
     }
 
-    /// The agents and servers that run here, and the root processes of those with a limit that the user gave.
+    /// The agents, the terminals that agents opened and the servers that run here, and the root processes of those with a limit that the user gave.
     async fn agents_to_limit(&self, limits: Option<Limits>) -> (Vec<Agent>, HashSet<i32>) {
         let given = match limits {
             Some(limits) => self.given_limits(limits).await,
             None => HashMap::new(),
         };
+        let of_agents = self.store.terminals_of_agents().await;
         let mut agents = Vec::new();
         for (terminal, root) in self.backend.shell_pids() {
             let info = self.backend.session_info(self.life.ctx(), &terminal).await;
-            if info.is_ok_and(|info| info.agent != AGENT_SHELL) {
-                let id = self.terminals.owner(&terminal).unwrap_or(terminal);
+            let id = self.terminals.owner(&terminal).unwrap_or(terminal);
+            let limits = |agent: &str| agent != AGENT_SHELL || of_agents.contains_key(id.as_str());
+            if info.is_ok_and(|info| limits(&info.agent)) {
                 agents.push((id, root));
             }
         }
@@ -222,19 +232,41 @@ impl Daemon {
         given
     }
 
-    /// The agent of a root process. For a server, the agents that work on it now.
-    async fn agents_at_work_on(&self, root: i32) -> Vec<String> {
+    /// For a server, the agents that work on it now.
+    async fn whose_hit(&self, root: i32) -> WhoseHit {
         let chats = self.chat_agent_pids();
         if let Some((chat, _)) = chats.into_iter().find(|(_, pid)| *pid == root) {
-            return vec![chat];
+            return WhoseHit {
+                agents: vec![chat],
+                ..WhoseHit::default()
+            };
         }
         let terminals = self.backend.shell_pids();
         let Some((terminal, _)) = terminals.into_iter().find(|(_, pid)| *pid == root) else {
-            return Vec::new();
+            return WhoseHit::default();
         };
-        if let Some(session) = self.terminals.owner(&terminal) {
-            return vec![session];
+        let Some(session) = self.terminals.owner(&terminal) else {
+            return WhoseHit {
+                agents: self.agents_at_work_on(&terminal).await,
+                on_server: true,
+                terminal: None,
+            };
+        };
+        let of_agents = self.store.terminals_of_agents().await;
+        match of_agents.get_key_value(session.as_str()) {
+            Some((terminal, agent)) => WhoseHit {
+                agents: vec![agent.as_str().to_owned()],
+                terminal: Some(terminal.clone()),
+                on_server: false,
+            },
+            None => WhoseHit {
+                agents: vec![session],
+                ..WhoseHit::default()
+            },
         }
+    }
+
+    async fn agents_at_work_on(&self, server: &str) -> Vec<String> {
         let sessions = self
             .store
             .across_profiles("find the agents that work on a server whose program the kernel ended")
@@ -242,8 +274,8 @@ impl Daemon {
             .await;
         let mut working = Vec::new();
         for session in sessions {
-            let server = self.monitor_anchor(session.id.as_str()).await;
-            if server.is_some_and(|server| server.as_str() == terminal)
+            let anchor = self.monitor_anchor(session.id.as_str()).await;
+            if anchor.is_some_and(|anchor| anchor.as_str() == server)
                 && self.session_host(session.id.as_str()).await.is_empty()
             {
                 working.push(session.id.into_inner());

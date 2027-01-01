@@ -1,6 +1,6 @@
 use attn_foundation::launchcontract::UnattendedLaunchSpec;
 use attn_foundation::launchmodel::LaunchModel;
-use attn_protocol::{Session, SpawnSessionMessage};
+use attn_protocol::{Session, SessionID, SpawnSessionMessage};
 use attn_rt::golang::filepath;
 use attn_store::{SessionLaunch, TerminalCommand};
 use serde::{Deserialize, Serialize};
@@ -38,6 +38,8 @@ pub struct LaunchPolicy {
     pub require_workflow_skill: bool,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub parent_session_id: String,
+    #[serde(skip_serializing_if = "SessionID::is_empty")]
+    pub opened_by_agent: SessionID,
     #[serde(skip_serializing_if = "UnattendedLaunchSpec::is_zero")]
     pub unattended_launch: UnattendedLaunchSpec,
     #[serde(skip_serializing_if = "String::is_empty")]

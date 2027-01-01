@@ -472,6 +472,66 @@ J
   attn agent inbox --session "$CHAT"
   prints "Linux ended \`python3\` ("
 
+drive "A terminal that an agent opens on an outpost has a limit of its own there, and one that the user splits beside the agent has none"
+  paired
+  mocks
+  setting agent_memory_limits_enabled true
+  on_box settings set agent_memory_limit 400MB > /dev/null
+  printf '{"version": 1, "resumable": true, "turns": [{"includes": "unread items", "actions": [{"type": "attn", "args": ["agent", "inbox"]}]}]}' | tee "$W/.attn-mock-agent.json" > "$BOX/h/work/.attn-mock-agent.json"
+  remote mate claude
+  settle "$REMOTE"
+  limits() { ./attn machine ps "$NAME" --json --limit 100000 2> /dev/null | jq -r --arg id "$1" '.groups[] | select(.owner.id == $id) | "limit \(.owner.memory_limit // "none")"'; }
+  opens_there() {
+    OPENED=$(./attn terminal open --host "$NAME" --session "$1" --json 2> /dev/null | jq -er .session_id) || _fail "no terminal opened"
+    closes "$OPENED"
+    becomes "limit 400000000" limits "$OPENED"
+  }
+  grows_there() {
+    rm -f "$BOX/ended-$1"
+    sees "$1" "state: idle"
+    wsctl input --id "$1" --text "python3 -c 'held = [bytearray(b\"x\") * 1000000 for _ in range(1500)]'; echo \$? > $BOX/ended-$1" --enter > /dev/null
+    there "$BOX/ended-$1"
+  }
+  A=$(agent opens-there "$W")
+  opens_there "$REMOTE"
+  OF_REMOTE=$OPENED
+  opens_there "$OF_REMOTE"
+  NESTED=$OPENED
+  opens_there "$A"
+  OF_HOME=$OPENED
+  for SHELL_ID in "$OF_REMOTE" "$NESTED" "$OF_HOME"; do
+    grows_there "$SHELL_ID"
+    becomes 137 cat "$BOX/ended-$SHELL_ID"
+  done
+  sees "$REMOTE" "in your terminal \`$(./attn session memory "$OF_REMOTE" --clear 2> /dev/null | cut -d' ' -f1)\`"
+  sees "$REMOTE" "in your terminal \`$(./attn session memory "$NESTED" --clear 2> /dev/null | cut -d' ' -f1)\`"
+  sees "$A" "in your terminal \`$(./attn session memory "$OF_HOME" --clear 2> /dev/null | cut -d' ' -f1)\`"
+  attn session memory "$OF_HOME" 2GB
+  prints "can use 2 GB"
+  becomes "limit 2000000000" limits "$OF_HOME"
+  grows_there "$OF_HOME"
+  becomes 0 cat "$BOX/ended-$OF_HOME"
+  BEFORE=$(wsctl list 2> /dev/null | jq -c '[.sessions[].id]')
+  press "sidebar.session.$REMOTE"
+  onscreen "$REMOTE"
+  key terminal.splitVertical
+  split() { wsctl list 2> /dev/null | jq -r --argjson before "$BEFORE" '.sessions[] | select(.id as $id | $before | index($id) | not) | .id'; }
+  _until eval '[ -n "$(split)" ]' || _fail "no terminal opened beside the agent"
+  SPLIT=$(split)
+  closes "$SPLIT"
+  becomes "limit none" limits "$SPLIT"
+  on_box daemon stop > /dev/null
+  on_box daemon ensure > /dev/null
+  becomes connected outpost .state
+  becomes "limit 400000000" limits "$OF_REMOTE"
+  attn agent close --self --session "$REMOTE" -m "closed before its terminal"
+  exits 0
+  on_box daemon stop > /dev/null
+  on_box daemon ensure > /dev/null
+  becomes connected outpost .state
+  becomes "limit 400000000" limits "$OF_REMOTE"
+  becomes "limit none" limits "$SPLIT"
+
 drive "An agent at the home starts a shell and a delegate on an outpost by its name"
   paired
   mocks

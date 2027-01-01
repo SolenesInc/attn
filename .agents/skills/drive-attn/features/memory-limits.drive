@@ -13,7 +13,12 @@ cat > "$W/restart" <<J
 cd "$PWD"
 ./attn daemon stop \$1 && ./attn daemon ensure && touch "$W/restarted\$1"
 J
-chmod +x "$W/restart"
+cat > "$W/grow-in" <<J
+#!/usr/bin/env bash
+python3 "$W/grow" 1500
+echo \$? > "$W/ended-\$1"
+J
+chmod +x "$W/restart" "$W/grow-in"
 cat > "$W/.attn-mock-agent.json" <<J
 {"version": 1, "resumable": true, "turns": [
   {"includes": "restart-terminals-too", "actions": [{"type": "exec", "cmd": "bash", "args": ["-c", "setsid nohup $W/restart --terminals > $W/restart--terminals.out 2>&1 &"]}]},
@@ -33,6 +38,25 @@ ends() { cat "/proc/$1/oom_score_adj"; }
 daemon_pid() { grep -oE "[0-9]+" ~/.attn-"$ATTN_INSTANCE"/attn.pid; }
 parent_of() { awk '/^PPid/ {print $2}' "/proc/$1/status"; }
 ends_like() { [ "$(ends "$1")" = "$(ends "$2")" ]; }
+opened_from() {
+  OUT=$(./attn terminal open --cwd "$W" --session "$1" --json 2> /dev/null) || _fail "no terminal opened"
+  OPENED=$(jq -r .session_id <<< "$OUT")
+  OPENED_TERMINAL=$(jq -r .terminal_id <<< "$OUT")
+  closes "$OPENED"
+}
+short_of() { ./attn session memory "$1" --clear 2> /dev/null | cut -d' ' -f1; }
+grows_in() {
+  rm -f "$W/ended-$1"
+  sees "$1" "state: idle"
+  wsctl input --id "$1" --text "$W/grow-in $1" --enter > /dev/null
+  there "$W/ended-$1"
+}
+unlimited() {
+  local at
+  at=$(cgroup_of "$(root_of "$1")")
+  [ -n "$at" ] || _fail "$1 has no process"
+  [[ $at != *"$SLICE"* ]] || _fail "$1 has a limit" "$at"
+}
 
 drive "Turning the limits on reaches every agent that runs, and no terminal of the user's"
   A=$(agent mem-before "$W")
@@ -200,3 +224,83 @@ drive "When a shared Codex server meets its limit, the agent that worked on it r
   becomes "of 2.0 GB +" ./attn machine ps home --filter app-server
   run ./attn agent close --self --session "$A" -m "closed to take its limit back"
   becomes "of 400 MB" ./attn machine ps home --filter app-server
+
+drive "A terminal that an agent opens has a limit of its own, and its agent reads what the limit ended there"
+  setting agent_memory_limit 400MB
+  setting agent_memory_limits_enabled true
+  A=$(agent mem-opener "$W")
+  becomes 399998976 limit_of "$(root_of "$A")"
+  opened_from "$A"
+  T=$OPENED
+  P=$(root_of "$T")
+  becomes 399998976 limit_of "$P"
+  opened_from "$T"
+  NESTED=$OPENED
+  becomes 399998976 limit_of "$(root_of "$NESTED")"
+  for SHELL_ID in "$T" "$NESTED"; do
+    grows_in "$SHELL_ID"
+    becomes 137 cat "$W/ended-$SHELL_ID"
+    sees "$A" "in your terminal \`$(short_of "$SHELL_ID")\`"
+  done
+  [ "$(root_of "$T")" = "$P" ] || _fail "the shell was started again" "$(root_of "$T")"
+  say "$A" are-you-there
+  sees "$A" "still here"
+  attn machine ps home --limit 1000
+  grep -E "\(session\) .* of 400 MB" <<< "$OUT" | grep -qv mem- || _fail "the terminal shows no limit" "$OUT"
+  run ./attn session memory "$T" 2GB
+  prints "can use 2 GB"
+  becomes 1999998976 limit_of "$P"
+  [ "$(limit_of "$(root_of "$NESTED")")" = 399998976 ] || _fail "the terminal opened from it is allowed more too"
+  grows_in "$T"
+  becomes 0 cat "$W/ended-$T"
+  opened_from "$A"
+  becomes 399998976 eval 'limit_of "$(root_of "$OPENED")"'
+  SHORT=$(short_of "$OPENED")
+  grows_in "$OPENED"
+  run ./attn terminal close "$OPENED_TERMINAL" --session "$A"
+  exits 0
+  sees "$A" "$SHORT"
+  lacks "shared server"
+
+drive "A terminal that an agent opened keeps its limit after attn restarted and after the agent closed, and then nobody is told"
+  setting agent_memory_limit 400MB
+  setting agent_memory_limits_enabled true
+  A=$(agent mem-leaves "$W")
+  say "$A" are-you-there
+  sees "$A" "still here"
+  opened_from "$A"
+  T=$OPENED
+  becomes 399998976 eval 'limit_of "$(root_of "$T")"'
+  run ./attn daemon stop
+  run ./attn daemon ensure
+  becomes 399998976 eval 'limit_of "$(root_of "$T")"'
+  run ./attn agent close --self --session "$A" -m "closed before its terminal"
+  exits 0
+  run ./attn daemon stop
+  run ./attn daemon ensure
+  opened_from "$T"
+  becomes 399998976 eval 'limit_of "$(root_of "$OPENED")"'
+  becomes 399998976 eval 'limit_of "$(root_of "$T")"'
+  grows_in "$T"
+  becomes 137 cat "$W/ended-$T"
+  becomes "the kernel ended 1 program(s) of agents [\"$A\"]" cat ~/.attn-"$ATTN_INSTANCE"/daemon.log
+  run ./attn session reopen "$A"
+  exits 0
+  attn agent inbox --session "$A"
+  exits 0
+  lacks "Linux ended"
+
+drive "A terminal that the user opens has no limit, and neither has one that they open from it"
+  setting agent_memory_limit 400MB
+  setting agent_memory_limits_enabled true
+  A=$(agent mem-neighbour "$W")
+  S=$(shell mem-users "$W")
+  opened_from "$S"
+  OF_USER=$OPENED
+  opened_from "$A"
+  becomes 399998976 eval 'limit_of "$(root_of "$OPENED")"'
+  unlimited "$S"
+  unlimited "$OF_USER"
+  attn session memory "$S" 2GB
+  exits 1
+  prints "attn does not limit this terminal"

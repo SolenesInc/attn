@@ -225,7 +225,11 @@ one soon after the other go into one message.
 - An agent's limit covers the agent and everything it starts, such as builds,
   tests and servers. It does not cover work that the agent hands to another
   service, such as a build in Docker, which runs inside Docker's own service.
-- A shell terminal has no limit, whether you or an agent opened it.
+- A shell terminal that an agent opens has a limit of its own, the same size as an
+  agent's. When Linux ends a program there, attn tells the agent that opened the
+  terminal. The terminal counts toward the limit of all agents together, and keeps
+  its limit after that agent closes.
+- A shell terminal that you open has no limit, even when an agent types into it.
 - The agents of a profile that run on one shared server, such as the Codex
   app-server, share one limit.
 - An agent can also use up to 1 GB of swap.
@@ -249,6 +253,9 @@ all agents together. It applies at once, and stays when the agent reloads or att
 restarts. For an agent on an unreachable outpost, it applies once the outpost
 reconnects. attn tells an agent that needs more to ask you first, but does not check
 that you agreed.
+
+A terminal that an agent opened can have a limit of its own in the same way. Run
+the command with the terminal's session id.
 
 To return the agent to the normal limit, use `--clear`. A lower limit can end a
 program that uses more than it. When agents share a server, the server has the

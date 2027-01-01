@@ -121,7 +121,7 @@ fn processes(result: &MachineProcesses) -> String {
     {
         let _ = writeln!(
             out,
-            "+ A marked agent has a memory limit of its own until it closes."
+            "+ A marked agent or terminal has a memory limit of its own until it closes."
         );
     }
     out

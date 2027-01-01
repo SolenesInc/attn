@@ -10,7 +10,7 @@ use attn_git::checkout_coordinator::CheckoutLease;
 use attn_git::repository_places::FoundRepository;
 use attn_harness::Error;
 use attn_harness::harness::{Kind, Lifetime};
-use attn_protocol::{Session, SpawnSessionMessage};
+use attn_protocol::{Session, SessionID, SpawnSessionMessage};
 use attn_rt::BoxFuture;
 use attn_store::TerminalCommand;
 
@@ -30,6 +30,8 @@ pub struct SpawnPolicy {
     pub install_workflow_skill: bool,
     pub require_workflow_skill: bool,
     pub parent_session_id: String,
+    /// The agent that opened this terminal, itself or from a terminal of its own.
+    pub opened_by_agent: SessionID,
     pub launch_placement: Option<LaunchPlacement>,
     pub unattended_launch: UnattendedLaunchSpec,
     pub approval_route: String,

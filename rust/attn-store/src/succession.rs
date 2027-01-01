@@ -147,6 +147,11 @@ fn succeed(
     if succession.keep_from {
         return Ok(outcome);
     }
+    tx.exec(
+        "UPDATE sessions SET opened_by_agent = ? WHERE opened_by_agent = ?",
+        [to.as_str(), from.as_str()],
+    )
+    .doing(succeeding)?;
     let closed = files
         .close_session_in(
             tx,

@@ -6,13 +6,13 @@ attn limits the memory that each agent can use with everything it runs, and the 
 - **Agents:** agents reach the same settings with `attn settings set`.
 - **One agent:** `attn session memory <session> <limit>` and `--clear` give one agent a limit of its own until it closes.
 - **What shows:** the Machines tile draws a meter with a tick at the limit under each agent's memory. `attn machine ps` shows `<used> of <limit>`, with a `+` for an agent that has its own.
-- **Message:** after Linux ends a program, each agent that the limit covers reads one inbox message from attn.
+- **Message:** after Linux ends a program, each agent that the limit covers reads one inbox message from attn, and so does the agent that opened the terminal where it ran.
 - **Triggers:** attn limits an agent right after it starts, and when a daemon starts, the agents that already run.
 
 ## Differs
 
 - **Linux only:** the limits need a systemd user manager and cgroup v2. On other machines nothing is limited. On every Linux machine, while the feature is on, the kernel ends programs of agents before the user's when the whole machine runs out of memory.
-- **Shells:** a shell terminal has no limit, whether the user or an agent opened it.
+- **Shells:** a terminal that an agent opens with `attn terminal open`, or opens from such a terminal, has a limit of its own, which stays after the agent closes. A hit there goes to the agent that opened it. A terminal that the user opens or splits has no limit, and neither has one that they open from it.
 - **Shared servers:** the agents of a profile that run on one Codex, OpenCode or Attnx server share that server's limit.
 - **Instances:** the agents of a named instance are in a slice of their own inside the production instance's slice, so the limit for all production agents covers them too.
 - **Memory from before:** memory that an agent held before attn limited it does not count until the agent frees it and takes it again.

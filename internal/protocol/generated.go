@@ -317,6 +317,9 @@ type AgentMemoryHit struct {
 
 	// SharedLimit corresponds to the JSON schema field "shared_limit".
 	SharedLimit *int `json:"shared_limit,omitempty,omitzero"`
+
+	// Terminal corresponds to the JSON schema field "terminal".
+	Terminal *SessionID `json:"terminal,omitempty,omitzero"`
 }
 
 type AgentMemoryHitMessage struct {

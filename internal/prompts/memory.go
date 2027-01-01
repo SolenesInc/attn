@@ -14,10 +14,13 @@ func memoryHitEvent() Event {
 	limit := TextField("limit", "The limit that was met, such as 48 GB. Empty when the whole machine ran out of memory.")
 	disks := TextField("disks", "What the agent's files on memory disks hold. Empty when that is next to nothing.")
 	most := TextField("most", "The most that one agent can be allowed. Empty when more would not help.")
-	session := TextField("session", "The agent's short session id.")
+	session := TextField("session", "The short session id whose limit can be raised: the agent's, or the terminal's.")
+	inTerminal := Enabled(FlagField("in_terminal", "The programs ran in a terminal that the agent opened, which has a limit of its own."))
 	onServer := Enabled(FlagField("on_server", "The agent shares its limit with the others on its server."))
 	placed := func(what Node) Node {
-		return Choose(onServer, Join(" ", what, Use("memory.on-server", "content/memory/on-server.md")), what)
+		return Choose(inTerminal,
+			Join(" ", what, template("memory.in-terminal", "content/memory/in-terminal.md", session)),
+			Choose(onServer, Join(" ", what, Use("memory.on-server", "content/memory/on-server.md")), what))
 	}
 	many := placed(template("memory.many", "content/memory/many.md", count))
 	what := Choose(Present(program),
@@ -28,9 +31,11 @@ func memoryHitEvent() Event {
 	why := Choose(Enabled(FlagField("shared", "All agents of the machine together met their limit.")),
 		template("memory.why-shared", "content/memory/why-shared.md", limit),
 		Choose(Present(limit),
-			Choose(onServer,
-				template("memory.why-server", "content/memory/why-server.md", limit),
-				template("memory.why-agent", "content/memory/why-agent.md", limit)),
+			Choose(inTerminal,
+				template("memory.why-terminal", "content/memory/why-terminal.md", limit),
+				Choose(onServer,
+					template("memory.why-server", "content/memory/why-server.md", limit),
+					template("memory.why-agent", "content/memory/why-agent.md", limit))),
 			Use("memory.why-machine", "content/memory/why-machine.md")))
 	return On("hit", "inbox_content", "A notice to an agent after Linux ended programs of it, from rust/attnd/machines/src/agent_memory_hits.rs.",
 		Join("\n\n",

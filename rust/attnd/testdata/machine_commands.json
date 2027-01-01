@@ -144,6 +144,65 @@
    }
   ]
  },
+ "agent_memory_hit": {
+  "Call": [
+   {
+    "cmd": "",
+    "hit": {
+     "count": 0,
+     "memory_disks": 0,
+     "met": "",
+     "on_server": false,
+     "session_ids": null
+    },
+    "id": ""
+   },
+   {
+    "cmd": "a <b> & é ",
+    "hit": {
+     "count": -7,
+     "limit": -7,
+     "memory_disks": -7,
+     "met": "a <b> & é ",
+     "on_server": true,
+     "program": "a <b> & é ",
+     "program_memory": -7,
+     "session_ids": [
+      "a <b> & é "
+     ],
+     "shared_limit": -7,
+     "terminal": "a <b> & é "
+    },
+    "id": "a <b> & é "
+   }
+  ],
+  "Answer": [
+   {},
+   {}
+  ]
+ },
+ "agent_memory_limits": {
+  "Call": [
+   {
+    "cmd": "",
+    "host": ""
+   },
+   {
+    "cmd": "a <b> & é ",
+    "host": "a <b> & é "
+   }
+  ],
+  "Answer": [
+   {},
+   {
+    "limits": {
+     "agent": -7,
+     "memory": -7,
+     "shared": -7
+    }
+   }
+  ]
+ },
  "apply_monitor_view": {
   "Call": [
    {

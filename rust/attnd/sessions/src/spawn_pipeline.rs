@@ -183,6 +183,7 @@ impl SpawnRequest {
                 install_workflow_skill: policy.install_workflow_skill,
                 require_workflow_skill: policy.require_workflow_skill,
                 parent_session_id: policy.parent_session_id.clone(),
+                opened_by_agent: policy.opened_by_agent.clone(),
                 unattended_launch: policy.unattended_launch.clone(),
                 approval_route: policy.approval_route.clone(),
                 preserve_approval_route: policy.preserve_approval_route,
@@ -974,6 +975,11 @@ impl Daemon {
         self.store
             .set_session_launched_at(&id, req.started_at)
             .await;
+        if !req.policy.opened_by_agent.is_empty() {
+            self.store
+                .set_opened_by_agent(&id, &req.policy.opened_by_agent)
+                .await;
+        }
         pausepoint::at(pausepoints::SESSION_LINK_SETTING).await;
         let previous = self.lifetime(&id).await;
         if let Err(err) = self.store.set_session_lifetime(&id, req.lifetime).await {

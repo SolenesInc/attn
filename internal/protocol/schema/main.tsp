@@ -4975,9 +4975,10 @@ enum AgentMemoryMet {
 model AgentMemoryHit {
   session_ids: SessionID[]; // The agents to tell: more than one where they share a server
   on_server: boolean; // Their programs run on a server that several agents share, with one limit
+  terminal?: SessionID; // The terminal that the agent opened, where the programs ran; absent when the agent ran them itself
   met: AgentMemoryMet;
   count: int32;
-  limit?: safeint; // The agent's own; absent when it has none
+  limit?: safeint; // The agent's or the terminal's own; absent when it has none
   shared_limit?: safeint; // Absent when the machine limits no agent any more
   program?: string; // The largest that ended; absent when the kernel's log cannot be read
   program_memory?: safeint;

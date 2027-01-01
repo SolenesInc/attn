@@ -13014,6 +13014,366 @@
                                   "kind": "choose",
                                   "condition": {
                                     "field": {
+                                      "name": "in_terminal",
+                                      "kind": "flag",
+                                      "description": "The programs ran in a terminal that the agent opened, which has a limit of its own."
+                                    },
+                                    "test": "enabled"
+                                  },
+                                  "children": [
+                                    {
+                                      "kind": "join",
+                                      "separator": " ",
+                                      "children": [
+                                        {
+                                          "kind": "text",
+                                          "id": "memory.many",
+                                          "source": "content/memory/many.md",
+                                          "bindings": [
+                                            {
+                                              "name": "count",
+                                              "node": {
+                                                "kind": "input",
+                                                "field": {
+                                                  "name": "count",
+                                                  "kind": "text",
+                                                  "description": "How many programs ended."
+                                                }
+                                              }
+                                            }
+                                          ]
+                                        },
+                                        {
+                                          "kind": "text",
+                                          "id": "memory.in-terminal",
+                                          "source": "content/memory/in-terminal.md",
+                                          "bindings": [
+                                            {
+                                              "name": "session",
+                                              "node": {
+                                                "kind": "input",
+                                                "field": {
+                                                  "name": "session",
+                                                  "kind": "text",
+                                                  "description": "The short session id whose limit can be raised: the agent's, or the terminal's."
+                                                }
+                                              }
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "kind": "choose",
+                                      "condition": {
+                                        "field": {
+                                          "name": "on_server",
+                                          "kind": "flag",
+                                          "description": "The agent shares its limit with the others on its server."
+                                        },
+                                        "test": "enabled"
+                                      },
+                                      "children": [
+                                        {
+                                          "kind": "join",
+                                          "separator": " ",
+                                          "children": [
+                                            {
+                                              "kind": "text",
+                                              "id": "memory.many",
+                                              "source": "content/memory/many.md",
+                                              "bindings": [
+                                                {
+                                                  "name": "count",
+                                                  "node": {
+                                                    "kind": "input",
+                                                    "field": {
+                                                      "name": "count",
+                                                      "kind": "text",
+                                                      "description": "How many programs ended."
+                                                    }
+                                                  }
+                                                }
+                                              ]
+                                            },
+                                            {
+                                              "kind": "text",
+                                              "id": "memory.on-server",
+                                              "source": "content/memory/on-server.md"
+                                            }
+                                          ]
+                                        },
+                                        {
+                                          "kind": "text",
+                                          "id": "memory.many",
+                                          "source": "content/memory/many.md",
+                                          "bindings": [
+                                            {
+                                              "name": "count",
+                                              "node": {
+                                                "kind": "input",
+                                                "field": {
+                                                  "name": "count",
+                                                  "kind": "text",
+                                                  "description": "How many programs ended."
+                                                }
+                                              }
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "kind": "text",
+                                  "id": "memory.largest",
+                                  "source": "content/memory/largest.md",
+                                  "bindings": [
+                                    {
+                                      "name": "program",
+                                      "node": {
+                                        "kind": "input",
+                                        "field": {
+                                          "name": "program",
+                                          "kind": "text",
+                                          "description": "The largest program that ended. Empty when the kernel's log cannot be read."
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "name": "size",
+                                      "node": {
+                                        "kind": "input",
+                                        "field": {
+                                          "name": "size",
+                                          "kind": "text",
+                                          "description": "The memory that program held, such as 41 GB."
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "choose",
+                              "condition": {
+                                "field": {
+                                  "name": "in_terminal",
+                                  "kind": "flag",
+                                  "description": "The programs ran in a terminal that the agent opened, which has a limit of its own."
+                                },
+                                "test": "enabled"
+                              },
+                              "children": [
+                                {
+                                  "kind": "join",
+                                  "separator": " ",
+                                  "children": [
+                                    {
+                                      "kind": "text",
+                                      "id": "memory.one-known",
+                                      "source": "content/memory/one-known.md",
+                                      "bindings": [
+                                        {
+                                          "name": "program",
+                                          "node": {
+                                            "kind": "input",
+                                            "field": {
+                                              "name": "program",
+                                              "kind": "text",
+                                              "description": "The largest program that ended. Empty when the kernel's log cannot be read."
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "name": "size",
+                                          "node": {
+                                            "kind": "input",
+                                            "field": {
+                                              "name": "size",
+                                              "kind": "text",
+                                              "description": "The memory that program held, such as 41 GB."
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "kind": "text",
+                                      "id": "memory.in-terminal",
+                                      "source": "content/memory/in-terminal.md",
+                                      "bindings": [
+                                        {
+                                          "name": "session",
+                                          "node": {
+                                            "kind": "input",
+                                            "field": {
+                                              "name": "session",
+                                              "kind": "text",
+                                              "description": "The short session id whose limit can be raised: the agent's, or the terminal's."
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "kind": "choose",
+                                  "condition": {
+                                    "field": {
+                                      "name": "on_server",
+                                      "kind": "flag",
+                                      "description": "The agent shares its limit with the others on its server."
+                                    },
+                                    "test": "enabled"
+                                  },
+                                  "children": [
+                                    {
+                                      "kind": "join",
+                                      "separator": " ",
+                                      "children": [
+                                        {
+                                          "kind": "text",
+                                          "id": "memory.one-known",
+                                          "source": "content/memory/one-known.md",
+                                          "bindings": [
+                                            {
+                                              "name": "program",
+                                              "node": {
+                                                "kind": "input",
+                                                "field": {
+                                                  "name": "program",
+                                                  "kind": "text",
+                                                  "description": "The largest program that ended. Empty when the kernel's log cannot be read."
+                                                }
+                                              }
+                                            },
+                                            {
+                                              "name": "size",
+                                              "node": {
+                                                "kind": "input",
+                                                "field": {
+                                                  "name": "size",
+                                                  "kind": "text",
+                                                  "description": "The memory that program held, such as 41 GB."
+                                                }
+                                              }
+                                            }
+                                          ]
+                                        },
+                                        {
+                                          "kind": "text",
+                                          "id": "memory.on-server",
+                                          "source": "content/memory/on-server.md"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "kind": "text",
+                                      "id": "memory.one-known",
+                                      "source": "content/memory/one-known.md",
+                                      "bindings": [
+                                        {
+                                          "name": "program",
+                                          "node": {
+                                            "kind": "input",
+                                            "field": {
+                                              "name": "program",
+                                              "kind": "text",
+                                              "description": "The largest program that ended. Empty when the kernel's log cannot be read."
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "name": "size",
+                                          "node": {
+                                            "kind": "input",
+                                            "field": {
+                                              "name": "size",
+                                              "kind": "text",
+                                              "description": "The memory that program held, such as 41 GB."
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "choose",
+                          "condition": {
+                            "field": {
+                              "name": "several",
+                              "kind": "flag",
+                              "description": "More than one program ended."
+                            },
+                            "test": "enabled"
+                          },
+                          "children": [
+                            {
+                              "kind": "choose",
+                              "condition": {
+                                "field": {
+                                  "name": "in_terminal",
+                                  "kind": "flag",
+                                  "description": "The programs ran in a terminal that the agent opened, which has a limit of its own."
+                                },
+                                "test": "enabled"
+                              },
+                              "children": [
+                                {
+                                  "kind": "join",
+                                  "separator": " ",
+                                  "children": [
+                                    {
+                                      "kind": "text",
+                                      "id": "memory.many",
+                                      "source": "content/memory/many.md",
+                                      "bindings": [
+                                        {
+                                          "name": "count",
+                                          "node": {
+                                            "kind": "input",
+                                            "field": {
+                                              "name": "count",
+                                              "kind": "text",
+                                              "description": "How many programs ended."
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "kind": "text",
+                                      "id": "memory.in-terminal",
+                                      "source": "content/memory/in-terminal.md",
+                                      "bindings": [
+                                        {
+                                          "name": "session",
+                                          "node": {
+                                            "kind": "input",
+                                            "field": {
+                                              "name": "session",
+                                              "kind": "text",
+                                              "description": "The short session id whose limit can be raised: the agent's, or the terminal's."
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "kind": "choose",
+                                  "condition": {
+                                    "field": {
                                       "name": "on_server",
                                       "kind": "flag",
                                       "description": "The agent shares its limit with the others on its server."
@@ -13069,35 +13429,6 @@
                                       ]
                                     }
                                   ]
-                                },
-                                {
-                                  "kind": "text",
-                                  "id": "memory.largest",
-                                  "source": "content/memory/largest.md",
-                                  "bindings": [
-                                    {
-                                      "name": "program",
-                                      "node": {
-                                        "kind": "input",
-                                        "field": {
-                                          "name": "program",
-                                          "kind": "text",
-                                          "description": "The largest program that ended. Empty when the kernel's log cannot be read."
-                                        }
-                                      }
-                                    },
-                                    {
-                                      "name": "size",
-                                      "node": {
-                                        "kind": "input",
-                                        "field": {
-                                          "name": "size",
-                                          "kind": "text",
-                                          "description": "The memory that program held, such as 41 GB."
-                                        }
-                                      }
-                                    }
-                                  ]
                                 }
                               ]
                             },
@@ -13105,164 +13436,9 @@
                               "kind": "choose",
                               "condition": {
                                 "field": {
-                                  "name": "on_server",
+                                  "name": "in_terminal",
                                   "kind": "flag",
-                                  "description": "The agent shares its limit with the others on its server."
-                                },
-                                "test": "enabled"
-                              },
-                              "children": [
-                                {
-                                  "kind": "join",
-                                  "separator": " ",
-                                  "children": [
-                                    {
-                                      "kind": "text",
-                                      "id": "memory.one-known",
-                                      "source": "content/memory/one-known.md",
-                                      "bindings": [
-                                        {
-                                          "name": "program",
-                                          "node": {
-                                            "kind": "input",
-                                            "field": {
-                                              "name": "program",
-                                              "kind": "text",
-                                              "description": "The largest program that ended. Empty when the kernel's log cannot be read."
-                                            }
-                                          }
-                                        },
-                                        {
-                                          "name": "size",
-                                          "node": {
-                                            "kind": "input",
-                                            "field": {
-                                              "name": "size",
-                                              "kind": "text",
-                                              "description": "The memory that program held, such as 41 GB."
-                                            }
-                                          }
-                                        }
-                                      ]
-                                    },
-                                    {
-                                      "kind": "text",
-                                      "id": "memory.on-server",
-                                      "source": "content/memory/on-server.md"
-                                    }
-                                  ]
-                                },
-                                {
-                                  "kind": "text",
-                                  "id": "memory.one-known",
-                                  "source": "content/memory/one-known.md",
-                                  "bindings": [
-                                    {
-                                      "name": "program",
-                                      "node": {
-                                        "kind": "input",
-                                        "field": {
-                                          "name": "program",
-                                          "kind": "text",
-                                          "description": "The largest program that ended. Empty when the kernel's log cannot be read."
-                                        }
-                                      }
-                                    },
-                                    {
-                                      "name": "size",
-                                      "node": {
-                                        "kind": "input",
-                                        "field": {
-                                          "name": "size",
-                                          "kind": "text",
-                                          "description": "The memory that program held, such as 41 GB."
-                                        }
-                                      }
-                                    }
-                                  ]
-                                }
-                              ]
-                            }
-                          ]
-                        },
-                        {
-                          "kind": "choose",
-                          "condition": {
-                            "field": {
-                              "name": "several",
-                              "kind": "flag",
-                              "description": "More than one program ended."
-                            },
-                            "test": "enabled"
-                          },
-                          "children": [
-                            {
-                              "kind": "choose",
-                              "condition": {
-                                "field": {
-                                  "name": "on_server",
-                                  "kind": "flag",
-                                  "description": "The agent shares its limit with the others on its server."
-                                },
-                                "test": "enabled"
-                              },
-                              "children": [
-                                {
-                                  "kind": "join",
-                                  "separator": " ",
-                                  "children": [
-                                    {
-                                      "kind": "text",
-                                      "id": "memory.many",
-                                      "source": "content/memory/many.md",
-                                      "bindings": [
-                                        {
-                                          "name": "count",
-                                          "node": {
-                                            "kind": "input",
-                                            "field": {
-                                              "name": "count",
-                                              "kind": "text",
-                                              "description": "How many programs ended."
-                                            }
-                                          }
-                                        }
-                                      ]
-                                    },
-                                    {
-                                      "kind": "text",
-                                      "id": "memory.on-server",
-                                      "source": "content/memory/on-server.md"
-                                    }
-                                  ]
-                                },
-                                {
-                                  "kind": "text",
-                                  "id": "memory.many",
-                                  "source": "content/memory/many.md",
-                                  "bindings": [
-                                    {
-                                      "name": "count",
-                                      "node": {
-                                        "kind": "input",
-                                        "field": {
-                                          "name": "count",
-                                          "kind": "text",
-                                          "description": "How many programs ended."
-                                        }
-                                      }
-                                    }
-                                  ]
-                                }
-                              ]
-                            },
-                            {
-                              "kind": "choose",
-                              "condition": {
-                                "field": {
-                                  "name": "on_server",
-                                  "kind": "flag",
-                                  "description": "The agent shares its limit with the others on its server."
+                                  "description": "The programs ran in a terminal that the agent opened, which has a limit of its own."
                                 },
                                 "test": "enabled"
                               },
@@ -13278,15 +13454,57 @@
                                     },
                                     {
                                       "kind": "text",
-                                      "id": "memory.on-server",
-                                      "source": "content/memory/on-server.md"
+                                      "id": "memory.in-terminal",
+                                      "source": "content/memory/in-terminal.md",
+                                      "bindings": [
+                                        {
+                                          "name": "session",
+                                          "node": {
+                                            "kind": "input",
+                                            "field": {
+                                              "name": "session",
+                                              "kind": "text",
+                                              "description": "The short session id whose limit can be raised: the agent's, or the terminal's."
+                                            }
+                                          }
+                                        }
+                                      ]
                                     }
                                   ]
                                 },
                                 {
-                                  "kind": "text",
-                                  "id": "memory.one",
-                                  "source": "content/memory/one.md"
+                                  "kind": "choose",
+                                  "condition": {
+                                    "field": {
+                                      "name": "on_server",
+                                      "kind": "flag",
+                                      "description": "The agent shares its limit with the others on its server."
+                                    },
+                                    "test": "enabled"
+                                  },
+                                  "children": [
+                                    {
+                                      "kind": "join",
+                                      "separator": " ",
+                                      "children": [
+                                        {
+                                          "kind": "text",
+                                          "id": "memory.one",
+                                          "source": "content/memory/one.md"
+                                        },
+                                        {
+                                          "kind": "text",
+                                          "id": "memory.on-server",
+                                          "source": "content/memory/on-server.md"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "kind": "text",
+                                      "id": "memory.one",
+                                      "source": "content/memory/one.md"
+                                    }
+                                  ]
                                 }
                               ]
                             }
@@ -13341,17 +13559,17 @@
                               "kind": "choose",
                               "condition": {
                                 "field": {
-                                  "name": "on_server",
+                                  "name": "in_terminal",
                                   "kind": "flag",
-                                  "description": "The agent shares its limit with the others on its server."
+                                  "description": "The programs ran in a terminal that the agent opened, which has a limit of its own."
                                 },
                                 "test": "enabled"
                               },
                               "children": [
                                 {
                                   "kind": "text",
-                                  "id": "memory.why-server",
-                                  "source": "content/memory/why-server.md",
+                                  "id": "memory.why-terminal",
+                                  "source": "content/memory/why-terminal.md",
                                   "bindings": [
                                     {
                                       "name": "limit",
@@ -13367,20 +13585,51 @@
                                   ]
                                 },
                                 {
-                                  "kind": "text",
-                                  "id": "memory.why-agent",
-                                  "source": "content/memory/why-agent.md",
-                                  "bindings": [
+                                  "kind": "choose",
+                                  "condition": {
+                                    "field": {
+                                      "name": "on_server",
+                                      "kind": "flag",
+                                      "description": "The agent shares its limit with the others on its server."
+                                    },
+                                    "test": "enabled"
+                                  },
+                                  "children": [
                                     {
-                                      "name": "limit",
-                                      "node": {
-                                        "kind": "input",
-                                        "field": {
+                                      "kind": "text",
+                                      "id": "memory.why-server",
+                                      "source": "content/memory/why-server.md",
+                                      "bindings": [
+                                        {
                                           "name": "limit",
-                                          "kind": "text",
-                                          "description": "The limit that was met, such as 48 GB. Empty when the whole machine ran out of memory."
+                                          "node": {
+                                            "kind": "input",
+                                            "field": {
+                                              "name": "limit",
+                                              "kind": "text",
+                                              "description": "The limit that was met, such as 48 GB. Empty when the whole machine ran out of memory."
+                                            }
+                                          }
                                         }
-                                      }
+                                      ]
+                                    },
+                                    {
+                                      "kind": "text",
+                                      "id": "memory.why-agent",
+                                      "source": "content/memory/why-agent.md",
+                                      "bindings": [
+                                        {
+                                          "name": "limit",
+                                          "node": {
+                                            "kind": "input",
+                                            "field": {
+                                              "name": "limit",
+                                              "kind": "text",
+                                              "description": "The limit that was met, such as 48 GB. Empty when the whole machine ran out of memory."
+                                            }
+                                          }
+                                        }
+                                      ]
                                     }
                                   ]
                                 }
@@ -13474,7 +13723,7 @@
                               "field": {
                                 "name": "session",
                                 "kind": "text",
-                                "description": "The agent's short session id."
+                                "description": "The short session id whose limit can be raised: the agent's, or the terminal's."
                               }
                             }
                           }
@@ -13503,7 +13752,7 @@
                               "field": {
                                 "name": "session",
                                 "kind": "text",
-                                "description": "The agent's short session id."
+                                "description": "The short session id whose limit can be raised: the agent's, or the terminal's."
                               }
                             }
                           }
@@ -15472,5 +15721,5 @@
       ]
     }
   ],
-  "definitions_hash": "05cd54ab5a1ff978d65f343dc32c04c1ff74af234911daa85c4cdfbb51660a97"
+  "definitions_hash": "e07cd6974e104efe97a257ced03e330cab05fa2dfd4645014cb91b0d1019ea05"
 }

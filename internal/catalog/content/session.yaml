@@ -224,13 +224,13 @@ commands:
       - {code: no_routing, usage: true, fix: "Pass a routing, or {clear} to remove the session's routing."}
 
   - name: session memory
-    summary: give one agent a memory limit of its own, or return it to the normal limit
+    summary: give one agent or agent-opened terminal a memory limit of its own, or return it to the normal limit
     runs: home
     grant: full
     effect: act
     anyone: true
     doc: |
-      Gives one agent, with everything it runs, a memory limit of its own until the agent closes. Run it only after the user agrees to that amount for that agent. `limit` is a size such as `60GB`, or a percentage of the memory of the agent's machine such as `90%`, and never more than all agents on that machine may use together. The new limit applies at once, without a restart. `clear` returns the agent to the normal limit. A lower limit can end a program that uses more than it. Agents on a shared Codex, OpenCode or attnx server share one limit: the highest of their limits and the normal limit.
+      Gives one agent or agent-opened terminal, with everything it runs, a memory limit of its own until it closes. Run this command only after the user agrees to that amount for that agent or terminal. `limit` is a size such as `60GB`, or a percentage of the memory of the agent's machine such as `90%`, and never more than all agents on that machine may use together. The new limit applies at once, without a restart. `clear` returns the agent to the normal limit. A lower limit can end a program that uses more than it. Agents on a shared Codex, OpenCode or attnx server share one limit: the highest of their limits and the normal limit.
     args:
       - {name: target, type: text, required: true, cli: pos, placeholder: "<session>", doc: "the name, short id, full id or unique prefix of the live session"}
       - {name: limit, type: text, cli: pos, placeholder: "<limit>", doc: "a size such as 60GB, or a percentage of the machine's memory such as 90%"}

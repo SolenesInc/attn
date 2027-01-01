@@ -7,7 +7,7 @@ use crate::wire_types::{wire_enum, wire_scalar};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "5b3a8315884f";
+pub const PROTOCOL_VERSION: &str = "88f02c3710ce";
 pub const MODULE_API_OLDEST: i64 = 1;
 pub const MODULE_API_NEWEST: i64 = 5;
 
@@ -330,9 +330,11 @@ pub struct AgentMemoryHit {
     pub session_ids: Vec<SessionID>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shared_limit: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub terminal: Option<SessionID>,
 }
 
-read_object!(AgentMemoryHit requires [0, 2, 3, 4, 7] reads [0 "count" count required, 1 "limit" limit plain, 2 "memory_disks" memory_disks required, 3 "met" met required, 4 "on_server" on_server required, 5 "program" program plain, 6 "program_memory" program_memory plain, 7 "session_ids" session_ids many, 8 "shared_limit" shared_limit plain]);
+read_object!(AgentMemoryHit requires [0, 2, 3, 4, 7] reads [0 "count" count required, 1 "limit" limit plain, 2 "memory_disks" memory_disks required, 3 "met" met required, 4 "on_server" on_server required, 5 "program" program plain, 6 "program_memory" program_memory plain, 7 "session_ids" session_ids many, 8 "shared_limit" shared_limit plain, 9 "terminal" terminal plain]);
 #[derive(Debug, Clone, Serialize)]
 pub struct AgentMemoryHitMessage {
     pub cmd: String,

@@ -499,6 +499,7 @@ impl Daemon {
                 ..LaunchPlacement::default()
             }),
             parent_session_id: caller.id.as_str().to_owned(),
+            opened_by_agent: self.agent_opening_from(&caller).await,
             ..SpawnPolicy::default()
         };
         let placed = Box::pin(self.run_spawn_pipeline(spawn, policy, None)).await?;
@@ -530,6 +531,15 @@ impl Daemon {
             desktop_id: placed.desktop_id,
             pane_id: placed.pane_id,
         })
+    }
+
+    /// Empty for a terminal of the user.
+    async fn agent_opening_from(&self, caller: &Session) -> SessionID {
+        if caller.agent != SHELL {
+            return caller.id.clone();
+        }
+        let of_agents = self.store.terminals_of_agents().await;
+        of_agents.get(&caller.id).cloned().unwrap_or_default()
     }
 
     /// The tile of the shell that the caller opened last in the column of the anchor.

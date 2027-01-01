@@ -104,9 +104,11 @@ impl Daemon {
     ) -> Result<String, CommandError> {
         let bad = |why: String| CommandError::refuse(RefusalCode::BadMemoryLimit, why);
         check_own(limit).map_err(bad)?;
-        if session.agent == AGENT_SHELL {
+        if session.agent == AGENT_SHELL
+            && !(self.store.terminals_of_agents().await).contains_key(&session.id)
+        {
             return Err(not_limited(
-                "this is a shell terminal, and attn limits only agents",
+                "attn does not limit this terminal: it limits only agents and agent-opened terminals",
             ));
         }
         if !self.on(&AGENT_MEMORY_LIMITS_ENABLED) {
