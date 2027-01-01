@@ -26,6 +26,12 @@ impl Harness {
         Ok((head.position > 0).then_some(head))
     }
 
+    /// Whether the chat still holds words that its agent has not taken.
+    pub(crate) async fn has_words_waiting(&self, session: &str) -> Result<bool, Error> {
+        let log = (self.deps().log)().await?;
+        Ok(!log.chat(session).stored().await?.is_empty())
+    }
+
     /// Has the chat go on in the conversation, unless it has begun already.
     pub(crate) async fn seed(&self, session: &str, seed: Seed) -> Result<(), Error> {
         let chat = self.chat(session).await?;

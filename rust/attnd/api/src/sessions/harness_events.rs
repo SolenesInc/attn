@@ -140,6 +140,10 @@ impl Events for HarnessEvents {
         Box::pin(async move { self.d().start_server_conversation(started).await })
     }
 
+    fn ended<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Result<(), Error>> {
+        Box::pin(async move { self.d().close_ended_agent(session).await })
+    }
+
     fn compaction<'a>(&'a self, session: &'a str, compaction: Compaction) -> BoxFuture<'a, ()> {
         Box::pin(async move { self.d().compaction_reported(session, compaction) })
     }

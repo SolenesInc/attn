@@ -5,7 +5,9 @@
 
 use std::time::Duration;
 
-use attn_protocol::{Session, SessionID, SessionRegisteredMessage, SessionReopen, SessionState};
+use attn_protocol::{
+    Session, SessionClosedMessage, SessionID, SessionRegisteredMessage, SessionReopen, SessionState,
+};
 use attn_testworld::{App, Asked, Held, HeldAnswer, Pause, Reply, World, called, said};
 use rusqlite::Connection;
 use serde_json::{Value, json};
@@ -374,6 +376,177 @@ fn may_reopen(w: &World, closed: &Session) -> bool {
     let shown: Value = w.client().run("session show", json!({"id": closed.id}));
     let verdict: SessionReopen = serde_json::from_value(shown["reopen"].clone()).unwrap();
     verdict.reopenable
+}
+
+/// An agent that attnx archives once its task is done.
+fn spawns_once(id: &str, name: &str, task: &str) -> Reply {
+    let spawn = json!({"name": name, "task": task, "once": true});
+    Reply::Whole(called(id, "agent", &spawn))
+}
+
+fn await_closed(app: &App, session: &SessionID) {
+    let is_it = |m: &SessionClosedMessage| m.session_ledger_entry.id == *session;
+    app.await_event("session_closed", is_it);
+}
+
+#[test]
+fn an_agent_for_one_task_closes_after_it_and_keeps_its_chat() {
+    let mut w = World::with_attnx_server();
+    let app = with_server(&mut w);
+    let replies = vec![
+        spawns_once("spawn", "Counter", "count the shelves"),
+        Reply::Whole(said("There are forty.")),
+    ];
+    w.model().answers("ask a helper", replies);
+    let counter = vec![
+        Reply::Whole(said("Forty.")),
+        Reply::Whole(said("Still forty.")),
+    ];
+    w.model().answers("count the shelves", counter);
+    let main = idle_attnx_chat(&w, &app);
+    let working = says(&app, &main, "ask a helper");
+    let agent = await_agent(&app, &main, "Counter");
+    await_closed(&app, &agent.id);
+    rests(&app, &working);
+    w.settle();
+    assert!(is_open(&w, &main.id));
+    assert!(!is_open(&w, &agent.id));
+
+    reopens(&app, agent.id.as_str());
+    let mut screen = app.watch_chat(agent.id.as_str());
+    screen.await_row(|row| row["text"] == "Forty.");
+    w.settle();
+    assert!(is_open(&w, &agent.id));
+    let agent = app.await_session(agent.id.as_str(), |s| s.state == SessionState::Idle);
+    told(&app, &agent, "how many?", "Still forty.");
+}
+
+/// An agent for one task, at work on it, whose chat above is closed.
+struct Orphan {
+    main: Session,
+    agent: Session,
+    counts: HeldAnswer,
+}
+
+fn orphan(w: &World, app: &App, next: Vec<Reply>) -> Orphan {
+    let (reply, counts) = Reply::held(said("For"));
+    let one_below = vec![spawns_once("spawn", "Counter", "count the shelves")];
+    let helper = vec![
+        spawns("spawn", "Helper", "ask one below"),
+        Reply::Whole(said("Asked.")),
+    ];
+    w.model().answers("ask a helper", helper);
+    w.model().answers("ask one below", one_below);
+    let counter = [vec![reply], next].into_iter().flatten().collect();
+    w.model().answers("count the shelves", counter);
+    let main = idle_attnx_chat(w, app);
+    says(app, &main, "ask a helper");
+    let helper = await_agent(app, &main, "Helper");
+    let agent = await_agent(app, &helper, "Counter");
+    let agent = app.await_session(agent.id.as_str(), |s| s.state == SessionState::Working);
+    closes(app, helper.id.as_str());
+    w.settle();
+    assert!(is_open(w, &agent.id));
+    Orphan {
+        main,
+        agent,
+        counts,
+    }
+}
+
+#[test]
+fn an_agent_for_one_task_closes_after_it_also_when_the_one_above_is_closed() {
+    let mut w = World::with_attnx_server();
+    let app = with_server(&mut w);
+    let orphan = orphan(&w, &app, vec![]);
+    orphan.counts.finish(said("ty."));
+    await_closed(&app, &orphan.agent.id);
+    assert!(is_open(&w, &orphan.main.id));
+}
+
+#[test]
+fn an_agent_for_one_task_stays_open_while_it_tends_a_seed_that_only_it_can_finish() {
+    let mut w = World::with_attnx_server();
+    let app = with_server(&mut w);
+    let orphan = orphan(&w, &app, vec![Reply::Whole(said("Ten."))]);
+    let (cli, agent) = (w.client(), orphan.agent.id.as_str());
+    let seed: Value = cli.run_as(agent, "seed plant", json!({"title": "Count the boxes"}));
+    let _: Value = cli.run_as(agent, "seed tend", json!({"seed": seed["id"]}));
+
+    let refused = w.pause_at("ended-agent-stays-open");
+    orphan.counts.finish(said("ty."));
+    let rested = rests(&app, &orphan.agent);
+    refused.held().release();
+    refused.disarm();
+    assert!(is_open(&w, &orphan.agent.id));
+    told(&app, &rested, "and the boxes?", "Ten.");
+}
+
+#[test]
+fn an_agent_for_one_task_stays_open_for_what_the_user_wrote_to_it_meanwhile() {
+    let mut w = World::with_attnx_server();
+    let app = with_server(&mut w);
+    let orphan = orphan(&w, &app, vec![Reply::Whole(said("Ten."))]);
+    let agent = orphan.agent.id.as_str();
+    app.say_to_chat(agent, "and the boxes?");
+    w.settle();
+    orphan.counts.finish(said("ty."));
+    let mut screen = app.watch_chat(agent);
+    screen.await_row(|row| row["text"] == "Ten.");
+}
+
+#[test]
+fn an_agent_that_ended_while_attn_was_away_closes_when_it_is_back() {
+    let mut w = World::with_attnx_server();
+    let app = with_server(&mut w);
+    let (counts, held) = Reply::held(said("For"));
+    let (next, asked) = Reply::held(said("There"));
+    let replies = vec![spawns_once("spawn", "Counter", "count the shelves"), next];
+    w.model().answers("ask a helper", replies);
+    w.model().answers("count the shelves", vec![counts]);
+    let main = idle_attnx_chat(&w, &app);
+    says(&app, &main, "ask a helper");
+    let agent = await_agent(&app, &main, "Counter");
+    app.await_session(agent.id.as_str(), |s| s.state == SessionState::Working);
+
+    w.stop();
+    held.finish(said("ty."));
+    w.model().await_asked("ask a helper", 2);
+    asked.finish(said(" are forty."));
+    w.start();
+    let app = w.app();
+    await_closed(&app, &agent.id);
+    w.settle();
+    assert!(is_open(&w, &main.id));
+
+    reopens(&app, agent.id.as_str());
+    let mut screen = app.watch_chat(agent.id.as_str());
+    screen.await_row(|row| row["_tag"] == "turn");
+    screen.await_rows(|rows| {
+        let said = rows.iter().filter(|row| row["_tag"] == "assistant");
+        said.filter_map(|row| row["text"].as_str())
+            .collect::<String>()
+            == "Forty."
+    });
+}
+
+#[test]
+fn an_agent_for_one_task_on_an_outpost_closes_after_it() {
+    let mut outpost = World::with_attnx_server();
+    with_server(&mut outpost);
+    let mut home = World::with_attnx_server();
+    let app = with_server(&mut home);
+    let paired = home.pair_outpost(&app, "studio", &outpost);
+    let replies = vec![
+        spawns_once("spawn", "Counter", "count the shelves"),
+        Reply::Whole(said("There are forty.")),
+    ];
+    outpost.model().answers("ask a helper", replies);
+    let main = chat_on(&home, &app, &outpost, &paired, "");
+    says(&app, &main, "ask a helper");
+    let agent = await_agent(&app, &main, "Counter");
+    await_closed(&app, &agent.id);
+    assert!(is_open(&home, &main.id));
 }
 
 #[test]

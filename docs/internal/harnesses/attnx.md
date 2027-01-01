@@ -212,6 +212,11 @@ attnx binary, chats tell the user to update Attnx or turn off
   server. attnx waits until attn has opened a session for it under the session
   that started it, or has refused. Closing one of these sessions archives only
   that agent's conversation. Agents that it started keep running.
+- **Agents that attnx archives:** attnx archives an agent started with
+  `once: true` after its task. attn then closes its session and keeps the chat
+  log. The session stays open while the chat holds unread messages, or while attn
+  refuses the close, such as for an open ask. If attnx restores the agent for a
+  later message, also while attn is away, attn reopens the session.
 - **Chats with a kept log:** attn keeps the log of a closed chat on the server for
   30 days, so that it can reopen. Then attn prunes the conversation the next time
   it connects to the server.

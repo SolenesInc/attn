@@ -166,6 +166,9 @@ pub const COMPACTING_CLOSE_PLACING: &str = "compacting-close-placing";
 
 pub const COMPACTING_CLOSE_FINISHING: &str = "compacting-close-finishing";
 
+/// attn refused to close the session of an agent that its harness had ended.
+pub const ENDED_AGENT_STAYS_OPEN: &str = "ended-agent-stays-open";
+
 pub const SESSION_SNOOZE_ARRIVED: &str = "session-snooze-arrived";
 
 pub const SESSION_SNOOZE_DECIDED: &str = "session-snooze-decided";

@@ -504,6 +504,12 @@ impl ServerAgent {
         !talk.has_ended && !talk.is_gone && (talk.running || !talk.sent.is_empty())
     }
 
+    /// Whether the chat has all that the conversation did, and asks nothing more of it.
+    pub(super) fn is_at_rest(&self) -> bool {
+        let talk = self.talk.lock();
+        talk.is_caught_up && !talk.running && !talk.is_restoring && talk.sent.is_empty()
+    }
+
     pub(super) fn follows(&self, subject: Subject) -> bool {
         let talk = self.talk.lock();
         !talk.has_ended
@@ -838,6 +844,12 @@ impl ServerAgent {
             self.go_on(link);
         }
         if frame.kind == "status" {
+            let conversation = self.conversation();
+            let is_archived = |registry: &Registry| registry.is_archived(conversation);
+            if state.registry(is_archived) == Some(true) {
+                state.is_due(conversation);
+                self.servers.settle_soon(&self.server);
+            }
             self.servers.look_for_quiet(&self.server);
         }
     }

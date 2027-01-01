@@ -23,6 +23,8 @@ impl fmt::Display for HomeForwardError {
 
 impl Error for HomeForwardError {}
 
+pub const CODE_HOME_LOST: &str = "home_lost";
+
 /// What a caller of the catalog is told about a command that did not come back from the home.
 pub fn home_forward_refusal(err: &(dyn Error + 'static)) -> Refusal {
     let (code, fix) = match err.downcast_ref() {
@@ -31,7 +33,7 @@ pub fn home_forward_refusal(err: &(dyn Error + 'static)) -> Refusal {
             format!("Nothing ran. Make the same call again once {home} is reachable."),
         ),
         Some(HomeForwardError::Lost { home, .. }) => (
-            "home_lost",
+            CODE_HOME_LOST,
             format!("It may have run. Check its effect at {home} before making the call again."),
         ),
         None => return as_refusal(err),

@@ -168,6 +168,11 @@ pub trait Events: Send + Sync {
 
     fn started(&self, started: StartedConversation) -> BoxFuture<'_, Option<Receipt>>;
 
+    /// The harness ended the agent of a session that it had started itself, so the session closes, and no other with it.
+    fn ended<'a>(&'a self, _session: &'a str) -> BoxFuture<'a, Result<(), Error>> {
+        Box::pin(async { Ok(()) })
+    }
+
     fn compaction<'a>(&'a self, session: &'a str, compaction: Compaction) -> BoxFuture<'a, ()>;
 
     fn model_called<'a>(

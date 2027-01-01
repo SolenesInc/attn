@@ -2,20 +2,22 @@ use std::fmt;
 use std::sync::Arc;
 
 use attn_foundation::command::{
-    AgentCloseArgs, CODE_AMBIGUOUS_SESSION, CODE_CROSS_PROFILE, CODE_NO_SENDER,
-    CODE_SESSION_NOT_FOUND, Caller, HandlerError, Then, refuse, usage,
+    AgentCloseArgs, CODE_AMBIGUOUS_SESSION, CODE_CROSS_PROFILE, CODE_HOME_UNREACHABLE,
+    CODE_NO_SENDER, CODE_SESSION_NOT_FOUND, Caller, HandlerError, Then, refuse, usage,
 };
 use attn_foundation::protocol::{RefusedError, mentioned_text};
 use attn_foundation::who::Party;
 use attn_garden::garden::{Ask, MAX_REASON_CHARS, Verb, validate_id};
+use attn_harness::Error;
 use attn_protocol::go_values::{NOTE_KIND_NOTE, REFUSAL_WRONG_STATE, STATUS_GROWING};
 use attn_protocol::{
     AgentCloseResult, AgentCloseRule, CompactingCloseBeginMessage, Session, session_id,
 };
-use attn_rt::CancelCtx;
 use attn_rt::docstore::DocError;
 use attn_rt::golang::quote;
+use attn_rt::{CancelCtx, pausepoint};
 use attn_store::SessionClose;
+use serde_json::json;
 
 use crate::prelude::*;
 use attnd_base::conversations::agent_close::{CloseRefusal, Closing};
@@ -24,6 +26,8 @@ use attnd_base::desktops_files::tile_subjects::session_display_name;
 use attnd_base::garden::notes::NewNote;
 use attnd_base::garden::transitions::MoveAsked;
 use attnd_base::garden::wait_moves::CloseSelf;
+use attnd_base::machines::forward::CODE_HOME_LOST;
+use attnd_base::pausepoints::ENDED_AGENT_STAYS_OPEN;
 use attnd_base::sessions::session_resolve::{NotOneSession, several_named};
 use attnd_macros::methods;
 use attnd_state::daemon::Daemon;
@@ -32,6 +36,9 @@ use attnd_state::daemon::features::Features;
 pub fn register(f: &mut Features) {
     f.catalog_legacy("agent close", Daemon::run_agent_close);
 }
+
+const CLOSE_FAILED: &str = "close_failed";
+const AGENT_ENDED: &str = "The agent that started it was done with it.";
 
 /// Which session a close names.
 enum CloseTarget {
@@ -118,6 +125,68 @@ impl Daemon {
         .await
     }
 
+    /// Closes the session of an agent that its harness started and ended, for the one that started it. When that one is
+    /// closed already, the agent closes itself.
+    pub async fn close_ended_agent(self: &Arc<Self>, session: &str) -> Result<(), Error> {
+        let doing = "close the session of an agent that its harness ended";
+        let above = self.store.session_started_by(session).await;
+        let open = self.store.across_profiles(doing).session(above.as_str());
+        let source = match open.await {
+            Some(above) => above.id.into_inner(),
+            None => session.to_string(),
+        };
+        if self.copied_session(session).await {
+            let caller = Caller {
+                session: source.clone(),
+                ..Caller::default()
+            };
+            let args = match source == session {
+                true => json!({"self": true, "reason": AGENT_ENDED}),
+                false => json!({"target": session, "reason": AGENT_ENDED}),
+            };
+            let ctx = self.life.ctx();
+            let (command, args) = ("agent close", args.to_string());
+            let closed = self.forward_command(ctx, &caller, command, &args).await;
+            return match closed {
+                Ok(_) => Ok(()),
+                Err(refusal) => {
+                    self.stays_open(session, &refusal.code, refusal.message)
+                        .await
+                }
+            };
+        }
+        let asked = CloseAsked {
+            source,
+            target: CloseTarget::Session(session.into()),
+            reason: AGENT_ENDED.into(),
+            compact: false,
+        };
+        let closing = self.close_as_asked(asked).await;
+        match closing {
+            Ok((_, Some(finish))) => {
+                self.life.go("closeEndedAgent", finish);
+                Ok(())
+            }
+            Ok((_, None)) => Ok(()),
+            Err(refused) => {
+                self.stays_open(session, refused.code, refused.message)
+                    .await
+            }
+        }
+    }
+
+    /// A close that failed can succeed later. One that attn refuses, such as for an open ask, is for the user to decide.
+    async fn stays_open(&self, session: &str, code: &str, why: String) -> Result<(), Error> {
+        if [CLOSE_FAILED, CODE_HOME_UNREACHABLE, CODE_HOME_LOST].contains(&code) {
+            return Err(why.into());
+        }
+        self.logf(&format!(
+            "session {session} stays open after its harness ended its agent: {why}"
+        ));
+        pausepoint::at(ENDED_AGENT_STAYS_OPEN).await;
+        Ok(())
+    }
+
     async fn close_as_asked(self: &Arc<Self>, asked: CloseAsked) -> Closing {
         let source = asked.source.trim();
         let Some(caller) = self
@@ -186,7 +255,7 @@ impl Daemon {
         let teardown = teardown.map_err(|err| {
             let id = session_id::short(target.id.as_str());
             refused(
-                "close_failed",
+                CLOSE_FAILED,
                 format!("session {id} is still running: {err}"),
             )
         })?;
@@ -247,7 +316,7 @@ impl Daemon {
             .for_profile(target.profile_id.as_str())
             .open_waits_tended_by(&tender)
             .await
-            .map_err(|err| refused("close_failed", err))?;
+            .map_err(|err| refused(CLOSE_FAILED, err))?;
         let begin = CompactingCloseBeginMessage {
             session_id: target.id.clone(),
             reason: reason.into(),
@@ -257,9 +326,7 @@ impl Daemon {
         let begun = self
             .call::<_, Nothing>(&CancelCtx::background(), begin)
             .await;
-        begun
-            .map(|_| ())
-            .map_err(|err| refused("close_failed", err))
+        begun.map(|_| ()).map_err(|err| refused(CLOSE_FAILED, err))
     }
 
     async fn agent_close_target(

@@ -93,9 +93,17 @@ impl ProfileServers {
         let has_news = work.phase.is_active() || work.last_entry > Some(after);
         let is_agent = work.owner != id;
         if holder == Holder::Attnx && (agent.is_some() || goes_on) {
-            if agent.is_none() && has_news {
-                let _looking = server.state.looks_at(session);
-                chats.wake(ctx, session).await?;
+            let has_ended = work.archived && is_agent && !server.state.is_put_away(id);
+            let is_at_rest = match agent {
+                None if has_news => {
+                    let _looking = server.state.looks_at(session);
+                    return chats.wake(ctx, session).await;
+                }
+                None => true,
+                Some(agent) => agent.is_at_rest(),
+            };
+            if has_ended && is_at_rest && !chats.has_words_waiting(session).await? {
+                self.host().events().ended(session).await?;
             }
             return Ok(());
         }
@@ -111,6 +119,7 @@ impl ProfileServers {
         {
             return self.reopen(ctx, server, id, &work).await;
         }
+        server.state.put_away(id);
         if work.phase.is_active() {
             self.this().halt(ctx, server, id).await?;
         }

@@ -109,6 +109,8 @@ struct Seen {
     archived: Option<HashSet<i64>>,
     /// Those that could not be settled, until they are due again.
     unsettled: BTreeMap<i64, Unsettled>,
+    /// Those that were in the archive, or on their way there, while their chat was closed.
+    put_away: HashSet<i64>,
     /// The chat that attn has read on by itself, which takes nothing out of its archive.
     looks_at: Option<String>,
     is_settling: bool,
@@ -286,6 +288,15 @@ impl ProfileServer {
         self.seen.lock().looks_at.as_deref() == Some(session)
     }
 
+    pub(super) fn put_away(&self, conversation: i64) {
+        self.seen.lock().put_away.insert(conversation);
+    }
+
+    /// Whether the conversation is in the archive since before its chat was opened again.
+    pub(super) fn is_put_away(&self, conversation: i64) -> bool {
+        self.seen.lock().put_away.contains(&conversation)
+    }
+
     pub(super) fn settled(&self, conversation: i64) {
         self.seen.lock().unsettled.remove(&conversation);
     }
@@ -436,6 +447,9 @@ impl Seen {
                 }
                 let restored = self.restored(id, work.archived);
                 self.is_due(id, restored);
+                if restored == Restored::Yes {
+                    self.put_away.remove(&id);
+                }
             }
         }
         let is_first = message.full && self.archived.is_none();
@@ -720,6 +734,7 @@ impl ProfileServers {
             seen.handshake = Handshake::Waiting;
             seen.registry = Registry::default();
             if seen.database != database {
+                seen.put_away.clear();
                 seen.due.clear();
                 (seen.archived, seen.database) = (None, database);
             }
