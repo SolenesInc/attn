@@ -354,17 +354,20 @@ impl SyncEngine {
             }
             Err(FreezeRefused::Trouble(problems)) => in_words(&problems),
             Err(FreezeRefused::Unknown(why)) => why,
-            Err(FreezeRefused::Cancelled) => match self.engine.status(&spec.id, next) {
-                Some(FolderState {
-                    state: SyncState::Syncing { left },
-                    ..
-                }) if left > 0 => format!("{left} items left"),
-                Some(FolderState {
-                    state: SyncState::Away,
-                    ..
-                }) => "it is not connected".into(),
-                _ => "it has not said so yet".into(),
-            },
+            Err(FreezeRefused::Cancelled) => {
+                let looks = async { self.engine.status(&spec.id, next) };
+                match self.call(looks).await? {
+                    Some(FolderState {
+                        state: SyncState::Syncing { left },
+                        ..
+                    }) if left > 0 => format!("{left} items left"),
+                    Some(FolderState {
+                        state: SyncState::Away,
+                        ..
+                    }) => "it is not connected".into(),
+                    _ => "it has not said so yet".into(),
+                }
+            }
         };
         Err(self.panic().unwrap_or(why))
     }
