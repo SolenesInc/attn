@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use attn_protocol::{
     DesktopShowSessionMessage, ProfileActionResultMessage, ProfileID, QueueOrder,
-    QueueOrderUpdatedMessage, SessionID, SetSessionPriorityMessage,
+    QueueOrderUpdatedMessage, SessionID, SetSessionPriorityMessage, SettingsUpdatedMessage,
 };
 use attn_testworld::{App, CLAUDE, Client, Run, World, settle_turn};
 use serde_json::{Value, json};
@@ -216,4 +216,25 @@ fn an_order_holds_the_profiles_own_agents_alone() {
     for order in sent.iter().filter_map(|m| m.queue_order.as_ref()) {
         assert!(names(order).iter().all(|id| *id == here), "{order:?}");
     }
+}
+
+#[test]
+fn a_profile_folds_its_queue_for_itself_and_over_a_restart() {
+    let mut w = World::new(&[]);
+    let (app, second) = (w.app(), w.app());
+    let other = create_profile(&app, "Other shop").id;
+    let others = w.app_on(other.as_str());
+    let folds = |app: &App| app.initial.settings.as_ref().unwrap()["queue.fold"].clone();
+    assert_eq!([folds(&app), folds(&others)], ["false", "false"]);
+
+    app.set("queue.fold", "true");
+    second.await_event("settings_updated", |told: &SettingsUpdatedMessage| {
+        let settings = told.settings.as_ref();
+        settings.is_some_and(|settings| settings["queue.fold"] == "true")
+    });
+    w.restart();
+    let (app, others) = (w.app(), w.app_on(other.as_str()));
+    assert_eq!([folds(&app), folds(&others)], ["true", "false"]);
+    app.set("queue.fold", "");
+    assert_eq!(folds(&w.app()), "false");
 }

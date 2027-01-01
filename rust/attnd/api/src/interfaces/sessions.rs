@@ -408,6 +408,7 @@ pub trait SessionsInterface {
     fn queue_holds_asks(&self) -> bool;
     fn joins_queue(&self, session: &Session) -> bool;
     async fn queue_order(&self, profile: &str) -> Option<QueueOrder>;
+    async fn queue_folds(&self, profile: &str) -> bool;
     fn snoozing(&self, until: Option<SystemTime>) -> bool;
     async fn view_of_caller(&self, caller: &str) -> Option<String>;
     async fn open_shell_tile(

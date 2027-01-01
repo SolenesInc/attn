@@ -284,11 +284,11 @@ impl Daemon {
             let on = setting::parse_bool(&asked.value);
             notice = self.sync_attn_stack(on).await?;
         }
-        if spec.scope == Scope::PerProfile {
-            return self.apply_profile_setting(spec, &asked).await;
-        }
         if spec.kind == Kind::Bool && !asked.value.trim().is_empty() {
             asked.value = setting::parse_bool(&asked.value).to_string();
+        }
+        if spec.scope == Scope::PerProfile {
+            return self.apply_profile_setting(spec, &asked).await;
         }
         let turns_analytics_on =
             spec.key == setting::ANALYTICS_ENABLED.key && setting::parse_bool(&asked.value);
@@ -498,6 +498,8 @@ impl Daemon {
             let value = profile_store.setting(&stored.key).await;
             settings.insert(stored.key.to_string(), value);
         }
+        let fold = self.queue_folds(profile).await;
+        settings.insert(setting::QUEUE_FOLD.key.to_string(), fold.to_string());
         let rules = self.phone_push_rules(profile).await;
         let own_comments = self.pull_request_own_comments(profile).await;
         for (of, value) in [

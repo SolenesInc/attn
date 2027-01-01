@@ -232,6 +232,7 @@ pub const SETTINGS: &[Setting] = &[
     Setting { key: "auto_approve_enabled", machine: false, secret: false, default: "true" },
     Setting { key: "queue_mode_enabled", machine: false, secret: false, default: "" },
     Setting { key: "queue_crew_enabled", machine: false, secret: false, default: "" },
+    Setting { key: "queue.fold", machine: false, secret: false, default: "" },
     Setting { key: "sidebar_harness_logos_enabled", machine: false, secret: false, default: "true" },
     Setting { key: "auto_settle_enabled", machine: false, secret: false, default: "" },
     Setting { key: "activity.enabled", machine: false, secret: false, default: "" },

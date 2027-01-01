@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::time::UNIX_EPOCH;
 
 use attn_foundation::setting::{
-    BOTS_ENABLED, QUEUE_CREW_ENABLED, QUEUE_MODE_ENABLED, QUEUE_V2_ENABLED,
+    BOTS_ENABLED, QUEUE_CREW_ENABLED, QUEUE_FOLD, QUEUE_MODE_ENABLED, QUEUE_V2_ENABLED, parse_bool,
 };
 use attn_protocol::{QueueOrder, QueuePlace, Session, SessionID};
 use attn_rt::golang::parse_rfc3339;
@@ -67,6 +67,12 @@ impl Daemon {
     /// Whether the queue holds open asks beside turns, and comes in the order of `queue_order`.
     pub fn queue_holds_asks(&self) -> bool {
         self.on(&QUEUE_V2_ENABLED) && self.on(&QUEUE_MODE_ENABLED)
+    }
+
+    /// Whether the profile's queue leaves out the agents above those that wait.
+    pub async fn queue_folds(&self, profile: &str) -> bool {
+        let store = self.store.for_profile(profile);
+        parse_bool(&store.setting(&QUEUE_FOLD.key).await)
     }
 
     /// Whether an owed turn alone puts the session in the queue.
