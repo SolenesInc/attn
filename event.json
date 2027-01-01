@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: testworld leaks accept threads on macOS and hangs the nightly",
+  "at": "2027-01-01T07:22:32.673Z",
+  "fixesBug": "cb05dd0a0516882d7de41097a445ca2b5c4d17d5"
+}
