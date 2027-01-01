@@ -92,7 +92,7 @@ pub(crate) const GROUPS: &[Group] = &[
                 Section::General,
                 "Appearance",
                 "",
-                "theme appearance app dark light system color scheme colour scheme catppuccin mocha frappe macchiato latte tokyo night custom colors overrides reset text size font size text scale zoom garden documents wide blocks tables diagrams pictures code width widths points narrow medium wide full id labels hint lantern name in place layout widths layout tile look islands flush rounded gaps narrowest tile width columns sidebar width overview hold keys walk vim keys reading scroll hjkl motion lists arrows delegation chain",
+                "theme appearance app dark light system color scheme colour scheme catppuccin mocha frappe macchiato latte tokyo night custom colors overrides reset text size font size text scale zoom garden documents wide blocks tables diagrams pictures code width widths points narrow medium wide full id labels hint lantern name in place layout widths layout tile look islands flush rounded gaps narrowest tile width columns sidebar width overview hold keys walk vim keys reading scroll hjkl motion lists arrows agent chain",
             ),
             item(
                 Section::Desktop,

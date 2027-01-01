@@ -5,6 +5,7 @@ local from_attn = store.of("attn")
 local attn = require("@attn/attn")
 local bands = require("./home_bands")
 local rules = require("./rules")
+local trees = require("./tree")
 
 local CARET_DOWN = "\u{f0d7}"
 local CARET_RIGHT = "\u{f0da}"
@@ -21,6 +22,7 @@ local agents = from_attn.list("sessions", { order = bands.agent })
 local followable = from_attn.list("sessions", { order = bands.follows })
 local asks = from_attn.list("asks", { order = bands.ask })
 local queue = from_attn.list("queue", { order = bands.entry })
+local branches = from_attn.list("queue_tree", { order = bands.branch })
 local waits = from_attn.list("waits", { order = bands.wait })
 
 type Control = { name: string, label: string, letter: string, command: string, id: string, face: string?, settles: boolean? }
@@ -125,7 +127,7 @@ local function glyph_button(key: string, control: Control, press: () -> ())
 	}, { ui.text(face, { size = 14, mono = true, color = if is == "done" then "success" elseif is == "failed" then "error" else "text-3" }) })
 end
 
-local function head(key: string, label: string, count: number, folded: boolean?, lit: boolean?, press: (() -> ())?)
+local function head(key: string, label: string, count: number, folded: boolean?, lit: boolean?, press: (() -> ())?, aside: any?)
 	return ui.row({
 		key = key, h = 24, px = 4, gap = 6, align = "center", radius = 4, hover = press and "hover" or nil, fill = if lit then "elevated" else nil,
 		role = if press then "button" else "heading", label = label, onPress = press,
@@ -133,16 +135,21 @@ local function head(key: string, label: string, count: number, folded: boolean?,
 		folded ~= nil and ui.text(if folded then CARET_RIGHT else CARET_DOWN, { size = 14, w = 14, textAlign = "center", color = "text-3" }),
 		ui.text(string.upper(label), { size = 12, weight = "semibold", mono = true, tracking = 1, color = "text-3", truncate = true, shrink = true }),
 		ui.text(tostring(count), { key = key .. ".count", size = 12, mono = true, color = "text-3" }),
+		aside and ui.box({ grow = 1 }) or nil,
+		aside or nil,
 	})
 end
 
-type Row = { lead: any, title: string, under: string?, aside: string? }
+type Row = { lead: any, title: string, under: string?, aside: string?, role: string?, quiet: boolean?, tree: any? }
 
 local function row(stop: Stop, shown: Row, lit: boolean)
 	local under = shown.under and string.match(shown.under, "%S") and shown.under or nil
 	local line = {
-		ui.text(shown.title, { key = stop.key .. ".title", size = 13, weight = if under then "semibold" else nil, truncate = true, shrink = true, grow = 1, minW = 46, color = "text" }),
+		ui.text(shown.title, { key = stop.key .. ".title", size = 13, weight = if under then "semibold" else nil, truncate = true, shrink = true, grow = 1, minW = 46, color = if shown.quiet then "text-2" else "text" }),
 	}
+	if shown.role and shown.role ~= "" then
+		table.insert(line, ui.text(shown.role, { key = stop.key .. ".role", size = 12, truncate = true, shrink = true, color = "text-3" }))
+	end
 	if shown.aside then
 		table.insert(line, ui.text(shown.aside, { key = stop.key .. ".aside", size = 12, mono = true, noWrap = true, color = "text-3" }))
 	end
@@ -155,15 +162,20 @@ local function row(stop: Stop, shown: Row, lit: boolean)
 		table.insert(line, if control.face then glyph_button(key, control, press) else word_button(key, control, lit, press))
 	end
 	local band = if under then 18 else 32
+	local lead = ui.row({ w = 16, h = band, center = true }, { shown.lead })
+	if shown.tree then
+		shown.tree.h, shown.tree.full = band, shown.quiet
+		lead = ui.row({ gap = 0 }, { ui.treeLines(shown.tree), lead })
+	end
 	return ui.row({
 		key = stop.key, w = "full", px = 12, py = if under then 6 else 0, gap = 8, align = "start", radius = 6, hoverGroup = true, hover = "hover",
-		fill = if lit then "elevated" else nil, role = "listitem", label = shown.title,
+		fill = if lit then "elevated" else nil, role = "listitem", label = shown.title, level = shown.tree and shown.tree.level,
 		onPress = function()
 			active_key = stop.key
 			stop.open()
 		end,
 	}, {
-		ui.row({ w = 16, h = band, center = true }, { shown.lead }),
+		lead,
 		ui.col({ grow = 1, minW = 0, gap = 2 }, {
 			ui.row({ h = band, gap = 8, align = "center" }, line),
 			under and ui.text(under, { key = stop.key .. ".under", size = 12, color = "text-3", truncate = true }),
@@ -227,7 +239,7 @@ return {
 			table.insert(stops, stop)
 			table.insert(rows, { stop = stop, shown = shown, into = into })
 		end
-		local function place_agent(into: { any }, s, at: string?, unsnoozes: boolean?)
+		local function place_agent(into: { any }, s, at: string?, unsnoozes: boolean?, queued: { tree: any? }?)
 			local controls: { Control } = {}
 			if unsnoozes and not rules.offline(s, read) then
 				controls = { { name = "unsnooze", label = "Unsnooze", letter = "Z", command = "session.unsnooze", id = s.id, face = UNDO, settles = true } }
@@ -235,7 +247,8 @@ return {
 			local state = rules.shown_state(s, read)
 			place(into, { key = "agent." .. s.id, open = opener("agent.open", s.id), controls = controls }, {
 				lead = dot(INK[state] or "unknown", state), title = rules.name_of(s, read),
-				under = if unsnoozes then nil else s.activity, aside = ago(at),
+				under = if unsnoozes or queued then nil else s.activity, aside = ago(at),
+				role = queued and read.value("queue_tree", s.id, "role"), tree = queued and queued.tree,
 			})
 		end
 		local function place_agents(into: { any }, band: string, aside: string?, unsnoozes: boolean?)
@@ -244,17 +257,39 @@ return {
 			end
 		end
 		local function place_queue(into: { any })
-			local ids = queue:keys()
-			for at, entry in queue:items() do
-				local s = entry.session and read.value("sessions", entry.session)
+			local open = trees.open(read)
+			for _, id in (if open then branches else queue):keys() do
+				local entry = read.value("queue", id)
+				local s = entry and entry.session and read.value("sessions", id)
+				local tree = if open then trees.stands(id, branches, nil, read) else nil
 				if s then
-					place_agent(into, s, entry.since)
+					place_agent(into, s, entry.since, false, { tree = tree })
+				elseif entry then
+					place(into, { key = "ask." .. id, open = opener("asks.show", id), controls = {} }, {
+						lead = ui.text("?", { size = 12, color = "text-3" }), title = entry.title, role = entry.subtitle, aside = ago(entry.since),
+					})
 				else
-					place(into, { key = "ask." .. ids[at], open = opener("asks.show", ids[at]), controls = {} }, {
-						lead = ui.text("?", { size = 12, color = "text-3" }), title = entry.title, under = entry.subtitle, aside = ago(entry.since),
+					local above = read.value("queue_tree", id)
+					place(into, { key = "above." .. id, open = opener("agent.open", id), controls = {} }, {
+						lead = if above.mark.icon then ui.icon(above.mark.icon) else ui.text(above.mark.letter, { size = 12, color = "text-2" }),
+						title = above.name, role = above.said, quiet = true, tree = tree,
 					})
 				end
 			end
+		end
+
+		local function fold_button(): any
+			if not rules.keeps_queue(read) or not trees.grows(branches, read) then
+				return nil
+			end
+			local open = trees.open(read)
+			return ui.row({
+				key = "turns.fold", h = 24, px = 6, align = "center", radius = 4, hover = "hover", role = "button",
+				label = if open then "Show only the agents that wait" else "Show the agents above those that wait",
+				onPress = function()
+					report(attn.run("queue.fold"))
+				end,
+			}, { ui.text(if open then "Fold" else "Expand", { size = 12, color = "text-2" }) })
 		end
 
 		local following = read.value("window", "following") == true
@@ -285,7 +320,7 @@ return {
 			end
 		end
 		if turns > 0 then
-			local into = section(head("turns.head", "Your turn", turns))
+			local into = section(head("turns.head", "Your turn", turns, nil, nil, nil, fold_button()))
 			if keeps_queue then
 				place_queue(into)
 			else

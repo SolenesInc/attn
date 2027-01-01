@@ -8,6 +8,7 @@ local rules = require("./rules")
 local groups = require("./groups")
 local row = require("./row")
 local desktops = require("./desktops")
+local trees = require("./tree")
 
 local UNMATCHED = "~ "
 local ROLE_ICON = {
@@ -114,6 +115,37 @@ local function section_for(s, read, group: string): string?
 	return UNMATCHED .. group
 end
 
+-- Whether one of the agents of a row of the tree has a role that the person chose.
+local function branch_chosen(key: string, entry, read): boolean
+	local roles = chosen_roles()
+	if not roles then
+		return true
+	end
+	local function chosen(id: string): boolean
+		local s = read.value("queue", id) and read.value("sessions", id)
+		return s ~= nil and roles[rules.role(s)] == true
+	end
+	if chosen(key) then
+		return true
+	end
+	for _, id in entry.below do
+		if chosen(id) then
+			return true
+		end
+	end
+	return false
+end
+
+-- Whether the tree shows the agent above one that waits, so that no other list does.
+local function stands_above(s, read): boolean
+	local entry = trees.open(read) and read.value("queue_tree", s.id)
+	if not entry or entry.waits then
+		return false
+	end
+	local roles = chosen_roles()
+	return branch_chosen(s.id, entry, read) or not (roles and roles[rules.role(s)])
+end
+
 local function open_agent(id: string)
 	run(OPEN, { id = id })
 end
@@ -160,7 +192,7 @@ local agents = from_attn.list("sessions", {
 	order = function(s, read)
 		local band = rules.band(s, read)
 		local group = groups.of(s, read, band)
-		local section = group and section_for(s, read, group)
+		local section = group and not stands_above(s, read) and section_for(s, read, group)
 		return if section then { section, table.unpack(rules.sort(s, read, band)) } else nil
 	end,
 	row = function(s, read, at)
@@ -201,8 +233,34 @@ local queued = from_attn.list("queue", {
 	end,
 })
 
+local branches: any
+branches = from_attn.list("queue_tree", {
+	order = function(entry, read, key)
+		return { if branch_chosen(key, entry, read) then groups.TURN else UNMATCHED .. groups.TURN, entry.at }
+	end,
+	row = function(entry, read, at)
+		local section = if branch_chosen(at.key, entry, read) then groups.TURN else UNMATCHED .. groups.TURN
+		local stands = trees.stands(at.key, branches, section, read)
+		local queue_entry = read.value("queue", at.key)
+		local s = queue_entry and queue_entry.session and read.value("sessions", at.key)
+		if s then
+			return row.agent(s, read, at, does, stands)
+		elseif queue_entry then
+			return row.ask(at.key, queue_entry, read, at)
+		end
+		return row.above(at.key, entry, read, at, stands)
+	end,
+	head = function(section)
+		return head(section)
+	end,
+})
+
 local function turns()
 	return if rules.keeps_queue(from_attn.read) then queued else agents
+end
+
+local function shown_turns()
+	return if trees.open(from_attn.read) then branches else turns()
 end
 
 local function none()
@@ -221,8 +279,10 @@ local tally = from_attn.list("sessions", {
 		local band = rules.band(s, read)
 		if band == "turn" and rules.offline(s, read) then
 			band = "away"
+		elseif stands_above(s, read) then
+			band = if band then "above" else nil
 		end
-		return if band == "turn" or band == "away" or band == "working" or band == "snoozed" then { band .. " " .. rules.role(s) } else nil
+		return if band == "turn" or band == "away" or band == "above" or band == "working" or band == "snoozed" then { band .. " " .. rules.role(s) } else nil
 	end,
 	row = none,
 })
@@ -242,7 +302,7 @@ local function role_state()
 	for _, role in rules.ROLES do
 		local turn = tally:count("turn " .. role.key) + tally:count("away " .. role.key)
 		local work, rest = tally:count("working " .. role.key), tally:count("snoozed " .. role.key)
-		local count = turn + work + rest
+		local count = turn + work + rest + tally:count("above " .. role.key)
 		by_role[role.key] = count
 		total += count
 		if count > 0 then
@@ -321,9 +381,18 @@ local function waiting_head()
 	if #words == 0 then
 		table.insert(words, { text = "Nothing owed", type = "body", color = "text-3" })
 	end
+	local fold: any = nil
+	if rules.keeps_queue(from_attn.read) and trees.grows(branches, from_attn.read) then
+		local folded = not trees.open(from_attn.read)
+		fold = { key = "fold", words = if folded then "Expand" else "Fold", label = if folded then "Show the agents above those that wait" else "Show only the agents that wait" }
+	end
 	return ui.head({
 		key = "queue.waiting-head", name = words, label = if #label > 0 then table.concat(label, " · ") else "Nothing owed",
 		on = if #label > 0 then "well" else nil, keys = keys, disabled = waiting == 0,
+		action = fold,
+		onAction = function()
+			run("queue.fold")
+		end,
 		description = says(if first then "Open the oldest turn listed" else "Open the oldest turn", keys),
 		onPress = function()
 			if first then
@@ -948,7 +1017,7 @@ return {
 			table.insert(queue, ui.gap("section"))
 		end
 		if turns():count(turn_section) > 0 then
-			table.insert(queue, ui.well({ key = "queue.waiting-well" }, { list("queue.turns", { turn_section }, nil, turns()) }))
+			table.insert(queue, ui.well({ key = "queue.waiting-well" }, { list("queue.turns", { turn_section }, nil, shown_turns()) }))
 		else
 			table.insert(queue, waiting_head())
 		end

@@ -247,7 +247,7 @@ fn an_item_is_read_only_and_a_write_is_reported_with_the_modules_line() {
 }
 
 const SESSIONS: &str = include_str!("../../../../internal/modules/builtin/sessions/sessions.luau");
-const BESIDE: [(&str, &str); 4] = [
+const BESIDE: [(&str, &str); 5] = [
     (
         "rules.luau",
         include_str!("../../../../internal/modules/builtin/sessions/rules.luau"),
@@ -259,6 +259,10 @@ const BESIDE: [(&str, &str); 4] = [
     (
         "groups.luau",
         include_str!("../../../../internal/modules/builtin/sessions/groups.luau"),
+    ),
+    (
+        "tree.luau",
+        include_str!("../../../../internal/modules/builtin/sessions/tree.luau"),
     ),
     (
         "row.luau",
@@ -3903,7 +3907,7 @@ fn a_part_says_what_it_needs_and_what_its_props_take() {
         ),
         (
             r#"ui.listRow({ key = "r", title = "Ash", lead = { mark = "x" } })"#,
-            "lead is { icon }, { dot }, { caret } or { logo }",
+            "lead is { icon }, { mark }, { dot }, { caret } or { logo }",
         ),
         (
             r#"ui.listRow({ key = "r", title = "Ash", lead = { dot = "plaid" } })"#,

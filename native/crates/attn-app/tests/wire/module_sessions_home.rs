@@ -19,6 +19,7 @@ const HOME: &str = include_str!("../../../../../internal/modules/builtin/session
 const BANDS: &str =
     include_str!("../../../../../internal/modules/builtin/sessions/home_bands.luau");
 const RULES: &str = include_str!("../../../../../internal/modules/builtin/sessions/rules.luau");
+const TREE: &str = include_str!("../../../../../internal/modules/builtin/sessions/tree.luau");
 const TILE: &str = "tile.tile-sessions";
 
 pub(super) fn the_home_screen() -> ModuleSourceEvent {
@@ -32,6 +33,7 @@ pub(super) fn the_home_screen() -> ModuleSourceEvent {
             ("home.luau".to_owned(), HOME.to_owned()),
             ("home_bands.luau".to_owned(), BANDS.to_owned()),
             ("rules.luau".to_owned(), RULES.to_owned()),
+            ("tree.luau".to_owned(), TREE.to_owned()),
         ]),
         screens: vec![ModuleScreen {
             name: "home".into(),

@@ -5,6 +5,7 @@ mod chips;
 pub(crate) mod crew;
 pub(crate) mod crowding;
 pub(crate) mod dock;
+pub(crate) mod family;
 pub(crate) mod model;
 pub(crate) mod queue;
 pub(crate) mod queue_view;
@@ -659,6 +660,7 @@ fn automation_run_row(
                 state,
                 key.clone(),
                 &run.row,
+                &Default::default(),
                 false,
                 shown,
                 logos_on,
@@ -894,7 +896,12 @@ fn line(
             ROWS_BUILT.with(|n| n.set(n.get() + 1));
             let row = match line {
                 Line::Desktop(desktop) => desktop_row(key.clone(), desktop, keys.clone(), t),
-                Line::Agent { desktop, leaf, row } => {
+                Line::Agent {
+                    desktop,
+                    leaf,
+                    row,
+                    stands,
+                } => {
                     let bar = settling(state, row).map(|line| settling_line(&key, line, t));
                     let tile = Some((desktop.clone(), leaf.clone()));
                     let controls = row
@@ -906,6 +913,7 @@ fn line(
                         state,
                         key.clone(),
                         row,
+                        stands,
                         in_current,
                         shown,
                         logos_on,
@@ -1035,6 +1043,7 @@ fn agent_row(
     state: &State,
     key: String,
     agent: &AgentRow,
+    (depth, lines): &(u8, system::TreeLines),
     in_current: bool,
     shown: Shown,
     logos: bool,
@@ -1068,7 +1077,12 @@ fn agent_row(
     let row = ListRow::new(key.clone(), format!("Open {}", agent.name))
         .on(surface)
         .opaque()
+        .depth(*depth)
         .in_view(agent.selected);
+    let row = match depth {
+        0 => row,
+        _ => row.tree_lines(lines.clone().full_lead()),
+    };
     let ground = row.ground(t);
     let mut row = row
         .lead(lead(state, &key, agent, logos, None).build(ground, t))
@@ -1098,6 +1112,10 @@ fn agent_row(
         .on_drag(|state: &mut State, d: &mut rune::Drag, tx: &mut Tx| {
             crate::desktop::drag::gesture(state, d, tx, crate::desktop::drag::Owner::Sidebar)
         });
+    let row = match depth {
+        0 => row,
+        _ => row.level(u32::from(*depth) + 1),
+    };
     let row = if shown.opened {
         ListRow::ringed(row, t)
     } else {
@@ -1416,6 +1434,7 @@ fn tab_row(key: String, tab: &TabRow, in_current: bool, t: &Tokens) -> El {
         .tree_lines(TreeLines {
             through: Vec::new(),
             more: !tab.last,
+            ..TreeLines::default()
         })
         .tint(tab.shown.then_some(t.brand))
         .lead(mark)
@@ -1641,7 +1660,9 @@ pub(crate) fn row_source_at(state: &State, path: &str) -> Option<crate::desktop:
             return None;
         }
         match line {
-            Line::Agent { desktop, leaf, row } => Some(crate::desktop::drag::Source::Row {
+            Line::Agent {
+                desktop, leaf, row, ..
+            } => Some(crate::desktop::drag::Source::Row {
                 desktop: desktop.clone(),
                 leaf: leaf.clone(),
                 label: row.name.clone(),

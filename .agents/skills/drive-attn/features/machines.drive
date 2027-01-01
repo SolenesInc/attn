@@ -383,7 +383,7 @@ drive "The Left arrow and dragging move the river back in time, and hovering rea
   becomes "[now]" ends
   shut
 
-drive "Agents that delegate to each other form one delegation chain that the tile names and narrows to"
+drive "Agents that delegate to each other form one agent chain that the tile names and narrows to"
   A=$(agent "boss$N" "$W")
   B=$(agent "lone$N" "$W")
   say "$A" "hand-off-to hand$N"
@@ -464,7 +464,7 @@ drive "Removing a machine that new delegations go to asks first, and then they s
   becomes "[here]" eval 'echo "[$(./attn settings get delegation.routing 2> /dev/null)]"'
   key escape
 
-drive "The palette routes one agent's delegations, its delegates follow, and their tiles and the card of their delegation chain say so"
+drive "The palette routes one agent's delegations, its delegates follow, and their tiles and the card of their agent chain say so"
   away
   A=$(agent "from$N" "$W")
   press "sidebar.session.$A"

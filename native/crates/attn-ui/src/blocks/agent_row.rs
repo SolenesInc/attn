@@ -1,7 +1,9 @@
 use rune::{Color, El, Tx};
 
 use super::{AgentLead, AgentState, HeaderPiece, Inline, SettlingLine, agent_title, settling_line};
-use crate::system::{self, IconButton, IconSize, ListRow, Reveal, Type, focus, layers, words};
+use crate::system::{
+    self, IconButton, IconSize, ListRow, Reveal, TreeLines, Type, focus, layers, words,
+};
 use crate::{Glyph, Tokens};
 
 type Press = Box<dyn FnOnce(El) -> El>;
@@ -31,6 +33,8 @@ pub struct AgentRow<'a> {
     snooze: Option<IconButton>,
     unsnooze: Option<IconButton>,
     actions: Option<IconButton>,
+    subtitle: Option<String>,
+    tree: Option<(u8, TreeLines)>,
 }
 
 impl<'a> AgentRow<'a> {
@@ -59,6 +63,8 @@ impl<'a> AgentRow<'a> {
             snooze: None,
             unsnooze: None,
             actions: None,
+            subtitle: None,
+            tree: None,
         }
     }
 
@@ -139,9 +145,21 @@ impl<'a> AgentRow<'a> {
         self
     }
 
-    /// The button that opens its delegation chain, as [`chain_mark`].
+    /// The button that opens its agent chain, as [`chain_mark`].
     pub fn chain(mut self, chain: Option<El>) -> Self {
         self.chain = chain;
+        self
+    }
+
+    /// A line under its name, such as the role it has.
+    pub fn subtitle(mut self, subtitle: Option<String>) -> Self {
+        self.subtitle = subtitle.filter(|said| !said.is_empty());
+        self
+    }
+
+    /// Where it stands in a tree: how deep, and the lines its indent draws.
+    pub fn tree(mut self, tree: Option<(u8, TreeLines)>) -> Self {
+        self.tree = tree;
         self
     }
 
@@ -209,6 +227,12 @@ impl<'a> AgentRow<'a> {
             .cursor(self.at_cursor)
             .title_el(title)
             .in_view(self.in_view);
+        if let Some(subtitle) = self.subtitle {
+            line = line.subtitle(subtitle, t);
+        }
+        if let Some((depth, lines)) = self.tree {
+            line = line.depth(depth).tree_lines(lines.full_lead());
+        }
         if self.in_list {
             line = line.role("listitem").unfocusable();
         }
@@ -347,7 +371,7 @@ pub fn run_mark(
         }))
 }
 
-/// The button `key` that opens an agent's delegation chain, drawn as its role's `mark`.
+/// The button `key` that opens an agent's chain, drawn as its role's `mark`.
 pub fn chain_mark(key: impl Into<String>, label: impl Into<String>, mark: Glyph, t: &Tokens) -> El {
     HeaderPiece::new()
         .mark(mark, t.text_tertiary)

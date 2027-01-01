@@ -21,6 +21,8 @@ pub enum FinderSize {
     /// The palette: as wide as `Wide`, its rows an agent's slot, state, age and keys, opened
     /// lower, under the tile headers, so the window's top stays in view.
     Palette,
+    /// The palette under the waiting count: as wide as the list that hangs there.
+    Under,
 }
 
 impl FinderSize {
@@ -28,12 +30,13 @@ impl FinderSize {
     pub fn max_height(self) -> f32 {
         match self {
             FinderSize::Narrow => 520.0,
-            FinderSize::Wide | FinderSize::Panes | FinderSize::Palette => 620.0,
+            FinderSize::Wide | FinderSize::Panes | FinderSize::Palette | FinderSize::Under => 620.0,
         }
     }
 
-    fn width(self) -> f32 {
+    pub const fn width(self) -> f32 {
         match self {
+            FinderSize::Under => 600.0,
             FinderSize::Narrow => 560.0,
             FinderSize::Wide | FinderSize::Palette => 760.0,
             FinderSize::Panes => 760.0 + RAIL,
@@ -43,13 +46,17 @@ impl FinderSize {
     /// How far below its parent's top the finder opens: a tenth of the parent's width for the
     /// small finders, 80 for the launcher and 110 for the palette, their places on main.
     fn drop(self) -> El {
+        let down = |points: f32| el().w_full().h(points);
         match self {
             FinderSize::Narrow => el().w_full().aspect_ratio(10.0),
-            FinderSize::Wide | FinderSize::Panes => el().w_full().h(80.0),
-            FinderSize::Palette => el().w_full().h(110.0),
+            FinderSize::Wide | FinderSize::Panes => down(80.0),
+            FinderSize::Palette | FinderSize::Under => down(PALETTE_DROP),
         }
     }
 }
+
+/// How far below its parent's top the palette opens.
+pub const PALETTE_DROP: f32 = 110.0;
 
 /// A finder's box on the surface over the window, as wide as `size` at most, shrinking to the
 /// height it is given.
@@ -73,6 +80,66 @@ pub fn layer(t: &Tokens, key: impl Into<String>, panel: El, size: FinderSize) ->
         .child(Backdrop::finder(t).draw(format!("{key}.scrim")))
         .child(placed(panel, size))
 }
+
+/// A finder as [`layer`] draws it, with `panel` under the element keyed `anchor` in place of the
+/// middle of its parent.
+pub fn layer_under(t: &Tokens, key: impl Into<String>, panel: El, anchor: impl Into<String>) -> El {
+    let key = key.into();
+    el().key(key.clone())
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .child(Backdrop::finder(t).draw(format!("{key}.scrim")))
+        .child(
+            col()
+                .w(FinderSize::Under.width())
+                .shrink()
+                .min_h(0.0)
+                .child(panel)
+                .anchored_fit(anchor, rune::Side::Bottom, rune::Align::Start, UNDER_GAP),
+        )
+}
+
+/// The room between a finder and what it opens under.
+pub const UNDER_GAP: f32 = 6.0;
+
+/// The heights a finder in `room` points gives its list and what its highlighted row has to say,
+/// where the longest of that takes `about`. The list keeps its height whichever row is
+/// highlighted, so no row moves from under the pointer.
+pub fn split(size: FinderSize, room: f32, about: f32, footer: bool) -> Split {
+    let box_height = size.max_height().min(room);
+    let ends = INPUT_ROW + if footer { FOOTER } else { 0.0 };
+    let shared = (box_height - ends).max(0.0);
+    let least = (LEAST_ROWS * ListRow::height() + 2.0 * LIST_INSET.pt()).min(shared);
+    let about = match about > 0.0 {
+        true => (about + RULE).min(shared - least),
+        false => 0.0,
+    };
+    Split {
+        box_height,
+        list: shared - about,
+        about,
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Split {
+    pub box_height: f32,
+    pub list: f32,
+    pub about: f32,
+}
+
+/// The rule over what the highlighted row has to say.
+const RULE: f32 = 1.0;
+
+/// How tall a finder's input row lays out with its rule: 48.
+const INPUT_ROW: f32 = 48.0;
+
+/// How tall a finder's footer lays out with its rule, in one line: 34.
+const FOOTER: f32 = 34.0;
+
+/// How many rows a list keeps in view however much its highlighted row has to say.
+const LEAST_ROWS: f32 = 3.0;
 
 /// `panel` centered over its parent, as wide as `size` at most and as far down as it says,
 /// shrinking to the parent's height.
@@ -118,9 +185,26 @@ pub fn corner_card(t: &Tokens, key: impl Into<String>, content: El) -> El {
 /// A finder's box: its input row over a rule, its list, and its footer under a rule when it
 /// has one. `panel` is the column that carries the box's key, role and keys.
 pub fn panel(t: &Tokens, panel: El, input: El, list: El, footer: Option<El>) -> El {
+    self::panel_with(t, panel, input, list, None, footer)
+}
+
+/// [`panel`] with what its highlighted row has to say, `about`, between its list and its footer.
+pub fn panel_with(
+    t: &Tokens,
+    panel: El,
+    input: El,
+    list: El,
+    about: Option<El>,
+    footer: Option<El>,
+) -> El {
+    let about = about.map(|about| {
+        let about = about.scroll_bar_styled(crate::scroll_bar(t)).fill(t.bg_app);
+        door::rule_above(about, t.border_subtle)
+    });
     let panel = panel
         .child(input.border_sides([0.0, 0.0, 1.0, 0.0], t.border_subtle))
         .child(list.scroll_bar_styled(crate::scroll_bar(t)))
+        .children(about)
         .children(footer.map(|f| door::rule_above(f, t.border_subtle)));
     Frame::dialog(t).draw_clipped(panel)
 }
@@ -129,6 +213,16 @@ pub fn panel(t: &Tokens, panel: El, input: El, list: El, footer: Option<El>) -> 
 /// own, since the finder's input row is its box.
 pub fn field(input: TextInput) -> TextInput {
     door::line(input, Type::Body).height(Size::Regular.height())
+}
+
+/// What stands where a finder's field will, as the field looks while it is empty and asks for `said`.
+pub fn field_at_rest(said: impl Into<Said>, t: &Tokens) -> El {
+    door::sides(
+        row().h(Size::Regular.height()).items_center(),
+        PLAIN_FIELD_INSET,
+        PLAIN_FIELD_INSET,
+    )
+    .child(words(said, Type::Body, t.text_tertiary).single_line())
 }
 
 /// A finder's input row: `field` between what goes before and after it, its words on the

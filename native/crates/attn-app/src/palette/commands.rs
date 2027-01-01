@@ -1183,8 +1183,9 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
             commands.push(
                 Command::new(
                     "show-delegation-chain",
-                    "Show delegation chain",
+                    "Show agent chain",
                     &[
+                        "delegation",
                         "role",
                         "orchestrator",
                         "builder",

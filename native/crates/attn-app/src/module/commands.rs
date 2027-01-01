@@ -45,6 +45,7 @@ enum Target {
     Seed,
     Ask,
     Follow,
+    Fold,
     Link,
     File,
     WhatsNew,
@@ -115,6 +116,7 @@ const COMMANDS: &[CommandSpec] = &[
     cmd("seed.handOver", Target::Seed, On::Window),
     cmd("asks.show", Target::Ask, On::Window),
     cmd("session.follow", Target::Follow, On::Window),
+    cmd("queue.fold", Target::Fold, On::Attn),
     cmd("link.open", Target::Link, On::Window),
     cmd("file.open", Target::File, On::Window),
     cmd("whatsNew.dismiss", Target::WhatsNew, On::Attn),
@@ -335,6 +337,12 @@ fn execute(
             state.window.follow_next_turn = on.unwrap_or(!state.window.follow_next_turn);
             outcome.ok();
         }
+        Target::Fold => {
+            let on = args.flag("on");
+            let folded = on.unwrap_or(!crate::sidebar::queue::folded(&state.facts));
+            crate::sidebar::queue::set_folded(state, folded);
+            outcome.ok();
+        }
         Target::Link => match open_link(state, press.tile, &args, tx) {
             Ok(()) => outcome.ok(),
             Err(why) => outcome.refused(why),
@@ -361,10 +369,17 @@ fn execute(
                 return outcome
                     .refused(format!("attn.run(\"{command}\") needs id, the agent's id"));
             };
-            let ran = agent(state, &id)
-                .and_then(|session| on_agent(state, press, command, &session, &args, tx));
+            let named = attn_protocol::SessionID::new(&id);
+            let ran = if command == "agent.open"
+                && crate::desktop::chain::open_record(state, &named, tx)
+            {
+                Ok(Ran::Here)
+            } else {
+                agent(state, &id)
+                    .and_then(|session| on_agent(state, press, command, &session, &args, tx))
+            };
             if ENDS_A_TURN.contains(&command) && matches!(ran, Ok(Ran::AtHome { .. })) {
-                actions::turn_ends(state, &attn_protocol::SessionID::new(&id), press.seen);
+                actions::turn_ends(state, &named, press.seen);
             }
             ask_home(state, press, ran, outcome, tx);
         }

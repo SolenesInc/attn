@@ -75,6 +75,11 @@ pub(super) fn rows(state: &State) -> Vec<Row> {
     conversations.chain([all]).collect()
 }
 
+/// Whether the row keyed `key` comes and goes with what Sessions finds.
+pub(super) fn comes_and_goes(key: &str) -> bool {
+    key.starts_with(CONVERSATION) || key == ALL
+}
+
 /// The row to highlight when the keyboard chose none, or chose a conversation that a newer answer dropped: never a conversation, as they come and go while the user types.
 pub(super) fn resting(held: Option<&str>, rows: &[Row]) -> Option<usize> {
     let dropped = held.is_some_and(|key| key.starts_with(CONVERSATION));

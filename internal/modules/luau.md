@@ -88,7 +88,7 @@ Standard props on every `@rune/ui` element:
 - Spacing: `pad`, `px`, `py`, `pt`, `pr`, `pb`, `pl`, `m` / `mx` / `my` / `mt` / `mr` / `mb` / `ml`, `gap`, `align` (`start`, `center`, `end`, `stretch`), `justify` (`start`, `center`, `end`, `between`), `center = true`, `wrap = true`, `cols`.
 - Look: `fill`, `border`, `hover`, `press` (colors), `borderWidth`, `radius`, `clip`, `opacity`, `shadow`, `gradient`, `cursor`, `selected`, `disabled`.
 - Text (`ui.text`, `ui.rich`): `size`, `weight` (`regular`, `medium`, `semibold`, `bold`), `color`, `mono`, `tabular`, `truncate`, `maxLines`, `noWrap`, `textAlign` (`start`, `center`, `end`), `lineHeight`.
-- Input: `key`, `onPress`, `onHover`, `focusable`, `role`, `label`, `help` (tooltip), `expanded` (accessibility state).
+- Input: `key`, `onPress`, `onHover`, `focusable`, `role`, `label`, `help` (tooltip), `expanded` (accessibility state), `level` (a row's level in a tree, from 1).
 - Place and motion: `pin = { left, top, right, bottom }` (points from parent `ui.box` edges), `offset = { x, y }`, `scale`, `rotate` (degrees), `raise` (draw above siblings), `layout = true` (spring to a new place), `matched = "name"` (fly between two renders), `enter` and `exit` (such as `"fade slide-up:8 spring:0.25"` or `"none"`).
 
 Wrong prop types stop the script with an error naming the prop. Flags take `true`, not `1`.

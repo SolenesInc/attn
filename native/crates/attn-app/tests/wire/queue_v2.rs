@@ -2,8 +2,9 @@ use std::collections::BTreeMap;
 
 use attn_app::Action;
 use attn_protocol::{
-    Ask, AskAnswerResultMessage, AskCommand, InitialStateMessage, NeedsYou, ProfileID, QueueOrder,
-    QueueOrderUpdatedMessage, QueuePlace, Session, SessionID, SettingsUpdatedMessage,
+    Ask, AskAnswerResultMessage, AskCommand, BuiltinDelegationRole, InitialStateMessage, NeedsYou,
+    ProfileID, QueueOrder, QueueOrderUpdatedMessage, QueuePlace, Session, SessionDelegationRole,
+    SessionID, SettingsUpdatedMessage,
 };
 use attn_testkit::{Answer, Daemon, Target, World};
 
@@ -237,7 +238,10 @@ fn an_agent_on_screen_stays_there_when_its_ask_closes() {
     assert_eq!(shown(&world), ["working"], "nobody settled a turn");
 }
 
-fn with_settings(mut message: InitialStateMessage, on: &[(&str, &str)]) -> InitialStateMessage {
+pub(super) fn with_settings(
+    mut message: InitialStateMessage,
+    on: &[(&str, &str)],
+) -> InitialStateMessage {
     let settings = message.settings.get_or_insert_with(BTreeMap::new);
     settings.extend(on.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())));
     message
@@ -311,8 +315,8 @@ fn homes_sessions_screen_has_one_list_of_what_waits_for_the_user() {
             "working",
             "20m ago",
             "Move the build cache?",
-            "10m ago",
             "no agent · Faster builds",
+            "10m ago",
             "WORKING",
             "busy",
         ],
@@ -597,6 +601,184 @@ fn with_queue_v2_off_an_agents_ask_opens_in_the_dialog_over_its_tile() {
     assert!(dialog_shows(&world, "rollout?"));
 }
 
+/// The lists that show the queue.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum List {
+    Sidebar,
+    Module,
+    Home,
+}
+
+impl List {
+    pub(super) const ALL: [List; 3] = [List::Sidebar, List::Module, List::Home];
+
+    pub(super) fn opened(self, state: InitialStateMessage) -> World {
+        match self {
+            List::Sidebar => World::start(Daemon::scripted().state(state)),
+            List::Module => {
+                let screen = [("sidebar.screen", "sessions/sessions")];
+                let state = with_settings(state, &screen);
+                let mut world = World::start(Daemon::scripted().state(state));
+                super::module_kept_data::keep_data(&world, "sessions");
+                world.daemon.emit(super::modules::the_sessions_module());
+                world.settle_until("the module draws the list", |world| {
+                    !self.rows(world).is_empty()
+                });
+                world
+            }
+            List::Home => super::module_sessions_home::opened_with(state, vec![]),
+        }
+    }
+
+    /// The rows of agents and asks, each with its level in the tree.
+    fn rows(self, world: &World) -> Vec<(String, Option<u64>)> {
+        let within = match self {
+            List::Sidebar => "queue.waiting-well",
+            List::Module => "module.sidebar",
+            List::Home => "tile.tile-sessions",
+        };
+        if !has(world, within) {
+            return Vec::new();
+        }
+        (world.screen().descendants(Target::key(within)).into_iter())
+            .filter(|node| node.role == "list-item")
+            .filter_map(|node| {
+                let name = node.name?;
+                let name = name.strip_prefix("Open ").unwrap_or(&name).to_owned();
+                Some((name, node.level))
+            })
+            .collect()
+    }
+
+    fn press(self, world: &mut World, button: &str) {
+        let button = Target::role("button").name(button);
+        world.gesture(|app| app.click(button));
+    }
+}
+
+fn folds(state: InitialStateMessage, folded: bool) -> InitialStateMessage {
+    let folded = if folded { "true" } else { "false" };
+    with_settings(state, &[("queue.fold", folded)])
+}
+
+/// A lead at work with two builders that wait, and a planner at rest whose own builder waits; an
+/// agent that the Chief started; and an ask with no agent left.
+pub(super) fn a_family() -> InitialStateMessage {
+    let role = |name: &str, builtin| {
+        Some(SessionDelegationRole {
+            name: name.into(),
+            builtin: Some(builtin),
+            ..SessionDelegationRole::default()
+        })
+    };
+    let under = |by: &str, agent: Session| Session {
+        delegation_role: role("Builder", BuiltinDelegationRole::Builder),
+        dispatcher_session_id: Some(SessionID::new(by)),
+        ..agent
+    };
+    let agents = vec![
+        super::queue::crew("chief", "chief", true),
+        Session {
+            delegation_role: role("Orchestrator", BuiltinDelegationRole::Orchestrator),
+            ..session("lead", "working")
+        },
+        under("lead", turn("api", 10)),
+        under("lead", turn("docs", 40)),
+        Session {
+            delegation_role: role("Pathfinder", BuiltinDelegationRole::Pathfinder),
+            ..under("lead", session("planner", "idle"))
+        },
+        under("planner", turn("search", 20)),
+        under("chief", turn("release", 30)),
+    ];
+    in_order(
+        with_queue_v2(queue(one_desktop(agents)), vec![cache(5)], true),
+        &["docs", "release", "search", "api", "a-cache"],
+    )
+}
+
+#[test]
+fn expand_shows_what_waits_under_the_agents_that_started_it_and_fold_only_what_waits() {
+    for list in List::ALL {
+        let mut world = list.opened(a_family());
+        let tree = [
+            ("lead", Some(1)),
+            ("docs", Some(2)),
+            ("planner", Some(2)),
+            ("search", Some(3)),
+            ("api", Some(2)),
+            ("release", Some(1)),
+            ("Move the build cache?", None),
+        ];
+        let tree = tree.map(|(name, level)| (name.to_owned(), level));
+        let rows = list.rows(&world);
+        assert_eq!(rows[..tree.len()], tree, "{list:?}");
+        for above in ["lead", "planner"] {
+            let shown = rows.iter().filter(|(name, _)| name == above).count();
+            assert_eq!(shown, 1, "{list:?} shows {above} once: {rows:?}");
+        }
+        let words = super::drawn_words(
+            &world,
+            match list {
+                List::Home => "tile.tile-sessions",
+                List::Sidebar => "sidebar",
+                List::Module => "module.sidebar",
+            },
+        )
+        .unwrap_or_default();
+        for said in [
+            "Orchestrator · working",
+            "Pathfinder · idle",
+            "Builder · from chief",
+        ] {
+            assert!(words.contains(said), "{list:?}: {said:?} in {words}");
+        }
+
+        list.press(&mut world, "Show only the agents that wait");
+        let asked = world.daemon.sent_of("set_setting").pop().unwrap();
+        assert_eq!(
+            (&asked["key"], &asked["value"]),
+            (&"queue.fold".into(), &"true".into())
+        );
+        let screen = [("sidebar.screen", "sessions/sessions")];
+        let folded = match list {
+            List::Module => with_settings(folds(a_family(), true), &screen),
+            List::Sidebar | List::Home => folds(a_family(), true),
+        };
+        world.daemon.emit(SettingsUpdatedMessage {
+            settings: folded.settings,
+            ..SettingsUpdatedMessage::default()
+        });
+        let order = ["docs", "release", "search", "api", "Move the build cache?"];
+        world.settle();
+        let rows = list.rows(&world);
+        let order = order.map(|name| (name.to_owned(), None));
+        assert_eq!(rows[..order.len()], order, "{list:?}");
+    }
+}
+
+#[test]
+fn without_the_queue_the_desktop_list_keeps_its_order_and_indents_what_an_agent_started() {
+    let listed = |v2: &str| {
+        let settings = [("queue_mode_enabled", "false"), ("queue_v2_enabled", v2)];
+        let state = with_settings(a_family(), &settings);
+        let world = World::start(Daemon::scripted().state(state));
+        ["lead", "api", "docs", "planner", "search", "release"].map(|id| {
+            let row = Target::key(format!("sidebar.session.{id}"));
+            let [_, y, ..] = world.screen().bounds(row.clone()).unwrap();
+            let level = world.screen().get(row).level;
+            (id, y as i32, level)
+        })
+    };
+    let (today, tree) = (listed("false"), listed("true"));
+    assert_eq!(today.map(|(.., level)| level), [None; 6]);
+    assert_eq!(
+        tree.map(|(.., level)| level),
+        [None, Some(2), Some(2), Some(2), Some(3), None]
+    );
+    assert_eq!(today.map(|(_, y, _)| y), tree.map(|(_, y, _)| y));
+}
+
 /// The cases of home's order that every app shows alike.
 #[derive(serde::Deserialize)]
 struct Cases {
@@ -659,6 +841,42 @@ impl Case {
     }
 }
 
+impl Case {
+    /// Asserts that `rows` shows what waits in the home's order: each in its place when `folded`,
+    /// else each once, and the agents that one agent started in the order of the first of each
+    /// that waits or has one that waits below it.
+    fn lists(&self, step: &Step, rows: &[String], folded: bool, at: &str) {
+        let waits = self.titles(step);
+        let listed: Vec<&str> = (rows.iter().map(String::as_str))
+            .filter(|row| waits.contains(row))
+            .collect();
+        if folded {
+            assert_eq!(listed, waits, "{at}");
+            return;
+        }
+        assert_eq!(listed.len(), waits.len(), "{at}: {rows:?}");
+        let mut met: Vec<&String> = Vec::new();
+        for id in &step.order {
+            let mut branch = Some(id);
+            while let Some(id) = branch.filter(|id| !met.contains(id)) {
+                met.push(id);
+                branch = self.agents[id].started_by.as_ref();
+            }
+        }
+        let by = |id: &String| self.agents[id].started_by.as_ref();
+        for id in &met {
+            let siblings: Vec<&str> = (met.iter())
+                .filter(|other| by(other) == by(id))
+                .map(|other| self.agents[*other].title.as_str())
+                .collect();
+            let shown: Vec<&str> = (rows.iter().map(String::as_str))
+                .filter(|row| siblings.contains(row))
+                .collect();
+            assert_eq!(shown, siblings, "{at}: {rows:?}");
+        }
+    }
+}
+
 impl Step {
     fn order(&self, revision: i64) -> QueueOrder {
         let places: Vec<&str> = self.order.iter().map(String::as_str).collect();
@@ -668,7 +886,27 @@ impl Step {
 }
 
 #[test]
-fn every_case_of_homes_order_lists_opens_and_goes_on_as_home_says() {
+fn every_case_of_homes_order_lists_opens_and_goes_on_as_home_says_folded_and_expanded() {
+    for folded in [true, false] {
+        every_case_goes_as_home_says(List::Sidebar, folded);
+    }
+}
+
+#[test]
+fn the_sessions_screen_lists_opens_and_goes_on_as_home_says_folded_and_expanded() {
+    for folded in [true, false] {
+        every_case_goes_as_home_says(List::Module, folded);
+    }
+}
+
+#[test]
+fn homes_sessions_screen_lists_what_waits_as_home_says_folded_and_expanded() {
+    for folded in [true, false] {
+        every_case_goes_as_home_says(List::Home, folded);
+    }
+}
+
+fn every_case_goes_as_home_says(list: List, folded: bool) {
     let cases: Cases = serde_json::from_str(include_str!(
         "../../../../../rust/attn-session-monitor/testdata/queue_order.json"
     ))
@@ -680,10 +918,13 @@ fn every_case_of_homes_order_lists_opens_and_goes_on_as_home_says() {
         }
         let mut state = with_queue_v2(queue(one_desktop(case.agents(first))), vec![], true);
         state.queue_order = Some(first.order(1));
-        let mut world = World::start(Daemon::scripted().state(state));
-        world.gesture(|app| app.key(chord(Action::SessionJumpToWaiting)));
-        let head = first.order.first().cloned();
-        assert_eq!(shown(&world).pop(), head, "{}: Jump", case.case);
+        let mut world = list.opened(folds(state, folded));
+        let goes_on = !matches!(list, List::Home);
+        if goes_on {
+            world.gesture(|app| app.key(chord(Action::SessionJumpToWaiting)));
+            let head = first.order.first().cloned();
+            assert_eq!(shown(&world).pop(), head, "{}: Jump", case.case);
+        }
 
         for (at, step) in case.steps.iter().enumerate() {
             let at_step = format!("{}: {}", case.case, step.say);
@@ -694,11 +935,11 @@ fn every_case_of_homes_order_lists_opens_and_goes_on_as_home_says() {
                 }
                 orders(&mut world, Some(step.order(at as i64 + 1)));
             }
-            assert_eq!(
-                places(&world, "queue.waiting-well"),
-                case.titles(step),
-                "{at_step}"
-            );
+            let rows: Vec<String> = list.rows(&world).into_iter().map(|(row, _)| row).collect();
+            case.lists(step, &rows, folded, &format!("{at_step}, {list:?}"));
+            if !goes_on {
+                continue;
+            }
             let left = (at.checked_sub(1).map(|at| &case.steps[at]))
                 .and_then(|before| {
                     before

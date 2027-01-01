@@ -211,7 +211,7 @@ macro_rules! actions {
                     Action::DismissForkOffer { .. } => "Dismiss a fork offer",
                     Action::OpenInEditor { .. } => "Open in editor",
                     Action::ShowSessionUsage { .. } => "Show an agent's usage",
-                    Action::ShowDelegationChain { .. } => "Show an agent's delegation chain",
+                    Action::ShowDelegationChain { .. } => "Show an agent's chain",
                     Action::RouteDelegations { .. } => "Route an agent's delegations…",
                     Action::ShowPullRequests { .. } => "Show an agent's pull requests",
                     Action::CapContextWindow { .. } => "Cap an agent's context window",
@@ -298,7 +298,7 @@ actions! {
     SessionSettle = "session.settle", Sessions, "Settle turn";
     SessionPriority = "session.priority", Sessions, "Toggle session priority";
     SessionSnooze = "session.snooze", Sessions, "Snooze this agent";
-    SessionDetails = "session.details", Sessions, "Delegation chain or pull requests";
+    SessionDetails = "session.details", Sessions, "Agent chain or pull requests";
     SessionCancelCountdown = "session.cancelCountdown", Sessions, "Stop the countdown, or keep the next turn";
     SessionToggleSidebar = "session.toggleSidebar", Sessions, "Toggle sidebar";
     DesktopSelect1 = "desktop.select1", Sessions, "Switch to desktop 1";

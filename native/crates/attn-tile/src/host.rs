@@ -11,7 +11,7 @@ use rune::{El, Tx, Waker, col};
 use rune_luau::{Data, LogLevel, Script, ScriptOptions, Sources, mlua};
 
 use crate::asks::{AsksAt, AsksOf};
-use crate::cards::{CardShown, PartAt, Parts, PartsOf};
+use crate::cards::{CardShown, Opens, PartAt, Parts, PartsOf};
 use crate::controls::Controls;
 use crate::doors::{self, Done, Doors, Failure, Popover, SharedDoors};
 use crate::editors::{EditorsOf, Heard};
@@ -572,6 +572,12 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
     pub fn draws_part(&self, key: &K, at: &PartAt) -> bool {
         (self.tiles.borrow().get(key))
             .is_some_and(|tile| tile.running() && tile.screen.draws_part(at))
+    }
+
+    /// The part that the screen at `key` drew and that opens `opens`.
+    pub fn part_opening(&self, key: &K, opens: &Opens) -> Option<PartAt> {
+        let tiles = self.tiles.borrow();
+        tiles.get(key)?.screen.part_opening(opens)
     }
 
     /// The key of the element that the screen at `key` drew its part keyed `part` as.

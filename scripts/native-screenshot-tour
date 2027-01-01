@@ -2,10 +2,12 @@
 # The native app's screenshot tour: native/crates/attn-app/examples/screenshot_tour.rs draws a
 # fixed set of screens offscreen, in dark and in light, one PNG each.
 #
-#   scripts/native-screenshot-tour shoot [--scheme ID] [--only PATTERN]... [--window WxH]
+#   scripts/native-screenshot-tour shoot [--scheme ID] [--only PATTERN]...
+#                                        [--scene PATTERN]... [--window WxH]
 #                                        [--text SCALE] [--long] OUT [REV]
 #       the tour of this checkout, or of REV, with the color_scheme setting at ID; with --only,
 #       only the screens whose names match a PATTERN, where * stands for any characters; with
+#       --scene, running only the scenes of the tour's source whose names match, which is quick; with
 #       --window, --text or --long, in a WxH window, at SCALE text, with every name long
 #   scripts/native-screenshot-tour diff BASE AFTER DIFF
 #
@@ -22,7 +24,7 @@ tour="native/crates/attn-app/examples/screenshot_tour.rs"
 base="$root/native/target/screenshot-tour-base"
 
 usage() {
-  sed -n '2,16p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
+  sed -n '2,18p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
   exit 2
 }
 
@@ -68,7 +70,7 @@ shoot() {
   local flags=()
   while true; do
     case "${1:-}" in
-    --scheme | --only | --window | --text)
+    --scheme | --only | --scene | --window | --text)
       flags+=("$1" "${2:?$1 takes a value}")
       shift 2
       ;;

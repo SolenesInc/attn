@@ -13,6 +13,12 @@ pub const QUEUE_SHOW_HIDDEN: &str = "queue_show_hidden_sessions";
 pub const QUEUE_V2: &str = "queue_v2_enabled";
 pub const QUEUE_FOLD: &str = "queue.fold";
 
+/// Whether the agent search is the one picker of agents: the waiting count opens it in place, and no
+/// other list of them has a key of its own.
+pub(crate) fn one_picker(facts: &Facts) -> bool {
+    setting::on(&facts.settings, QUEUE_V2)
+}
+
 /// What a place in the queue opens: an agent, or an ask that no agent is left to hold.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Entry {
@@ -202,6 +208,16 @@ pub fn in_automations_queue(session: &Session) -> bool {
 /// Whether the queue holds open asks too, in the home's order: Queue v2, in queue flow.
 pub(crate) fn holds_asks(facts: &Facts) -> bool {
     facts.queue_order.is_some()
+}
+
+/// Whether the queue lists only what waits, without the agents above each.
+pub(crate) fn folded(facts: &Facts) -> bool {
+    setting::on(&facts.settings, QUEUE_FOLD)
+}
+
+pub(crate) fn set_folded(state: &crate::State, folded: bool) {
+    let value = if folded { "true" } else { "false" };
+    crate::picker::set_setting(state, QUEUE_FOLD, value);
 }
 
 /// Whether the home has `session` in the queue, where it keeps the order.

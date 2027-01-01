@@ -33,6 +33,7 @@ pub(crate) fn jump_to_waiting(state: &mut State, tx: &mut Tx) {
 
 pub(crate) fn open_entry(state: &mut State, entry: Entry, tx: &mut Tx) {
     match entry {
+        Entry::Agent(id) if crate::desktop::chain::open_record(state, &id, tx) => {}
         Entry::Agent(id) => match crate::asks::card_of_a_bot(state, &id) {
             Some(ask) => crate::asks::show(state, Some(&ask), tx),
             None => open_agent(state, &id, tx),

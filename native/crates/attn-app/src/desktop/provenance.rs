@@ -751,7 +751,7 @@ fn list(key: &str, all: &[&SessionPullRequest], picked: usize, t: &Tokens) -> El
         }))
 }
 
-/// How wide the details stand: as wide as the delegation chain, so a title of 60 characters
+/// How wide the details stand: as wide as the agent chain, so a title of 60 characters
 /// keeps two lines in `Name`.
 const DETAILS_W: f32 = 400.0;
 

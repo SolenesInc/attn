@@ -10,6 +10,8 @@
 --   asks          key: ask id          Ask: each open ask of the profile
 --   queue         key: session or ask id  Queued: each agent, and each open ask with no agent left, that needs the
 --                                      person, while queue_v2_enabled and queue_mode_enabled are on
+--   queue_tree    key: session or ask id  Branch: the same queue as a tree, each agent under the one that started it,
+--                                      with the agents above it that need nothing or are closed
 --   seeds         key: seed id         Seed: each seed an agent's seed_id names (the seed the agent was dispatched on,
 --                                      not every seed it tends); and the seed that a shown screen's subject names as
 --                                      seed, with every seed below it (including closed ones). To list or search all
@@ -68,6 +70,25 @@ export type Queued = {
 	subtitle: string?, -- with no session: the line under it, such as "no agent · Faster builds"
 	place: number, -- its place in the queue, from 1
 	since: string?, -- since when it needs the person, such as 2026-12-28T19:09:00Z
+}
+
+export type Branch = {
+	at: number, -- its row in the tree, from 1
+	level: number, -- how deep it stands, from 1
+	depth: number, -- how deep to draw it, from 0: a tree's depth in ui.listRow, which stops where names no longer fit
+	waits: boolean, -- true when it needs the person, and queue has its key too
+	below: { string }, -- the keys of what waits under it
+	name: string?, -- the agent's name; this and the fields under it are absent for an ask
+	said: string?, -- the agent's role, state, and who started its branch, such as "Builder · idle · from Chief"
+	role: string?, -- the same without the state; "" when neither is known
+	mark: { icon: string?, letter: string? }?, -- its role, as lead.mark of ui.listRow takes it
+}
+
+export type Tree = { -- where a row stands in a tree, and the lines its indent draws
+	depth: number, -- from 0
+	through: { boolean }?, -- for each level above the row's parent, outermost first: whether its line goes on below the row
+	more: boolean?, -- whether the row's parent has a later child
+	level: number?, -- what a screen reader says, from 1; depth + 1 when absent
 }
 
 export type Shown = {
@@ -622,6 +643,8 @@ declare attn: {
 	--                                              subject; module: the screen's own when absent
 	--   session.follow           { on? }          sets whether this window goes to the next agent that needs
 	--                                              the person; without on, flips it
+	--   queue.fold               { on? }          sets whether attn lists only what waits, without the agents above
+	--                                              it, in every window and on the phone; without on, flips it
 	-- On the ask or the seed id names:
 	--   asks.show                { id? }          opens the ask in attn's Asks panel; an open ask from a bot,
 	--                                              its workers or its routines opens the bot's chat at its card
@@ -901,10 +924,12 @@ declare ui: {
 		label: string?, -- what a screen reader says; the title when absent
 		quiet: boolean?, -- the title is secondary until the row is current, as for a place
 		subtitle: string?, -- a line under the title
+		tree: Tree?, -- where the row stands in a tree
 		detail: string?, -- quiet words after the title, cut before it
 		keys: string?, -- a shortcut, shown at the end
 		lead: { -- one of these
 			icon: string?, -- one of attn's icons
+			mark: { icon: string?, letter: string? }?, -- a role, as in Chain and Branch
 			dot: string?, -- an agent's state, such as "working", or a palette color
 			offline: boolean?, -- with dot: struck through
 			size: string?, -- with dot: "small"
@@ -928,6 +953,7 @@ declare ui: {
 		onPress: (() -> ())?, -- in a ui.list, leave it out: the list's onOpen hears the press
 		[string]: any,
 	}, asides: { Child }?) -> any, -- a row of attn's lists; its children stand at its end
+	treeLines: (props: Props) -> any, -- { depth, through, more, h, full }: the indent of a row h tall that the screen draws itself, with the lines of a Tree; the row's lead stands right after it, 16 wide. full = true where the lead fills that width, as an icon does
 	agentRow: (props: {
 		key: string,
 		id: string?, -- the session; needed for attn's own agent card
@@ -941,6 +967,8 @@ declare ui: {
 		priority: boolean?,
 		asks: number?, -- how many asks it has open
 		trailing: string?, -- how long it has waited, or when it wakes
+		subtitle: string?, -- a line under the name, such as its role
+		tree: Tree?, -- as in ui.listRow
 		on: string?, -- "well" for an agent that owes the person a turn, in a ui.well
 		inView: boolean?, -- it is on screen
 		atCursor: boolean?, -- as in ui.listRow

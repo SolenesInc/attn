@@ -175,6 +175,7 @@ mod wire {
     mod new_agent;
     mod notebook;
     mod notifications;
+    mod one_picker;
     mod opener;
     mod outpost_paths;
     mod outpost_updates;

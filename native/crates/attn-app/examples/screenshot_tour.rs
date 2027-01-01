@@ -70,6 +70,7 @@ const TOUR: Mode = Mode {
 
 thread_local! {
     static MODE: std::cell::Cell<Mode> = const { std::cell::Cell::new(TOUR) };
+    static SCENES: std::cell::RefCell<Vec<String>> = std::cell::RefCell::default();
     static FAILED: std::cell::RefCell<Vec<String>> = std::cell::RefCell::default();
 }
 
@@ -145,6 +146,12 @@ fn lengthen(value: &mut Value) {
 }
 
 fn scene(name: &str, run: impl FnOnce()) {
+    let chosen = |scenes: &Vec<String>| {
+        scenes.is_empty() || scenes.iter().any(|pattern| glob(pattern, name))
+    };
+    if !SCENES.with_borrow(chosen) {
+        return;
+    }
     let run = std::panic::AssertUnwindSafe(run);
     if mode().window == SIZE && mode().text == 1.0 && !mode().long {
         run.0();
@@ -9967,7 +9974,7 @@ fn sidebar_bot_marks(dark: bool, module: bool) {
         let mut sessions = built_in_screen(
             "sessions",
             "sessions",
-            built_in_files!("sessions": "sessions.luau", "rules.luau", "desktops.luau", "groups.luau", "row.luau"),
+            built_in_files!("sessions": "sessions.luau", "rules.luau", "desktops.luau", "groups.luau", "row.luau", "tree.luau"),
         );
         sessions.screens[0].place = attn_protocol::ModulePlace::Sidebar;
         world.daemon.emit(sessions);
@@ -11743,7 +11750,12 @@ fn bot_routine_runs(dark: bool) {
 }
 
 fn home_desktop(dark: bool) {
-    let mut state = home_full_state(dark);
+    let mut world = on_home(home_full_state(dark));
+    snap(&mut world, "home-desktop", dark);
+}
+
+/// The Home desktop with attn's own screens in its tiles.
+fn on_home(mut state: InitialStateMessage) -> World {
     let screen = |module: &str, screen: &str| {
         json!({
             "type": "tile",
@@ -11786,7 +11798,7 @@ fn home_desktop(dark: bool) {
         built_in_screen(
             "sessions",
             "home",
-            built_in_files!("sessions": "home.luau", "home_bands.luau", "rules.luau"),
+            built_in_files!("sessions": "home.luau", "home_bands.luau", "rules.luau", "tree.luau"),
         ),
         built_in_screen(
             "pull-requests",
@@ -11797,7 +11809,7 @@ fn home_desktop(dark: bool) {
         world.daemon.emit(source);
     }
     world.gesture(|app| app.move_to((1.0, 1.0)));
-    snap(&mut world, "home-desktop", dark);
+    world
 }
 
 const WORKING_AGENT: &str = "\x1b[1m●\x1b[0m Reading native/crates/attn-app/src/desktop/tile_look.rs\r\n  └ Read 412 lines\r\n\r\n\x1b[1m●\x1b[0m The backdrop mixes the tile fill toward the shadow colour, so in light\r\n  mode it lands on a mid gray, darker than every surface around it.\r\n\r\n\x1b[1m●\x1b[0m Update(tile_look.rs)\r\n  └ Updated with 3 additions and 1 removal\r\n\x1b[32m      + fn island_ground(t: &Tokens) -> Color\x1b[0m\r\n\x1b[31m      - const ISLAND_BACKDROP: f32 = 0.3;\x1b[0m\r\n\r\n\x1b[2m* Shooting the tour… (42s · esc to interrupt)\x1b[0m\r\n";
@@ -12420,6 +12432,20 @@ fn queue_bar_peek(dark: bool) {
     snap(&mut world, "queue-bar-peek", dark);
 }
 
+/// The home's order of `ids`, where one that starts with "a-" is an ask's.
+fn home_order(ids: &[&str]) -> attn_protocol::QueueOrder {
+    let count = ids.len() as i64;
+    let place = |(at, id): (usize, &&str)| attn_protocol::QueuePlace {
+        ask_id: id.starts_with("a-").then(|| (*id).to_owned()),
+        session_id: (!id.starts_with("a-")).then(|| attn_protocol::SessionID::new(*id)),
+        next: (count > 1).then_some((at as i64 + 1) % count),
+    };
+    attn_protocol::QueueOrder {
+        revision: 1,
+        places: ids.iter().enumerate().map(place).collect(),
+    }
+}
+
 /// A stopped agent, a working one with an open ask, and an ask whose agent closed.
 fn queue_v2(dark: bool, module: bool) {
     let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
@@ -12437,6 +12463,7 @@ fn queue_v2(dark: bool, module: bool) {
         created_at: at.into(),
         ..Ask::default()
     };
+    state.queue_order = Some(home_order(&["s1", "s0", "a-cache"]));
     let (ask_at, left_at) = ("2026-11-12T07:30:00Z", "2026-11-12T08:55:00Z");
     state.asks = Some(vec![
         asked("a-release", "s0", "Ship the release?", ask_at),
@@ -12460,7 +12487,7 @@ fn queue_v2(dark: bool, module: bool) {
         let mut sessions = built_in_screen(
             "sessions",
             "sessions",
-            built_in_files!("sessions": "sessions.luau", "rules.luau", "desktops.luau", "groups.luau", "row.luau"),
+            built_in_files!("sessions": "sessions.luau", "rules.luau", "desktops.luau", "groups.luau", "row.luau", "tree.luau"),
         );
         sessions.screens[0].place = attn_protocol::ModulePlace::Sidebar;
         world.daemon.emit(sessions);
@@ -12479,6 +12506,295 @@ fn queue_v2(dark: bool, module: bool) {
         app.move_to(pill);
     });
     snap(&mut world, "queue-v2-peek", dark);
+}
+
+/// Agents that wait under those that started them: some at rest, one closed, one the Chief's.
+fn queue_family_state(dark: bool, folded: bool, deep: usize) -> InitialStateMessage {
+    use attn_protocol::{
+        ActorView, BuiltinDelegationRole as Role, ClosedDispatcher, SessionDelegationRole,
+        SessionLedgerEntry,
+    };
+    let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
+    let settings = state.settings.get_or_insert_default();
+    for (key, on) in [
+        ("queue_mode_enabled", true),
+        ("queue_v2_enabled", true),
+        ("queue.fold", folded),
+    ] {
+        settings.insert(key.into(), on.to_string());
+    }
+    let role = |name: &str, builtin| {
+        Some(SessionDelegationRole {
+            name: name.into(),
+            builtin: Some(builtin),
+            ..SessionDelegationRole::default()
+        })
+    };
+    let orchestrator = || role("Orchestrator", Role::Orchestrator);
+    let builder = || role("Builder", Role::Builder);
+    let pathfinder = || role("Pathfinder", Role::Pathfinder);
+    let agent = |id: &str, name: &str, by: &str, role, minute: Option<u32>, state: &str| Session {
+        label: name.into(),
+        delegation_role: role,
+        dispatcher_session_id: (!by.is_empty()).then(|| attn_protocol::SessionID::new(by)),
+        turn_owed: minute.map(|_| true),
+        turn_opened_at: minute.map(|minute| format!("2026-11-12T07:{minute:02}:00Z")),
+        ..session(id, state)
+    };
+    let waits = "waiting_input";
+    let closed = ClosedDispatcher {
+        entry: SessionLedgerEntry {
+            id: attn_protocol::SessionID::new("f-plan"),
+            label: "Spring release".into(),
+            agent: "claude".into(),
+            directory: "/repo".into(),
+            profile_id: ProfileID::new(PROFILE),
+            closed_at: Some("2026-11-12T06:00:00Z".into()),
+            ..SessionLedgerEntry::default()
+        },
+        delegation_role: pathfinder(),
+        dispatcher_session_id: Some(attn_protocol::SessionID::new("f-chief")),
+        dispatcher: Some(ActorView {
+            name: "Chief".into(),
+            r#ref: attn_protocol::ActorRef::new("session:f-chief"),
+        }),
+    };
+    let mut sessions = vec![
+        Session {
+            chief_of_staff: Some(true),
+            crew_member: Some("chief".into()),
+            ..agent("f-chief", "Chief", "", None, None, "working")
+        },
+        Session {
+            closed_dispatchers: Some(vec![closed]),
+            ..agent(
+                "f-lead",
+                "Spring release",
+                "f-plan",
+                orchestrator(),
+                Some(1),
+                "pending_approval",
+            )
+        },
+        agent(
+            "f-pay",
+            "Payments and their refunds",
+            "f-lead",
+            orchestrator(),
+            None,
+            "idle",
+        ),
+        agent(
+            "f-mail",
+            "Refunds: new email",
+            "f-pay",
+            builder(),
+            Some(2),
+            waits,
+        ),
+        Session {
+            turn_snoozed_until: Some("2026-11-13T09:00:00Z".into()),
+            ..agent(
+                "f-search",
+                "Search and its index",
+                "f-lead",
+                orchestrator(),
+                Some(3),
+                waits,
+            )
+        },
+        agent(
+            "f-night",
+            "Index every night",
+            "f-search",
+            builder(),
+            Some(4),
+            waits,
+        ),
+        agent(
+            "f-price",
+            "Import the price list",
+            "",
+            pathfinder(),
+            Some(5),
+            waits,
+        ),
+        agent("f-check", "checkout tests", "", None, Some(6), "idle"),
+        agent("f-theme", "Theme colors", "", pathfinder(), None, "working"),
+    ];
+    let mut order = vec!["f-lead", "f-mail", "f-night", "f-price", "f-check"]
+        .into_iter()
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    let mut above = "f-night".to_owned();
+    for level in 0..deep {
+        let id = format!("f-deep-{level}");
+        let name = format!("Level {} of the index", level + 4);
+        let last = level + 1 == deep;
+        let minute = last.then_some(7);
+        sessions.push(agent(
+            &id,
+            &name,
+            &above,
+            builder(),
+            minute,
+            if last { waits } else { "idle" },
+        ));
+        if last {
+            order.push(id.clone());
+        }
+        above = id;
+    }
+    let order: Vec<&str> = order.iter().map(String::as_str).collect();
+    state.queue_order = Some(home_order(&order));
+    state.desktops = Some(
+        (sessions.iter().enumerate())
+            .map(|(n, session)| {
+                let (id, pane_id) = (format!("work/desktop_{n}"), format!("p{n}"));
+                let panes = vec![agent_pane(&id, &pane_id, session.id.as_str())];
+                desktop(&id, &(n + 1).to_string(), pane(&pane_id), panes)
+            })
+            .collect(),
+    );
+    state.sessions = Some(sessions);
+    state
+}
+
+fn queue_family(dark: bool) {
+    for (folded, deep, name) in [
+        (false, 0, "queue-family-expand"),
+        (true, 0, "queue-family-fold"),
+        (false, 9, "queue-family-deep"),
+    ] {
+        let state = queue_family_state(dark, folded, deep);
+        let mut world = World::start_sized(scripted().state(state), window());
+        press(&mut world, Action::SessionGoToDashboard);
+        snap(&mut world, name, dark);
+    }
+}
+
+/// A desktop at home that the Sessions module draws, its sidebar and its title bar.
+fn family_at_home(mut state: InitialStateMessage) -> World {
+    let settings = state.settings.get_or_insert_default();
+    settings.insert("sidebar.screen".into(), "sessions/sessions".into());
+    let mut world = on_home(state);
+    let mut sessions = built_in_screen(
+        "sessions",
+        "sessions",
+        built_in_files!("sessions": "sessions.luau", "home.luau", "home_bands.luau", "rules.luau", "desktops.luau", "groups.luau", "row.luau", "tree.luau", "bar.luau"),
+    );
+    sessions.screens[0].place = attn_protocol::ModulePlace::Sidebar;
+    for (name, place, at) in [
+        ("home", attn_protocol::ModulePlace::Tile, None),
+        (
+            "bar",
+            attn_protocol::ModulePlace::TitleBar,
+            Some(attn_protocol::ModuleAt::Middle),
+        ),
+    ] {
+        sessions.screens.push(attn_protocol::ModuleScreen {
+            name: name.into(),
+            place,
+            at,
+            script: Some(format!("{name}.luau")),
+            ..attn_protocol::ModuleScreen::default()
+        });
+    }
+    world.daemon.emit(sessions);
+    world.settle();
+    world
+}
+
+fn queue_family_module(dark: bool) {
+    for (folded, name) in [
+        (false, "queue-family-module-expand"),
+        (true, "queue-family-module-fold"),
+    ] {
+        let mut world = family_at_home(queue_family_state(dark, folded, 0));
+        snap(&mut world, name, dark);
+    }
+}
+
+/// The agent search while the queue takes home's order: with the sidebar, and without it under the
+/// waiting count, where the pointer opens it first.
+fn queue_family_picker(dark: bool) {
+    let point_at = |world: &mut World, key: &str| {
+        world.gesture(|app| {
+            let at = app.runtime.find(key).unwrap_or_else(|| panic!("no {key}"));
+            app.move_to(at);
+        });
+        world.settle();
+    };
+    let of_module = "tile.titlebar.sessions:bar:sessions-bar.pill";
+    let builder = "palette.row.agent:f-mail";
+
+    let mut world = family_at_home(queue_family_state(dark, false, 0));
+    press(&mut world, Action::UiActionMenu);
+    snap(&mut world, "queue-family-pick-all", dark);
+    world.gesture(|app| app.type_text("spring release"));
+    tap(&mut world, Key::Down);
+    snap(&mut world, "queue-family-pick", dark);
+    tap(&mut world, Key::Escape);
+    press(&mut world, Action::SessionToggleSidebar);
+    world.settle();
+    point_at(&mut world, of_module);
+    snap(&mut world, "queue-family-module-peek", dark);
+    point_at(&mut world, builder);
+    snap(&mut world, "queue-family-module-row-peek", dark);
+    press(&mut world, Action::UiActionMenu);
+    world.gesture(|app| app.type_text("spring release"));
+    tap(&mut world, Key::Down);
+    snap(&mut world, "queue-family-module-pick-hidden", dark);
+
+    let mut world = World::start_sized(
+        scripted().state(queue_family_state(dark, false, 24)),
+        window(),
+    );
+    press(&mut world, Action::SessionGoToDashboard);
+    press(&mut world, Action::SessionToggleSidebar);
+    world.settle();
+    point_at(&mut world, "queue-bar.pill");
+    point_at(&mut world, builder);
+    snap(&mut world, "queue-family-row-peek", dark);
+    press(&mut world, Action::UiActionMenu);
+    world.gesture(|app| app.type_text("level 27"));
+    snap(&mut world, "queue-family-pick-deep", dark);
+}
+
+/// The desktop list, with the queue off: a family on one desktop while Queue v2 is on, then off.
+fn queue_family_desktops(dark: bool) {
+    for (on, name) in [
+        (true, "queue-family-desktops"),
+        (false, "queue-family-desktops-v2-off"),
+    ] {
+        let mut state = queue_family_state(dark, false, 0);
+        let settings = state.settings.get_or_insert_default();
+        settings.insert("queue_mode_enabled".into(), "false".into());
+        settings.insert("queue_v2_enabled".into(), on.to_string());
+        state.queue_order = None;
+        let together = |id: &str, title: &str, agents: &[&str]| {
+            let panes: Vec<_> = (agents.iter())
+                .map(|agent| agent_pane(id, &format!("p-{agent}"), agent))
+                .collect();
+            let tree = (agents.iter().rev())
+                .map(|agent| pane(&format!("p-{agent}")))
+                .reduce(|below, above| {
+                    json!({"type": "split", "split_id": format!("under-{}", above["pane_id"]),
+                           "direction": "vertical", "ratio": 0.5, "ratio_mode": "automatic",
+                           "children": [above, below]})
+                })
+                .expect("a desktop with agents");
+            desktop(id, title, tree, panes)
+        };
+        let family = ["f-lead", "f-pay", "f-mail", "f-search", "f-night"];
+        state.desktops = Some(vec![
+            together("work/desktop_1", "1", &family),
+            together("work/desktop_2", "2", &["f-price", "f-check"]),
+        ]);
+        let mut world = World::start_sized(scripted().state(state), window());
+        world.open_desktop();
+        snap(&mut world, name, dark);
+    }
 }
 
 /// An agent's asks inside its tile: a question, a notice, then the agent, which waits too.
@@ -12551,6 +12867,7 @@ fn queue_v2_tile(dark: bool, beside: bool) {
         since: "2026-11-12T07:30:00Z".into(),
         asks: Some(vec!["a-rollout".into(), "a-flaky".into()]),
     });
+    state.queue_order = Some(home_order(&["s0"]));
     let mut world = World::start_sized(scripted().state(state), window());
     press(&mut world, Action::SessionJumpToWaiting);
     print_colors(&mut world);
@@ -12949,6 +13266,52 @@ fn chat_background(dark: bool) {
     snap(&mut world, "chat-background-working", dark);
     click(&mut world, Target::key("tile.c.chat.background"));
     snap(&mut world, "chat-background-working-open", dark);
+}
+
+/// A chat whose program makes calls of its own: one of them waits for an answer, then the program
+/// goes on in the background while the chat works.
+fn chat_program(dark: bool) {
+    let program = |status: &str, waiting: Option<i64>| {
+        let mut call = chat_call(
+            "p1",
+            "execute",
+            "codemode",
+            "const logs = await tools.bash({command: 'make test'})",
+            status,
+        );
+        call["entry"] = json!(3);
+        call["summary"] = json!("Watch the build and its tests");
+        call["calls"] = json!({"execute": 2, "read": 1});
+        call["to"] = json!(6);
+        if let Some(waiting) = waiting {
+            call["waiting"] = json!(waiting);
+        }
+        call
+    };
+    let said = json!({"_tag": "assistant", "id": "a1", "entry": 2,
+                      "text": "I'll watch the build and go on with the release notes meanwhile."});
+    let user = json!({"_tag": "user", "id": "u1", "entry": 1,
+                      "text": "Build the release and write its notes."});
+    let mut nested = chat_call("n1", "execute", "bash", "make test", "running");
+    nested["entry"] = json!(6);
+    nested["approval"] = json!({"state": "waiting"});
+    let held = json!([nested]);
+    let mut state = chat_state("working");
+    state["since"] = json!(attn_testkit::WALL_START_MS - 42_000);
+    state["stopTarget"] = json!({"conversation": "c1", "entry": 1});
+    state["model"] = json!({"harness": "attnx", "model": "openai/gpt-6.3-astra", "effort": "high"});
+    let rows = json!([user, said, program("running", Some(1))]);
+    let mut world = chat_beside(dark, chat_timeline(rows, state.clone()), held);
+    snap(&mut world, "chat-program-asks", dark);
+
+    state["background"] = json!([{"id": "p1", "call": "p1", "kind": "command",
+        "description": "Watch the build and its tests",
+        "since": attn_testkit::WALL_START_MS - 30_000}]);
+    let mut read = chat_call("c7", "read", "read", "CHANGELOG.md", "running");
+    read["entry"] = json!(7);
+    let rows = json!([user, said, program("done", None), read]);
+    let mut world = chat_beside(dark, chat_timeline(rows, state), json!([]));
+    snap(&mut world, "chat-program-moved", dark);
 }
 
 fn compaction_line(event: &str, text: &str, ago_ms: i64) -> Value {
@@ -16234,6 +16597,10 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("queue_bar_peek", || queue_bar_peek(dark));
         scene("queue_v2", || queue_v2(dark, false));
         scene("queue_v2_module", || queue_v2(dark, true));
+        scene("queue_family", || queue_family(dark));
+        scene("queue_family_module", || queue_family_module(dark));
+        scene("queue_family_picker", || queue_family_picker(dark));
+        scene("queue_family_desktops", || queue_family_desktops(dark));
         scene("queue_v2_tile", || queue_v2_tile(dark, false));
         scene("queue_v2_tile", || queue_v2_tile(dark, true));
         scene("title_bar_critical_bar", || title_bar_critical(dark, true));
@@ -16256,6 +16623,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("chat_live_calls", || chat_live_calls(dark));
         scene("chat_live_thoughts", || chat_live_thoughts(dark));
         scene("chat_background", || chat_background(dark));
+        scene("chat_program", || chat_program(dark));
         scene("chat_compaction_claude", || chat_compaction_claude(dark));
         scene("chat_compacting_codex", || chat_compacting_codex(dark));
         scene("chat_compaction_agy", || chat_compaction_agy(dark));
@@ -16644,6 +17012,9 @@ fn asked() -> std::process::ExitCode {
                 match *flag {
                     "--scheme" => scheme = Some((*value).to_owned()),
                     "--only" => only.push((*value).to_owned()),
+                    "--scene" => {
+                        SCENES.with_borrow_mut(|scenes| scenes.push((*value).to_owned()));
+                    }
                     "--window" => match value
                         .split_once('x')
                         .and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)))

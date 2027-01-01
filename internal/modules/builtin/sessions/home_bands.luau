@@ -1,5 +1,6 @@
 --!strict
 local rules = require("./rules")
+local trees = require("./tree")
 
 local TURN = "turn"
 local SNOOZED = "snoozed"
@@ -44,7 +45,7 @@ end
 local function section(s, read): string?
 	if read.value("queue", s.id) then
 		return TURN
-	elseif not placed(s, read) then
+	elseif not placed(s, read) or (trees.open(read) and read.value("queue_tree", s.id)) then
 		return nil
 	end
 	local queued = queues(s, read)
@@ -94,4 +95,8 @@ local function entry(it): { any }
 	return { it.place }
 end
 
-return { entry = entry, TURN = TURN, SNOOZED = SNOOZED, GROUPS = GROUPS, STILL_RUNNING = STILL_RUNNING, agent = agent, follows = follows, ask = ask, wait = wait }
+local function branch(it): { any }
+	return { it.at }
+end
+
+return { entry = entry, branch = branch, TURN = TURN, SNOOZED = SNOOZED, GROUPS = GROUPS, STILL_RUNNING = STILL_RUNNING, agent = agent, follows = follows, ask = ask, wait = wait }

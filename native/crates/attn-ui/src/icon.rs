@@ -962,7 +962,7 @@ pub static ROLES: [(&str, Icon); 9] = [
     ),
 ];
 
-/// A role mark by its name, such as `spark`, or `chain` for an agent in a delegation chain with no role.
+/// A role mark by its name, such as `spark`, or `chain` for an agent in an agent chain with no role.
 pub fn role(name: &str) -> Option<&'static Icon> {
     match name {
         "chain" => Some(&ROLE_CHAIN),

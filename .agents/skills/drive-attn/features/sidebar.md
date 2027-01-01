@@ -9,7 +9,7 @@ The sidebar lists your agents and desktops, and in desktop flow your tiles too, 
 
 - **People:**
   - **Collapse and expand:** `session.toggleSidebar`, the title bar's sidebar button, and the palette command "Hide the sidebar" collapse and expand the sidebar.
-  - **Agent list:** `sidebar.agentList` opens and closes the list of agents owed no attention turn in the attention queue sidebar.
+  - **Agent list:** `sidebar.agentList` opens and closes the list of agents owed no attention turn in the attention queue sidebar. While `queue_v2_enabled` is on, the action has no default shortcut: the row below the waiting agents and a shortcut that the user sets still open the list.
     - Typing filters the list by name, seed id, or seed slug. Pressing Escape clears the filter first, then closes the list.
     - Clicking a role heading folds its section.
     - Role chips appear above the waiting agents when the sidebar's agents span two or more roles. You can turn on any number of chips to choose which roles appear among the waiting agents and in the agent list. With no chips on, or with All on, every role shows. Each chip's count stays the total for its role.

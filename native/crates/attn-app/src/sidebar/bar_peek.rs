@@ -10,10 +10,10 @@ use crate::palette::Row;
 
 pub(crate) const PILL: &str = "queue-bar.pill";
 pub(crate) const RUNS: &str = "queue-bar.runs";
-const WIDTH: f32 = 600.0;
+const WIDTH: f32 = attn_ui::finder::FinderSize::Under.width();
 /// The room between the anchor and the peek, a bridge inside the peek's hover region so the
 /// pointer crosses it without closing the peek.
-const GAP: f32 = 6.0;
+const GAP: f32 = attn_ui::finder::UNDER_GAP;
 
 /// attn's list under a part of the title bar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,12 +32,15 @@ impl Peek {
 
     /// What a press of its part does in attn's own bar.
     pub(crate) fn press(self, state: &mut State, tx: &mut Tx) {
-        dismiss(state);
         match self {
             Peek::Waiting => {
                 crate::dispatch(state, crate::Action::UiActionMenu, tx);
+                dismiss(state);
             }
-            Peek::Runs => crate::automations::runs::open_oldest(state, tx),
+            Peek::Runs => {
+                dismiss(state);
+                crate::automations::runs::open_oldest(state, tx);
+            }
         }
     }
 }
@@ -82,6 +85,38 @@ pub(crate) struct Hover {
     at: Option<Anchor>,
     anchor: bool,
     peek: bool,
+    /// The row of the list that the pointer was on last.
+    pointed: Option<String>,
+}
+
+impl Hover {
+    pub(crate) fn pointed(&self) -> Option<&str> {
+        self.pointed.as_deref()
+    }
+}
+
+/// The row that the pointer chose in the waiting count's list while it shows.
+pub(crate) fn pointed(state: &State) -> Option<String> {
+    let waiting = shown(state).is_some_and(|at| at.peek == Peek::Waiting);
+    (state.window.bar_peek.pointed.clone()).filter(|_| waiting)
+}
+
+pub(crate) fn point_at(state: &mut State, row: &str) {
+    if state.window.bar_peek.pointed.as_deref() != Some(row) {
+        state.window.bar_peek.pointed = Some(row.to_owned());
+    }
+}
+
+/// The key of the waiting count that the title bar draws, attn's own or a module's.
+pub(crate) fn waiting_count(state: &State) -> Option<String> {
+    let own = Anchor::own(Peek::Waiting);
+    if state.window.tile.is_some() {
+        return None;
+    }
+    if let Some((place, at)) = crate::module::waiting_part(state) {
+        return Some(Anchor::on_screen(Peek::Waiting, &place, &at).key(state));
+    }
+    (own.is_drawn(state) && !crate::module::fills_title_bar(state)).then(|| own.key(state))
 }
 
 pub(crate) fn hovered(state: &mut State, anchor: Anchor, inside: bool) {
@@ -90,7 +125,7 @@ pub(crate) fn hovered(state: &mut State, anchor: Anchor, inside: bool) {
         *hover = Hover {
             at: Some(anchor),
             anchor: true,
-            peek: false,
+            ..Hover::default()
         };
     } else if hover.at.as_ref() == Some(&anchor) {
         hover.anchor = false;
@@ -166,6 +201,9 @@ pub(crate) fn is_open(state: &State) -> bool {
 
 pub(crate) fn view(state: &State, t: &Tokens) -> Option<El> {
     let anchor = shown(state)?;
+    if anchor.peek == Peek::Waiting && super::queue::one_picker(&state.facts) {
+        return Some(hanging(anchor, crate::palette::peek(state, t), state));
+    }
     let (rows, foot) = match anchor.peek {
         Peek::Waiting => {
             let (rows, more) = crate::palette::peek_rows(state);
@@ -224,25 +262,28 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Option<El> {
             .child(rows)
             .children(foot),
     );
+    Some(hanging(anchor, panel, state))
+}
+
+/// `panel` under its part, in view while the pointer is on either.
+fn hanging(anchor: &Anchor, panel: El, state: &State) -> El {
     let (align, label) = match anchor.peek {
         Peek::Waiting => (Align::Start, "Agents"),
         Peek::Runs => (Align::End, "Automation runs"),
     };
-    Some(
-        col()
-            .key(peek)
-            .role("group")
-            .label(label)
-            .shrink()
-            .min_h(0.0)
-            .child(rune::el().h(GAP))
-            .child(panel)
-            .on_hover_change(|state: &mut State, inside, _: &mut Tx| {
-                state.window.bar_peek.peek = inside;
-                sync_overlay(state);
-            })
-            .anchored_fit(anchor.key(state), Side::Bottom, align, 0.0),
-    )
+    col()
+        .key(anchor.peek.key())
+        .role("group")
+        .label(label)
+        .shrink()
+        .min_h(0.0)
+        .child(rune::el().h(GAP))
+        .child(panel)
+        .on_hover_change(|state: &mut State, inside, _: &mut Tx| {
+            state.window.bar_peek.peek = inside;
+            sync_overlay(state);
+        })
+        .anchored_fit(anchor.key(state), Side::Bottom, align, 0.0)
 }
 
 fn peek_row(state: &State, peek: &str, r: &Row, t: &Tokens) -> El {

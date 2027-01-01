@@ -444,6 +444,19 @@ pub(crate) fn on_part(
     }
 }
 
+/// The part that opens the list of who waits, where a screen in the title bar draws one.
+pub(crate) fn waiting_part(state: &State) -> Option<(TileKey, PartAt)> {
+    title_bar_keys(state).find_map(|place| {
+        let at = state.scripts.part_opening(&place, &Opens::WaitingList)?;
+        draws_part(state, &place, &at).then_some((place, at))
+    })
+}
+
+/// Whether a module's screen stands in for attn's own queue bar.
+pub(crate) fn fills_title_bar(state: &State) -> bool {
+    !title_bar_screens(state, At::Middle).is_empty()
+}
+
 pub(crate) fn in_title_bar(place: &TileKey) -> bool {
     place.desktop == TITLE_BAR || place.desktop == SHELF
 }
@@ -990,7 +1003,7 @@ pub(crate) struct Feed {
     drag: Option<Option<(String, Option<String>)>>,
     following: Option<bool>,
     asks_from: [usize; 5],
-    queue_from: ([usize; 9], bool),
+    queue_from: ([usize; 10], bool),
 }
 
 /// What the app alone knows, fed beside the home's data.
@@ -1195,12 +1208,15 @@ impl Feed {
                 at(&facts.bots),
                 at(&facts.automations),
                 at(&facts.queue_order),
+                at(&facts.harnesses),
             ],
             facts.machine.connected,
         );
         if queue_from != self.queue_from {
             self.queue_from = queue_from;
             self.slice("queue", app_data::queue(facts, seen.now_ms), &mut changes);
+            let tree = app_data::queue_tree(facts, seen.now_ms);
+            self.slice("queue_tree", tree, &mut changes);
         }
         if at(&facts.crew) != self.crew_at || self.chief != seen.chief {
             self.crew_at = at(&facts.crew);

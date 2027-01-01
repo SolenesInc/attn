@@ -1,5 +1,6 @@
 mod actions;
 mod agent;
+mod agent_chain;
 mod agent_row;
 mod arming;
 mod ask_track;
@@ -85,6 +86,7 @@ mod window;
 
 pub use actions::Actions;
 pub use agent::{AgentFace, AgentLead, AgentState, SESSION_EMOJIS, agent_title};
+pub use agent_chain::{ChainLine, agent_chain, agent_chain_height};
 pub use agent_row::{
     AgentRow, agent_tint, asks_button, asks_marker, bot_asks_button, bot_asks_marker, chain_mark,
     priority_flag, row_control, run_mark,

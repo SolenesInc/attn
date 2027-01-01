@@ -2,7 +2,9 @@ use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 
 use attn_client::Facts;
-use attn_protocol::{ActorView, ClosedDispatcher, Seed, Session, SessionLedgerEntry, WaitTender};
+use attn_protocol::{
+    ActorView, ClosedDispatcher, Seed, Session, SessionID, SessionLedgerEntry, WaitTender,
+};
 use attn_ui::Tokens;
 use attn_ui::blocks::{Block, HeaderPiece, Inline, Popover, Prose, Stack, chain_mark};
 use attn_ui::system::{
@@ -37,12 +39,7 @@ impl Trigger {
 
     /// The mark as a script names it: `icon` and a name of attn's icons, or `letter` and it.
     pub(crate) fn marked(&self) -> (&'static str, String) {
-        match &self.mark {
-            Mark::Chain => ("icon", "role-chain".to_owned()),
-            Mark::Crew => ("icon", "crew-sun".to_owned()),
-            Mark::Icon(name) => ("icon", format!("role-{name}")),
-            Mark::Letter(letter) | Mark::Emoji(letter) => ("letter", letter.clone()),
-        }
+        self.mark.named()
     }
 }
 
@@ -73,7 +70,7 @@ fn closed_above(facts: &Facts) -> impl Iterator<Item = &ClosedDispatcher> {
     above_live.chain(above_dormant)
 }
 
-fn links(facts: &Facts) -> Vec<Link<'_>> {
+pub(crate) fn links(facts: &Facts) -> Vec<Link<'_>> {
     let mut seen: HashSet<&str> = facts.sessions.iter().map(|s| s.id.as_str()).collect();
     let dormant: Vec<Link<'_>> = waiting(facts)
         .filter(|(_, tender)| seen.insert(tender.session_id.as_str()))
@@ -101,6 +98,22 @@ pub(crate) fn closed_entry<'a>(id: &str, state: &'a State) -> Option<&'a Session
             .map(|above| &above.entry)
             .find(|entry| entry.id.as_str() == id)
     })
+}
+
+/// Opens what is left of an agent that no longer runs: its entry in the ledger, or the seed it
+/// waits on. Answers whether `id` is such an agent.
+pub(crate) fn open_record(state: &mut State, id: &SessionID, tx: &mut Tx) -> bool {
+    if state.facts.sessions.iter().any(|s| s.id == *id) {
+        return false;
+    }
+    let seed = waiting(&state.facts).find(|(_, tender)| tender.session_id == *id);
+    let go = match seed.map(|(seed, _)| seed.id.clone()) {
+        Some(seed) => Go::Seed(seed),
+        None if closed_entry(id.as_str(), state).is_some() => Go::Ledger(id.clone()),
+        None => return false,
+    };
+    follow(state, &go, None, tx);
+    true
 }
 
 fn dispatched(session: &Session) -> bool {
@@ -155,7 +168,7 @@ pub(crate) fn triggers<'a>(
 fn trigger_of(session: &Session, facts: &Facts) -> Trigger {
     let role = session.delegation_role.as_ref().map(|r| r.name.clone());
     let chain = format!(
-        "Show delegation chain for {}",
+        "Show agent chain for {}",
         display_name(session, &facts.harnesses)
     );
     let role_of = session.delegation_role.as_ref();
@@ -164,7 +177,7 @@ fn trigger_of(session: &Session, facts: &Facts) -> Trigger {
             Some(role) => format!("{role} · {chain}"),
             None => chain,
         },
-        text: role.unwrap_or_else(|| "Delegation chain".into()),
+        text: role.unwrap_or_else(|| "Agent chain".into()),
         mark: Mark::of(role_of),
         leads: role_of.and_then(|r| r.builtin.as_ref())
             == Some(&attn_protocol::BuiltinDelegationRole::Orchestrator),
@@ -358,21 +371,6 @@ fn folded(name: &str, dispatcher: &str) -> Option<String> {
     (rest.chars().count() > 1 && rest.starts_with(['-', '_', '/'])).then(|| rest.to_owned())
 }
 
-fn lines_of(depths: &[usize], i: usize) -> TreeLines {
-    let depth = depths[i];
-    let later = &depths[i + 1..];
-    let goes_on = |level: usize| {
-        later
-            .iter()
-            .take_while(|d| **d >= level)
-            .any(|d| *d == level)
-    };
-    TreeLines {
-        through: (1..depth).map(goes_on).collect(),
-        more: depth > 0 && goes_on(depth),
-    }
-}
-
 fn agents<'a>(rows: &[(Link<'a>, usize)], facts: &'a Facts, now_ms: i64) -> Vec<Agent<'a>> {
     let cards: Vec<Card<'a>> = rows
         .iter()
@@ -390,7 +388,7 @@ fn agents<'a>(rows: &[(Link<'a>, usize)], facts: &'a Facts, now_ms: i64) -> Vec<
             card,
             depth: depths[i],
             folded,
-            lines: lines_of(&depths, i),
+            lines: TreeLines::among(&depths, i),
         })
         .collect()
 }
@@ -423,7 +421,7 @@ pub(crate) fn popover(state: &State, pop: &Pop, t: &Tokens) -> Option<El> {
             col()
                 .key(agents_key(pop))
                 .role("tree")
-                .label("Agents in delegation chain")
+                .label("Agents in agent chain")
                 .w_full()
                 .children(agents.iter().enumerate().map(|(i, agent)| {
                     agent_row(pop, i, agent, &state.facts, now_ms, i == picked, t)
@@ -458,7 +456,7 @@ pub(crate) fn popover(state: &State, pop: &Pop, t: &Tokens) -> Option<El> {
         })
         .into_iter()
         .chain(enter.map(|said| keys_hint(["↵"], said, t)));
-    let surface = Popover::new(surface_key.clone(), "Delegation chain")
+    let surface = Popover::new(surface_key.clone(), "Agent chain")
         .sectioned()
         .holding(pop.pinned)
         .about(Block::custom(

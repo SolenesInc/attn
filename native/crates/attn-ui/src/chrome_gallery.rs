@@ -33,6 +33,10 @@ const NARROW: f32 = 200.0 - 2.0 * 6.0;
 const DRAWER_WIDE: f32 = 1280.0 * 0.42 - 2.0 * 16.0;
 const DRAWER_NARROW: f32 = 420.0 - 2.0 * 16.0;
 
+/// How wide the agents picker is under the waiting count, and room for 12 agents of a chain.
+const CHAIN_WIDTH: f32 = 600.0;
+const CHAIN_ROOM: f32 = 280.0;
+
 /// The longest names a row meets: a session named after its worktree's folder, and a desktop
 /// named by a person.
 const LONG_AGENT: &str = "attn--ds-page-blocks-delegation-appearance-landing-two";
@@ -142,6 +146,12 @@ pub const CHROME_SHEETS: &[ChromeSheet] = &[
         ],
     },
     ChromeSheet {
+        name: "chrome-agent-chain",
+        story: "Chrome/Agent chain",
+        keys: &["chain"],
+        columns: &[("Rest", "Rest", "", ""), ("Long", "Long", "", "")],
+    },
+    ChromeSheet {
         name: "chrome-chip",
         story: "Chrome/Chip",
         keys: &[
@@ -207,10 +217,43 @@ pub fn stories<S: 'static>(playground: Playground<S>) -> Playground<S> {
         )
         .story(Story::new("Chrome/Chip", Chrome::default, chips).variant("Rest", |_| {}))
         .story(
+            Story::new("Chrome/Agent chain", Chrome::default, chain)
+                .variant("Rest", |_| {})
+                .variant("Long", |s| s.long = true),
+        )
+        .story(
             Story::new("Chrome/Window", Chrome::default, window)
                 .variant("Rest", |_| {})
                 .variant("Lights", |s| s.lit = true),
         )
+}
+
+/// The chain of an agent that two others stand above, one of them closed, and in the long variant
+/// one deeper than its panel has room to indent.
+fn chain(s: &Chrome, cx: &mut Cx<Chrome>) -> El {
+    let t = tokens(cx);
+    let depth = if s.long { 14 } else { 3 };
+    let lines = (1..=depth).map(|level| crate::blocks::ChainLine {
+        name: match s.long {
+            true => format!("{LONG_AGENT}-{level}"),
+            false => ["Release plan", "Cache store", "Stream reader"][level - 1].to_owned(),
+        },
+        mark: (&icon::AGENT).into(),
+        ink: t.text_tertiary,
+        state: (level == 2).then(|| "closed".to_owned()),
+        role: match s.long {
+            true => Some(LONG_DESKTOP.to_owned()),
+            false => (level == 1).then(|| "Orchestrator".to_owned()),
+        },
+        own: level == depth,
+        closed: level == 2,
+    });
+    let chain = crate::blocks::agent_chain("chain", lines.collect(), CHAIN_WIDTH, &t);
+    door::inset(col(), Space::S24, Space::S24)
+        .w_full()
+        .h_full()
+        .fill(t.bg_panel)
+        .child(col().w(CHAIN_WIDTH).h(CHAIN_ROOM).child(chain))
 }
 
 /// The title bar with its tools, a ring pointing at one of them, and a word at the window's
@@ -425,7 +468,7 @@ fn list_rows(s: &Chrome, cx: &mut Cx<Chrome>) -> El {
             .wrap()
             .build(&t)
             .on_press(press),
-        ListRow::new("row.two", "Open the delegation chain")
+        ListRow::new("row.two", "Open the agent chain")
             .lead(dot(&t))
             .title(if s.long { LONG_AGENT } else { "chrome" })
             .subtitle(
@@ -493,6 +536,25 @@ fn list_rows(s: &Chrome, cx: &mut Cx<Chrome>) -> El {
                 t.text_tertiary,
             ))
             .title(if s.long { LONG_DESKTOP } else { "notes" })
+            .selected(s.lit)
+            .build(&t)
+            .on_press(press),
+        ListRow::new("row.branch", "Open Settings plan")
+            .depth(1)
+            .tree_lines(
+                crate::system::TreeLines {
+                    more: true,
+                    ..Default::default()
+                }
+                .full_lead(),
+            )
+            .lead(crate::system::icon(
+                &icon::AGENT,
+                IconSize::Regular,
+                t.text_secondary,
+            ))
+            .quiet_title(if s.long { LONG_AGENT } else { "Settings plan" })
+            .subtitle("Orchestrator · idle", &t)
             .selected(s.lit)
             .build(&t)
             .on_press(press),

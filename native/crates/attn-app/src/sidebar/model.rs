@@ -5,7 +5,7 @@ use attn_client::layout::StoredTab;
 use attn_client::{Facts, TileKey};
 use attn_protocol::{Harness, Session, SessionID};
 pub use attn_ui::blocks::AgentState;
-use attn_ui::system::Unread;
+use attn_ui::system::{TreeLines, Unread};
 use serde_json::Value;
 
 use crate::asks::OpenAsks;
@@ -506,6 +506,8 @@ pub enum Line {
         desktop: String,
         leaf: String,
         row: Box<AgentRow>,
+        /// How deep the row stands under the agent that started it, and the lines to it.
+        stands: (u8, TreeLines),
     },
     Tile(TileRow),
     Tab(TabRow),
@@ -869,6 +871,9 @@ pub fn desktop_lines(
                 ));
             }
         }
+        if super::queue::one_picker(facts) {
+            set_under_starters(&mut children, &by_id);
+        }
         if crew_own_desktop && children.is_empty() && (suppressed_crew || !shown) {
             continue;
         }
@@ -930,6 +935,32 @@ fn agent_line(
             active,
             on_screen,
         )),
+        stands: Default::default(),
+    }
+}
+
+/// Sets each agent of one desktop's `lines` under the one that started it, where that one or
+/// others it started stand right above. The lines keep their order.
+fn set_under_starters(lines: &mut [Line], sessions: &HashMap<&str, &Session>) {
+    let mut depths = Vec::with_capacity(lines.len());
+    let mut above: Vec<&str> = Vec::new();
+    for line in lines.iter() {
+        let Line::Agent { row, .. } = line else {
+            above.clear();
+            depths.push(0);
+            continue;
+        };
+        let session = sessions.get(row.id.as_str());
+        let starter = session.and_then(|s| s.dispatcher_session_id.as_ref());
+        let under = starter.and_then(|id| above.iter().rposition(|above| *above == id.as_str()));
+        above.truncate(under.map_or(0, |at| at + 1));
+        depths.push(above.len().min(super::family::levels()));
+        above.extend(session.map(|s| s.id.as_str()));
+    }
+    for (i, line) in lines.iter_mut().enumerate() {
+        if let Line::Agent { stands, .. } = line {
+            *stands = (depths[i] as u8, TreeLines::among(&depths, i));
+        }
     }
 }
 

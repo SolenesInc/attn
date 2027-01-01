@@ -1,5 +1,6 @@
 mod agents;
 mod asking;
+mod chain;
 pub(crate) mod commands;
 mod said;
 mod view;
@@ -25,7 +26,7 @@ use crate::sidebar::queue::{self, QueueActions};
 use crate::sidebar::snooze::{self, CHOICES, Choice};
 use crate::{Action, State};
 
-pub(crate) use view::view;
+pub(crate) use view::{peek, view};
 
 const FIELD: &str = "palette.field";
 const COMMANDS: char = '>';
@@ -326,8 +327,10 @@ pub(crate) fn open(state: &mut State, wanted: Face, tx: &mut Tx) {
         };
         search.query = at_end(turned);
         search.highlight = None;
+        hold_resting(state);
         return;
     }
+    let pointed = crate::sidebar::bar_peek::pointed(state).filter(|_| wanted == Face::Agents);
     state.window.open_layer(Layer::Palette(Palette::Search));
     state.tick(tx);
     state.window.search.tile = state.window.acting_override().cloned();
@@ -336,13 +339,18 @@ pub(crate) fn open(state: &mut State, wanted: Face, tx: &mut Tx) {
         Face::Commands => ">".to_owned(),
         Face::Agents => String::new(),
     });
-    search.highlight = None;
+    search.highlight = pointed.clone();
     search.pointer = None;
     search.snoozing = None;
     search.moving = None;
     search.routing = None;
     search.asking = None;
     search.opening += 1;
+    hold_resting(state);
+    if let Some(pointed) = pointed {
+        let row = Some(view::row_key_of(&pointed));
+        attn_ui::finder::reveal(tx, view::LIST, row);
+    }
     ask_history(state, tx);
     tx.focus_and_reveal(FIELD, false);
 }
@@ -733,18 +741,43 @@ pub(crate) fn listing(state: &State) -> Listing {
     }
 }
 
-pub(crate) fn highlighted(search: &Search, rows: &[Row]) -> Option<usize> {
-    search
-        .highlight
-        .as_ref()
-        .and_then(|key| rows.iter().position(|r| &r.key == key && r.selectable()))
-        .or_else(|| said::resting(search.highlight.as_deref(), rows))
+/// The row the keyboard acts on. In the one picker an agent that left the list while it was
+/// highlighted leaves none, so that no key acts on the agent that took its place.
+pub(crate) fn highlighted(state: &State, rows: &[Row]) -> Option<usize> {
+    let held = state.window.search.highlight.as_deref();
+    let listed = held.and_then(|key| row_at(rows, key));
+    let left = one_picks_agents(state) && held.is_some_and(|key| !said::comes_and_goes(key));
+    listed.or_else(|| (!left).then(|| said::resting(held, rows))?)
+}
+
+fn row_at(rows: &[Row], key: &str) -> Option<usize> {
+    (rows.iter()).position(|row| row.key == key && row.selectable())
+}
+
+fn one_picks_agents(state: &State) -> bool {
+    let search = &state.window.search;
+    queue::one_picker(&state.facts)
+        && face(&search.query.text) == Face::Agents
+        && search.snoozing.is_none()
+        && search.moving.is_none()
+        && search.routing.is_none()
+        && search.asking.is_none()
+}
+
+/// Holds the row the one picker rests on, so that it stays the same agent while the list changes.
+fn hold_resting(state: &mut State) {
+    if one_picks_agents(state) && state.window.search.highlight.is_none() {
+        let rows = listing(state).rows;
+        let at = highlighted(state, &rows);
+        state.window.search.highlight = at.map(|at| rows[at].key.clone());
+    }
 }
 
 pub(crate) fn edited(state: &mut State, tx: &mut Tx) {
     let search = &mut state.window.search;
     search.snoozing = None;
     search.highlight = None;
+    hold_resting(state);
     attn_ui::finder::reveal(tx, view::LIST, None);
 }
 
@@ -758,7 +791,7 @@ pub(crate) fn queue_action(state: &mut State, action: &Action, tx: &mut Tx) -> b
         return false;
     }
     let listing = listing(state);
-    let at = highlighted(&state.window.search, &listing.rows);
+    let at = highlighted(state, &listing.rows);
     if let (Mode::Agents, Some(Look::Agent { agent, .. })) =
         (&listing.mode, at.map(|i| &listing.rows[i].look))
     {
@@ -769,7 +802,7 @@ pub(crate) fn queue_action(state: &mut State, action: &Action, tx: &mut Tx) -> b
 
 pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let listing = listing(state);
-    let at = highlighted(&state.window.search, &listing.rows);
+    let at = highlighted(state, &listing.rows);
     if ev.key == Key::Escape {
         match listing.mode {
             Mode::Snooze { .. } => {
@@ -799,18 +832,17 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
     match ev.key {
         Key::Down | Key::Up => {
-            if let Some(at) = at {
-                let pickable = |i: &usize| listing.rows[*i].selectable();
-                let to = match ev.key {
-                    Key::Down => (at + 1..listing.rows.len()).find(pickable),
-                    _ => (0..at).rev().find(pickable),
-                };
-                if let Some(to) = to {
-                    state.window.search.highlight = Some(listing.rows[to].key.clone());
-                    let first = !(0..to).any(|i| pickable(&i));
-                    let row = (!first).then(|| view::row_key(&listing.rows[to]));
-                    attn_ui::finder::reveal(tx, view::LIST, row);
-                }
+            let pickable = |i: &usize| listing.rows[*i].selectable();
+            let to = match (at, &ev.key) {
+                (Some(at), Key::Down) => (at + 1..listing.rows.len()).find(pickable),
+                (Some(at), _) => (0..at).rev().find(pickable),
+                (None, _) => (0..listing.rows.len()).find(pickable),
+            };
+            if let Some(to) = to {
+                state.window.search.highlight = Some(listing.rows[to].key.clone());
+                let first = !(0..to).any(|i| pickable(&i));
+                let row = (!first).then(|| view::row_key(&listing.rows[to]));
+                attn_ui::finder::reveal(tx, view::LIST, row);
             }
             true
         }
@@ -1063,10 +1095,17 @@ pub(crate) fn peek_rows(state: &State) -> (Vec<Row>, usize) {
 
 pub(crate) use agents::run_rows;
 
+/// What the one picker lists before the person types, for the waiting count's peek.
+fn all_rows(state: &State) -> Vec<Row> {
+    agents::rows(state, "", false)
+}
+
 pub(crate) fn open_peeked(state: &mut State, key: &str, tx: &mut Tx) {
-    let picked = peek_rows(state)
-        .0
-        .into_iter()
+    let listed = match queue::one_picker(&state.facts) {
+        true => all_rows(state),
+        false => peek_rows(state).0,
+    };
+    let picked = (listed.into_iter())
         .chain(run_rows(state))
         .find(|r| r.key == key)
         .and_then(|r| r.pick);

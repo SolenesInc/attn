@@ -825,6 +825,14 @@ impl Screen {
             })
     }
 
+    /// The first part by its key that the screen drew and that opens `opens`.
+    pub(crate) fn part_opening(&self, opens: &Opens) -> Option<PartAt> {
+        (self.drawn_parts.borrow().values().flatten())
+            .filter(|at| at.opens == *opens)
+            .min_by(|one, other| one.key.cmp(&other.key))
+            .cloned()
+    }
+
     /// Builds again each row that the card shown now marks otherwise than `was` did.
     pub(crate) fn card_moved(&self, was: &CardShown) {
         let now = self.shared.card.borrow();

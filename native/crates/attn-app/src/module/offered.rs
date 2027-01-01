@@ -61,8 +61,12 @@ pub(crate) fn offer(facts: &Facts, module: &str, command: &str) -> Option<Offer>
 /// The keymap of the stored shortcuts: attn's own in `own`, and those of the selected profile's
 /// module commands in `keys`.
 pub(crate) fn keymap(facts: &Facts, own: Option<&str>, keys: Option<&str>) -> Keymap {
-    Keymap::from_setting(own, attn_ui::platform())
-        .with_module_keys(keys, offers(facts).into_iter().map(|offer| offer.action))
+    let attns = Keymap::from_setting(own, attn_ui::platform());
+    let attns = match crate::sidebar::queue::one_picker(facts) {
+        true => attns.without_default(Action::SidebarAgentList),
+        false => attns,
+    };
+    attns.with_module_keys(keys, offers(facts).into_iter().map(|offer| offer.action))
 }
 
 pub(crate) fn stored_keymap(facts: &Facts) -> Keymap {

@@ -118,6 +118,7 @@ atoms! {
     Focusable = "focusable",
     Disabled = "disabled",
     Expanded = "expanded",
+    Level = "level",
     HelpSide = "helpSide",
     HelpOpen = "helpOpen",
     FadeOut = "fadeOut",
@@ -692,6 +693,10 @@ impl Props {
             }
             Atom::Disabled => self.disabled = flag(v)?,
             Atom::Expanded => self.expanded = Some(flag(v)?),
+            Atom::Level => {
+                let level = non_neg_int(name, v)? as u32;
+                with(e, |e| e.level(level));
+            }
             Atom::MenuTrigger => self.menu_trigger = flag(v)?,
             Atom::HelpSide => {
                 if let Some(side) = help_side(v) {

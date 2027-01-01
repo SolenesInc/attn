@@ -587,7 +587,7 @@ drive "The chain opens from a sidebar row and from the palette, and session.orch
   named "sidebar.session.$A.chain.popover.agent.3" "younger$N · Codex"
   hover "tile.$(tile_of "$CHILD").id"
   hides "sidebar.session.$A.chain.popover"
-  pick "delegation chain" show-delegation-chain
+  pick "agent chain" show-delegation-chain
   header "$CHILD"
   picks "child$N"
   key Escape

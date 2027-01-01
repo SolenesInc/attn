@@ -16,7 +16,7 @@ line under the message that started them, with the state of each. Press a worker
 the line, or Focus in [the ledger](sessions.md#the-ledger), to open it beside the
 chat.
 
-Attn records your delegation chain. Cmd+Shift+Up (Ctrl+Alt+O on Linux)
+Attn records your agent chain. Cmd+Shift+Up (Ctrl+Alt+O on Linux)
 takes you from a delegate back to the agent that started it. Cmd+I (Ctrl+Shift+I
 on Linux) opens the whole chain of the agent you're on, or its pull requests when
 it has no chain. Walk the chain with the arrow keys, press Enter to go to an
@@ -95,7 +95,7 @@ handover keeps the words: the next agent's opening carries the seed's current
 words without anyone passing them again. `attn seed show` prints them under the header, with
 who set them and when.
 
-Only the seed's tender, the sessions above the tender in the delegation chain,
+Only the seed's tender, the sessions above the tender in the agent chain,
 the chief or you can set or change them while the seed is claimed. Attn doesn't
 check that the words are yours. The agent that sets them is responsible for them, and
 the seed's log records who set what.
@@ -261,7 +261,7 @@ files an answer carried. Against an older attn on your computer, it hides
 **Attach** on your note and shows a file question as "Answer this in attn on
 your computer."
 
-An agent can read the open asks of the agents below it in its delegation chain,
+An agent can read the open asks of the agents below it in its agent chain,
 and the Chief can read every ask in its profile. `attn ask list` shows them
 apart from the agent's own asks, `attn ask show <id>` prints one, and
 `attn seed show` lists a seed's open asks. Such an agent can also withdraw one
@@ -754,13 +754,13 @@ If a seed has an open wait, it stays with the closed session no matter who close
 <details>
 <summary>Can an agent close the delegates it started?</summary>
 
-Yes. An agent can close itself and any agent below it in its delegation chain, delegates of delegates included. The Chief can close any agent in its profile. Attn refuses any other agent. When a crew member started the delegate, the member's later sessions can close it too. Each close by an agent needs a reason of up to 400 characters, and the ledger shows the reason on the closed session.
+Yes. An agent can close itself and any agent below it in its agent chain, delegates of delegates included. The Chief can close any agent in its profile. Attn refuses any other agent. When a crew member started the delegate, the member's later sessions can close it too. Each close by an agent needs a reason of up to 400 characters, and the ledger shows the reason on the closed session.
 </details>
 
 <details>
 <summary>What do the seed states mean, and who can move a seed?</summary>
 
-A planted seed is open and nobody tends it. A seed is growing while an agent or crew member tends it. A parked seed is on hold and has no tender. A harvested seed (done, with a summary of what got done) and a withered seed (dropped) stay closed until someone replants them. The garden board shows planted, growing, parked and closed seeds as Ready, In progress, Parked and Closed. Any agent can move a seed with `attn seed`. To take a seed that another agent tends, an agent needs `--force`, unless the agent taking it sits above the tender in the delegation chain or is the profile's Chief. In the garden, you can park, harvest, wither or replant any seed, even one an agent tends.
+A planted seed is open and nobody tends it. A seed is growing while an agent or crew member tends it. A parked seed is on hold and has no tender. A harvested seed (done, with a summary of what got done) and a withered seed (dropped) stay closed until someone replants them. The garden board shows planted, growing, parked and closed seeds as Ready, In progress, Parked and Closed. Any agent can move a seed with `attn seed`. To take a seed that another agent tends, an agent needs `--force`, unless the agent taking it sits above the tender in the agent chain or is the profile's Chief. In the garden, you can park, harvest, wither or replant any seed, even one an agent tends.
 </details>
 
 <details>

@@ -86,6 +86,16 @@ impl Mark {
         }
     }
 
+    /// The mark as a script names it: `icon` and a name of attn's icons, or `letter` and it.
+    pub(crate) fn named(&self) -> (&'static str, String) {
+        match self {
+            Mark::Chain => ("icon", "role-chain".to_owned()),
+            Mark::Crew => ("icon", "crew-sun".to_owned()),
+            Mark::Icon(name) => ("icon", format!("role-{name}")),
+            Mark::Letter(letter) | Mark::Emoji(letter) => ("letter", letter.clone()),
+        }
+    }
+
     fn face(&self) -> Result<&'static Icon, &str> {
         match self {
             Mark::Chain => Ok(&ROLE_CHAIN),

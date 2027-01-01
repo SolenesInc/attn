@@ -22,7 +22,7 @@ An ask lets an agent put a question to the user and keep working. The user answe
 - **An ask without `--seed`:** if a delegate asks without `--seed`, the ask is about its delegated seed while the delegate tends that seed. Any other ask without `--seed` belongs to the asking session, and closing that session withdraws the ask. A crew member's ask belongs to the crew member instead, and stays when the session closes.
 - **When no live agent tends the seed:** an ask about a seed stays open when the agent that tends the seed closes, and if an agent waits on the seed, the answer resumes that agent. Otherwise, and also when attn cannot resume the agent or `garden.tender_resume` is `off`, the asks view says "No agent will get this answer" or why the answer waits. The user can then send the answer to the chief if the profile has one, which starts a session for a chief that has none.
 - **A follow-up:** a follow-up follows the same rules as an answer. If nobody tends the seed and the profile has no chief, the follow-up waits for the next agent that tends the seed.
-- **Overseers:** an agent can read, amend, and withdraw the asks of the agents below it in its delegation chain, and the chief can do the same for every ask in its profile. The answer still goes to the agent that holds the ask.
+- **Overseers:** an agent can read, amend, and withdraw the asks of the agents below it in its agent chain, and the chief can do the same for every ask in its profile. The answer still goes to the agent that holds the ask.
 - **Bot chats:** the chats of one bot can read each other's asks, but cannot change them.
 
 ## The panel beside a question

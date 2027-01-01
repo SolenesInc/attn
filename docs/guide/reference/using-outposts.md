@@ -399,7 +399,7 @@ Use `--repo acme/shop` in place of `--cwd`: the outpost finds its clone of the
 repository, or clones it into its projects folder.
 
 Without `--host`, a delegation follows the routing on the nearest agent up its
-delegation chain, or else `delegation.routing`. Because `delegation.routing`
+agent chain, or else `delegation.routing`. Because `delegation.routing`
 defaults to `here`, delegations stay on their agent's machine until you choose
 another routing. A routing can be `here` (the delegating agent's machine),
 `auto`, a machine, or a group. `auto` picks the reachable, unstrained machine
@@ -421,7 +421,7 @@ The app shows these routing controls once the home has an outpost.
   the global choice.
 - An agent's header reads `delegates → <routing>` when its routing is neither
   `here` nor the machine the agent runs on and the tile has room. Its
-  delegation chain shows the routing and says whether it was set on that agent,
+  agent chain shows the routing and says whether it was set on that agent,
   inherited from one above it, or is the global choice.
 - **Settings → Machines** puts a machine in groups. Press **G** on its row, or
   click **Change** beside **Groups** in its details, type the groups separated
@@ -451,7 +451,7 @@ any routing to that machine or group. Attn updates both `delegation.routing` and
 individual agents, so you don't need to change any agent yourself. If
 `delegation.routing` was set to that machine or group, `delegation.routing` returns
 to `here`. Each affected agent then follows the nearest routing up its
-delegation chain, or else `delegation.routing`. In **Settings → Machines**, Attn
+agent chain, or else `delegation.routing`. In **Settings → Machines**, Attn
 shows what will change and asks you to confirm before it removes the machine or
 saves **Groups**.
 

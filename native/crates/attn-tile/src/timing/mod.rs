@@ -64,7 +64,7 @@ pub enum Sidebar {
     Shipped,
 }
 
-const SHIPPED: [(&str, &str); 5] = [
+const SHIPPED: [(&str, &str); 6] = [
     (
         "sessions.luau",
         include_str!("../../../../../internal/modules/builtin/sessions/sessions.luau"),
@@ -80,6 +80,10 @@ const SHIPPED: [(&str, &str); 5] = [
     (
         "groups.luau",
         include_str!("../../../../../internal/modules/builtin/sessions/groups.luau"),
+    ),
+    (
+        "tree.luau",
+        include_str!("../../../../../internal/modules/builtin/sessions/tree.luau"),
     ),
     (
         "row.luau",

@@ -493,6 +493,7 @@ pub struct Keymap {
     entries: Vec<Entry>,
     scoped: Vec<ScopedEntry>,
     customized: BTreeSet<Action>,
+    without_default: BTreeSet<Action>,
 }
 
 impl Default for Keymap {
@@ -562,7 +563,17 @@ impl Keymap {
             entries,
             scoped,
             customized: overrides.into_keys().collect(),
+            without_default: BTreeSet::new(),
         }
+    }
+
+    /// This keymap with `action` on no key but one that the person gave it.
+    pub fn without_default(mut self, action: Action) -> Keymap {
+        if !self.is_customized(&action) {
+            self.entries.retain(|entry| entry.action != action);
+        }
+        self.without_default.insert(action);
+        self
     }
 
     /// This keymap with each command in `offered` on the key that `stored` gives it. The key a person
@@ -629,6 +640,9 @@ impl Keymap {
     }
 
     pub fn default_binding(&self, action: &Action) -> Option<Binding> {
+        if self.without_default.contains(action) {
+            return None;
+        }
         let spec = default_chord(action, self.platform)?;
         Chord::parse(spec).ok().map(Binding::Chord)
     }

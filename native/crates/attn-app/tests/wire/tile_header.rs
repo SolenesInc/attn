@@ -431,11 +431,11 @@ fn delegate_of(id: &str, label: &str, dispatcher: &str) -> Session {
 fn chain(world: &World) -> Option<Vec<String>> {
     world
         .screen()
-        .find(Target::role("dialog").name("Delegation chain"))
+        .find(Target::role("dialog").name("Agent chain"))
         .map(|_| {
             world
                 .screen()
-                .children(Target::role("tree").name("Agents in delegation chain"))
+                .children(Target::role("tree").name("Agents in agent chain"))
                 .into_iter()
                 .filter_map(|n| n.name)
                 .collect()
@@ -445,7 +445,7 @@ fn chain(world: &World) -> Option<Vec<String>> {
 fn chain_levels(world: &World) -> Vec<(String, u64)> {
     world
         .screen()
-        .children(Target::role("tree").name("Agents in delegation chain"))
+        .children(Target::role("tree").name("Agents in agent chain"))
         .into_iter()
         .map(|n| {
             let name = n.name.unwrap_or_default();
@@ -469,7 +469,7 @@ fn a_role_that_arrives_after_the_header_shows_and_its_chain_opens_the_agents_it_
     ]);
     assert_eq!(
         role_button(&world),
-        Some("Show delegation chain for ledger sweep".into()),
+        Some("Show agent chain for ledger sweep".into()),
         "a session with a delegate is in a chain before it has a role"
     );
     assert!(world.screen().find(Target::key("tile.b.role")).is_none());
@@ -487,7 +487,7 @@ fn a_role_that_arrives_after_the_header_shows_and_its_chain_opens_the_agents_it_
     );
     assert_eq!(
         role_button(&world),
-        Some("Orchestrator · Show delegation chain for ledger sweep".into())
+        Some("Orchestrator · Show agent chain for ledger sweep".into())
     );
 
     world.gesture(|app| app.click(Target::key("tile.a.role")));
@@ -643,12 +643,12 @@ fn a_closed_waiting_agent_stays_under_its_dispatcher_in_the_chain_and_opens_its_
     });
     assert_eq!(
         role_button(&world),
-        Some("Show delegation chain for ledger sweep".into()),
+        Some("Show agent chain for ledger sweep".into()),
         "a dispatcher whose only delegate waits keeps its chain"
     );
     assert_eq!(
         chip(&world, "sidebar.session.s-a").as_deref(),
-        Some("Show delegation chain for ledger sweep")
+        Some("Show agent chain for ledger sweep")
     );
     assert!(world.screen().find(Target::key("tile.b.role")).is_none());
 
@@ -1133,7 +1133,7 @@ fn a_closed_orchestrator_keeps_its_place_in_the_chain_from_below_and_above_and_r
             .screen()
             .find(Target::key("tile.b.role"))
             .and_then(|n| n.name),
-        Some("Show delegation chain for notebook".into()),
+        Some("Show agent chain for notebook".into()),
         "the top of the chain keeps its chain through the closed orchestrator"
     );
 

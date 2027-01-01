@@ -7,14 +7,14 @@ use std::rc::Rc;
 use attn_ui::blocks::{AgentState, Inline, Refusal, error_box};
 use attn_ui::system::{
     self, DotSize, GroupHead, IconButton, IconSize, ListRow, PillFace, PillLook, PillWears, Size,
-    Type,
+    TreeLines, Type,
 };
 use attn_ui::{Glyph, Tokens};
 use rune::{Color, El, ScrollSpec, Tx, el};
 use rune_kit::ScrollBar;
 use rune_luau::{Data, HostNode, NodeArgs, Press};
 
-use crate::agents::{Lead, settled};
+use crate::agents::{Lead, mark_of, settled};
 use crate::doors::SharedDoors;
 use crate::nodes::{attn_part, glyph_named, type_named};
 use crate::screen::Screen;
@@ -27,6 +27,7 @@ pub(crate) fn nodes<S: 'static>(doors: &SharedDoors, screen: &Rc<Screen>) -> Vec
         head::<S>(doors.clone()),
         note(doors.clone()),
         gap(),
+        tree_lines(doors.clone()),
         column(doors.clone()),
         pill::<S>(doors.clone()),
         fold_row::<S>(doors.clone()),
@@ -42,6 +43,58 @@ pub(crate) fn fields(args: &NodeArgs, prop: &str) -> Result<Option<Fields>, Stri
         None | Some(Data::Nil) => Ok(None),
         Some(Data::Map(fields)) => Ok(Some(fields)),
         Some(_) => Err(format!("{prop} is a table of named fields")),
+    }
+}
+
+/// Where a row stands in a tree, as its `tree = { depth, through, more, level }` says.
+pub(crate) struct Stands {
+    pub(crate) depth: u8,
+    pub(crate) lines: TreeLines,
+    level: u32,
+}
+
+impl Stands {
+    pub(crate) fn of(args: &NodeArgs) -> Result<Option<Stands>, String> {
+        fields(args, "tree")?
+            .map(|tree| Stands::read(|name| tree.get(name).cloned()))
+            .transpose()
+    }
+
+    fn read(field: impl Fn(&str) -> Option<Data>) -> Result<Stands, String> {
+        let whole = |name: &str| match field(name) {
+            None | Some(Data::Nil) => Ok(None),
+            Some(Data::Integer(n)) if n >= 0 => Ok(Some(n as u32)),
+            Some(Data::Number(n)) if n >= 0.0 && n.fract() == 0.0 => Ok(Some(n as u32)),
+            Some(_) => Err(format!("a tree's {name} is a whole number")),
+        };
+        let depth = whole("depth")?.ok_or("a tree needs the row's depth, from 0")?;
+        let through = match field("through") {
+            None | Some(Data::Nil) => Vec::new(),
+            Some(Data::List(levels)) => (levels.iter()).map(|on| *on == Data::Bool(true)).collect(),
+            Some(Data::Map(none)) if none.is_empty() => Vec::new(),
+            Some(_) => return Err("a tree's through is a list of booleans".into()),
+        };
+        Ok(Stands {
+            depth: u8::try_from(depth).unwrap_or(u8::MAX),
+            lines: TreeLines {
+                through,
+                more: field("more") == Some(Data::Bool(true)),
+                full_lead: false,
+            },
+            level: whole("level")?.unwrap_or(depth + 1),
+        })
+    }
+
+    /// `row` with its level, which a screen reader says.
+    pub(crate) fn levelled(at: Option<u32>, row: El) -> El {
+        match at {
+            Some(level) => row.level(level),
+            None => row,
+        }
+    }
+
+    pub(crate) fn level(&self) -> u32 {
+        self.level
     }
 }
 
@@ -145,6 +198,10 @@ fn lead(args: &NodeArgs, screen: &Screen, ground: Color, t: &Tokens) -> Result<O
         let icon = glyph_named(icon)?;
         return Ok(Some(ListRow::place_icon(icon, args.flag("current"), t)));
     }
+    if let Some(mark @ Data::Map(_)) = lead.get("mark") {
+        let mark = mark_of(Some(mark))?;
+        return Ok(Some(ListRow::place_icon(mark, args.flag("current"), t)));
+    }
     if let Some(name) = lead.get("dot").and_then(Data::as_str) {
         let ink = match AgentState::named(name) {
             Some(state) => state.ink(t),
@@ -164,7 +221,7 @@ fn lead(args: &NodeArgs, screen: &Screen, ground: Color, t: &Tokens) -> Result<O
         let logo = Lead::of(|name| logo.get(name).cloned())?;
         return Ok(Some(logo.drawn(None, screen).build(ground, t)));
     }
-    Err("lead is { icon }, { dot }, { caret } or { logo }".into())
+    Err("lead is { icon }, { mark }, { dot }, { caret } or { logo }".into())
 }
 
 fn controls<S: 'static>(
@@ -225,6 +282,17 @@ fn list_row<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
         if let Some(subtitle) = args.string("subtitle") {
             line = line.subtitle(subtitle.to_owned(), &t);
         }
+        let stands = Stands::of(args)?;
+        let level = stands.as_ref().map(Stands::level);
+        if let Some(stands) = stands {
+            let small = fields(args, "lead")?
+                .is_none_or(|lead| lead.contains_key("dot") || lead.contains_key("caret"));
+            let lines = match small {
+                true => stands.lines,
+                false => stands.lines.full_lead(),
+            };
+            line = line.depth(stands.depth).tree_lines(lines);
+        }
         if let Some(detail) = args.string("detail") {
             line = line.detail(detail.to_owned());
         }
@@ -253,7 +321,7 @@ fn list_row<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
             line = line.aside(aside);
         }
         let ring = args.flag("ring");
-        let drawn = line.build(&t);
+        let drawn = Stands::levelled(level, line.build(&t));
         let drawn = match ring {
             true => ListRow::ringed(drawn, &t),
             false => drawn,
@@ -269,6 +337,7 @@ fn list_row<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
                 | "label"
                 | "quiet"
                 | "subtitle"
+                | "tree"
                 | "detail"
                 | "keys"
                 | "current"
@@ -472,6 +541,25 @@ fn gap() -> HostNode {
         Ok(el().w_full().h(room).a11y_hidden())
     })
     .props(|_| false)
+}
+
+/// A script's `ui.treeLines({ depth, through, more, h, full })`: the indent of a row in a tree that
+/// the script draws itself, with the lines that `tree` of a `ui.listRow` draws.
+fn tree_lines(doors: SharedDoors) -> HostNode {
+    attn_part("treeLines", &[], move |args| {
+        let stands = Stands::read(|name| args.data(name))?;
+        let height = match args.data("h") {
+            Some(Data::Integer(h)) => h as f32,
+            Some(Data::Number(h)) => h as f32,
+            _ => return Err("needs h, how tall its row is".into()),
+        };
+        let lines = match args.flag("full") {
+            true => stands.lines.full_lead(),
+            false => stands.lines,
+        };
+        Ok(lines.indent(stands.depth, height, &tokens(args, &doors)))
+    })
+    .props(|n| matches!(n, "depth" | "through" | "more" | "level" | "h" | "full"))
 }
 
 /// A script's `ui.column({ key, scroll }, { ... })`: rows, heads and notes one under another, as

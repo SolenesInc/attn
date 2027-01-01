@@ -3,20 +3,20 @@
 Delegation lets one agent start another on a piece of work, from any harness to any harness, and the new agent runs as a full session that you can open and steer. Every delegation has a seed that holds the assignment, the notes, and what you authorized. Your delegation roles say which harness and model fit each kind of work.
 
 - **People:**
-  - A delegate opens in a tile on its dispatcher's desktop, and nothing on your screen moves. The tile's header names the delegate's role, or reads "Delegation chain" when the delegate has no role.
-  - The delegation chain is a card that lists the dispatcher, the agents the dispatcher started, and their delegates. Point at the role in a tile's header or at the chain button on a sidebar row to look at the chain. To move through the chain with the keyboard, press either control, press `session.details`, or pick "Show delegation chain" in the palette.
+  - A delegate opens in a tile on its dispatcher's desktop, and nothing on your screen moves. The tile's header names the delegate's role, or reads "Agent chain" when the delegate has no role.
+  - The agent chain is a card that lists the dispatcher, the agents the dispatcher started, and their delegates. Point at the role in a tile's header or at the chain button on a sidebar row to look at the chain. To move through the chain with the keyboard, press either control, press `session.details`, or pick "Show agent chain" in the palette.
   - `session.orchestrator` goes from a delegate to the session that started it.
   - On a seed's page, "Resume" brings back the agent that last worked on the seed, and "Handover" gives the seed to a new agent ([garden.md](garden.md)).
   - **Settings → Delegation** holds the delegation roles. **Settings → Skills** installs both attn-workflow (the skill that attn's own roles follow) and the Attn Stack (a set of skills that you type by name, such as `/a-discuss`).
-  - In your own shell, you run `attn delegate` to start a delegate for a session or for yourself, `attn delegate roles` to read and change the roles, and `attn session list --tree` to see the delegation chain.
-- **Agents:** agents run `attn delegate`, or call the `delegate` tool, and choose among the roles that `attn delegate roles` prints. They hand a seed over with `attn delegate` or the `delegate` tool, and change what the user authorized with `attn seed authorization`. `attn session list --tree` prints the delegation chain ([ledger.md](ledger.md)). `attn delegate status <request-id>`, or the `delegate_status` tool, reads a delegation back, and repeating a delegation with the same `--request-id` returns the first one instead of starting another.
+  - In your own shell, you run `attn delegate` to start a delegate for a session or for yourself, `attn delegate roles` to read and change the roles, and `attn session list --tree` to see the agent chain.
+- **Agents:** agents run `attn delegate`, or call the `delegate` tool, and choose among the roles that `attn delegate roles` prints. They hand a seed over with `attn delegate` or the `delegate` tool, and change what the user authorized with `attn seed authorization`. `attn session list --tree` prints the agent chain ([ledger.md](ledger.md)). `attn delegate status <request-id>`, or the `delegate_status` tool, reads a delegation back, and repeating a delegation with the same `--request-id` returns the first one instead of starting another.
 - **Triggers:** when attn starts and when an available harness changes, attn updates the skills that it installed.
 
 ## Differs
 
 - **Which checkout the delegate uses:** outside a Git repository, a folder alone is enough. Inside a Git repository, a delegation either reuses a checkout, makes a worktree with a new branch, or makes a worktree for an existing branch. Only a handover may use the checkout of the agent it replaces without asking to share that checkout.
 - **Folder or repository:** a delegation names either a folder or a repository. When a delegation names a repository, attn uses a clone on the machine that runs the delegate, or clones the repository if no clone exists there.
-- **Machines:** a delegate runs where the delegation says, or else where the routing of its delegation chain says, or else where `delegation.routing` says, which is the dispatcher's own machine by default ([machines.md](machines.md)). The machine that runs the delegate checks the folder and the checkout. If attn cannot reach the chosen machine, attn refuses the delegation before accepting it. If the home restarts after accepting the delegation, the delegation waits for its outpost.
+- **Machines:** a delegate runs where the delegation says, or else where the routing of its agent chain says, or else where `delegation.routing` says, which is the dispatcher's own machine by default ([machines.md](machines.md)). The machine that runs the delegate checks the folder and the checkout. If attn cannot reach the chosen machine, attn refuses the delegation before accepting it. If the home restarts after accepting the delegation, the delegation waits for its outpost.
 - **Harness, model, and effort:** a delegation that uses neither a role nor the fallback must name a model. A model is named by the exact ID that the harness lists, or `default`. attn refuses any other model, both when an agent delegates and when a role is saved. When a delegation overrides a role's harness or model, attn also drops the role's effort. A handover keeps the previous agent's priority, but not its harness or model.
 - **Who sees the roles:** all profiles share one table of roles. Agents see a role only while both the table and the role are on and the role has a model. A role alternative without a condition is saved, but agents cannot choose it.
 - **When a role changes:** changes to a role apply starting with the next delegation. A running delegate keeps the role it started with, and its tile keeps that role's name even after the role is deleted.
@@ -27,14 +27,14 @@ Delegation lets one agent start another on a piece of work, from any harness to 
 - **Outposts:** an outpost receives attn-workflow and the Attn Stack from the home, and loses the Attn Stack when the Attn Stack is turned off or when the outpost is unpaired. While an outpost is unreachable, "Resume" stays dimmed on a seed whose agent ran there and says why.
 - **Crew:** on a seed that a crew member tends or last worked on, "Resume" starts or shows that member. When the member is retired, the seed's page says so ([crew.md](crew.md)).
 - **Bots:** a bot's own chat gets different instructions about starting workers, and a bot's worker gets none ([bots.md](bots.md)).
-- **Keys in the delegation chain:** when the delegation chain card has keyboard focus, `S`, `P`, and `A` open the chosen agent's seed, pull request, or oldest ask. On a closed agent, `R` resumes the agent and `L` opens its row in the ledger. With `vim_mode_enabled` on, `h`, `j`, `k`, and `l` move through the chain instead, so `L` needs a click.
-- **Accessibility:** when the delegation chain card has keyboard focus, the card names the chosen agent as its active descendant.
+- **Keys in the agent chain:** when the agent chain card has keyboard focus, `S`, `P`, and `A` open the chosen agent's seed, pull request, or oldest ask. On a closed agent, `R` resumes the agent and `L` opens its row in the ledger. With `vim_mode_enabled` on, `h`, `j`, `k`, and `l` move through the chain instead, so `L` needs a click.
+- **Accessibility:** when the agent chain card has keyboard focus, the card names the chosen agent as its active descendant.
 
 ## Traps
 
-- After you press a sidebar row, the pointer stays on that row, and any row with a delegation chain keeps its chain card open while the pointer is there. Pressing `session.details` then gives keyboard focus to that sidebar card instead of opening the card in the tile's header. Move the pointer away first.
-- A single `bridge hover` right after a press can fail to open the delegation chain card. Hover twice.
-- While the delegation chain card has keyboard focus, typing a letter can open a seed, a pull request, or an ask.
+- After you press a sidebar row, the pointer stays on that row, and any row with an agent chain keeps its chain card open while the pointer is there. Pressing `session.details` then gives keyboard focus to that sidebar card instead of opening the card in the tile's header. Move the pointer away first.
+- A single `bridge hover` right after a press can fail to open the agent chain card. Hover twice.
+- While the agent chain card has keyboard focus, typing a letter can open a seed, a pull request, or an ask.
 - attn refuses to delegate a seed that has no body, and says `a brief is required`.
 - A seed has one tender at a time. Delegating a seed that an agent already tends fails without a handover, even when the dispatcher itself tends that seed. The refusal names another tender by its session id. When the dispatcher itself tends the seed, the refusal says to use `--handover`.
 - The previous agent keeps running after a handover.

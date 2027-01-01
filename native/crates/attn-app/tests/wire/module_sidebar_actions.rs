@@ -1571,7 +1571,7 @@ fn a_card_pinned_in_a_tiles_own_window_is_gone_when_the_window_holds_the_next_ti
     world.settle();
     let card = |w: &World| {
         (w.tile_screen(&window))
-            .find(Target::role("dialog").name("Delegation chain"))
+            .find(Target::role("dialog").name("Agent chain"))
             .is_some()
     };
     assert!(card(&world), "{}", world.tile_screen(&window));

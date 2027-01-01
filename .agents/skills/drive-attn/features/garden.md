@@ -19,7 +19,7 @@ The garden tracks the work of one profile so that you and your agents can hand w
 
 ## Differs
 
-- **Who may move a claimed seed:** the tender, the sessions above the tender in the delegation chain, and the profile's chief move a claimed seed freely. Any other session needs `--force`, and so do you in your own shell. In the app you need no force. Instead, the seed's page shows who the move takes the seed from.
+- **Who may move a claimed seed:** the tender, the sessions above the tender in the agent chain, and the profile's chief move a claimed seed freely. Any other session needs `--force`, and so do you in your own shell. In the app you need no force. Instead, the seed's page shows who the move takes the seed from.
 - **Who receives updates:** the tender of a plot receives updates about everything below the plot without watching it. An agent never receives updates about its own change. A shell never receives updates, and a note without `--ring` reaches nobody.
 - **A crew member as tender:** `attn seed tend --for` assigns a seed to a crew member ([crew.md](crew.md)). News about the seed starts a session for that member even when Waiting seeds is off.
 - **The lenses:** Now shows seeds waiting for your approval, seeds waiting on you, and claimed seeds, including a seed whose claim holds while its tender has no session, such as a crew member between sessions. Triage shows parked seeds and growing seeds that nobody claims any more. Once the profile has a bed, Triage also shows seeds in no bed, except the seeds of automations. All shows every open seed. The drawer has only Now and All.

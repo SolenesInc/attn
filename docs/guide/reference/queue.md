@@ -140,6 +140,17 @@ wait for you in two places. Queue v2 puts both in the queue. Turn it on in
 - An answer never settles an agent. **Settle** in the tile's header does, once
   the agent's open questions have answers. An answered ask stays on the track,
   checked, while the agent still waits for you.
+- An agent that another one started stands under it, as far up as its agent chain
+  goes. The ones above show even when they don't wait for you, without a number.
+  **Fold** above the list leaves only the agents that wait, in the order they
+  open, and **Expand** brings the tree back. The profile keeps your choice, on its
+  phones too. Agents of one chain that wait come one after another.
+- The full agent list has no shortcut of its own: Cmd+K (Ctrl+Shift+K on Linux)
+  finds every agent, by its name, its role, or the name of an agent above it, and
+  shows the agent chain of the highlighted one. With the sidebar hidden, it opens
+  under the waiting count in the title bar. To keep a shortcut for the full list,
+  run "Customize keyboard shortcuts" from the palette and set one for "All
+  agents".
 
 On the phone, **Queue** lists each agent the same way and has no Asks section.
 The track stands at the top of an ask, a chat and a terminal. The ✓ at the top
@@ -218,7 +229,7 @@ The agent stays snoozed, and it has no turn until the snooze ends. If the agent 
 <details>
 <summary>Can the Chief or my agents snooze or prioritize agents for me?</summary>
 
-Yes. Ask the Chief or an agent, or run `attn session snooze <id> --until <when>` yourself. `<when>` is a duration such as `2h`, one of `tomorrow`, `saturday` or `monday` (9:00 unless you add a time, as in `"tomorrow 14:00"`), or an exact RFC 3339 time. An agent can snooze itself and the agents below it in its delegation chain. The Chief can snooze any agent in the Chief's profile. From a terminal outside Attn, you can snooze any agent. `attn session unsnooze <id>` follows the same rules. `attn session priority on|off --session <id>` sets or clears the flag on any agent. Without `--session`, the command acts on the agent running it. Snoozing settles the agent's turn until the snooze ends. Unsnoozing and changing priority settle nothing. An agent can put itself in your queue with `attn turn open` and take itself out with `attn turn settle`, but only for a turn it opened that way. A turn that opened when the agent stopped is yours to settle.
+Yes. Ask the Chief or an agent, or run `attn session snooze <id> --until <when>` yourself. `<when>` is a duration such as `2h`, one of `tomorrow`, `saturday` or `monday` (9:00 unless you add a time, as in `"tomorrow 14:00"`), or an exact RFC 3339 time. An agent can snooze itself and the agents below it in its agent chain. The Chief can snooze any agent in the Chief's profile. From a terminal outside Attn, you can snooze any agent. `attn session unsnooze <id>` follows the same rules. `attn session priority on|off --session <id>` sets or clears the flag on any agent. Without `--session`, the command acts on the agent running it. Snoozing settles the agent's turn until the snooze ends. Unsnoozing and changing priority settle nothing. An agent can put itself in your queue with `attn turn open` and take itself out with `attn turn settle`, but only for a turn it opened that way. A turn that opened when the agent stopped is yours to settle.
 </details>
 
 <details>

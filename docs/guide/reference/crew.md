@@ -193,7 +193,7 @@ it 30 seconds after the session ends and you leave it.
 
 Saved settings reach a member in session when you apply them: **Apply** in Manage
 crew's Launch settings, or `attn crew apply <member>`. The member itself, an
-agent above the member in the delegation chain, and the Chief can also run
+agent above the member in the agent chain, and the Chief can also run
 `attn crew apply`.
 
 - If the harness stays the same, for example when you change the model or the

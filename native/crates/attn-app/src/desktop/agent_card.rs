@@ -29,7 +29,7 @@ pub(crate) enum Link<'a> {
 }
 
 impl<'a> Link<'a> {
-    pub(super) fn id(self) -> &'a str {
+    pub(crate) fn id(self) -> &'a str {
         match self {
             Link::Live(session) => session.id.as_str(),
             Link::Dormant(_, tender) => tender.session_id.as_str(),
@@ -37,7 +37,7 @@ impl<'a> Link<'a> {
         }
     }
 
-    pub(super) fn dispatcher_id(self) -> Option<&'a str> {
+    pub(crate) fn dispatcher_id(self) -> Option<&'a str> {
         match self {
             Link::Live(session) => session
                 .dispatcher_session_id
@@ -50,7 +50,7 @@ impl<'a> Link<'a> {
         }
     }
 
-    pub(super) fn dispatcher(self) -> Option<&'a ActorView> {
+    pub(crate) fn dispatcher(self) -> Option<&'a ActorView> {
         match self {
             Link::Live(session) => session.dispatcher.as_ref(),
             Link::Dormant(_, tender) => tender.dispatcher.as_ref(),
@@ -58,7 +58,7 @@ impl<'a> Link<'a> {
         }
     }
 
-    pub(super) fn role(self) -> Option<&'a attn_protocol::SessionDelegationRole> {
+    pub(crate) fn role(self) -> Option<&'a attn_protocol::SessionDelegationRole> {
         match self {
             Link::Live(session) => session.delegation_role.as_ref(),
             Link::Dormant(..) => None,
@@ -128,7 +128,7 @@ impl Needs {
     }
 }
 
-pub(super) fn name_of(link: Link<'_>, facts: &Facts) -> String {
+pub(crate) fn name_of(link: Link<'_>, facts: &Facts) -> String {
     match link {
         Link::Live(session) => display_name(session, &facts.harnesses),
         Link::Dormant(_, tender) => dormant_name(tender, &facts.harnesses),
@@ -136,7 +136,7 @@ pub(super) fn name_of(link: Link<'_>, facts: &Facts) -> String {
     }
 }
 
-pub(super) fn role_ink(role: &attn_protocol::SessionDelegationRole, t: &Tokens) -> Color {
+pub(crate) fn role_ink(role: &attn_protocol::SessionDelegationRole, t: &Tokens) -> Color {
     if role.builtin == Some(attn_protocol::BuiltinDelegationRole::Orchestrator) {
         t.accent
     } else {

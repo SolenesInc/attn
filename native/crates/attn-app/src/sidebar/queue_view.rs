@@ -3,11 +3,13 @@ use std::collections::HashSet;
 use attn_ui::Tokens;
 use attn_ui::blocks::{self, AgentLead, Inline};
 use attn_ui::system::{
-    self, GroupHead, IconSize, ListRow, PillFace, PillLook, PillWears, TextInput, Type, words,
+    self, GroupHead, IconSize, ListRow, PillFace, PillLook, PillWears, TextInput, TreeLines, Type,
+    words,
 };
 use rune::{El, ScrollSpec, Tx, col, memo, row};
 use rune_kit::ScrollBar;
 
+use super::family::{self, Above, Member};
 use super::model::{AgentRow, AgentState, display_name, ordered_desktops};
 use super::queue::{self, Bands, Entry, Place, QueueRow};
 use super::roles::{self, Section, Sections};
@@ -53,6 +55,16 @@ pub struct QueueAgent {
     pub settle: bool,
     pub snooze: bool,
     pub unsnooze: bool,
+    pub subtitle: String,
+    pub stands: Option<Stands>,
+}
+
+/// Where a row stands in the queue's tree.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Stands {
+    level: usize,
+    depth: u8,
+    lines: TreeLines,
 }
 
 impl QueueAgent {
@@ -85,6 +97,7 @@ impl QueueAsk {
 enum QueueTurn {
     Agent(Box<QueueAgent>),
     Ask(QueueAsk),
+    Above(Above, Stands),
 }
 
 impl QueueTurn {
@@ -92,6 +105,7 @@ impl QueueTurn {
         match self {
             QueueTurn::Agent(agent) => agent.key(),
             QueueTurn::Ask(ask) => format!("queue-ask.{}", ask.id),
+            QueueTurn::Above(above, _) => format!("queue-above.{}", above.id),
         }
     }
 
@@ -99,11 +113,19 @@ impl QueueTurn {
         match self {
             QueueTurn::Agent(agent) => Entry::Agent(agent.agent.id.clone()),
             QueueTurn::Ask(ask) => Entry::Ask(ask.id.clone()),
+            QueueTurn::Above(above, _) => {
+                Entry::Agent(attn_protocol::SessionID::new(above.id.as_str()))
+            }
         }
+    }
+
+    fn waits(&self) -> bool {
+        !matches!(self, QueueTurn::Above(..))
     }
 
     fn reachable(&self) -> bool {
         match self {
+            QueueTurn::Above(..) => false,
             QueueTurn::Agent(agent) => !agent.agent.offline,
             QueueTurn::Ask(_) => true,
         }
@@ -268,6 +290,7 @@ struct QueueSections {
     waiting: usize,
     unreachable: usize,
     turns: Vec<QueueTurn>,
+    folds: Option<bool>,
     more: usize,
     counts_summary: String,
     groups: Vec<RoleGroup>,
@@ -309,25 +332,64 @@ fn sections(state: &State, bands: &Bands<'_>) -> QueueSections {
     });
     let open_asks = OpenAsks::of(&state.facts);
     let dispatchers = Dispatchers::of(&state.facts);
-    let turns: Vec<QueueTurn> = shown_turns
-        .into_iter()
-        .map(|place| match place {
-            Place::Agent(row) => QueueTurn::Agent(agent(
-                state,
-                &open_asks,
-                &dispatchers,
-                &on_screen,
-                Band::Turn,
-                row,
-                now_ms,
-            )),
-            Place::Ask(ask) => QueueTurn::Ask(QueueAsk::of(ask, now_ms)),
+    let tree = match queue::holds_asks(&state.facts) {
+        true => family::tree(&shown_turns, &state.facts),
+        false => Vec::new(),
+    };
+    let folds = (tree.iter().any(|branch| branch.level > 0)).then(|| queue::folded(&state.facts));
+    let turn = |place: Place<'_, '_>| match place {
+        Place::Agent(row) => QueueTurn::Agent(agent(
+            state,
+            &open_asks,
+            &dispatchers,
+            &on_screen,
+            Band::Turn,
+            row,
+            now_ms,
+        )),
+        Place::Ask(ask) => QueueTurn::Ask(QueueAsk::of(ask, now_ms)),
+    };
+    let turns: Vec<QueueTurn> = if folds == Some(false) {
+        (tree.into_iter())
+            .map(|branch| {
+                let stands = Stands {
+                    level: branch.level,
+                    depth: u8::try_from(branch.depth).unwrap_or(u8::MAX),
+                    lines: branch.lines,
+                };
+                let from = branch.from.as_deref();
+                match branch.member {
+                    Member::Above(link) => {
+                        QueueTurn::Above(Above::of(link, from, &state.facts, now_ms), stands)
+                    }
+                    Member::Waits(place) => match (turn(place), place) {
+                        (QueueTurn::Agent(mut agent), Place::Agent(row)) => {
+                            agent.subtitle =
+                                family::role_said(row.session.delegation_role.as_ref(), from);
+                            agent.stands = Some(stands);
+                            QueueTurn::Agent(agent)
+                        }
+                        (ask, _) => ask,
+                    },
+                }
+            })
+            .collect()
+    } else {
+        shown_turns.into_iter().map(turn).collect()
+    };
+    let above: HashSet<&str> = (turns.iter())
+        .filter_map(|turn| match turn {
+            QueueTurn::Above(above, _) => Some(above.id.as_str()),
+            QueueTurn::Agent(_) | QueueTurn::Ask(_) => None,
         })
         .collect();
+    let elsewhere = |row: &&QueueRow<'_>| !above.contains(row.session.id.as_str());
     let waiting = turns.iter().filter(|turn| turn.reachable()).count();
-    let unreachable = turns.len() - waiting;
-    let all_working: Vec<&QueueRow<'_>> = all_working.into_iter().filter(in_role).collect();
-    let all_snoozed: Vec<&QueueRow<'_>> = all_snoozed.into_iter().filter(in_role).collect();
+    let unreachable = turns.iter().filter(|turn| turn.waits()).count() - waiting;
+    let all_working: Vec<&QueueRow<'_>> =
+        (all_working.into_iter().filter(in_role).filter(elsewhere)).collect();
+    let all_snoozed: Vec<&QueueRow<'_>> =
+        (all_snoozed.into_iter().filter(in_role).filter(elsewhere)).collect();
     let more = all_working.len() + all_snoozed.len();
     let counts_summary = [
         (all_working.len(), "working"),
@@ -396,6 +458,7 @@ fn sections(state: &State, bands: &Bands<'_>) -> QueueSections {
         waiting,
         unreachable,
         turns,
+        folds,
         more,
         counts_summary,
         groups,
@@ -488,6 +551,11 @@ fn agent(
         settle: matches!(band, Band::Turn | Band::Run) && actions.settle,
         snooze: matches!(band, Band::Turn | Band::Working) && actions.snooze,
         unsnooze: band == Band::Snoozed && !row.offline,
+        subtitle: match band == Band::Turn && queue::holds_asks(&state.facts) {
+            true => family::role_said(session.delegation_role.as_ref(), None),
+            false => String::new(),
+        },
+        stands: None,
     })
 }
 
@@ -594,6 +662,7 @@ pub(crate) fn view(state: &State, t: &Tokens) -> El {
                     (data.waiting, data.unreachable),
                     jump_keys,
                     head_of_role.clone(),
+                    data.folds,
                     true,
                     &t,
                 ))
@@ -603,12 +672,21 @@ pub(crate) fn view(state: &State, t: &Tokens) -> El {
                         let key = turn.key();
                         ask_row(&key, ask, cursor.as_ref() == Some(&key), &t)
                     }
+                    QueueTurn::Above(above, stands) => {
+                        let key = turn.key();
+                        let on_screen = active_session
+                            .as_ref()
+                            .is_some_and(|id| id.as_str() == above.id);
+                        let at_cursor = cursor.as_ref() == Some(&key);
+                        above_row(&key, above, stands, on_screen, at_cursor, &t)
+                    }
                 }))
         } else {
             waiting_head(
                 "queue.waiting-head".into(),
                 (0, 0),
                 jump_keys,
+                None,
                 None,
                 false,
                 &t,
@@ -880,6 +958,7 @@ fn waiting_head(
     (waiting, unreachable): (usize, usize),
     keys: Option<String>,
     head_of_role: Option<Entry>,
+    folds: Option<bool>,
     in_well: bool,
     t: &Tokens,
 ) -> El {
@@ -895,17 +974,34 @@ fn waiting_head(
     } else {
         t.bg_panel
     };
-    GroupHead::new(key, label)
+    let head = GroupHead::new(key, label)
         .on(surface)
         .name_el(owed_words((waiting, unreachable), t))
         .keys(keys)
-        .disabled(waiting == 0)
-        .build(t)
+        .disabled(waiting == 0);
+    let head = match folds {
+        Some(folded) => {
+            let (word, does) = fold_words(folded);
+            head.action("queue.fold", word, does, move |state: &mut State, _| {
+                queue::set_folded(state, !folded);
+            })
+        }
+        None => head,
+    };
+    head.build(t)
         .description(description)
         .on_press(move |state: &mut State, tx: &mut Tx| match &head_of_role {
             Some(entry) => super::actions::open_entry(state, entry.clone(), tx),
             None => super::actions::jump_to_waiting(state, tx),
         })
+}
+
+/// The button that folds or opens the queue's tree, and what it does.
+pub(crate) fn fold_words(folded: bool) -> (&'static str, &'static str) {
+    match folded {
+        true => ("Expand", "Show the agents above those that wait"),
+        false => ("Fold", "Show only the agents that wait"),
+    }
 }
 
 fn owed_words((waiting, unreachable): (usize, usize), t: &Tokens) -> El {
@@ -1021,6 +1117,35 @@ fn ask_row(key: &str, ask: &QueueAsk, cursor: bool, t: &Tokens) -> El {
         .on_press(move |state: &mut State, tx: &mut Tx| crate::asks::show(state, Some(&id), tx))
 }
 
+/// An agent that waits for nothing, above one that does.
+fn above_row(
+    key: &str,
+    above: &Above,
+    stands: &Stands,
+    on_screen: bool,
+    at_cursor: bool,
+    t: &Tokens,
+) -> El {
+    let id = attn_protocol::SessionID::new(above.id.as_str());
+    let mark = family::mark_or_agent(above.mark.as_ref());
+    ListRow::new(key, format!("Open {}", above.name))
+        .role("listitem")
+        .unfocusable()
+        .on(ListRow::well_surface(t))
+        .cursor(at_cursor)
+        .in_view(on_screen)
+        .depth(stands.depth)
+        .tree_lines(stands.lines.clone().full_lead())
+        .lead(system::glyph(mark, IconSize::Regular, t.text_secondary))
+        .quiet_title(above.name.clone())
+        .subtitle(above.said.clone(), t)
+        .build(t)
+        .level(stands.level as u32 + 1)
+        .on_press(move |state: &mut State, tx: &mut Tx| {
+            super::actions::open_entry(state, Entry::Agent(id.clone()), tx);
+        })
+}
+
 fn queue_row(
     state: &State,
     key: &str,
@@ -1052,6 +1177,8 @@ fn queue_row(
         .tint(blocks::agent_tint(shown.picked, agent.offline, t))
         .help(agent.hover())
         .settling(super::settling(state, agent))
+        .subtitle(Some(a.subtitle.clone()))
+        .tree((a.stands.as_ref()).map(|stands| (stands.depth, stands.lines.clone())))
         .on_ask({
             let id = agent.id.clone();
             move |state: &mut State, tx: &mut Tx| crate::asks::show_oldest(state, &id, tx)
@@ -1092,6 +1219,10 @@ fn queue_row(
     let row = row
         .build(t)
         .on_press(move |state: &mut State, tx: &mut Tx| open_agent(state, &id, tx));
+    let row = match &a.stands {
+        Some(stands) => row.level(stands.level as u32 + 1),
+        None => row,
+    };
     match &agent.chain {
         Some(_) => crate::desktop::chain::row_hovers(row, key, agent.id.as_str()),
         None => row,

@@ -6,7 +6,9 @@ use attn_protocol::{Ask, Session, session_id};
 
 use super::{Look, Pick, Row, Status};
 use crate::browser::Tab;
+use crate::desktop::agent_card::{Link, name_of};
 use crate::sidebar::AgentState;
+use crate::sidebar::family;
 use crate::sidebar::model::{self, AgentRow, Line, TileRow};
 use crate::sidebar::queue::{self, Bands, Entry, Place};
 use crate::sidebar::queue_view::QueueAsk;
@@ -38,6 +40,7 @@ pub(crate) fn rows(state: &State, query: &str, each_tab: bool) -> Vec<Row> {
         state,
         terms: &terms,
         each_tab,
+        links: links_searched(state, &terms),
         head: head.as_ref(),
         seen: HashSet::new(),
         rows: Vec::new(),
@@ -164,6 +167,7 @@ pub(crate) fn run_rows(state: &State) -> Vec<Row> {
         state,
         terms: &[],
         each_tab: false,
+        links: HashMap::new(),
         head: None,
         seen: HashSet::new(),
         rows: Vec::new(),
@@ -200,12 +204,21 @@ pub(crate) fn run_rows(state: &State) -> Vec<Row> {
     list.rows
 }
 
+fn links_searched<'a>(state: &'a State, terms: &[String]) -> HashMap<&'a str, Link<'a>> {
+    match !terms.is_empty() && queue::one_picker(&state.facts) {
+        true => family::links(&state.facts),
+        false => HashMap::new(),
+    }
+}
+
 const SHORTEST_ID_QUERY: usize = 4;
 
 struct List<'a> {
     state: &'a State,
     terms: &'a [String],
     each_tab: bool,
+    /// The agents whose names find those under them.
+    links: HashMap<&'a str, Link<'a>>,
     head: Option<&'a Entry>,
     seen: HashSet<attn_protocol::SessionID>,
     rows: Vec<Row>,
@@ -239,7 +252,8 @@ impl List<'_> {
             .map(|a| a.definition_name.as_str())
             .unwrap_or_default();
         let crew = session.crew_member.as_deref().unwrap_or_default();
-        if !self.names(session.id.as_str()) && !self.matches(&[&name, crew, automation]) {
+        let chain = self.said_of_its_chain(session);
+        if !self.names(session.id.as_str()) && !self.matches(&[&name, crew, automation, &chain]) {
             return;
         }
         let state = self.state;
@@ -280,6 +294,15 @@ impl List<'_> {
                 session: session.id.clone(),
             })),
         });
+    }
+
+    fn said_of_its_chain(&self, session: &Session) -> String {
+        let chain = family::chain(session.id.as_str(), &self.links);
+        let role = chain.last().and_then(|own| own.role());
+        (chain.iter().map(|link| name_of(*link, &self.state.facts)))
+            .chain(role.map(|role| role.name.clone()))
+            .collect::<Vec<_>>()
+            .join(" ")
     }
 
     fn head_tag(&self, entry: &Entry) -> Option<String> {

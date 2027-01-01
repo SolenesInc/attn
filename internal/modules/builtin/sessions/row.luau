@@ -47,13 +47,13 @@ local function settling(s, read)
 	return is and (if is == "held" then { held = true } else { firesAt = s.auto_settle_fires_at })
 end
 
-local function agent(s, read, at, does)
+local function agent(s, read, at, does, tree: any?)
 	local band = rules.band(s, read)
 	local can, away = rules.controls(s, read, band), rules.offline(s, read)
 	return ui.agentRow({
 		key = (PREFIX[band or "working"] or "queue-settled") .. "." .. s.id, id = s.id, name = rules.name_of(s, read), harness = s.agent, state = rules.state(s), offline = away,
 		says = says(s, read), help = rules.harness(s, read), priority = s.priority, asks = rules.asks(s, read),
-		slot = band ~= "run" and slot(s, read) or nil, trailing = trailing(s, read, band), run = band == "run" and run_of(s) or nil,
+		slot = band ~= "run" and slot(s, read) or nil, trailing = trailing(s, read, band), subtitle = if band == "turn" then read.value("queue_tree", s.id, "role") else nil, tree = tree, run = band == "run" and run_of(s) or nil,
 		on = if band == "turn" then "well" else nil, inView = rules.active(s, read), atCursor = at.selected,
 		tint = if away then "error" else nil,
 		settling = settling(s, read), chain = read.value("chains", s.id), settle = can.settle, snooze = can.snooze, unsnooze = can.unsnooze,
@@ -82,4 +82,12 @@ local function ask(id: string, entry, read, at)
 	}, { ui.words(rules.age(read.since(entry.since)), { type = "mono", color = "dimmed" }) })
 end
 
-return { says = says, agent = agent, ask = ask }
+-- An agent above one that waits.
+local function above(id: string, entry, read, at, tree)
+	return ui.listRow({
+		key = "queue-above." .. id, title = entry.name, subtitle = entry.said, label = "Open " .. entry.name, quiet = true,
+		lead = { mark = entry.mark }, on = "well", inView = rules.active({ id = id }, read), atCursor = at.selected, tree = tree,
+	})
+end
+
+return { above = above, says = says, agent = agent, ask = ask }

@@ -108,12 +108,55 @@ pub struct ListRow {
 
 /// The lines a row in a tree draws in its indent: its parent's line, which turns to the row's
 /// mark, and the lines of rows further up that run past it to later rows.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct TreeLines {
     /// Whether the line of each level above the row's parent runs past the row, outermost first.
     pub through: Vec<bool>,
     /// Whether the row's parent has a later child, so its line goes on below the row.
     pub more: bool,
+    /// Whether the row's lead fills its column, as an icon or a logo does and a dot does not, so
+    /// the line that turns toward it stops short.
+    pub full_lead: bool,
+}
+
+impl TreeLines {
+    /// The lines of the row at `i` among rows that stand at `depths`, in order.
+    pub fn among(depths: &[usize], i: usize) -> TreeLines {
+        let depth = depths[i];
+        let goes_on = |level: usize| {
+            (depths[i + 1..].iter())
+                .take_while(|later| **later >= level)
+                .any(|later| *later == level)
+        };
+        TreeLines {
+            through: (1..depth).map(goes_on).collect(),
+            more: depth > 0 && goes_on(depth),
+            full_lead: false,
+        }
+    }
+
+    /// As [`Self::among`], for rows led by icons or logos.
+    pub fn full_lead(mut self) -> TreeLines {
+        self.full_lead = true;
+        self
+    }
+
+    /// The indent of a row at `depth`, `height` tall, with its lines, for a row that is not a
+    /// [`ListRow`]. The row's lead stands right after it, as wide as a list row's.
+    pub fn indent(&self, depth: u8, height: f32, t: &Tokens) -> El {
+        let width = Space::S12.pt() * f32::from(depth);
+        el().size(width, height)
+            .h(height)
+            .a11y_hidden()
+            .children(tree_rules(
+                self,
+                depth,
+                0.0,
+                height,
+                height / 2.0,
+                t.border_hover,
+            ))
+    }
 }
 
 /// How wide a tree's line draws.
@@ -889,6 +932,14 @@ impl ListRow {
         }
     }
 
+    /// How many levels of a tree a list `width` wide can indent and still show a name of
+    /// `name` points after the row's lead.
+    pub fn levels_within(width: f32, name: f32) -> usize {
+        let insets = 2.0 * Size::Compact.inset().pt();
+        let room = width - insets - LEAD - LINE_GAP.pt() - name;
+        (room / Space::S12.pt()).max(0.0) as usize
+    }
+
     pub fn build(self, t: &Tokens) -> El {
         self.build_with(None, t)
     }
@@ -1345,18 +1396,24 @@ impl ListRow {
         };
         let line = door::sides(line, Space::S0, size.inset());
         let line = door::indented(line, size.inset(), Space::S12, self.depth).children(
-            tree_lines
-                .map(|lines| {
-                    tree_rules(
-                        &lines,
-                        self.depth,
-                        size.inset().pt(),
-                        height,
-                        t.border_hover,
-                    )
-                })
-                .into_iter()
-                .flatten(),
+            tree_lines.map(|lines| {
+                let rules = tree_rules(
+                    &lines,
+                    self.depth,
+                    size.inset().pt(),
+                    height,
+                    match two_lines && !wraps {
+                        true => two_line_room.pt() + band / 2.0,
+                        false => height / 2.0,
+                    },
+                    t.border_hover,
+                );
+                el().key("tree-lines")
+                    .absolute(0.0, 0.0)
+                    .size(0.0, height)
+                    .inert()
+                    .children(rules)
+            }),
         );
         let line = if two_lines {
             door::rows(line, two_line_room, two_line_room)
@@ -1416,17 +1473,28 @@ enum Title {
 
 /// The rules that draw `lines` in the indent of a row at `depth`, `height` tall, whose indent
 /// starts `inset` in: each level's line runs under the middle of that level's lead, and the
-/// parent's line turns at the row's middle toward the row's own lead.
-fn tree_rules(lines: &TreeLines, depth: u8, inset: f32, height: f32, ink: Color) -> Vec<El> {
+/// parent's line turns at `middle`, the middle of the row's own lead, toward it.
+fn tree_rules(
+    lines: &TreeLines,
+    depth: u8,
+    inset: f32,
+    height: f32,
+    middle: f32,
+    ink: Color,
+) -> Vec<El> {
     let Some(parent) = depth.checked_sub(1) else {
         return Vec::new();
     };
     let under_lead =
         |level: u8| inset + Space::S12.pt() * f32::from(level) + (LEAD - TREE_LINE) / 2.0;
     let rule = |x: f32, y: f32, w: f32, h: f32| el().absolute(x, y).size(w, h).fill(ink).inert();
-    let middle = (height / 2.0).round();
+    let middle = middle.round();
     let turn = under_lead(parent);
-    let to_lead = under_lead(depth) - super::DotSize::Regular.side() / 2.0 - Space::S2.pt();
+    let half_lead = match lines.full_lead {
+        true => LEAD / 2.0,
+        false => super::DotSize::Regular.side() / 2.0 + Space::S2.pt(),
+    };
+    let to_lead = under_lead(depth) - half_lead;
     (0..parent)
         .filter(|level| lines.through.get(usize::from(*level)) == Some(&true))
         .map(|level| rule(under_lead(level), 0.0, TREE_LINE, height))

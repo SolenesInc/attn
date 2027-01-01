@@ -22,6 +22,7 @@ const SESSIONS: &str =
 const RULES: &str = include_str!("../../../../../internal/modules/builtin/sessions/rules.luau");
 const DESKTOPS: &str =
     include_str!("../../../../../internal/modules/builtin/sessions/desktops.luau");
+const TREE: &str = include_str!("../../../../../internal/modules/builtin/sessions/tree.luau");
 const GROUPS: &str = include_str!("../../../../../internal/modules/builtin/sessions/groups.luau");
 const ROW: &str = include_str!("../../../../../internal/modules/builtin/sessions/row.luau");
 const BAR: &str = include_str!("../../../../../internal/modules/builtin/sessions/bar.luau");
@@ -43,6 +44,7 @@ pub(super) fn the_sessions_module() -> ModuleSourceEvent {
             ("rules.luau".to_owned(), RULES.to_owned()),
             ("desktops.luau".to_owned(), DESKTOPS.to_owned()),
             ("groups.luau".to_owned(), GROUPS.to_owned()),
+            ("tree.luau".to_owned(), TREE.to_owned()),
             ("row.luau".to_owned(), ROW.to_owned()),
             ("bar.luau".to_owned(), BAR.to_owned()),
         ]),

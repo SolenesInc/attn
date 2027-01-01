@@ -644,7 +644,7 @@ drive "An agent closes itself with a reason, and the ledger keeps that reason"
   recorded "$A" "state closed"
   recorded "$A" "because the work is done"
 
-drive "An agent that still tends a growing seed cannot close itself, and it cannot close an agent outside its delegation chain"
+drive "An agent that still tends a growing seed cannot close itself, and it cannot close an agent outside its agent chain"
   work held
   A=$(agent launch-held "$HERE")
   B=$(agent launch-other "$HERE")

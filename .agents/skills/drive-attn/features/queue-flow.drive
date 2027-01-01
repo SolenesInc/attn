@@ -49,6 +49,11 @@ goes_home() {
 }
 until_is() { becomes true session "$1" "(.turn_snoozed_until // \"2000-01-01T00:00:00Z\" | sub(\"\\\\.[0-9]+\"; \"\") | fromdateiso8601) as \$at | $2"; }
 hours() { echo "(\$at - now) / 3600 | . > $1 - 0.05 and . < $1 + 0.05"; }
+_worker() { WORKER=$(wsctl list 2> /dev/null | jq -r '.sessions[] | select(.label == "queue-worker") | .id'); [ -n "$WORKER" ]; }
+worker_starts() {
+  WORKER=
+  WITHIN=30 _until _worker || _fail "the delegate does not start"
+}
 long_run() {
   rm -f "$W/finish"
   trap 'touch "$W/finish"' EXIT
@@ -365,9 +370,7 @@ drive "An agent snoozes itself and the agents that it delegated to, and no other
   sees "$A" "delegation-chain rule"
   becomes null session "$B" .turn_snoozed_until
   say "$A" "hand-off"
-  WORKER=
-  _worker() { WORKER=$(wsctl list 2> /dev/null | jq -r '.sessions[] | select(.label == "queue-worker") | .id'); [ -n "$WORKER" ]; }
-  WITHIN=30 _until _worker || _fail "the delegate does not start"
+  worker_starts
   closes "$WORKER"
   settle "$A"
   settle "$WORKER"
@@ -383,6 +386,33 @@ drive "An agent snoozes itself and the agents that it delegated to, and no other
   say "$A" "prioritize queue-b"
   becomes true session "$B" .priority
   attn session priority off --session "$B"
+
+drive "With Queue v2 on, an agent waits under the one that started it, Fold leaves only those that wait, and a search for the one above finds it"
+  say "$A" "hand-off"
+  worker_starts
+  closes "$WORKER"
+  settle "$A"
+  settle "$WORKER"
+  setting queue_v2_enabled true
+  owe "$B" "$WORKER"
+  shows "queue-above.$A"
+  above "queue-above.$A" "queue-turn.$WORKER"
+  press queue.fold
+  hides "queue-above.$A"
+  becomes true ./attn settings get queue.fold
+  press queue.fold
+  shows "queue-above.$A"
+  becomes false ./attn settings get queue.fold
+  key ui.actionMenu
+  text "queue-a"
+  shows "palette.row.agent:$A"
+  marked "palette.row.agent:$WORKER"
+  shows "palette.chain.$WORKER"
+  key enter
+  onscreen "$WORKER"
+  key session.settle
+  onscreen "$B"
+  setting queue_v2_enabled false
 
 drive "An agent settles a turn that it opened itself, but not one that opened when it stopped"
   owe "$A"

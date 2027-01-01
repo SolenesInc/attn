@@ -15,7 +15,7 @@ use rune_luau::{Data, HostNode, NodeArgs, Press};
 use crate::cards::{CardLook, Opens, PartAt, PartCall, Parts};
 use crate::doors::SharedDoors;
 use crate::nodes::{attn_part, glyph_named};
-use crate::parts::{fields, is, key_of, pressable, said, surface, tint, tokens};
+use crate::parts::{Stands, fields, is, key_of, pressable, said, surface, tint, tokens};
 use crate::screen::Screen;
 
 pub(crate) fn nodes<S: 'static>(
@@ -321,6 +321,8 @@ fn agent_row<S: 'static>(
             false => tint(args, &t)?,
         };
         let help = args.string("help").map(str::to_owned);
+        let stands = Stands::of(args)?;
+        let level = stands.as_ref().map(Stands::level);
         let row = with_line(settles, &screen, &key, |line| {
             let mut row = AgentRow::new(key.as_str(), name, lead.drawn(Some(&key), &screen))
                 .in_list(listed.is_some())
@@ -332,6 +334,8 @@ fn agent_row<S: 'static>(
                 .priority(args.flag("priority"))
                 .asks(asks)
                 .trailing(trailing)
+                .subtitle(args.string("subtitle").map(str::to_owned))
+                .tree(stands.map(|stands| (stands.depth, stands.lines)))
                 .tint(tint)
                 .run(run)
                 .chain(chain)
@@ -356,6 +360,7 @@ fn agent_row<S: 'static>(
             }
             row.build(&t)
         });
+        let row = Stands::levelled(level, row);
         let row = match opens {
             Some(p) => row.on_press(move |s: &mut S, tx: &mut Tx| p.run(s, tx, vec![])),
             None => row,
@@ -396,6 +401,8 @@ fn agent_row<S: 'static>(
                 | "priority"
                 | "asks"
                 | "trailing"
+                | "subtitle"
+                | "tree"
                 | "on"
                 | "inView"
                 | "atCursor"
@@ -419,9 +426,9 @@ fn agent_row<S: 'static>(
     })
 }
 
-/// The mark of a chain, `{ icon = <one of attn's icons> }` or `{ letter = <a letter> }`.
-fn mark_of(mark: Option<&Data>) -> Result<Glyph, String> {
-    let wants = "a chain's mark is { icon } or { letter }";
+/// The mark of a role, `{ icon = <one of attn's icons> }` or `{ letter = <a letter> }`.
+pub(crate) fn mark_of(mark: Option<&Data>) -> Result<Glyph, String> {
+    let wants = "a mark is { icon } or { letter }";
     let Some(Data::Map(mark)) = mark else {
         return Err(wants.into());
     };

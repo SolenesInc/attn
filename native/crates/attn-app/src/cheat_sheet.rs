@@ -121,7 +121,7 @@ const SECTIONS: &[Section] = &[
             line("Toggle session priority", &[Of(Action::SessionPriority)]),
             line("Snooze this agent", &[Of(Action::SessionSnooze)]),
             noted(
-                "Delegation chain or pull requests",
+                "Agent chain or pull requests",
                 &[Of(Action::SessionDetails)],
                 |_| "Gives a callout, or a popover under the pointer, the keyboard.".into(),
             ),
@@ -357,7 +357,7 @@ pub(crate) fn columns(keymap: &Keymap, facts: &attn_client::Facts, t: &Tokens) -
     [left, right].map(|sections| {
         sections
             .iter()
-            .map(|section| section_of(keymap, section, t))
+            .map(|section| section_of(keymap, section, facts, t))
             .collect()
     })
 }
@@ -388,10 +388,16 @@ pub(crate) fn modules(keymap: &Keymap, facts: &attn_client::Facts, t: &Tokens) -
     })
 }
 
-fn section_of(keymap: &Keymap, section: &Section, t: &Tokens) -> Block {
+fn section_of(keymap: &Keymap, section: &Section, facts: &attn_client::Facts, t: &Tokens) -> Block {
+    let retired = |line: &&Line| {
+        crate::sidebar::queue::one_picker(facts)
+            && matches!(line.keys, [Of(Action::SidebarAgentList)])
+            && keymap.binding(&Action::SidebarAgentList).is_none()
+    };
+    let lines = section.lines.iter().filter(|line| !retired(line));
     List::new(format!("shortcuts.{}", section.key), section.title)
         .heading()
-        .rows((section.lines.iter()).map(|line| row_of(keymap, line, t)))
+        .rows(lines.map(|line| row_of(keymap, line, t)))
         .build(t)
 }
 
