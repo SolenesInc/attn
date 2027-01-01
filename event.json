@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A Notebook engine panic during a home move aborts the daemon",
+  "at": "2027-01-01T17:30:58.707Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/53167281691",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "69b411de678e156c245d00633758a22e3a651503"
+}
