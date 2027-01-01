@@ -240,11 +240,11 @@ message instead.
 
 ### Usage limits
 
-Beside its context meter, a Claude Code or OpenCode Go chat shows a column for
-each usage limit of your plan, the shortest period first. The fill is how much of
-the limit is left. The line across it is how much time is left until the reset. A
-fill below the line means that the limit runs out before the reset if you go on at
-this pace. The fill turns yellow when 70% is used and red at 90%.
+Beside its context meter, a Claude Code, Codex or OpenCode Go chat shows a column
+for each usage limit of your plan, the shortest period first. The fill is how much
+of the limit is left. The line across it is how much time is left until the reset.
+A fill below the line means that the limit runs out before the reset if you go on
+at this pace. The fill turns yellow when 70% is used and red at 90%.
 
 Point at the columns to read them in words: how much is left and when each limit
 resets. Once a tenth of a period has passed, the card also says whether a limit
@@ -253,7 +253,8 @@ keep the card open, click the columns, or reach them with Tab and press Space.
 Escape closes it.
 
 All chats that use the same plan on one machine show the same numbers. attn asks
-for them when a chat opens and after a turn, at most every five minutes. A column
+for them when a chat opens, at most every five minutes. It asks Claude Code and
+OpenCode Go again after a turn, while Codex reports each change itself. A column
 goes once its period is over, until attn hears of the next one. You see none when
 you use an API key, when Go does not pay for the chat's model, or in chats of
 other harnesses.

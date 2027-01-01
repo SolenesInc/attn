@@ -813,6 +813,26 @@ impl World {
         }
     }
 
+    /// What the stand-in Codex of the chats says from then on of its plan: the percentage used of its five hours and of its
+    /// week, which both end then. Without a plan, it runs on an API key.
+    pub fn codex_used(&self, plan: Option<(i64, i64)>, resets_at: &str) {
+        let meter = |id: &str, window: &str, percent: i64| json!({"meterId": id, "usedPercent": percent, "window": window, "resetsAt": resets_at});
+        let pools = plan.map_or(json!([]), |(five_hours, week)| {
+            let meters = [
+                meter("primary", "PT5H", five_hours),
+                meter("secondary", "P7D", week),
+            ];
+            json!([{"poolId": "codex", "meters": meters}, {"poolId": "credits", "meters": []}])
+        });
+        self.codex_says_of_its_pools(&pools);
+    }
+
+    /// What the stand-in Codex says from then on of the pools of its account.
+    pub fn codex_says_of_its_pools(&self, pools: &Value) {
+        let path = self.data().join("bin/codex-used.json");
+        fs::write(path, json!({ "pools": pools }).to_string()).unwrap();
+    }
+
     /// The tokens at which the stand-in Claude Code compacts a chat, which it says once the model answered it.
     pub fn claude_compacts_at(&self, tokens: i64) {
         fs::write(

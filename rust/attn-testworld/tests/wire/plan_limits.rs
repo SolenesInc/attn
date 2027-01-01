@@ -74,6 +74,32 @@ fn what_one_claude_chat_learns_of_its_plan_before_any_message_shows_in_all_of_th
 }
 
 #[test]
+fn a_codex_chat_shows_the_limits_of_its_plan_as_it_opens_and_as_codex_says_them_again() {
+    let mut w = World::new(&[CLAUDE, CODEX]);
+    let app = w.app();
+    w.codex_used(Some((62, 4)), RESETS.0);
+    let (chat, other) = (w.codex_chat(&app), w.codex_chat(&app));
+    for chat in [&chat, &other] {
+        let mut watching = app.watch_chat(chat);
+        watching.await_state(|state| limits(state) == [five_hours(62), week(4)]);
+    }
+
+    let mut watching = app.watch_chat(&other);
+    w.codex_used(Some((100, 9)), RESETS.0);
+    app.say_to_chat(&chat, "how much is used now?");
+    watching.await_state(|state| limits(state) == [five_hours(100), week(9)]);
+
+    w.codex_says_of_its_pools(&json!([{"poolId": "codex_other", "meters": []}]));
+    app.say_to_chat(&chat, "how much is used of another model's own limit?");
+    w.settle();
+    assert_eq!(limits(&app.chat_state(&other)), [five_hours(100), week(9)]);
+
+    w.codex_used(None, RESETS.0);
+    app.say_to_chat(&chat, "how much is used on an API key?");
+    watching.await_state(|state| limits(state).is_empty());
+}
+
+#[test]
 fn a_chat_shows_the_weekly_limit_that_an_attn_before_the_list_of_limits_kept() {
     let mut w = World::new(&[CLAUDE]);
     let app = w.app();

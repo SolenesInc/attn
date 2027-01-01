@@ -426,6 +426,8 @@ type scriptedACP struct {
 	unanswered []json.RawMessage
 	startup    [][]byte
 	efforts    sweep
+	// saidQuota is the quota that the client knows.
+	saidQuota json.RawMessage
 	// noted is the script for the prompts that are none.
 	noted string
 	// rewinds: attn declared that it takes cursors and cuts a session at them.
@@ -579,6 +581,34 @@ func (a *scriptedACP) replay(id json.RawMessage, ex acpExchange, session string)
 	}
 }
 
+// codexUsed holds the pools of the stand-in's account as codex-acp 2.17.0 answers quota/status, once a test wrote them.
+const codexUsed = "codex-used.json"
+
+func (a *scriptedACP) quota() json.RawMessage {
+	pools, err := os.ReadFile(filepath.Join(programDir(), codexUsed))
+	if a.name != CodexACPAgentName || err != nil {
+		return nil
+	}
+	return pools
+}
+
+// tellQuota says the whole quota again when it is another one than the client knows.
+func (a *scriptedACP) tellQuota() {
+	if now := a.quota(); now != nil && !bytes.Equal(now, a.saidQuota) {
+		a.saidQuota = now
+		a.send(map[string]any{"jsonrpc": "2.0", "method": "quota/status_update", "params": now})
+	}
+}
+
+// withCapability is a recorded answer to initialize whose agent also has that capability.
+func (ex acpExchange) withCapability(name string) acpExchange {
+	with := acpExchange{expect: ex.expect}
+	for _, line := range ex.reply {
+		with.reply = append(with.reply, bytes.Replace(line, []byte(`"agentCapabilities":{`), []byte(`"agentCapabilities":{"`+name+`":{},`), 1))
+	}
+	return with
+}
+
 // opened answers session/new with the lines the agent wrote after the recorded request, except its agent messages,
 // which it holds for sendStartup: pi-acp sends pi's startup notice as one right after its answer, and attn may read it
 // only once it has sent its first prompt.
@@ -692,6 +722,9 @@ func (a *scriptedACP) handle(l acpLine) {
 		a.tell(ACPRead{Method: l.Method, Text: string(p.ClientCapabilities), Env: os.Environ()})
 		resumes := acpGatePath(acpNoResume) == ""
 		if ex, ok := a.recorded[l.Method]; ok && resumes {
+			if a.quota() != nil {
+				ex = ex.withCapability("quota")
+			}
 			a.replay(l.ID, ex, "")
 			return
 		}
@@ -701,6 +734,9 @@ func (a *scriptedACP) handle(l acpLine) {
 		}
 		result := map[string]any{"protocolVersion": 1, "agentCapabilities": map[string]any{"loadSession": resumes, "promptCapabilities": map[string]any{"image": true}, "mcpCapabilities": map[string]any{"http": true}, "sessionCapabilities": sessions}, "authMethods": authMethods(l.Params)}
 		a.reply(l.ID, result)
+	case l.Method == "quota/status" && a.quota() != nil:
+		a.saidQuota = a.quota()
+		a.reply(l.ID, a.saidQuota)
 	case l.Method == "session/new":
 		session := "fake-" + strconv.Itoa(os.Getpid())
 		keepSession(a.name, session)
@@ -920,6 +956,7 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 	used, size := int64(100), int64(1000)
 	ended := func(reason string) {
 		a.closeUsage(session, map[string]any{"_claude/origin": map[string]any{"kind": "human"}, "_claude/model": ACPModel}, used, size)
+		a.tellQuota()
 		a.reply(id, map[string]any{"stopReason": reason, "usage": map[string]any{"inputTokens": 10, "outputTokens": ACPTurnTokens - 10, "totalTokens": ACPTurnTokens}})
 	}
 	command, arg, _ := strings.Cut(words, " ")

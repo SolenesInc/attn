@@ -10,6 +10,7 @@ mod handler;
 mod install;
 mod model;
 mod pi;
+mod quota;
 
 use std::sync::Arc;
 

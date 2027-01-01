@@ -534,6 +534,16 @@ on spike seed `s-0f85xz`, and
   terminal, found as Codex's terminal adapter finds its program, because the
   sign-in lands in the `CODEX_HOME` both share. It signs out the same way,
   with `codex logout` `[codex 0.172.0]`.
+- **The plan's limits:** `initialize` answers `agentCapabilities.quota`, and
+  `quota/status` needs no session `[2.17.0]`. It answers `pools`, whose
+  `codex` pool has the meters `primary` and `secondary`, each with
+  `usedPercent`, `window` (`PT5H`, `P7D`) and `resetsAt`. The notification
+  `quota/status_update` sends the pools again once they changed: all of them
+  after a `quota/status`, and before one only those that Codex has named since
+  (`src/AccountQuota.ts`). With an API key there are none. Only the capability
+  was seen in a run, and the rest is read from the code. attn asks as a chat
+  opens, at most every five minutes over all chats, and shows a meter only when
+  its window is 5 hours, 7 days or 30 days.
 - **Download:** codex-acp ships on npm only, with no archive in the ACP
   registry, and runs the `codex` it finds through `CODEX_PATH` or `PATH`;
   its package depends on `@openai/codex` `^0.179.0` `[2.17.0]`. attn installs

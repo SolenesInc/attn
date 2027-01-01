@@ -116,6 +116,8 @@ pub struct Definition {
     pub marks_background: bool,
     /// Whether its chats can go back to any earlier message, and how. Without it, see [Definition::way_back].
     pub goes_back: Option<GoesBack>,
+    /// The pool of ACP's quota/status that holds the limits of the account's plan.
+    pub plan_pool: Option<&'static str>,
     /// Whether its agent answers a question beside the conversation, such as for a note about turns that leave.
     pub answers_beside: bool,
     /// See [AdapterFacts::goes_on_after_close].
@@ -200,6 +202,7 @@ fn definition(protocol: Protocol, harness: Harness, executable: Executable) -> D
         skill_prefix: "",
         marks_background: false,
         goes_back: None,
+        plan_pool: None,
         answers_beside: false,
         goes_on_after_close: false,
         steers_by_prompt: false,
@@ -294,6 +297,7 @@ fn codex_chat() -> Definition {
         attn_server_in_env: true,
         map_at_launch: true,
         goes_back: Some(GoesBack::AtCursor),
+        plan_pool: Some("codex"),
         server_tool: codex_server_tool,
         efforts: EffortSource::BySwitching,
         login: beside_codex(&["login", "--device-auth"]),

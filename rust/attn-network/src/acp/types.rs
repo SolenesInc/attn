@@ -29,6 +29,10 @@ pub const AUTH_TERMINAL: &str = "terminal";
 /// they answer session/new, whether they are signed in, and as whom.
 pub const METHOD_AUTH_STATUS_UPDATE: &str = "auth/status_update";
 
+pub const METHOD_QUOTA_STATUS: &str = "quota/status";
+/// The notification that carries the whole answer to quota/status again once it changed.
+pub const METHOD_QUOTA_STATUS_UPDATE: &str = "quota/status_update";
+
 pub const AUTH_AUTHENTICATED: &str = "authenticated";
 pub const AUTH_UNAUTHENTICATED: &str = "unauthenticated";
 
@@ -146,6 +150,23 @@ record! {
         prompt_capabilities: PromptCapabilities = "promptCapabilities",
         mcp_capabilities: McpCapabilities = "mcpCapabilities",
         session_capabilities: SessionCapabilities = "sessionCapabilities",
+        quota: Option<Empty> = "quota" skip_serializing_if,
+    }
+
+    /// How much an account has used. It has no pools when nothing limits it, as with an API key.
+    QuotaStatus {
+        pools: Vec<QuotaPool> = "pools",
+    }
+
+    QuotaPool {
+        pool_id: String = "poolId",
+        meters: Vec<QuotaMeter> = "meters",
+    }
+
+    QuotaMeter {
+        used_percent: Option<f64> = "usedPercent" skip_serializing_if,
+        window: String = "window" skip_serializing_if,
+        resets_at: String = "resetsAt" skip_serializing_if,
     }
 
     PromptCapabilities {

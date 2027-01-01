@@ -12,8 +12,9 @@ use attn_network::acp::{
     self, AvailableCommandsUpdate, CATEGORY_MODE, CATEGORY_MODEL, CATEGORY_THOUGHT_LEVEL,
     CODE_AUTH_REQUIRED, CancelParams, ConfigOption, ContentBlock, ContentChunk, Decoded, EnvVar,
     HttpHeader, InitializeResult, LoadSessionParams, LoadSessionResult, METHOD_INITIALIZE,
-    METHOD_REQUEST_PERMISSION, METHOD_SESSION_CANCEL, METHOD_SESSION_LOAD, METHOD_SESSION_NEW,
-    METHOD_SESSION_PROMPT, METHOD_SESSION_RESUME, METHOD_SESSION_STEERING, METHOD_SESSION_UPDATE,
+    METHOD_QUOTA_STATUS, METHOD_QUOTA_STATUS_UPDATE, METHOD_REQUEST_PERMISSION,
+    METHOD_SESSION_CANCEL, METHOD_SESSION_LOAD, METHOD_SESSION_NEW, METHOD_SESSION_PROMPT,
+    METHOD_SESSION_RESUME, METHOD_SESSION_STEERING, METHOD_SESSION_UPDATE,
     METHOD_SET_CONFIG_OPTION, McpCapabilities, McpServer, Message, NewSessionParams,
     NewSessionResult, NoResult, PromptCapabilities, PromptParams, PromptResult,
     RequestPermissionParams, STEERING_INJECTED, STEERING_PROMPT_REQUIRED, STOP_CANCELLED,
@@ -593,7 +594,12 @@ impl<'a> Fx<'a> {
         }
     }
 
-    fn call(&mut self, method: &str, params: &impl Serialize, input: &str) -> Result<(), Error> {
+    pub(super) fn call(
+        &mut self,
+        method: &str,
+        params: &impl Serialize,
+        input: &str,
+    ) -> Result<(), Error> {
         self.call_as(method, method, params, input)
     }
 
@@ -739,6 +745,12 @@ impl<'a> Fx<'a> {
         if message.is_request() {
             return self.request(&message, got.at).await;
         }
+        if message.method == METHOD_QUOTA_STATUS_UPDATE {
+            if let Ok(status) = message.decode_params() {
+                self.heard_quota(&status, got.at).await;
+            }
+            return Ok(());
+        }
         let is_replay = self.waiting(&[METHOD_SESSION_LOAD]).is_some();
         if message.method == METHOD_SESSION_UPDATE && !is_replay {
             return self.update(&got, &message).await;
@@ -803,7 +815,16 @@ impl<'a> Fx<'a> {
                 if let Ok(state) = golang::json(&self.h.caps) {
                     self.st.set_state(state.into_bytes());
                 }
+                if can.quota.is_some() {
+                    self.ask_quota()?;
+                }
                 self.open_session().await
+            }
+            METHOD_QUOTA_STATUS => {
+                if let Ok(status) = message.decode_result() {
+                    self.heard_quota(&status, got.at).await;
+                }
+                Ok(())
             }
             METHOD_SESSION_NEW => {
                 let session: NewSessionResult = match message.decode_result() {
