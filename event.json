@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: testworld runs out of threads on macOS",
+  "at": "2027-01-01T07:22:24.336Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/53072352700",
+  "repairs": "93e1c2bd09"
+}
