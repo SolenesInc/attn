@@ -1003,3 +1003,138 @@ fn a_message_whose_screen_the_person_left_takes_no_picture_once_they_are_back() 
     }
     assert_eq!(view.take_asks(), None);
 }
+
+const NAMES: &str = r#"
+local ui = require("@rune/ui")
+local rows, drags = 0, 0
+return {
+	render = function()
+		return ui.col({ gap = 12 }, {
+			ui.text(`{rows} rows, {drags} drags`, { key = "said" }),
+			ui.text("ag-7yd2rk built it", { key = "passive" }),
+			ui.text("2026-01-02, Re-Read", { key = "none" }),
+			ui.row({ key = "row", role = "button", label = "The row", h = 30, onPress = function() rows += 1 end }, {
+				ui.text("s-8yn82w", { key = "held" }),
+			}),
+			ui.button({ key = "button", label = "ag-7yd2rk", onPress = function() rows += 1 end }),
+			ui.editor({ key = "read", readOnly = true, text = "WRITTEN" }),
+			ui.box({ key = "handle", h = 30, onDrag = function(e) if e.phase == "up" then drags += 1 end end }, {
+				ui.text("s-8yn82w", { key = "dragged" }),
+			}),
+			ui.field({ key = "field", label = "Seed" }),
+		})
+	end,
+}
+"#;
+
+fn held(view: &mut View, (x, y): (f32, f32)) {
+    view.touch(1, 0, x, y, 0.0);
+    for _ in 0..60 {
+        view.frame();
+    }
+    view.touch(1, 2, x, y, 1.0);
+    frames(view);
+}
+
+/// What the person's touches named since the last call, and whether each was a hold.
+fn named(view: &mut View) -> Vec<(String, bool)> {
+    let asked = view
+        .take_asks()
+        .map_or(json!([]), |asks| serde_json::from_str(&asks).unwrap());
+    (asked.as_array().unwrap().iter())
+        .map(|ask| {
+            assert!(ask["command"].is_null(), "{ask}");
+            let said = |field: &str| ask[field].as_str().unwrap().to_owned();
+            (said("named"), ask["held"].as_bool().unwrap())
+        })
+        .collect()
+}
+
+#[test]
+fn a_touch_on_an_id_goes_to_the_phone_app_or_to_the_control_that_holds_it() {
+    let written = "See s-8yn82w, [the fix](attn://seed/s-8yn82w) and \
+                   [Heron](http://attn.localhost/#session/3f9a2c4e-8b1d-4c6e-9a7f-2d5e8c1b4a6f)";
+    let mut view = module("names", &NAMES.replace("WRITTEN", written));
+    view.resize(390.0, 700.0, 1.0);
+    view.shown(true);
+    frames(&mut view);
+    let part = |view: &View, key: &str| {
+        let element = (view.host.runtime().elements().into_iter())
+            .find(|element| element.key.as_deref() == Some(&attn_tile::part_key("phone", key)));
+        let [x, y, _, h] = element.unwrap_or_else(|| panic!("no {key}")).rect;
+        (x + 12.0, y + h / 2.0)
+    };
+    let tapped = |view: &mut View, (x, y): (f32, f32)| {
+        view.touch(1, 0, x, y, 0.0);
+        view.touch(1, 2, x, y, 0.05);
+        frames(view);
+    };
+
+    let passive = part(&view, "passive");
+    tapped(&mut view, passive);
+    let at = json!([passive.0, passive.1]);
+    let asked_at = asked(&mut view);
+    assert_eq!(asked_at["named"], "ag-7yd2rk");
+    assert_eq!((&asked_at["held"], &asked_at["at"]), (&json!(false), &at));
+    let none = part(&view, "none");
+    tapped(&mut view, none);
+    assert_eq!(named(&mut view), []);
+
+    for (rows, key, id) in [(1, "held", "s-8yn82w"), (2, "button", "ag-7yd2rk")] {
+        let at = match key {
+            "button" => view
+                .host
+                .runtime()
+                .find(&attn_tile::part_key("phone", key))
+                .unwrap(),
+            _ => part(&view, key),
+        };
+        tapped(&mut view, at);
+        assert!(
+            says(&view, &format!("{rows} rows")),
+            "a tap presses what holds the id"
+        );
+        assert_eq!(named(&mut view), []);
+        held(&mut view, at);
+        assert_eq!(named(&mut view), [(id.to_owned(), true)]);
+        assert!(
+            says(&view, &format!("{rows} rows")),
+            "a hold presses nothing"
+        );
+    }
+
+    let (x, y) = part(&view, "dragged");
+    view.touch(1, 0, x, y, 0.0);
+    for step in 1..=8 {
+        view.touch(1, 1, x + 5.0 * step as f32, y, 0.02 * f64::from(step));
+        view.frame();
+    }
+    view.touch(1, 2, x + 40.0, y, 0.2);
+    frames(&mut view);
+    assert!(
+        says(&view, "1 drags"),
+        "a drag that starts on an id is the script's"
+    );
+    assert_eq!(named(&mut view), []);
+
+    let link = |view: &View, href: &str| {
+        let links = view.host.runtime().links(href);
+        let [x, y, w, h] = links.last().unwrap_or_else(|| panic!("no {href}")).lines[0];
+        (x + w / 2.0, y + h / 2.0)
+    };
+    let bare = link(&view, "attn-word:s-8yn82w");
+    tapped(&mut view, bare);
+    assert_eq!(named(&mut view), [("s-8yn82w".to_owned(), false)]);
+    for href in [
+        "attn://seed/s-8yn82w",
+        "http://attn.localhost/#session/3f9a2c4e-8b1d-4c6e-9a7f-2d5e8c1b4a6f",
+    ] {
+        let at = link(&view, href);
+        held(&mut view, at);
+        assert_eq!(named(&mut view), [(href.to_owned(), true)]);
+        tapped(&mut view, at);
+        let opened = asked(&mut view);
+        assert_eq!(opened["command"], "link.open");
+        assert_eq!(opened["args"]["url"], href);
+    }
+}

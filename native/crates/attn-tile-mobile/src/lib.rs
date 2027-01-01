@@ -6,6 +6,7 @@
 #![cfg(any(target_os = "ios", target_os = "android", test))]
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -31,6 +32,7 @@ use editor::Editor;
 use palms::Palms;
 use picture_of_screen::{Due, PictureOfScreen};
 use pictures::Pictures;
+use references::OnPhone;
 use seeds::Seeds;
 
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
@@ -46,6 +48,7 @@ mod ios;
 mod palms;
 mod picture_of_screen;
 mod pictures;
+mod references;
 mod seeds;
 #[cfg(test)]
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
@@ -497,6 +500,7 @@ fn with_room_for_rings(card: El) -> El {
 
 fn view(phone: &Phone, cx: &mut Cx<Phone>) -> El {
     cx.labelled_buttons_keep_text();
+    let ink = scheme_for(None).colors(phone.dark).ui.text_primary;
     let body = phone.module.as_ref().map(|module| {
         phone.scripts.draw_screen(
             phone,
@@ -513,6 +517,7 @@ fn view(phone: &Phone, cx: &mut Cx<Phone>) -> El {
                 bar_step: None,
                 fills_window: None,
                 view_only: phone.view_only,
+                references: Some(Rc::new(OnPhone { ink })),
             },
         )
     });
@@ -795,7 +800,9 @@ impl View {
     /// `{"id", "command", "args"}` and of writes to the module's data at the home
     /// `{"id", "path", "value"?}`, with no value to remove what is there. Each waits for
     /// [`View::answer`]. A message that `awaits_picture` is followed by `{"id", "taken"}` with its
-    /// picture, unless the person leaves the screen before it is taken.
+    /// picture, unless the person leaves the screen before it is taken. A person's tap or hold on a
+    /// word that may name a seed or a session is `{"id", "named", "held", "at"}`, which no script
+    /// can ask and which waits for nothing.
     pub fn take_asks(&mut self) -> Option<String> {
         let asked = std::mem::take(&mut self.host.runtime_mut().state.asked);
         (!asked.is_empty()).then(|| Value::Array(asked).to_string())

@@ -312,6 +312,7 @@ dependencies = [
  "base64 0.22.1",
  "jni",
  "rune",
+ "rune-kit",
  "rune-luau",
  "serde_json",
 ]

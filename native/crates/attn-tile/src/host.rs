@@ -1954,7 +1954,7 @@ pub(crate) fn options<S: 'static>(
         .palette(doors.borrow().inks.palette())
         .key_prefix(&lead)
         .rows(doors.borrow().rows.clone())
-        .words(move |words| references::in_words(words, &worded))
+        .words(move |words| references::finished(words, &worded))
         .setup(move |host| {
             let typed_then = doors::bind(host, bound.clone(), binds.clone())?;
             screen::bind(host, &binds, bound.clone(), typed_then)

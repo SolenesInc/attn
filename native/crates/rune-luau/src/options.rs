@@ -144,7 +144,7 @@ impl ScriptOptions {
 
     /// Hands each text a script draws, built and with its props on it, to `finish`, and draws what
     /// that returns: `ui.text`, `ui.rich` and a string among a node's children. A node with
-    /// `onDrag` goes through it too, after the texts in it. The words of a node the host builds go
+    /// `onPress` or `onDrag` goes through it too, after the texts in it. The words of a node the host builds go
     /// through [`HostNode::then`] instead.
     pub fn words(mut self, finish: impl Fn(El) -> El + 'static) -> Self {
         self.words = Some(Rc::new(finish));

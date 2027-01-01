@@ -432,3 +432,27 @@ fn a_drag_that_starts_on_an_id_takes_along_what_holds_it() {
     );
     assert_eq!(copied(&script).unwrap_or_default(), "");
 }
+
+#[test]
+fn an_ordinary_link_keeps_its_menu() {
+    for drawn in [Drawn::Script, Drawn::Surface] {
+        let menus = [In::Sidebar, In::Tile].map(|place| {
+            let mut world = world(drawn, place);
+            let notes = Target::key("https://example.test/notes");
+            let at = middle(world.screen().bounds(notes).unwrap());
+            right_click_at(&mut world, at);
+            let shown = menu(&world);
+            pick(&mut world, Some("Open Link"));
+            assert_eq!(world.opened_links(), ["https://example.test/notes"]);
+            right_click_at(&mut world, at);
+            pick(&mut world, Some("Copy Link"));
+            assert_eq!(
+                copied(&world).as_deref(),
+                Some("https://example.test/notes")
+            );
+            shown
+        });
+        assert_eq!(menus[0], menus[1]);
+        assert_eq!(menus[1], ["Open Link", "Copy Link"]);
+    }
+}

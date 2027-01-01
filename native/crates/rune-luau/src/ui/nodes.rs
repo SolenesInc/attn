@@ -387,8 +387,9 @@ unsafe fn build(
                 rich_default_color.unwrap_or_else(|| env.text_color()),
             );
         }
+        let hears = |el: &El| el.handlers.on_press.is_some() || el.handlers.on_drag.is_some();
         if let Some(finish) = &env.words
-            && (is_text || arena.get_mut(slot).handlers.on_drag.is_some())
+            && (is_text || hears(arena.get_mut(slot)))
         {
             let words = std::mem::replace(arena.get_mut(slot), el());
             *arena.get_mut(slot) = finish(words);

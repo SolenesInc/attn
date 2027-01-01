@@ -72,6 +72,7 @@ impl attn_tile::References for InScreen {
     fn markdown(&self, read: Markdown, otherwise: Rc<dyn Fn(&str)>) -> Markdown {
         let (styled, t) = (self.clone(), self.t);
         let (pressed, menu) = (self.clone(), self.clone());
+        let opens = otherwise.clone();
         ids::unmarked(read, &self.ids)
             .code_link(self.t.text_primary, {
                 let ids = self.ids.clone();
@@ -85,8 +86,9 @@ impl attn_tile::References for InScreen {
                 },
             )
             .on_link_secondary(move |_: &mut State, href: &str, at, tx: &mut Tx| {
-                if let Some(target) = menu.known(href) {
-                    menu.text().menu(href, target, at, tx);
+                match menu.known(href) {
+                    Some(target) => menu.text().menu(href, target, at, tx),
+                    None => attn_tile::link_menu::<State>(href, at, opens.clone(), tx),
                 }
             })
     }
