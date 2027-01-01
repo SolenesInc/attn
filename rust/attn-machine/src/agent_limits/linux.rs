@@ -44,16 +44,52 @@ struct Tree {
     cgroup: String,
 }
 
+/// An instance's slice lies in the one of the production instance, so what that allows holds for both.
+fn slice_of(instance: &str) -> String {
+    match instance {
+        "" => "attnagents.slice".into(),
+        // systemd reads a dash in the name of a slice as the slice above it.
+        name => format!("attnagents-{}.slice", name.replace('-', "\\x2d")),
+    }
+}
+
+/// An agent can start attn again from its shell. The daemon, and what it starts, is the user's and not the agent's.
+pub async fn leave_agent(instance: &str) -> Result<(), String> {
+    let me = std::process::id() as i32;
+    let here = files::run(move |fs| cgroup(fs, me)).await;
+    let (above, _) = here
+        .as_deref()
+        .unwrap_or_default()
+        .rsplit_once('/')
+        .unwrap_or_default();
+    if !above.ends_with(&format!("/{}", slice_of(instance))) {
+        return Ok(());
+    }
+    let left = attn_rt::realtime::io_timeout(ANSWER_WITHIN, async {
+        let scope = format!("attnd-{me}.scope");
+        Systemd::open()
+            .await?
+            .start_scope(&scope, me, Vec::new())
+            .await
+    });
+    left.await.unwrap_or_else(|_| Err(no_answer()))
+}
+
+/// Ends this process no sooner than the daemon before it, when an agent started it. Returns what the next one goes by.
+pub fn end_as_before(fs: &Fs, before: Option<i32>) -> Option<i32> {
+    let me = std::process::id() as i32;
+    order_end(fs, me, false, before.unwrap_or(ENDS_FIRST));
+    end_order(fs, me).filter(|order| *order < ENDS_FIRST)
+}
+
+fn no_answer() -> String {
+    format!("the systemd user manager did not answer within {ANSWER_WITHIN:?}")
+}
+
 impl Limiter {
-    /// An instance's slice lies in the one of the production instance, so what that allows holds for both.
     pub fn new(instance: &str) -> Limiter {
-        let slice = match instance {
-            "" => "attnagents.slice".into(),
-            // systemd reads a dash in the name of a slice as the slice above it.
-            name => format!("attnagents-{}.slice", name.replace('-', "\\x2d")),
-        };
         Limiter {
-            slice,
+            slice: slice_of(instance),
             set: HashMap::new(),
         }
     }
@@ -78,9 +114,7 @@ impl Limiter {
         match applied.await {
             Ok(Ok(failures)) => failures,
             Ok(Err(why)) => vec![Failure::Unavailable(why)],
-            Err(_) => vec![Failure::Unavailable(format!(
-                "the systemd user manager did not answer within {ANSWER_WITHIN:?}"
-            ))],
+            Err(_) => vec![Failure::Unavailable(no_answer())],
         }
     }
 
@@ -133,7 +167,12 @@ impl Limiter {
     async fn place(&mut self, systemd: &Systemd, tree: &Tree, limit: u64) -> Result<(), String> {
         let Agent { id, root, .. } = &tree.agent;
         let scope = format!("attn-{id}-{root}.scope");
-        if let Err(why) = systemd.start_scope(&scope, &self.slice, *root, limit).await {
+        let limits = vec![
+            ("Slice", self.slice.as_str().into()),
+            ("MemoryMax", limit.into()),
+            ("MemorySwapMax", SWAP.into()),
+        ];
+        if let Err(why) = systemd.start_scope(&scope, *root, limits).await {
             return match runs(*root).await {
                 true => Err(why),
                 false => Ok(()),
@@ -285,9 +324,8 @@ impl Systemd {
     async fn start_scope(
         &self,
         scope: &str,
-        slice: &str,
         root: i32,
-        limit: u64,
+        more: Properties<'_>,
     ) -> Result<(), String> {
         let ended = MatchRule::builder()
             .msg_type(zbus::message::Type::Signal)
@@ -297,12 +335,9 @@ impl Systemd {
             .build();
         let ended = MessageStream::for_match_rule(ended, &self.conn, None).await;
         let mut ended = ended.map_err(told)?;
-        let properties: Properties = vec![
-            ("Description", format!("attn agent {scope}").into()),
+        let mut properties: Properties = vec![
+            ("Description", format!("attn {scope}").into()),
             ("PIDs", vec![root as u32].into()),
-            ("Slice", slice.into()),
-            ("MemoryMax", limit.into()),
-            ("MemorySwapMax", SWAP.into()),
             // Without it systemd takes no more processes into the scope, and ends all of the scope when the kernel ends one
             // program.
             ("Delegate", true.into()),
@@ -310,6 +345,7 @@ impl Systemd {
             ("ManagedOOMPreference", "omit".into()),
             ("CollectMode", "inactive-or-failed".into()),
         ];
+        properties.extend(more);
         let others: Vec<(&str, Properties)> = Vec::new();
         let asked = (scope, "fail", properties, others);
         let job = self.call_on(MANAGER, "StartTransientUnit", &asked).await?;

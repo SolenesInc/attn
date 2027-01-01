@@ -21,6 +21,15 @@ fn end_order(pid: i64) -> i32 {
     read.trim().parse().unwrap()
 }
 
+fn starts_with(order: i32) {
+    fs::write("/proc/self/oom_score_adj", order.to_string()).unwrap();
+}
+
+fn daemon(w: &World) -> i64 {
+    let pid = fs::read_to_string(w.data().join("attn.pid")).unwrap();
+    pid.trim().parse().unwrap()
+}
+
 fn turn(w: &World, app: &App, value: &str) {
     let applied = w.pause_at("agent-limits-applied");
     accepted(app, ENABLED, value);
@@ -30,7 +39,7 @@ fn turn(w: &World, app: &App, value: &str) {
 
 #[test]
 fn without_a_user_manager_the_kernel_still_ends_programs_of_agents_before_the_users() {
-    fs::write("/proc/self/oom_score_adj", USERS.to_string()).unwrap();
+    starts_with(USERS);
     let no_bus = ("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/bus");
     let mut w = World::with_env(&[CODEX], &[no_bus]);
     let app = w.app();
@@ -51,6 +60,16 @@ fn without_a_user_manager_the_kernel_still_ends_programs_of_agents_before_the_us
     turn(&w, &app, "true");
     assert_eq!(end_order(program), AGENTS, "once it is on");
 
+    starts_with(AGENTS);
+    w.restart();
+    starts_with(USERS);
+    assert_eq!(
+        end_order(daemon(&w)),
+        USERS,
+        "once an agent started attn again"
+    );
+
+    let app = w.app();
     turn(&w, &app, "false");
     assert_eq!(end_order(program), USERS, "once it is off again");
     release_fifo(&release);

@@ -7,8 +7,16 @@ held = []
 for _ in range(int(sys.argv[1])):
     held.append(bytearray(b"x") * 1_000_000)
 J
+cat > "$W/restart" <<J
+#!/usr/bin/env bash
+cd "$PWD"
+./attn daemon stop \$1 && ./attn daemon ensure && touch "$W/restarted\$1"
+J
+chmod +x "$W/restart"
 cat > "$W/.attn-mock-agent.json" <<J
 {"version": 1, "turns": [
+  {"includes": "restart-terminals-too", "actions": [{"type": "exec", "cmd": "bash", "args": ["-c", "setsid nohup $W/restart --terminals > $W/restart--terminals.out 2>&1 &"]}]},
+  {"includes": "restart-attn", "actions": [{"type": "exec", "cmd": "bash", "args": ["-c", "setsid nohup $W/restart > $W/restart.out 2>&1 &"]}]},
   {"includes": "grow-past-it", "actions": [{"type": "exec", "cmd": "bash", "args": ["-c", "python3 $W/grow 1500; echo \$? > $W/ended"]}, {"type": "reply", "text": "the build ended"}]},
   {"includes": "are-you-there", "actions": [{"type": "reply", "text": "still here"}]}
 ]}
@@ -19,6 +27,8 @@ cgroup_of() { cut -d: -f3 "/proc/$1/cgroup"; }
 limit_of() { cat "/sys/fs/cgroup$(cgroup_of "$1")/memory.max"; }
 shared() { cat "/sys/fs/cgroup$(dirname "$(cgroup_of "$1")")/memory.max"; }
 ends() { cat "/proc/$1/oom_score_adj"; }
+daemon_pid() { grep -oE "[0-9]+" ~/.attn-"$ATTN_INSTANCE"/attn.pid; }
+parent_of() { awk '/^PPid/ {print $2}' "/proc/$1/status"; }
 ends_like() { [ "$(ends "$1")" = "$(ends "$2")" ]; }
 
 drive "Turning the limits on reaches every agent that runs, and no terminal of the user's"
@@ -74,3 +84,24 @@ drive "A command that grows without end is ended, and its agent and another one 
   say "$B" are-you-there
   sees "$B" "still here"
   [ "$(root_of "$A")" = "$P" ] || _fail "the agent was started again" "$(root_of "$A")"
+
+drive "attn and the user's terminals stay out of the limit of an agent that restarts attn"
+  setting agent_memory_limit 400MB
+  setting agent_memory_limits_enabled true
+  A=$(agent mem-restarts "$W")
+  P=$(root_of "$A")
+  becomes 399998976 limit_of "$P"
+  for WAY in "restart-attn " "restart-terminals-too --terminals"; do
+    read -r ASKS HOW <<< "$WAY"
+    say "$A" "$ASKS"
+    there "$W/restarted$HOW"
+    U=$(root_of "$(shell "mem-$ASKS" "$W")")
+    for PROGRAM in "$(daemon_pid)" "$(parent_of "$U")" "$U"; do
+      [[ $(cgroup_of "$PROGRAM") != *"$SLICE"* ]] || _fail "$(cat "/proc/$PROGRAM/comm") is with the agents" "$(cgroup_of "$PROGRAM")"
+      ends_like "$PROGRAM" $$ || _fail "the kernel ends $(cat "/proc/$PROGRAM/comm") with the agents" "$(ends "$PROGRAM")"
+    done
+  done
+  setting agent_memory_limits_enabled false
+  for PROGRAM in "$(daemon_pid)" "$(parent_of "$U")" "$U"; do
+    ends_like "$PROGRAM" $$ || _fail "the kernel ends $(cat "/proc/$PROGRAM/comm") with the agents" "$(ends "$PROGRAM")"
+  done

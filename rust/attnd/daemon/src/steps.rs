@@ -28,6 +28,7 @@ type Order = &'static [(Step, When)];
 
 /// Runs before the daemon takes the home's role.
 pub const BEFORE_HOME: Order = &[
+    (BeginRun, Always),
     (BeginLoginEnv, Always),
     (InitBrout, Always),
     (ResumeHomeMove, Always),
@@ -59,7 +60,6 @@ pub const START: Order = &[
     (StartReverseBridgeSocket, Always),
     (ConfigureHomeDial, Always),
     (ConfigureOutposts, OnHomeMachine),
-    (BeginRun, Always),
     (ConfigureAnalytics, Always),
     (ConfigurePhoneAccess, Always),
     (RecordDaemonStart, Always),

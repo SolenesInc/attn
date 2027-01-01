@@ -10,6 +10,9 @@ pub struct DaemonRun {
     pub pid: i64,
     #[serde(deserialize_with = "written_time")]
     pub started_at: String,
+    /// The `oom_score_adj` that what the user starts through this daemon has, on Linux.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub end_order: Option<i32>,
 }
 
 fn written_time<'de, D: Deserializer<'de>>(from: D) -> Result<String, D::Error> {

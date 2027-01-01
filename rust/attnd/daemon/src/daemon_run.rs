@@ -4,6 +4,7 @@ use std::io::ErrorKind;
 use std::time::SystemTime;
 
 use attn_foundation::config;
+use attn_machine::agent_limits::{end_as_before, leave_agent};
 use attn_machine::daemonctl::{StopNote, read_stop_note, remove_stop_note, write_file_atomically};
 use attn_machine::diag;
 use attn_rt::files::Fs;
@@ -30,6 +31,11 @@ pub fn register(f: &mut Features) {
 #[methods]
 impl Daemon {
     async fn begin_run(&self) {
+        if let Err(why) = leave_agent(&config::instance()).await {
+            self.logf(&format!(
+                "agent limits: the daemon counts against the agent that started it: {why}"
+            ));
+        }
         let (now, pid_path) = (self.clock.wall(), config::pid_path());
         let begun = files::outside(move |fs| begin_run(fs, &pid_path, now)).await;
         let (run, problems) = begun;
@@ -41,16 +47,17 @@ impl Daemon {
 }
 
 fn begin_run(fs: &Fs, pid_path: &str, now: SystemTime) -> (Run, Vec<String>) {
-    let this = DaemonRun {
-        id: random::hex(16),
-        pid: std::process::id().into(),
-        started_at: golang::rfc3339_nano(now),
-    };
     let path = filepath::join(&[&filepath::dir(pid_path), RUN_FILE]);
     let mut problems = Vec::new();
     let before = kept(read_run_file(fs, &path), &mut problems).flatten();
     let note = kept(read_stop_note(fs, pid_path), &mut problems).flatten();
     let boot = kept(diag::boot_time(fs), &mut problems);
+    let this = DaemonRun {
+        id: random::hex(16),
+        pid: std::process::id().into(),
+        started_at: golang::rfc3339_nano(now),
+        end_order: end_as_before(fs, before.as_ref().and_then(|run| run.end_order)),
+    };
     let previous = previous_end(before, note, boot);
     let wrote = golang::json(&this)
         .map_err(|err| format!("encode run file: {err}"))

@@ -10,7 +10,7 @@ use darwin as system;
 #[cfg(target_os = "linux")]
 use linux as system;
 
-pub use system::Limiter;
+pub use system::{Limiter, end_as_before, leave_agent};
 
 const DEFAULT_SHARE: f64 = 0.75;
 
