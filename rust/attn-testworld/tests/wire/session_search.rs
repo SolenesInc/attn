@@ -190,6 +190,40 @@ fn a_result_has_the_best_message_and_says_when_none_has_every_word() {
 }
 
 #[test]
+fn agents_and_terminals_get_the_best_64_words_and_the_app_the_whole_message() {
+    let stage = Stage::new(Place::Home, Shown::Terminal, CLAUDE);
+    let filler = |from: usize| (from..from + 90).map(|n| format!("w{n}"));
+    let table = "\n\n| Sweet | From |\n|---|---|\n| nougat | `Turin \\| Alba` |\n\n";
+    let words = |from| filler(from).collect::<Vec<_>>().join(" ");
+    let whole = format!("{}{table}{}", words(0), words(90));
+    stage.turn("marzipan");
+    let said = json!([{"type": "text", "text": whole}]);
+    stage.claude_writes("assistant", said, false);
+    stage.turn("fudge");
+
+    let cut = search(&stage.home, "nougat").conversations.remove(0).best;
+    assert!(cut.text.starts_with('…') && cut.text.ends_with('…'));
+    let words = cut.text.split(|c: char| !c.is_alphanumeric());
+    assert_eq!(words.filter(|word| !word.is_empty()).count(), 64);
+
+    let (addr, auth) = mcp_endpoint(stage.run.as_ref().unwrap());
+    let script = r#"return session_search({query: "nougat"}).conversations[0].best.text"#;
+    let told = mcp_script_response(&addr, &auth, "attn_record", script).to_string();
+    assert!(
+        told.contains(&*cut.text.chars().skip(1).take(40).collect::<String>()),
+        "{told}"
+    );
+    assert!(!told.contains("w0 w1"), "{told}");
+
+    let best = search_from_the_app(&stage.app, "nougat", |_| {});
+    let best = best.result.unwrap().conversations.remove(0).best;
+    assert_eq!(best.text, whole);
+    let at = whole.find("nougat").unwrap() as i64;
+    let marks: Vec<_> = best.marks.iter().map(|m| (m.start, m.end)).collect();
+    assert_eq!(marks, [(at, at + 6)]);
+}
+
+#[test]
 fn a_search_keeps_out_what_must_not_be_saved() {
     let word = "marzipan";
     let asked = "pistachio";

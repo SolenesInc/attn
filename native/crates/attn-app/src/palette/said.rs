@@ -1,11 +1,13 @@
-use attn_protocol::{SaidConversation, SessionID};
+use std::rc::Rc;
+
+use attn_protocol::SessionID;
 use attn_ui::Tokens;
-use attn_ui::blocks::Stack;
+use attn_ui::blocks::{Passage, Stack};
 use attn_ui::system::{ListRow, Type, words};
 use rune::{El, Tx, col};
 
 use super::{Face, Look, Pick, Row, face, is_open};
-use crate::said::{self, Wanted};
+use crate::said::{self, Conversation, Wanted};
 use crate::{Action, State};
 
 /// How many conversations stand under the agents.
@@ -53,15 +55,15 @@ pub(super) fn rows(state: &State) -> Vec<Row> {
             conversation,
         }))
     };
-    let conversation = |of: &SaidConversation| Row {
+    let conversation = |of: &Rc<Conversation>| Row {
         key: format!("{CONVERSATION}{}", of.session.id),
         label: crate::ledger::title(&state.facts, &of.session),
-        look: Look::Conversation(Box::new(of.clone())),
+        look: Look::Conversation(Rc::clone(of)),
         pick: open(Some(of.session.id.clone())),
     };
     let total = search.found().filter(|_| search.has_answered(&wanted));
     let total = total.and_then(|found| found.result.as_ref().ok());
-    let total = total.map_or(0, |result| result.total_conversations);
+    let total = total.map_or(0, |result| result.total);
     let all = Row {
         key: ALL.into(),
         label: match total > SHOWN {
@@ -73,6 +75,15 @@ pub(super) fn rows(state: &State) -> Vec<Row> {
     };
     let conversations = search.conversations().iter().map(conversation);
     conversations.chain([all]).collect()
+}
+
+/// The parts of an agent's `name` that the words in the field found.
+pub(super) fn in_name(state: &State, name: &str) -> Vec<std::ops::Range<usize>> {
+    let typed = state.window.search.query.text.trim();
+    match said::is_on(state) && said::is_searchable(typed) {
+        true => said::found_in_name(name, typed),
+        false => Vec::new(),
+    }
 }
 
 /// Whether the row keyed `key` comes and goes with what Sessions finds.
@@ -97,7 +108,10 @@ pub(super) fn group(state: &State, mut options: Vec<El>, first: bool, t: &Tokens
     let room = col()
         .key("palette.said.room")
         .w_full()
-        .min_h(SHOWN as f32 * ListRow::height_with_lines(2) + ListRow::note_height(Type::Small))
+        .min_h(
+            SHOWN as f32 * ListRow::height_with_body(Passage::tallest())
+                + ListRow::note_height(Type::Small),
+        )
         .children(said::told(search, GROUP, t))
         .children(options);
     let status = said::status(search, GROUP, t);

@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 use rune::{Color, El, IntoPressHandler, Tx, col, el, row};
 
 use super::{IconButton, IconSize, Radius, Said, Size, Space, Type, door, focus, layers, words};
@@ -7,6 +9,8 @@ use crate::Tokens;
 const LINE_GAP: Space = Space::S8;
 /// The gap between the controls a row keeps in view.
 const CONTROL_GAP: Space = Space::S4;
+/// Between a row's title and its body.
+const BODY_GAP: Space = Space::S4;
 const LEAD: f32 = 16.0;
 /// Between a row's picture and its lines, with room for what reaches past the picture.
 const PICTURE_GAP: f32 = 14.0;
@@ -64,9 +68,11 @@ pub struct ListRow {
     label: String,
     lead: Option<El>,
     title: Option<Title>,
+    title_found: Vec<Range<usize>>,
     cut_middle: bool,
     value: Option<String>,
     subtitle: Option<El>,
+    body: Option<El>,
     subtitle_key: Option<String>,
     subtitle_asides: Vec<El>,
     picture: Option<El>,
@@ -173,9 +179,11 @@ impl ListRow {
             label: label.into(),
             lead: None,
             title: None,
+            title_found: Vec::new(),
             cut_middle: false,
             value: None,
             subtitle: None,
+            body: None,
             subtitle_key: None,
             subtitle_asides: Vec::new(),
             picture: None,
@@ -473,9 +481,9 @@ impl ListRow {
         2.0 * Space::S6.pt() + Self::title_band() + Space::S2.pt() + door::line_height(Type::Small)
     }
 
-    /// The most room a row of two lines takes with `more` lines of small words close under them.
-    pub fn height_with_lines(more: u8) -> f32 {
-        Self::two_line_height() + Space::S4.pt() + f32::from(more) * door::line_height(Type::Small)
+    /// How tall a row with a [`Self::body`] of `body` stands.
+    pub fn height_with_body(body: f32) -> f32 {
+        2.0 * Space::S6.pt() + Self::title_band() + BODY_GAP.pt() + body
     }
 
     /// How tall a row with a [`Self::picture`] stands: its two lines, as far from its edges as a
@@ -554,6 +562,12 @@ impl ListRow {
         self
     }
 
+    /// The parts of the row's name that a search found, by their bytes.
+    pub fn title_found(mut self, found: Vec<Range<usize>>) -> Self {
+        self.title_found = found;
+        self
+    }
+
     /// The row's name, secondary until the row is current: a place rather than a thing.
     pub fn quiet_title(mut self, title: impl Into<Said>) -> Self {
         self.title = Some(Title::Words(title.into(), true));
@@ -584,6 +598,13 @@ impl ListRow {
     /// A line under the title built by its feature, such as facts with a part marked.
     pub fn subtitle_el(mut self, line: El) -> Self {
         self.subtitle = Some(line);
+        self
+    }
+
+    /// What stands under the title in lines of its own, such as the part of a message a search
+    /// found. The row grows to hold it, and the title stays on its one line.
+    pub fn body(mut self, body: El) -> Self {
+        self.body = Some(body);
         self
     }
 
@@ -975,7 +996,8 @@ impl ListRow {
             )
         };
         let tree_lines = self.tree_lines.take();
-        let two_lines = self.subtitle.is_some();
+        let grows_down = self.body.is_some();
+        let two_lines = self.subtitle.is_some() || grows_down;
         let wraps = self.wrap;
         let on_its_line = wraps || (!two_lines && !self.tags.is_empty());
         let (height, band, kind) = match (two_lines, on_its_line) {
@@ -1021,7 +1043,11 @@ impl ListRow {
                     (false, _) if quiet && !self.current => t.text_secondary,
                     (false, _) => t.text_primary,
                 };
-                one_line(words(said, kind, ink).key(title_key))
+                let title = match self.title_found.is_empty() {
+                    true => words(said, kind, ink),
+                    false => crate::blocks::found_in(&said.text(), self.title_found, kind, ink, t),
+                };
+                one_line(title.key(title_key))
             }
         });
         let title = match self.detail {
@@ -1054,6 +1080,7 @@ impl ListRow {
                 .child(line.grow(1.0))
                 .children(subtitle_asides),
         });
+        let subtitle = subtitle.or(self.body);
         let has_lead = self.lead.is_some();
         let lead = self.lead.map(|lead| {
             part(
@@ -1306,6 +1333,8 @@ impl ListRow {
             col(),
             if under_title && !wraps {
                 Space::S6
+            } else if grows_down {
+                BODY_GAP
             } else {
                 Space::S2
             },
@@ -1389,6 +1418,7 @@ impl ListRow {
             None => line,
         };
         let line = match (wraps || tagged, two_lines) {
+            (false, _) if grows_down => line,
             (false, _) => line.h(height),
             (true, true) => line.min_h(height),
             (true, false) if wraps => door::on_band(line.min_h(height), Type::Body, band_size),

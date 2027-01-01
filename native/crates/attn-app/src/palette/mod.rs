@@ -9,10 +9,12 @@ pub(crate) use asking::ask;
 pub(crate) use said::poll;
 pub(crate) use view::{Place, row_face};
 
+use std::rc::Rc;
+
 use attn_protocol::{
     CommandUsage, GetCommandUsageMessage, GetCommandUsageResultMessage, ProfileID,
-    RecordCommandUsageMessage, RecordCommandUsageResultMessage, SaidConversation, Session,
-    SessionDelegationRole, SetSessionRoutingMessage,
+    RecordCommandUsageMessage, RecordCommandUsageResultMessage, Session, SessionDelegationRole,
+    SetSessionRoutingMessage,
 };
 use rune::{Key, KeyEvent, TextEdit, Tx};
 
@@ -20,6 +22,7 @@ use attn_ui::finder::Hint;
 
 use crate::keymap::Binding;
 use crate::requests::Refused;
+use crate::said::Conversation;
 use crate::shell::{Layer, Palette};
 use crate::sidebar::model::{self, AgentRow, display_name};
 use crate::sidebar::queue::{self, QueueActions};
@@ -226,7 +229,7 @@ pub(crate) enum Look {
         detail: String,
         chosen: Option<bool>,
     },
-    Conversation(Box<SaidConversation>),
+    Conversation(Rc<Conversation>),
     /// The way to Sessions with the same search.
     AllConversations,
     Divider,

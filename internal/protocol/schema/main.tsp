@@ -12060,9 +12060,10 @@ model SaidConversation {
   session: SessionLedgerEntry;
   // How many of its messages match.
   matches: int32;
-  // The best of them, with the part of its text that holds the most words of the search.
+  // The best of them. The app gets its whole text, and an agent or a terminal the part that holds
+  // the most words of the search.
   best: SaidMessage;
-  // How the best message starts, which the part in best can leave out. It tells a brief or an
+  // How the best message starts, which that part can leave out. It tells a brief or an
   // answer to an ask from the user's own words.
   opening: string;
 }

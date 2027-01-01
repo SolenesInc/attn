@@ -1,6 +1,8 @@
-use attn_protocol::{SaidConversation, SessionLedgerEntry};
+use attn_protocol::SessionLedgerEntry;
 use attn_ui::blocks::inspector::{self, aside, lines, value};
-use attn_ui::blocks::{Block, Facts, Hints, Inline, Inspector, List, Sheet, Stack, key_hint};
+use attn_ui::blocks::{
+    Block, Facts, Hints, Inline, Inspector, List, PassageRoom, Sheet, Stack, key_hint,
+};
 use attn_ui::system::{
     Button, FieldState, IconSize, ListRow, Look, Menu, Part, Reveal, Said, Size, TextInput, Type,
     icon_button, line_box, press_area, words,
@@ -14,6 +16,7 @@ use super::query::{self, Scope, is_closed};
 use super::{Chosen, LIST, Note, QUERY, Row, Tab, Verb, conversations, found, worktrees};
 use crate::State;
 use crate::desktop::usage;
+use crate::said::Conversation;
 use crate::sidebar::model::AgentState;
 use attn_ui::system::DotSize;
 
@@ -109,12 +112,10 @@ pub(crate) fn view(state: &State, t: &Tokens) -> El {
             let rows = super::shown(state);
             let selected = super::selected(state, &rows);
             let beside = match selected {
-                Some(r) if r.said.is_some() => found::reader(
-                    state,
-                    r,
-                    (glyph(r.entry, r.live, t), said_line(state, r)),
-                    t,
-                ),
+                Some(r) if r.said.is_some() => {
+                    let facts = facts_line(state, r.entry);
+                    found::reader(state, r, (facts, why_closed(state, r.entry)), t)
+                }
                 _ => self::inspector(state, selected, t),
             };
             (
@@ -343,11 +344,6 @@ fn verb_label(r: &Row<'_>, verb: &Verb) -> String {
     }
 }
 
-fn said_line(state: &State, r: &Row<'_>) -> String {
-    let parts: Vec<String> = meta(state, r).into_iter().map(|(part, _)| part).collect();
-    parts.join(" · ")
-}
-
 fn list_row(state: &State, r: &Row<'_>, selected: bool, t: &Tokens) -> (ListRow, Vec<Block>) {
     let ledger = &state.window.ledger;
     let entry = r.entry;
@@ -403,40 +399,88 @@ fn list_row(state: &State, r: &Row<'_>, selected: bool, t: &Tokens) -> (ListRow,
 }
 
 /// A found conversation as Sessions lists it, for another list, keyed `key`.
-pub(crate) fn said_row(state: &State, key: &str, of: &SaidConversation, t: &Tokens) -> ListRow {
-    face(state, key, &found::row_of(state, of), t)
+pub(crate) fn said_row(
+    state: &State,
+    key: &str,
+    of: &Conversation,
+    room: PassageRoom,
+    t: &Tokens,
+) -> ListRow {
+    said_face(state, key, &found::row_of(state, of), of, room, t)
+}
+
+/// A found conversation: its name and age, and under them who said the words and the part of the
+/// message they stand in.
+fn said_face(
+    state: &State,
+    key: &str,
+    r: &Row<'_>,
+    of: &Conversation,
+    room: PassageRoom,
+    t: &Tokens,
+) -> ListRow {
+    let slow = found::is_slow(state);
+    let age = crate::sidebar::queue::turn_age(Some(&of.at), state.window.now_ms);
+    let speaker = of.speaker.short();
+    let passage = of.passage.build(
+        format!("{key}.excerpt"),
+        speaker,
+        &crate::said::SHORT,
+        room,
+        t,
+    );
+    ListRow::new(key, r.title.clone())
+        .lead(mark(glyph(r.entry, r.live, t), DotSize::Regular, t))
+        .title(r.title.clone())
+        .dimmed(slow)
+        .aside(
+            words(age, Type::Mono, t.text_tertiary)
+                .key(format!("{key}.age"))
+                .single_line(),
+        )
+        .body(match slow {
+            true => passage.opacity(found::OLD),
+            false => passage,
+        })
 }
 
 /// The words of a row and its mark, without what a press does.
 fn face(state: &State, key: &str, r: &Row<'_>, t: &Tokens) -> ListRow {
+    if let Some(of) = r.said {
+        return said_face(state, key, r, of, PassageRoom::Narrow, t);
+    }
     let entry = r.entry;
-    let now_ms = state.window.now_ms;
-    let slow = r.said.is_some() && found::is_slow(state);
-    let row = ListRow::new(key, r.title.clone())
+    let at_ms = crate::sidebar::queue::epoch_ms(query::instant(entry)).unwrap_or_default();
+    let stamp = (query::relative_stamp(at_ms, state.window.now_ms), false);
+    let parts = std::iter::once(stamp).chain(meta(state, r)).collect();
+    ListRow::new(key, r.title.clone())
         .lead(mark(glyph(entry, r.live, t), DotSize::Regular, t))
         .title(r.title.clone())
-        .dimmed(is_closed(entry) || slow);
-    let meta_key = format!("{key}.meta");
-    match r.said {
-        Some(of) => {
-            let parts = found::matches(of, now_ms).chain(meta(state, r)).collect();
-            let meta = words(meta_line(parts), Type::Small, t.text_tertiary)
-                .key(meta_key)
-                .single_line()
-                .truncate();
-            let excerpt = found::excerpt(key, meta, of, t);
-            row.wrap().subtitle_el(match slow {
-                true => excerpt.opacity(found::OLD),
-                false => excerpt,
-            })
-        }
-        None => {
-            let at_ms = crate::sidebar::queue::epoch_ms(query::instant(entry)).unwrap_or_default();
-            let stamp = (query::relative_stamp(at_ms, now_ms), false);
-            let parts = std::iter::once(stamp).chain(meta(state, r)).collect();
-            row.subtitle_keyed(meta_key, meta_line(parts), t)
-        }
-    }
+        .title_found(found::in_title(state, &r.title))
+        .dimmed(is_closed(entry))
+        .subtitle_keyed(format!("{key}.meta"), meta_line(parts), t)
+}
+
+/// What an open conversation says of its agent: whether it is live, what runs it and where.
+fn facts_line(state: &State, entry: &SessionLedgerEntry) -> Said {
+    let machine = crate::machine::Machines::of(&state.facts).away(entry.host.as_deref());
+    let runs = match machine {
+        Some(machine) => format!("{} on {machine}", entry.agent),
+        None => entry.agent.clone(),
+    };
+    let folder = query::short_path(entry.directory.as_unverified_str());
+    let branch = entry.branch.clone().filter(|branch| !branch.is_empty());
+    let live = if is_closed(entry) { "closed" } else { "live" };
+    let facts = [(live.to_owned(), false), (runs, false), (folder, true)];
+    let branch = branch.map(|branch| (branch, false));
+    joined_by(" · ", facts.into_iter().chain(branch).collect())
+}
+
+/// Why a closed agent cannot be resumed.
+fn why_closed(state: &State, entry: &SessionLedgerEntry) -> Option<String> {
+    let verdict = state.window.ledger.verdict(entry)?;
+    (is_closed(entry) && verdict.actions.is_empty())
+        .then(|| name_ids(state, &query::compact_paths(&verdict.summary)))
 }
 
 pub(super) fn row_verb(key: String, said: impl Into<attn_ui::system::Said>, t: &Tokens) -> El {
@@ -449,8 +493,12 @@ pub(super) fn row_verb(key: String, said: impl Into<attn_ui::system::Said>, t: &
 }
 
 fn meta_line(parts: Vec<(String, bool)>) -> Said {
+    joined_by("  ·  ", parts)
+}
+
+fn joined_by(gap: &'static str, parts: Vec<(String, bool)>) -> Said {
     Said::parts(parts.into_iter().enumerate().flat_map(|(i, (part, path))| {
-        let gap = (i > 0).then(|| Part::Text("  ·  ".to_owned()));
+        let gap = (i > 0).then(|| Part::Text(gap.to_owned()));
         let part = if path {
             Part::Code(part)
         } else {
@@ -484,17 +532,7 @@ fn meta(state: &State, r: &Row<'_>) -> Vec<(String, bool)> {
     if is_closed(entry) {
         meta.push((closed_line(state, entry), false));
     }
-    if let Some(verdict) = state
-        .window
-        .ledger
-        .verdict(entry)
-        .filter(|v| is_closed(entry) && v.actions.is_empty())
-    {
-        meta.push((
-            name_ids(state, &query::compact_paths(&verdict.summary)),
-            false,
-        ));
-    }
+    meta.extend(why_closed(state, entry).map(|why| (why, false)));
     meta
 }
 

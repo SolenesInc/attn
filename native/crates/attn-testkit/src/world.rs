@@ -331,6 +331,9 @@ fn scripted_app(prefs: rune::prefs::Prefs) -> rune::App<State> {
     attn_app::app()
 }
 
+/// How far a wash reaches past its words, at most.
+const WASH_PAD: f32 = 2.0;
+
 impl World {
     /// Starts the app against `daemon` and returns once both are quiet: after the handshake,
     /// or after the app gave up on the daemon.
@@ -1728,6 +1731,46 @@ impl World {
             (!ranges.is_empty()).then(|| (e.text.clone().unwrap_or_default(), ranges))
         };
         rt.elements().iter().filter_map(struck).collect()
+    }
+
+    /// The words under `key` that stand on the wash of a search, in the order they are drawn.
+    pub fn washed_in(&self, key: &str) -> Vec<String> {
+        let rt = &self.runtime;
+        let tokens = attn_ui::colors::scheme_for(None)
+            .colors(rt.env.system_dark)
+            .ui;
+        let gold = [tokens.find.r, tokens.find.g, tokens.find.b].map(rune::color::srgb_encode);
+        let is_gold = |fill: [f32; 4]| {
+            fill[3] > 0.0 && (0..3).all(|at| (fill[at] / fill[3] - gold[at]).abs() < 0.01)
+        };
+        let washes: Vec<[f32; 4]> = (crate::drawn(rt).iter())
+            .filter(|i| i.kind() == Some(rune::render::Kind::Rect) && is_gold(i.fill))
+            .map(|i| i.rect.map(|px| px / rt.env.scale))
+            .collect();
+        let all = rt.elements();
+        let under = |e: &rune::ElementInfo| {
+            std::iter::successors(Some(e), |e| Some(&all[e.parent?]))
+                .any(|e| e.key.as_deref() == Some(key))
+        };
+        let washed = |e: &rune::ElementInfo| -> Vec<String> {
+            let text = e.text.clone().unwrap_or_default();
+            let [x, y, w, h] = e.rect;
+            let at = |x, y| Some(rt.text_at_in(&e.path, x, y, false)?.offset());
+            let words = washes.iter().filter_map(|[wx, wy, ww, wh]| {
+                let mid = wy + wh / 2.0;
+                if wx + ww / 2.0 < x || wx + ww / 2.0 > x + w || mid < y || mid > y + h {
+                    return None;
+                }
+                let from = at((wx + WASH_PAD).max(x + 0.5), mid)?;
+                let to = at((wx + ww - WASH_PAD).min(x + w - 0.5), mid)?;
+                text.get(from..to).map(str::to_owned)
+            });
+            words.collect()
+        };
+        (all.iter())
+            .filter(|e| e.text.is_some() && under(e))
+            .flat_map(washed)
+            .collect()
     }
 
     /// The text that has a screen reader's focus, by the lines the reader reads, and its caret

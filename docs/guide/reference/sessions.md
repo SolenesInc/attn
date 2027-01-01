@@ -357,6 +357,11 @@ tab. Both search conversations in the profile on screen, closed ones included,
 once you type at least 2 characters of search words. Reading a found
 conversation never starts or resumes the agent.
 
+Each row shows the conversation's title and age. Below them it shows who spoke
+(you, the agent or Attn) and the part of the best match that holds the most of
+your words, with those words marked. Code, lists, headings and tables look as
+they do in the message.
+
 **In the palette.** Press Cmd+K (Ctrl+Shift+K on Linux) and type. The palette
 filters agents and tiles as you type. Below the agents and tiles, **Said in
 conversations** shows the best 3 matching conversations and a last row that
@@ -389,7 +394,9 @@ If `profile:` names another profile, **Sessions** lists that profile's sessions,
 and **Said in conversations** says that message search covers only this profile.
 
 Choose a row under **Said in conversations** to read its saved messages beside
-the list, with the matches marked:
+the list, with the matches marked. The line under the title says whether the
+session is live or closed, and names its agent, folder and branch, and its
+machine when that is another one:
 
 - **↑** and **↓** move through the list.
 - **Enter** goes to the next match, and after the last one to the next

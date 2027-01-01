@@ -6,7 +6,7 @@ use std::rc::Rc;
 use attn_protocol::{
     ConversationReadMessage, ConversationReadResultMessage, ConversationScope,
     KeptConversationForgetMessage, KeptConversationForgetResultEvent, KeptConversationListMessage,
-    KeptConversationListResultEvent, KeptConversationRow, SaidConversation, SaidMessage, SessionID,
+    KeptConversationListResultEvent, KeptConversationRow, SaidMessage, SessionID,
     SessionLedgerEntry,
 };
 use rune::Tx;
@@ -15,10 +15,10 @@ use super::query::{self, Filters, Parsed, Window};
 use super::{Row, Scope, Verb};
 use crate::State;
 use crate::requests::{Answer, SlotKey};
-use crate::said::{self, Found, SLOW_S, Speaker, Wanted};
+use crate::said::{self, Conversation, Found, SLOW_S, Speaker, Wanted};
 
 pub(super) use view::{
-    excerpt, footer, go_label, group, matches, more_conversations, more_names, names_head, reader,
+    footer, go_label, group, more_conversations, more_names, names_head, reader,
 };
 
 /// Conversations per page, as in the prototype.
@@ -163,6 +163,14 @@ fn typed(state: &State) -> String {
     query::parse(&ledger.query.text, None, &[], "", true).said
 }
 
+/// The parts of `title` that the words in the field found.
+pub(super) fn in_title(state: &State, title: &str) -> Vec<Range<usize>> {
+    match is_searching(state) {
+        true => said::found_in_name(title, &typed(state)),
+        false => Vec::new(),
+    }
+}
+
 pub(super) fn is_searching(state: &State) -> bool {
     is_on(state) && said::is_searchable(&typed(state))
 }
@@ -264,7 +272,7 @@ pub(super) fn conversations(state: &State) -> Vec<Row<'_>> {
     conversations.iter().map(|of| row_of(state, of)).collect()
 }
 
-pub(super) fn row_of<'a>(state: &State, of: &'a SaidConversation) -> Row<'a> {
+pub(super) fn row_of<'a>(state: &State, of: &'a Conversation) -> Row<'a> {
     let mut row = super::row(state, &of.session);
     row.verbs.push(Verb::Forget);
     row.said = Some(of);
@@ -282,7 +290,7 @@ pub(super) fn follow_reader(state: &mut State, tx: &mut Tx) {
         let rows = super::shown(state);
         let row = super::selected(state, &rows);
         row.and_then(|row| Some((row.entry.id.clone(), row.said?)))
-            .map(|(session, of)| (session, (of.best.cursor.clone(), of.matches)))
+            .map(|(session, of)| (session, (of.best.clone(), of.matches)))
     };
     let query = found(state).map(|found| found.query.clone());
     let (Some((session, found)), Some(query)) = (chosen, query) else {

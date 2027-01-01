@@ -1,12 +1,12 @@
 use attn_protocol::{KeptConversationForgetResult, SessionReopenAction};
 use attn_ui::blocks::inspector::{aside, value};
-use attn_ui::blocks::{Entry, Inline, Inspector, Prose, Stack, entry_row, entry_rows};
-use attn_ui::system::{Button, GroupHead, Look, Said, Size, Type, marked, words};
+use attn_ui::blocks::{Entry, Inline, Inspector, Prose, entry_row, entry_rows};
+use attn_ui::system::{Button, GroupHead, Look, Said, Size, Type, words};
 use attn_ui::{Tokens, keycap};
 use rune::{El, GrowthSpec, ScrollSpec, Tx, col};
 use rune_kit::{Highlight, ScrollBar};
 
-use super::super::view::{kicker_line, name_ids, status_link, verb_button};
+use super::super::view::{name_ids, status_link, verb_button};
 use super::super::{Row, Verb, conversations, query};
 use super::{MATCH, Message, NAMES, READER, Reading, Stage, message_key};
 use crate::State;
@@ -72,46 +72,10 @@ pub(in crate::ledger) fn group(state: &State, first: bool, t: &Tokens) -> Vec<El
 pub(in crate::ledger) fn more_conversations(state: &State, t: &Tokens) -> Option<El> {
     let result = super::found(state)?.result.as_ref().ok()?;
     let shown = i64::try_from(result.conversations.len()).unwrap_or(i64::MAX);
-    (shown < result.total_conversations).then(|| {
+    (shown < result.total).then(|| {
         status_link("ledger.said.more", "Show more".into(), t)
             .on_press(|state: &mut State, tx: &mut Tx| super::show_more(state, tx))
     })
-}
-
-/// How many messages of the conversation match, and how long ago the best of them was said.
-pub(in crate::ledger) fn matches(
-    of: &attn_protocol::SaidConversation,
-    now_ms: i64,
-) -> impl Iterator<Item = (String, bool)> {
-    let at_ms = crate::sidebar::queue::epoch_ms(&of.best.at).unwrap_or_default();
-    let count = (of.matches > 1).then(|| format!("{} matches", of.matches));
-    let age = query::relative_stamp(at_ms, now_ms);
-    count.into_iter().chain([age]).map(|part| (part, false))
-}
-
-/// The best message of a conversation, in two lines under its name.
-pub(in crate::ledger) fn excerpt(
-    key: &str,
-    meta: El,
-    of: &attn_protocol::SaidConversation,
-    t: &Tokens,
-) -> El {
-    let speaker = said::speaker(&of.best.who, &of.opening);
-    let label = format!("{}  ", speaker.label());
-    let said = said::excerpt(&of.best);
-    let marks: Vec<(usize, usize)> = said
-        .marks
-        .iter()
-        .map(|(from, to)| (from + label.len(), to + label.len()))
-        .collect();
-    let line = format!("{label}{}", said.text);
-    Stack::tight().w_full().min_w(0.0).child(meta).child(
-        marked(&line, &marks, Type::Small, t.text_secondary, t.brand)
-            .key(format!("{key}.excerpt"))
-            .wrap()
-            .max_lines(2)
-            .w_full(),
-    )
 }
 
 /// What the keys do on the chosen row.
@@ -163,7 +127,7 @@ fn keyed_button(key: &str, said: &str, keys: &[&str], look: Look, on: bool, t: &
 pub(in crate::ledger) fn reader(
     state: &State,
     row: &Row<'_>,
-    (mark, meta): (super::super::mark::Glyph, String),
+    (facts, why_closed): (Said, Option<String>),
     t: &Tokens,
 ) -> El {
     let reader = state.window.ledger.found.reader.as_ref();
@@ -171,13 +135,21 @@ pub(in crate::ledger) fn reader(
     let read = reader.and_then(|reader| reader.read.as_ref());
     let mut shown = Inspector::new("ledger.inspector", row.title.clone())
         .wide(true)
-        .kicker(kicker_line(mark, &meta, t))
+        .kicker(
+            words(facts, Type::Small, t.text_tertiary)
+                .key("ledger.inspector.kicker")
+                .single_line()
+                .truncate(),
+        )
         .push(actions(
             state,
             row,
             read.and_then(|read| read.as_ref().ok()),
             t,
         ));
+    if let Some(why) = why_closed {
+        shown = shown.push(aside(why, t).key("ledger.reader.why-closed"));
+    }
     for part in forget_question(state, row, t) {
         shown = shown.push(part);
     }

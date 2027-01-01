@@ -1,12 +1,6 @@
 use std::ops::Range;
 
-use attn_protocol::{SaidMessage, TextMark};
-
-/// The longest part of a message that a row shows, in characters: two lines of the list at its widest.
-const EXCERPT_CHARS: usize = 230;
-
-/// How much stands before the first match in an excerpt, in characters.
-const LEAD_CHARS: usize = 60;
+use attn_protocol::TextMark;
 
 const ANSWERED_ASK: &str = "🙋 The user answered the ask ";
 
@@ -42,7 +36,19 @@ impl Speaker {
             Speaker::Attn => "from attn",
         }
     }
+
+    /// The speaker in one short word, for the narrow column of a row.
+    pub(crate) fn short(self) -> &'static str {
+        match self {
+            Speaker::Agent | Speaker::AgentReply => SHORT[0],
+            Speaker::User | Speaker::UserToAsk => SHORT[1],
+            Speaker::Brief | Speaker::Attn => SHORT[2],
+        }
+    }
 }
+
+/// Every [`Speaker::short`].
+pub(crate) const SHORT: [&str; 3] = ["agent", "you", "attn"];
 
 pub(crate) fn speaker(who: &str, opening: &str) -> Speaker {
     match who {
@@ -67,77 +73,56 @@ pub(crate) fn mark_ranges(text: &str, marks: &[TextMark]) -> Vec<Range<usize>> {
         let start = byte_of(mark.start);
         ranges.push(start..byte_of(mark.end));
     }
-    ranges
+    joined(text, ranges)
 }
 
-/// A short part of a message on one line, without the signs of its markdown, with its matches in bytes.
-#[derive(Debug, Default, PartialEq, Eq)]
-pub(crate) struct Excerpt {
-    pub(crate) text: String,
-    pub(crate) marks: Vec<(usize, usize)>,
+/// `marks` with those that only spaces part on one line of `text` joined, as they are of words that
+/// follow each other.
+pub(super) fn joined(text: &str, marks: Vec<Range<usize>>) -> Vec<Range<usize>> {
+    let mut joined: Vec<Range<usize>> = Vec::with_capacity(marks.len());
+    for mark in marks {
+        match joined.last_mut() {
+            Some(last) if text[last.end..mark.start].chars().all(|c| c == ' ') => {
+                last.end = mark.end;
+            }
+            _ => joined.push(mark),
+        }
+    }
+    joined
 }
 
-/// The characters to show, each with whether it is in a match.
-fn plain(message: &SaidMessage) -> Vec<(char, bool)> {
-    let chars: Vec<char> = message.text.chars().collect();
-    let skipped = match message.text.starts_with(ANSWERED_ASK) {
-        true => ANSWERED_ASK.chars().count(),
+/// What a message says after the words that attn puts before an answer to an ask.
+pub(super) fn after_attns_words(text: &str) -> usize {
+    match text.starts_with(ANSWERED_ASK) {
+        true => ANSWERED_ASK.len(),
         false => 0,
-    };
-    let mut marks = message.marks.iter().peekable();
-    let mut shown: Vec<(char, bool)> = Vec::new();
-    let mut line_starts = true;
-    for (at, &c) in chars.iter().enumerate() {
-        let place = at as i64;
-        while marks.next_if(|mark| mark.end <= place).is_some() {}
-        let marked = marks.peek().is_some_and(|mark| mark.start <= place);
-        let next_to =
-            |same: char| chars.get(at + 1) == Some(&same) || at > 0 && chars[at - 1] == same;
-        let is_heading = || {
-            let after = chars[at..].iter().find(|c| **c != '#');
-            line_starts && after == Some(&' ')
-        };
-        let is_sign = c == '`' || c == '*' && next_to('*') || c == '#' && is_heading();
-        line_starts = c == '\n' || line_starts && (c == '#' || c == ' ');
-        if at < skipped || is_sign {
-            continue;
-        }
-        if !c.is_whitespace() {
-            shown.push((c, marked));
-        } else if shown.last().is_some_and(|(last, _)| *last != ' ') {
-            shown.push((' ', marked));
-        }
     }
-    shown
 }
 
-pub(crate) fn excerpt(message: &SaidMessage) -> Excerpt {
-    let shown = plain(message);
-    let first = shown.iter().position(|(_, marked)| *marked).unwrap_or(0);
-    let earliest = first.saturating_sub(LEAD_CHARS);
-    let start = match earliest {
-        0 => 0,
-        _ => (earliest..first)
-            .find(|at| shown[*at].0 == ' ')
-            .map_or(earliest, |space| space + 1),
+/// Where the words of `query` stand in `name`, which they found.
+pub(crate) fn found_in_name(name: &str, query: &str) -> Vec<Range<usize>> {
+    let words = query.split_whitespace().map(|word| word.trim_matches('"'));
+    let words: Vec<String> = words.map(str::to_lowercase).collect();
+    let length = |from: usize, word: &str| {
+        let mut wanted = word.chars().peekable();
+        for (at, c) in name[from..].char_indices() {
+            for c in c.to_lowercase() {
+                wanted.next_if_eq(&c)?;
+            }
+            if wanted.peek().is_none() {
+                return Some(at + c.len_utf8());
+            }
+        }
+        None
     };
-    let end = shown.len().min(start + EXCERPT_CHARS);
-    let mut excerpt = Excerpt::default();
-    if start > 0 && shown[start].0 != '…' {
-        excerpt.text.push('…');
-    }
-    for (c, marked) in &shown[start..end] {
-        let from = excerpt.text.len();
-        excerpt.text.push(*c);
-        let to = excerpt.text.len();
-        match excerpt.marks.last_mut() {
-            Some((_, end)) if *marked && *end == from => *end = to,
-            _ if *marked => excerpt.marks.push((from, to)),
-            _ => {}
+    let mut found: Vec<Range<usize>> = Vec::new();
+    for (from, _) in name.char_indices() {
+        let longest = words.iter().filter_map(|word| length(from, word)).max();
+        let Some(longest) = longest else { continue };
+        match found.last_mut() {
+            Some(last) if from <= last.end => last.end = last.end.max(from + longest),
+            _ => found.push(from..from + longest),
         }
     }
-    if end < shown.len() {
-        excerpt.text.push('…');
-    }
-    excerpt
+    joined(name, found)
 }

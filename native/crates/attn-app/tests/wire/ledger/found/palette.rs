@@ -3,6 +3,15 @@ use super::*;
 
 const SEE_ALL: &str = "palette.row.said-all";
 
+/// A message of each kind whose part in a row takes two lines.
+const TALL: [&str; 5] = [
+    "| Place | Light |\n|---|---|\n| Pier | brass lantern |",
+    "```sh\nlight lantern\nwatch pier\n```",
+    "## The lantern\n\nIt hangs on the pier.",
+    "- The lantern on the pier burns all night, and the keeper fills it with oil at dusk, trims the wick, wipes the glass, writes the hour in the book and leaves the key under the third stone by the gate",
+    "The lantern on the pier burns all night, and the keeper fills it with oil at dusk, trims the wick, wipes the glass, writes the hour in the book and leaves the key under the third stone by the gate",
+];
+
 fn open_agents(world: &mut World) {
     let keys = chord(Action::UiActionMenu);
     world.gesture(|app| app.key(keys));
@@ -74,39 +83,41 @@ fn a_conversation_opens_in_sessions_at_its_best_match() {
 
 #[test]
 fn results_that_arrive_leave_the_highlight_and_the_place_of_the_row_that_opens_sessions() {
-    let mut world = world();
-    let held = hold(&world, "conversation_search");
-    open_agents(&mut world);
-    typed(&mut world, "lantern");
-    world.advance(PAUSE);
-    assert_eq!(highlighted(&world), SEE_ALL);
-    let before = world.screen().bounds(Target::key(SEE_ALL));
-    world.advance(Duration::from_millis(30));
-    assert!(has(&world, "palette.said.searching"));
+    for message in TALL {
+        let mut world = world();
+        let held = hold(&world, "conversation_search");
+        open_agents(&mut world);
+        typed(&mut world, "lantern");
+        world.advance(PAUSE);
+        assert_eq!(highlighted(&world), SEE_ALL);
+        let before = world.screen().bounds(Target::key(SEE_ALL));
+        world.advance(Duration::from_millis(30));
+        assert!(has(&world, "palette.said.searching"));
 
-    let asked = held.lock().unwrap()[0].clone();
-    let lamps = ["lamp", "pier", "quay"].map(|id| {
-        let session = closed(entry(id, "Harbor lights", 600), "user");
-        let words = "The brass lantern, because salt does not harm it. ".repeat(8);
-        SaidConversation {
-            session,
-            best: said(1, "final", &words),
-            ..conversation(closed_lamp(), 2, 1)
-        }
-    });
-    let mut most_words = found(&asked, lamps.to_vec());
-    most_words["result"]["has_every_word"] = false.into();
-    world.daemon.reply_to(&asked, most_words);
-    world.settle();
-    assert_eq!(found_rows(&world), ["lamp", "pier", "quay"]);
-    assert!(has(&world, "palette.said.partial"));
-    assert!(!has(&world, "palette.said.searching"));
-    assert_eq!(highlighted(&world), SEE_ALL);
-    assert_eq!(world.screen().bounds(Target::key(SEE_ALL)), before);
+        let asked = held.lock().unwrap()[0].clone();
+        let lamps = ["lamp", "pier", "quay"].map(|id| {
+            let session = closed(entry(id, "Harbor lights", 600), "user");
+            SaidConversation {
+                session,
+                best: said(1, "final", message),
+                ..conversation(closed_lamp(), 2, 1)
+            }
+        });
+        let mut most_words = found(&asked, lamps.to_vec());
+        most_words["result"]["has_every_word"] = false.into();
+        world.daemon.reply_to(&asked, most_words);
+        world.settle();
+        assert_eq!(found_rows(&world), ["lamp", "pier", "quay"]);
+        assert!(has(&world, "palette.said.partial"));
+        assert!(!has(&world, "palette.said.searching"));
+        assert_eq!(highlighted(&world), SEE_ALL);
+        let after = world.screen().bounds(Target::key(SEE_ALL));
+        assert_eq!(after, before, "{message}");
 
-    press(&mut world, Key::Enter);
-    assert_eq!(super::super::query_text(&world), "lantern");
-    assert_eq!(selected(&world).as_deref(), Some("said.lamp"));
+        press(&mut world, Key::Enter);
+        assert_eq!(super::super::query_text(&world), "lantern");
+        assert_eq!(selected(&world).as_deref(), Some("said.lamp"));
+    }
 }
 
 #[test]

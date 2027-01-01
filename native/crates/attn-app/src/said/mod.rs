@@ -1,16 +1,21 @@
 mod message;
+mod passage;
 mod view;
+
+use std::rc::Rc;
 
 use attn_protocol::{
     ConversationScope, ConversationSearchMessage, ConversationSearchResultMessage,
-    SaidConversation, SessionID, SessionSearchResult,
+    SaidConversation, SessionID, SessionLedgerEntry, SessionSearchResult,
 };
+use attn_ui::blocks::Passage;
 use rune::Tx;
 
 use crate::State;
 use crate::requests::{Answer, Scope, SlotKey};
 
-pub(crate) use message::{Speaker, excerpt, mark_ranges, speaker};
+pub(crate) use message::{SHORT, Speaker, found_in_name, mark_ranges, speaker};
+use message::{after_attns_words, joined};
 pub(crate) use view::{heading, note, status, told};
 
 const SETTING: &str = "conversation_search_enabled";
@@ -57,7 +62,58 @@ pub(crate) struct Search {
 
 pub(crate) struct Found {
     pub(crate) query: String,
-    pub(crate) result: Result<SessionSearchResult, String>,
+    pub(crate) result: Result<Answered, String>,
+}
+
+pub(crate) struct Answered {
+    pub(crate) conversations: Vec<Rc<Conversation>>,
+    /// How many there are, past those the answer holds.
+    pub(crate) total: i64,
+    pub(crate) has_every_word: bool,
+}
+
+/// A conversation that was found, with the part of its best message that has the words.
+pub(crate) struct Conversation {
+    pub(crate) session: SessionLedgerEntry,
+    pub(crate) matches: i64,
+    /// The cursor of the best message.
+    pub(crate) best: String,
+    pub(crate) at: String,
+    pub(crate) speaker: Speaker,
+    pub(crate) passage: Passage,
+}
+
+impl Conversation {
+    fn of(found: SaidConversation, query: &str) -> Conversation {
+        let best = found.best;
+        let from = after_attns_words(&best.text);
+        let marks = mark_ranges(&best.text, &best.marks).into_iter();
+        let marks: Vec<_> = marks
+            .filter(|mark| mark.start >= from)
+            .map(|mark| mark.start - from..mark.end - from)
+            .collect();
+        Conversation {
+            passage: passage::passage(&best.text[from..], &marks, query),
+            session: found.session,
+            matches: found.matches,
+            at: best.at,
+            speaker: speaker(&best.who, &found.opening),
+            best: best.cursor,
+        }
+    }
+}
+
+impl Answered {
+    fn of(result: SessionSearchResult, query: &str) -> Answered {
+        let conversations = result.conversations.into_iter();
+        Answered {
+            conversations: conversations
+                .map(|found| Rc::new(Conversation::of(found, query)))
+                .collect(),
+            total: result.total_conversations,
+            has_every_word: result.has_every_word,
+        }
+    }
 }
 
 impl Search {
@@ -83,7 +139,7 @@ impl Search {
         self.is_settled() && self.wanted.as_ref() == Some(wanted)
     }
 
-    pub(crate) fn conversations(&self) -> &[SaidConversation] {
+    pub(crate) fn conversations(&self) -> &[Rc<Conversation>] {
         let result = self.found.as_ref().and_then(|f| f.result.as_ref().ok());
         result.map_or(&[], |result| &result.conversations)
     }
@@ -206,7 +262,7 @@ fn send(state: &mut State, then: fn(&mut State, &mut Tx), tx: &mut Tx) {
             }
             let reply = answer.parse::<ConversationSearchResultMessage>();
             let result = match reply.and_then(|r| r.result) {
-                Some(result) => Ok(result),
+                Some(result) => Ok(Answered::of(result, &query)),
                 None => Err(answer.outcome().err().unwrap_or_default()),
             };
             search.found = Some(Found { query, result });

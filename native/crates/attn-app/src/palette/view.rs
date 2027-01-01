@@ -1,6 +1,8 @@
+use std::ops::Range;
+
 use attn_protocol::SessionDelegationRole;
 use attn_ui::Tokens;
-use attn_ui::blocks::{Inline, PictureOn, Stack};
+use attn_ui::blocks::{Inline, PassageRoom, PictureOn, Stack, found_in};
 use attn_ui::finder::{self, FinderSize, Hint};
 use attn_ui::keycap;
 use attn_ui::system::{
@@ -376,8 +378,12 @@ pub(crate) fn row_face(state: &State, r: &Row, key: String, place: Place, t: &To
             .build(t)
             .key(format!("{key}.{part}"))
     };
+    let found = |name: &str| match details {
+        true => super::said::in_name(state, name),
+        false => Vec::new(),
+    };
     let row = match &r.look {
-        Look::Conversation(of) => crate::ledger::said_row(state, &key, of, t),
+        Look::Conversation(of) => crate::ledger::said_row(state, &key, of, PassageRoom::Wide, t),
         _ => ListRow::new(key.clone(), r.label.clone()),
     };
     let mut row = row
@@ -453,7 +459,7 @@ pub(crate) fn row_face(state: &State, r: &Row, key: String, place: Place, t: &To
             };
             let title = Inline::tight()
                 .children((agent.priority).then(|| attn_ui::blocks::priority_flag(&key, t)))
-                .child(row_name_in(&agent.name, name, t));
+                .child(row_name_in(&agent.name, found(&agent.name), name, t));
             let said = match bot {
                 Some(bot) => bot.signs.spoken(),
                 None => status.word().to_owned(),
@@ -502,7 +508,7 @@ pub(crate) fn row_face(state: &State, r: &Row, key: String, place: Place, t: &To
                         .priority
                         .then(|| attn_ui::blocks::priority_flag(&key, t)),
                 )
-                .child(row_name(&agent.name, t));
+                .child(row_name(&agent.name, found(&agent.name), t));
             row = row.title_el(title).lead(match bot {
                 Some(bot) => bot.leading(details, PictureOn::Row(ground), t),
                 None => status_dot(&key, *status, t),
@@ -554,7 +560,7 @@ pub(crate) fn row_face(state: &State, r: &Row, key: String, place: Place, t: &To
             };
             let title = Inline::tight()
                 .children(details.then(|| role_mark(&key, None, t)))
-                .child(row_name(&r.label, t));
+                .child(row_name(&r.label, found(&r.label), t));
             row =
                 row.title_el(title)
                     .lead(state_mark(&key, word, t.text_tertiary, DotShape::Hollow));
@@ -714,15 +720,16 @@ fn picker_mark(row_key: &str, status: Status, state: AgentState, t: &Tokens) -> 
     state_mark(row_key, status.word(), ink, shape)
 }
 
-fn row_name(name: &str, t: &Tokens) -> El {
-    row_name_in(name, Type::Body, t)
+fn row_name(name: &str, found: Vec<Range<usize>>, t: &Tokens) -> El {
+    row_name_in(name, found, Type::Body, t)
 }
 
-fn row_name_in(name: &str, kind: Type, t: &Tokens) -> El {
-    words(name.to_owned(), kind, t.text_primary)
-        .single_line()
-        .truncate()
-        .shrink()
+fn row_name_in(name: &str, found: Vec<Range<usize>>, kind: Type, t: &Tokens) -> El {
+    let name = match found.is_empty() {
+        true => words(name.to_owned(), kind, t.text_primary),
+        false => found_in(name, found, kind, t.text_primary, t),
+    };
+    name.single_line().truncate().shrink()
 }
 
 fn role_mark(row_key: &str, role: Option<&SessionDelegationRole>, t: &Tokens) -> El {

@@ -9,8 +9,8 @@ use std::collections::HashMap;
 
 use attn_protocol::session_id::short;
 use attn_protocol::{
-    KeptConversationKeepMessage, SaidConversation, SessionID, SessionLedgerEntry,
-    SessionLedgerFacets, SessionListResultMessage, SetSettingMessage,
+    KeptConversationKeepMessage, SessionID, SessionLedgerEntry, SessionLedgerFacets,
+    SessionListResultMessage, SetSettingMessage,
 };
 use rune::{TextEdit, Tx};
 
@@ -18,6 +18,7 @@ use crate::State;
 use crate::action::Action;
 use crate::harness::catalog::TERMINAL;
 use crate::requests::Answer;
+use crate::said::Conversation;
 use crate::shell::Layer;
 use query::{Filters, ProfileChoice, Scope, Verdict, Window};
 use reopen::Reopened;
@@ -761,7 +762,7 @@ pub(crate) struct Row<'a> {
     pub title: String,
     pub live: bool,
     pub verbs: Vec<Verb>,
-    pub said: Option<&'a SaidConversation>,
+    pub said: Option<&'a Conversation>,
 }
 
 impl Row<'_> {

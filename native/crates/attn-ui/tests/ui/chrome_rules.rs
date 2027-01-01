@@ -2,6 +2,7 @@
 //! buttons, chips and group heads.
 
 use attn_ui::Tokens;
+use attn_ui::blocks::Passage;
 use attn_ui::colors::scheme_for;
 use attn_ui::system::ListRow;
 use rune::{App, AppSpec, Cx, El, ElementInfo, Env, Key, KeyEvent, Mods, Runtime, el};
@@ -565,6 +566,26 @@ fn a_headers_end_control_fills_its_height_with_its_face_in_the_middle_and_clear_
         for beside in ["story.agent.verdict", "story.agent.subline"] {
             let beside = element(&rt, beside);
             assert!(beside.rect[0] + beside.rect[2] <= end.rect[0], "{variant}");
+        }
+    }
+}
+
+#[test]
+fn a_found_part_of_any_kind_fits_the_room_a_list_keeps_for_it() {
+    let room = ListRow::height_with_body(Passage::tallest());
+    for dark in [true, false] {
+        for variant in ["Rest", "Long", "Narrow long"] {
+            let rt = story(dark, "Chrome/Found passage", variant);
+            let tall = ["prose", "heading", "item", "task", "code", "table"]
+                .map(|kind| element(&rt, &format!("found.{kind}")).rect[3]);
+            assert!(
+                tall.iter().all(|tall| *tall <= room + 0.5),
+                "{variant}, dark={dark}: {tall:?} against {room}"
+            );
+            assert!(
+                tall.iter().any(|tall| *tall >= room - 0.5),
+                "{variant}, dark={dark}: {tall:?} leave part of {room} unused"
+            );
         }
     }
 }

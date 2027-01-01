@@ -66,7 +66,8 @@ fn transform(source: &str, punctuate: bool, keep_front_matter: bool) -> InputTra
     .key(key)
 }
 
-fn options() -> Options {
+/// The extensions of Markdown that attn reads, for [`pulldown_cmark`].
+pub fn options() -> Options {
     Options::ENABLE_STRIKETHROUGH
         | Options::ENABLE_TABLES
         | Options::ENABLE_TASKLISTS
@@ -164,6 +165,24 @@ pub fn enclosing_details(source: &str, at: usize) -> Vec<usize> {
 fn enclosing(mut open: Vec<usize>, summary: Option<usize>) -> Vec<usize> {
     open.retain(|&tag| Some(tag) != summary);
     open
+}
+
+/// The parts of `html` that a reader sees: all of it but the tags that attn draws.
+pub fn outside_drawn_tags(html: &str) -> Vec<Range<usize>> {
+    let (mut shown, mut from) = (Vec::new(), 0);
+    for (at, _) in html.match_indices('<') {
+        let tag = &html[at..];
+        if at >= from
+            && tag_name(tag).is_some()
+            && let Some(len) = tag.find('>')
+        {
+            shown.push(from..at);
+            from = at + len + 1;
+        }
+    }
+    shown.push(from..html.len());
+    shown.retain(|part| !part.is_empty());
+    shown
 }
 
 /// Whether the tag `html` starts with closes an element, and the element's name where attn knows it.

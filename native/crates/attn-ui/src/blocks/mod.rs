@@ -50,6 +50,7 @@ mod name_card;
 mod notice;
 mod page;
 mod pane;
+mod passage;
 mod pill;
 mod place;
 mod player_frame;
@@ -159,6 +160,9 @@ pub use name_card::NameCard;
 pub use notice::{Notice, Refusal, Status, saved, show_refusal};
 pub use page::{Head, Page};
 pub use pane::Pane;
+pub use passage::{
+    Passage, PassageColumn, PassageLine, PassageLook, PassageMarker, PassageRoom, found_in,
+};
 pub use pill::pill;
 pub use place::{edged, here, here_tint, place, raised_here_tint, raised_place};
 pub use player_frame::PlayerFrame;

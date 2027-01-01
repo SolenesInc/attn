@@ -106,6 +106,15 @@ pub struct NewlySaid {
     pub text: String,
 }
 
+/// How much of the best message of a conversation an answer holds.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum BestText {
+    /// The part with the most words of the search, [`EXCERPT_WORDS`] long.
+    #[default]
+    Excerpt,
+    Whole,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct SaidQuery {
     /// Each is one word, or several that follow each other.
@@ -121,6 +130,7 @@ pub struct SaidQuery {
     pub directory: String,
     /// How many conversations to answer with.
     pub limit: usize,
+    pub best: BestText,
 }
 
 #[derive(Default)]
@@ -264,18 +274,21 @@ fn expression(terms: &[String], every_word: bool) -> String {
 /// Past the longest start that tells who wrote a message, "The user changed the authorization".
 const OPENING_CHARS: i64 = 80;
 
-fn best_message(tx: &Transaction, words: &str, id: i64) -> Result<(SaidMessage, String)> {
-    let excerpt: String = tx.value(
-        "SELECT snippet(said_text, 0, ?, ?, '…', ?) FROM said_text WHERE said_text MATCH ? AND rowid = ?",
-        params![
-            MARK_START.to_string(),
-            MARK_END.to_string(),
-            EXCERPT_WORDS,
-            words,
-            id
-        ],
+fn best_message(
+    tx: &Transaction,
+    words: &str,
+    id: i64,
+    best: BestText,
+) -> Result<(SaidMessage, String)> {
+    let part = match best {
+        BestText::Excerpt => format!("snippet(said_text, 0, ?1, ?2, '…', {EXCERPT_WORDS})"),
+        BestText::Whole => "highlight(said_text, 0, ?1, ?2)".into(),
+    };
+    let found: String = tx.value(
+        &format!("SELECT {part} FROM said_text WHERE said_text MATCH ?3 AND rowid = ?4"),
+        params![MARK_START.to_string(), MARK_END.to_string(), words, id],
     )?;
-    let (text, marks) = marked(&excerpt);
+    let (text, marks) = marked(&found);
     Ok(tx.one(
         "SELECT cursor, at, who, substr(text, 1, ?) FROM said WHERE id = ?",
         [OPENING_CHARS, id],
@@ -396,7 +409,7 @@ fn find(
     let mut conversations = Vec::new();
     for group in found.iter().take(query.limit) {
         ids.push(group.session.clone());
-        let (best, opening) = best_message(tx, &words, group.best)?;
+        let (best, opening) = best_message(tx, &words, group.best, query.best)?;
         conversations.push(SaidConversation {
             matches: group.matches,
             best,

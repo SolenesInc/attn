@@ -4,6 +4,7 @@
 use rune::{Cx, El, Playground, Story, Tx, col, el};
 
 use crate::Tokens;
+use crate::blocks::{Passage, PassageColumn, PassageLine, PassageLook, PassageMarker, PassageRoom};
 use crate::colors::scheme_for;
 use crate::icon;
 use crate::system::{
@@ -36,6 +37,13 @@ const DRAWER_NARROW: f32 = 420.0 - 2.0 * 16.0;
 /// How wide the agents picker is under the waiting count, and room for 12 agents of a chain.
 const CHAIN_WIDTH: f32 = 600.0;
 const CHAIN_ROOM: f32 = 280.0;
+
+/// How wide a found conversation's row is: in the agents picker, and in Sessions beside the open
+/// conversation in a narrow window.
+const FOUND_WIDE: f32 = 600.0;
+const FOUND_NARROW: f32 = 320.0;
+const LONG_SAID: &str =
+    "and the keeper fills it at dusk, trims the wick, wipes the glass and writes the hour down";
 
 /// The longest names a row meets: a session named after its worktree's folder, and a desktop
 /// named by a person.
@@ -125,6 +133,25 @@ pub const CHROME_SHEETS: &[ChromeSheet] = &[
         ],
     },
     ChromeSheet {
+        name: "chrome-found-passage",
+        story: "Chrome/Found passage",
+        keys: &[
+            "found.prose",
+            "found.heading",
+            "found.item",
+            "found.task",
+            "found.code",
+            "found.table",
+        ],
+        columns: &[
+            ("Rest", "Rest", "", ""),
+            ("Hover", "Rest", "hover", ""),
+            ("In view", "In view", "", ""),
+            ("Long", "Long", "", ""),
+            ("Narrow long", "Narrow long", "", ""),
+        ],
+    },
+    ChromeSheet {
         name: "chrome-group-head",
         story: "Chrome/Group head",
         keys: &[
@@ -196,6 +223,16 @@ pub fn stories<S: 'static>(playground: Playground<S>) -> Playground<S> {
                 s.narrow = true;
                 s.long = true;
             }),
+        )
+        .story(
+            Story::new("Chrome/Found passage", Chrome::default, found_passages)
+                .variant("Rest", |_| {})
+                .variant("In view", |s| s.lit = true)
+                .variant("Long", |s| s.long = true)
+                .variant("Narrow long", |s| {
+                    s.narrow = true;
+                    s.long = true;
+                }),
         )
         .story(
             Story::new("Chrome/Icon button", Chrome::default, icon_buttons)
@@ -665,6 +702,93 @@ fn attributed_groups(s: &Chrome, cx: &mut Cx<Chrome>) -> El {
             [row("group.b.one", "Ship on that date?", "30m")],
         ));
     stage(s, cx, &t, vec![groups])
+}
+
+/// A line with a wash over each `lantern` in it.
+fn found_line(said: &str) -> PassageLine {
+    let marks = said.match_indices("lantern");
+    PassageLine {
+        text: said.to_owned(),
+        marks: marks.map(|(at, word)| at..at + word.len()).collect(),
+        ..PassageLine::default()
+    }
+}
+
+fn found_passages(s: &Chrome, cx: &mut Cx<Chrome>) -> El {
+    let t = tokens(cx);
+    let more = |said: &str| match s.long {
+        true => found_line(&format!("{said}, {LONG_SAID}")),
+        false => found_line(said),
+    };
+    let looks = vec![
+        (4..17, PassageLook::Strong),
+        (26..34, PassageLook::Code),
+        (42..50, PassageLook::Link),
+    ];
+    let prose = PassageLine {
+        looks,
+        ..more("The brass lantern hangs by pier.txt and a red buoy")
+    };
+    let column = |head: &str, cell: &str| PassageColumn {
+        head: found_line(head),
+        cell: more(cell),
+    };
+    let kinds = [
+        ("prose", Passage::Prose(prose)),
+        (
+            "heading",
+            Passage::Heading(more("The lantern"), Some(more("It hangs on the pier"))),
+        ),
+        (
+            "item",
+            Passage::Item(PassageMarker::Number(12), more("Fill the lantern")),
+        ),
+        (
+            "task",
+            Passage::Item(
+                PassageMarker::Task { done: true },
+                more("Trim the lantern's wick"),
+            ),
+        ),
+        (
+            "code",
+            Passage::Code(vec![more("light lantern"), more("    watch pier")]),
+        ),
+        (
+            "table",
+            Passage::Table {
+                columns: vec![
+                    column("Place", "Pier"),
+                    column("Light", "brass lantern"),
+                    column("Keeper", "Ada"),
+                ],
+                found: 1,
+            },
+        ),
+    ];
+    let room = match s.narrow {
+        true => PassageRoom::Narrow,
+        false => PassageRoom::Wide,
+    };
+    let rows = kinds.map(|(kind, passage)| {
+        let key = format!("found.{kind}");
+        let title = if s.long { LONG_SAID } else { "Harbor lights" };
+        let passage = passage.build(format!("{key}.part"), "you", &["agent", "you"], room, &t);
+        ListRow::new(key, title)
+            .lead(dot(&t))
+            .title(title.to_owned())
+            .aside(crate::system::words(
+                "4m",
+                crate::system::Type::Mono,
+                t.text_tertiary,
+            ))
+            .body(passage)
+            .selected(s.lit)
+            .build(&t)
+            .on_press(press)
+    });
+    let width = if s.narrow { FOUND_NARROW } else { FOUND_WIDE };
+    stage(s, cx, &t, vec![col().w(width).children(rows)])
 }
 
 fn icon_buttons(s: &Chrome, cx: &mut Cx<Chrome>) -> El {

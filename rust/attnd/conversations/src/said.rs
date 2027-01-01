@@ -18,7 +18,7 @@ use attn_protocol::{
 use attn_rt::bus::{Event, Handled, PreDrain};
 use attn_rt::receive::{Beside, From, Recovery, Rules, own_view, within_profile};
 use attn_rt::{CancelCtx, pausepoint};
-use attn_store::{Kind, NewlySaid, SaidQuery, SessionLedgerScope};
+use attn_store::{BestText, Kind, NewlySaid, SaidQuery, SessionLedgerScope};
 
 use crate::prelude::*;
 use crate::reporter::MessageAdded;
@@ -220,6 +220,7 @@ impl Daemon {
             until,
             directory: m.directory.unwrap_or_default(),
             limit: usize::try_from(m.limit).unwrap_or_default(),
+            best: BestText::Whole,
         };
         let found = self.search_said(query).await;
         found.map_err(|err| self.told_in_log("search", &err))

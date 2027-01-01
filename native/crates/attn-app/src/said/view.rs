@@ -1,14 +1,10 @@
 use attn_ui::Tokens;
-use attn_ui::system::{GroupHead, ListRow, Type, shimmer_words, words};
+use attn_ui::system::{GroupHead, ListRow, Type, shimmer_words};
 use rune::El;
 
 use super::Search;
 
 const NAME: &str = "Said in conversations";
-
-fn counted(count: i64, one: &str, many: &str) -> String {
-    format!("{count} {}", if count == 1 { one } else { many })
-}
 
 /// The heading over the conversations, keyed `key`, with how the search goes at its end.
 pub(crate) fn heading(key: &str, status: Option<El>, first: bool, t: &Tokens) -> El {
@@ -20,24 +16,16 @@ pub(crate) fn heading(key: &str, status: Option<El>, first: bool, t: &Tokens) ->
     ListRow::group(format!("{key}.head"), first).child(head.build(t))
 }
 
+/// What stands at the end of the heading: that the search goes on, once it takes long.
 pub(crate) fn status(search: &Search, key: &str, t: &Tokens) -> Option<El> {
-    if search.is_slow() {
-        return Some(shimmer_words(
+    search.is_slow().then(|| {
+        shimmer_words(
             format!("{key}.searching"),
             "Searching…".into(),
             Type::Small,
             t.text_secondary,
             t.bg_panel,
-        ));
-    }
-    let result = search.found()?.result.as_ref().ok()?;
-    (result.total_conversations > 0).then(|| {
-        let said = format!(
-            "{}, {}",
-            counted(result.total_conversations, "conversation", "conversations"),
-            counted(result.total_messages, "message", "messages")
-        );
-        words(said, Type::Small, t.text_tertiary).key(format!("{key}.count"))
+        )
     })
 }
 
@@ -54,7 +42,7 @@ pub(crate) fn told(search: &Search, key: &str, t: &Tokens) -> Option<El> {
             )
             .role("alert"),
         ),
-        Ok(result) if result.total_conversations == 0 => (!search.is_slow()).then(|| {
+        Ok(result) if result.total == 0 => (!search.is_slow()).then(|| {
             note(
                 format!("{key}.none"),
                 "Nobody said that in these conversations.",

@@ -1,4 +1,5 @@
 mod palette;
+mod passages;
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -204,10 +205,6 @@ fn words_are_searched_once_typing_rests_and_enter_walks_the_matches_of_every_con
     assert_eq!(searches(&world), ["lantern"]);
 
     assert_eq!(said_rows(&world), ["lamp", "api"]);
-    assert_eq!(
-        name(&world, "ledger.said.count"),
-        "2 conversations, 3 messages"
-    );
     assert_eq!(name(&world, "ledger.counts"), "0 by name");
     assert!(text_in(&world, "ledger.row.said.lamp").contains("The brass lantern"));
     assert_eq!(selected(&world).as_deref(), Some("said.lamp"));
