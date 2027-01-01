@@ -129,6 +129,20 @@ impl Features {
         }
     }
 
+    /// As `snapshot`, and a client that has the fields already as they are now is not sent them again.
+    pub fn snapshot_of_news<F>(
+        &mut self,
+        event: &'static str,
+        fields: impl Fn(Arc<Daemon>, String) -> F + Send + Sync + 'static,
+    ) where
+        F: Future<Output = Result<Map<String, Value>, String>> + Send + 'static,
+    {
+        self.snapshot(event, fields);
+        if let Some(snapshot) = self.snapshots.get_mut(event) {
+            snapshot.only_news = true;
+        }
+    }
+
     fn add_snapshot<F>(
         &mut self,
         event: &'static str,

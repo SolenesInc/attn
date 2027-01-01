@@ -19,6 +19,7 @@ pub struct Asks {
 #[derive(Default)]
 pub struct HeldAsksRead {
     pub asks: Arc<HeldAsks>,
+    pub unheld: Arc<Vec<UnheldAsk>>,
     /// The `held_changes` that `asks` takes in. None until the first read.
     pub changes: Option<u64>,
     /// The sessions whose asks a read found changed, and that no app was sent since.
@@ -27,6 +28,13 @@ pub struct HeldAsksRead {
 
 /// The open asks that wait for the user, by the session that takes the answer, oldest first.
 pub type HeldAsks = HashMap<SessionID, Vec<HeldAsk>>;
+
+/// An open ask that waits for the user and whose answer no session takes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnheldAsk {
+    pub profile: String,
+    pub ask: HeldAsk,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HeldAsk {

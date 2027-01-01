@@ -14,7 +14,9 @@ use attn_links::homegateway::*;
 use attn_modules::modules::RESERVED_NAME;
 use attn_network::cloudlink::{Phone, Stream};
 use attn_protocol::go_values::{CREW_KEY_REF_PREFIX, MAX_SOCKET_FRAME_BYTES};
-use attn_protocol::{LaunchStep, Session, SessionDelegationRole};
+use attn_protocol::{
+    ClosedDispatcher, LaunchStep, QueueOrder, Session, SessionDelegationRole, SessionID,
+};
 use attn_rt::bus::Event;
 use attn_rt::golang::{parse_rfc3339, quote, tolerant_json};
 use attn_rt::keyed::KeyedOrder;
@@ -105,6 +107,8 @@ pub const FAILURE_API: i64 = 58;
 pub const AGENT_LOGO_API: i64 = 59;
 /// The first api whose phone shows the queue with its asks.
 const QUEUE_API: i64 = 65;
+
+const QUEUE_ORDER_API: i64 = 66;
 
 const SESSION_RENAMED: &str = "session.renamed";
 
@@ -398,6 +402,28 @@ fn launch_of(steps: &[LaunchStep]) -> Option<HomeGatewayLaunch> {
         step: step.label.clone(),
         error: step.error.clone(),
     })
+}
+
+fn closed_dispatcher_of(closed: ClosedDispatcher) -> HomeGatewayClosedDispatcher {
+    HomeGatewayClosedDispatcher {
+        id: closed.entry.id.into_inner(),
+        title: closed.entry.label,
+        agent: closed.entry.agent,
+        delegation_role: closed.delegation_role.map(role_of),
+        dispatcher_session_id: closed.dispatcher_session_id.map(SessionID::into_inner),
+    }
+}
+
+fn order_of(order: QueueOrder) -> HomeGatewayQueueOrder {
+    let places = order.places.into_iter().map(|place| HomeGatewayQueuePlace {
+        session_id: place.session_id.map(SessionID::into_inner),
+        ask_id: place.ask_id,
+        next: place.next,
+    });
+    HomeGatewayQueueOrder {
+        revision: order.revision,
+        places: places.collect(),
+    }
 }
 
 fn role_of(role: SessionDelegationRole) -> HomeGatewayDelegationRole {
@@ -832,9 +858,17 @@ impl Daemon {
             true => self.home_gateway_queue(profile).await,
             false => HashMap::new(),
         };
+        let queue_order = match queue_holds_asks && api >= QUEUE_ORDER_API {
+            true => self.queue_order(profile).await.map(order_of),
+            false => None,
+        };
+        let mut open = store.sessions("").await;
+        if api >= QUEUE_ORDER_API {
+            self.show_dispatches(&mut open).await;
+        }
         let mut sessions = Vec::new();
         let mut for_bots = Vec::new();
-        for mut session in store.sessions("").await {
+        for mut session in open {
             if self.terminals.held_in_place_of_panes(session.id.as_str()) {
                 continue;
             }
@@ -926,6 +960,14 @@ impl Daemon {
                 out.turn_owed = Some(true);
             }
             out.needs_you = queue.remove(id);
+            if api >= QUEUE_ORDER_API {
+                out.dispatcher_session_id = session
+                    .dispatcher_session_id
+                    .take()
+                    .map(SessionID::into_inner);
+                let closed = session.closed_dispatchers.take().unwrap_or_default();
+                out.closed_dispatchers = closed.into_iter().map(closed_dispatcher_of).collect();
+            }
             let kind = Kind::from_wire(&session.kind).unwrap_or(Kind::Terminal);
             let adapter = self.harnesses().adapter_of(&session.agent, kind);
             out.scroll_to_bottom = some_text(&adapter.facts().scroll_to_bottom);
@@ -945,6 +987,7 @@ impl Daemon {
             crew_between_sessions: roster.between_sessions,
             board: (api >= BOARD_API && self.on(&BOARD_ENABLED)).then_some(true),
             queue_holds_asks: queue_holds_asks.then_some(true),
+            queue_order,
             ..HomeGatewaySessions::new()
         }
     }

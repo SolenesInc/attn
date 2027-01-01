@@ -166,7 +166,7 @@ fn settle(phone: &Phone, session: &str) -> Value {
     phone.request(&settle, "session_settle_result", &request)
 }
 
-fn working(w: &World, app: &App) -> (String, Run) {
+pub(crate) fn working(w: &World, app: &App) -> (String, Run) {
     let session = w.spawn(app, CLAUDE, &w.path("shop"), |_| {});
     let run = w.launched(&session);
     app.type_line(&session, "release it");
@@ -188,7 +188,7 @@ fn forget_shown(app: &App) {
     }
 }
 
-fn ask(cli: &Client, session: &str, subject: &str, question: bool) -> String {
+pub(crate) fn ask(cli: &Client, session: &str, subject: &str, question: bool) -> String {
     let markdown = match question {
         true => format!(":::question go\n{subject}\n- [ ] Yes\n- [ ] No\n:::\n"),
         false => format!("{subject}\n"),
@@ -202,7 +202,7 @@ fn ask(cli: &Client, session: &str, subject: &str, question: bool) -> String {
     asked["id"].as_str().unwrap().into()
 }
 
-fn answer(app: &App, ask: &str) {
+pub(crate) fn answer(app: &App, ask: &str) {
     let answer = AskAnswerMessage {
         ask_id: ask.into(),
         answers: vec![AskAnswer {

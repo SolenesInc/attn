@@ -243,6 +243,27 @@ model NeedsYou {
   asks?: string[];
 }
 
+// What waits for the user in the profile, in the order to take it: first what the
+// user gave priority, then branch by branch, and last what is on an outpost out
+// of reach. A branch is an agent with those it started, however they began; an
+// agent that a pinned one started begins a branch of its own. Apps show this
+// order and work out none. revision grows with every change, also over a restart
+// of the home, so an app ignores an order with a smaller one than it has.
+model QueueOrder {
+  revision: safeint;
+  places: QueuePlace[];
+}
+
+// An agent that needs_you names, or an open ask that no agent holds: one of
+// session_id and ask_id. A bot's chat stands for its workers and routines.
+// next: where in places the one is that comes after this one, once the user is
+// done here. Absent when nothing else waits within reach.
+model QueuePlace {
+  session_id?: SessionID;
+  ask_id?: string;
+  next?: int32;
+}
+
 model Session {
   command_terminal?: boolean;
   title?: string;
@@ -7026,6 +7047,8 @@ model InitialStateMessage {
   bots?: Bot[];
   // The selected profile's asks, as asks_updated carries them.
   asks?: Ask[];
+  // The order of the selected profile's queue, as queue_order_updated carries it.
+  queue_order?: QueueOrder;
   // What the selected profile's user has written and not sent.
   drafts?: Draft[];
   // Every vent the selected profile keeps, newest first.
@@ -7774,6 +7797,14 @@ model AsksUpdatedMessage {
   event: "asks_updated";
   profile_id: ProfileID;
   asks: Ask[];
+}
+
+// The order of the profile's queue, sent after the sessions and asks that changed
+// it. Absent while queue_v2_enabled or queue_mode_enabled is off.
+model QueueOrderUpdatedMessage {
+  event: "queue_order_updated";
+  profile_id: ProfileID;
+  queue_order?: QueueOrder;
 }
 
 // The build that recorded something, as analytics records carry it.
@@ -13448,6 +13479,7 @@ alias DaemonEvent =
   | SessionCloseResultMessage
   | SessionStateChangedMessage
   | SessionsUpdatedMessage
+  | QueueOrderUpdatedMessage
   | ProfileActionResultMessage
   | HomeMoveResultMessage
   | HomeMoveProgressMessage

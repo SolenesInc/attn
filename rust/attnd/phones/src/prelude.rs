@@ -1,7 +1,8 @@
 //! The methods that this crate and those below it give to types of other crates.
 
 pub(crate) use attnd_api::interfaces::{
-    agents::AgentsInterface as _, asks::AsksInterface as _, crew::CrewInterface as _,
+    agents::AgentsInterface as _, asks::AsksInterface as _,
+    conversations::ConversationsInterface as _, crew::CrewInterface as _,
     daemon::DaemonInterface as _, delegation::DelegationInterface as _,
     desktops_files::DesktopsFilesInterface as _, garden::GardenInterface as _,
     home::HomeInterface as _, machines::MachinesInterface as _, modules::ModulesInterface as _,

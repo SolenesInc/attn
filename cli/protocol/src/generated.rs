@@ -7,7 +7,7 @@ use crate::wire_types::{wire_enum, wire_scalar};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "a772dbecd51a";
+pub const PROTOCOL_VERSION: &str = "fb62ed4997fb";
 pub const MODULE_API_OLDEST: i64 = 1;
 pub const MODULE_API_NEWEST: i64 = 4;
 
@@ -15788,6 +15788,8 @@ pub struct InitialStateMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub prs: Option<Vec<PR>>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub queue_order: Option<QueueOrder>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub repos: Option<Vec<RepoState>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub seeds: Option<Vec<Seed>>,
@@ -15836,6 +15838,7 @@ impl Default for InitialStateMessage {
             profiles: Default::default(),
             protocol_version: Default::default(),
             prs: Default::default(),
+            queue_order: Default::default(),
             repos: Default::default(),
             seeds: Default::default(),
             seeds_total: Default::default(),
@@ -15852,7 +15855,7 @@ impl Default for InitialStateMessage {
     }
 }
 
-read_object!(InitialStateMessage requires [7] reads [0 "asks" asks many_or_none, 1 "authors" authors many_or_none, 2 "bots" bots many_or_none, 3 "crew" crew many_or_none, 4 "daemon_instance_id" daemon_instance_id plain, 5 "desktops" desktops many_or_none, 6 "drafts" drafts many_or_none, 7 "event" event required, 8 "garden_beds" garden_beds many_or_none, 9 "garden_closed_counts" garden_closed_counts plain, 10 "github_hosts" github_hosts many_or_none, 11 "github_polling_off_reason" github_polling_off_reason plain, 12 "home_build" home_build plain, 13 "home_groups" home_groups many_or_none, 14 "home_machine_id" home_machine_id plain, 15 "home_name" home_name plain, 16 "outposts" outposts many_or_none, 17 "profiles" profiles many_or_none, 18 "protocol_version" protocol_version plain, 19 "prs" prs many_or_none, 20 "repos" repos many_or_none, 21 "seeds" seeds many_or_none, 22 "seeds_total" seeds_total plain, 23 "selected_profile_id" selected_profile_id plain, 24 "sessions" sessions many_or_none, 25 "settings" settings many_or_none, 26 "shared_codex" shared_codex plain, 27 "source_fingerprint" source_fingerprint plain, 28 "terminal_bindings" terminal_bindings many_or_none, 29 "update_run" update_run plain, 30 "vents" vents many_or_none, 31 "warnings" warnings many_or_none]);
+read_object!(InitialStateMessage requires [7] reads [0 "asks" asks many_or_none, 1 "authors" authors many_or_none, 2 "bots" bots many_or_none, 3 "crew" crew many_or_none, 4 "daemon_instance_id" daemon_instance_id plain, 5 "desktops" desktops many_or_none, 6 "drafts" drafts many_or_none, 7 "event" event required, 8 "garden_beds" garden_beds many_or_none, 9 "garden_closed_counts" garden_closed_counts plain, 10 "github_hosts" github_hosts many_or_none, 11 "github_polling_off_reason" github_polling_off_reason plain, 12 "home_build" home_build plain, 13 "home_groups" home_groups many_or_none, 14 "home_machine_id" home_machine_id plain, 15 "home_name" home_name plain, 16 "outposts" outposts many_or_none, 17 "profiles" profiles many_or_none, 18 "protocol_version" protocol_version plain, 19 "prs" prs many_or_none, 20 "queue_order" queue_order plain, 21 "repos" repos many_or_none, 22 "seeds" seeds many_or_none, 23 "seeds_total" seeds_total plain, 24 "selected_profile_id" selected_profile_id plain, 25 "sessions" sessions many_or_none, 26 "settings" settings many_or_none, 27 "shared_codex" shared_codex plain, 28 "source_fingerprint" source_fingerprint plain, 29 "terminal_bindings" terminal_bindings many_or_none, 30 "update_run" update_run plain, 31 "vents" vents many_or_none, 32 "warnings" warnings many_or_none]);
 
 impl InitialStateMessage {
     #[must_use]
@@ -22060,6 +22063,50 @@ impl QueryReposMessage {
 impl Command for QueryReposMessage {
     const CMD: &'static str = "query_repos";
 }
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct QueueOrder {
+    pub places: Vec<QueuePlace>,
+    pub revision: i64,
+}
+
+read_object!(QueueOrder requires [0, 1] reads [0 "places" places many, 1 "revision" revision required]);
+#[derive(Debug, Clone, Serialize)]
+pub struct QueueOrderUpdatedMessage {
+    pub event: String,
+    pub profile_id: ProfileID,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub queue_order: Option<QueueOrder>,
+}
+
+impl Default for QueueOrderUpdatedMessage {
+    fn default() -> Self {
+        Self {
+            event: "queue_order_updated".to_string(),
+            profile_id: Default::default(),
+            queue_order: Default::default(),
+        }
+    }
+}
+
+read_object!(QueueOrderUpdatedMessage requires [0, 1] reads [0 "event" event required, 1 "profile_id" profile_id required, 2 "queue_order" queue_order plain]);
+
+impl QueueOrderUpdatedMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct QueuePlace {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ask_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<SessionID>,
+}
+
+read_object!(QueuePlace requires [] reads [0 "ask_id" ask_id plain, 1 "next" next plain, 2 "session_id" session_id plain]);
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct QuickCaptureDraft {
     #[serde(skip_serializing_if = "Option::is_none")]

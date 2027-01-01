@@ -9,7 +9,7 @@ use std::path::Path;
 use attn_protocol::{
     DelegateAssignment, DelegateMessage, DelegateResult, DesktopCloseTileMessage,
     DesktopShowSessionMessage, ProfileActionResultMessage, Session, SessionClosedMessage,
-    SessionID, SessionKind, SessionState,
+    SessionID, SessionKind, SessionListMessage, SessionState,
 };
 use attn_testworld::{App, CLAUDE, CODEX, Client, Reply, World, said};
 use serde::Serialize;
@@ -219,4 +219,91 @@ fn an_agent_that_attnx_starts_on_an_outpost_shows_at_home_with_the_closed_chat_a
     assert!(find_session(&cli, &agent.id).is_none());
     let left = find_session(&cli, &below.id).expect("the agent below stays open");
     assert_only_closed_above(&left, &agent, &main.id);
+}
+
+#[test]
+fn a_phone_sees_who_started_an_agent_and_closes_and_reopens_one_alone() {
+    let mut w = World::with_cloud_and_attnx_providers();
+    let app = with_server(&mut w);
+    let phone = w.phone(&app);
+    starts(&w, "ask a helper", &[("Helper A", "ask one below")]);
+    starts(&w, "ask one below", &[("Helper B", "count the shelves")]);
+    let main = idle_attnx_chat(&w, &app);
+    says(&app, &main, "ask a helper");
+    let agent = await_agent(&app, &main, "Helper A");
+    let below = await_agent(&app, &agent, "Helper B");
+    for id in [&agent.id, &below.id] {
+        app.await_session(id.as_str(), is_idle);
+    }
+    let shown = |told: &Value, id: &SessionID| {
+        let sessions = told["sessions"].as_array().unwrap();
+        sessions.iter().find(|s| s["id"] == id.as_str()).cloned()
+    };
+    let ends = |cmd: &str, id: &str| {
+        let request = format!("{cmd} {id}");
+        let asked = json!({"cmd": cmd, "request_id": request, "session_id": id});
+        phone.request(&asked, &format!("{cmd}_result"), &request)["error"].clone()
+    };
+
+    assert!(ends("session_close", agent.id.as_str()).is_null());
+    let told = phone.await_event("sessions", |told| {
+        shown(told, &agent.id).is_none()
+            && shown(told, &below.id).is_some_and(|s| !s["closed_dispatchers"].is_null())
+    });
+    let left = shown(&told, &below.id).unwrap();
+    assert_eq!(left["dispatcher_session_id"], agent.id.as_str());
+    let above = &left["closed_dispatchers"][0];
+    assert_eq!(above["id"], agent.id.as_str());
+    assert_eq!(above["title"], "Helper A");
+    assert_eq!(above["dispatcher_session_id"], main.id.as_str());
+    assert!(shown(&told, &main.id).is_some());
+    let again = ends("session_close", agent.id.as_str());
+    assert!(again.as_str().unwrap().contains("is not an open session"));
+    assert!(ends("session_reopen", "s-elsewhere").is_string());
+
+    assert!(ends("session_reopen", agent.id.as_str()).is_null());
+    let told = phone.await_event("sessions", |told| shown(told, &agent.id).is_some());
+    let back = shown(&told, &agent.id).unwrap();
+    assert_eq!(back["dispatcher_session_id"], main.id.as_str());
+}
+
+#[test]
+fn the_ledger_pages_through_started_agents_as_entries_of_their_own() {
+    let mut w = World::with_attnx_server();
+    let app = with_server(&mut w);
+    let cli = w.client();
+    starts(&w, "ask a helper", &[("Helper A", "ask one below")]);
+    starts(&w, "ask one below", &[("Helper B", "count the shelves")]);
+    let main = idle_attnx_chat(&w, &app);
+    says(&app, &main, "ask a helper");
+    let agent = await_agent(&app, &main, "Helper A");
+    let below = await_agent(&app, &agent, "Helper B");
+    for id in [&main.id, &agent.id, &below.id] {
+        app.await_session(id.as_str(), is_idle);
+    }
+    closes(&app, agent.id.as_str());
+    w.settle();
+
+    let page = |before: Option<String>| {
+        cli.session_list(&SessionListMessage {
+            all: Some(true),
+            limit: Some(1),
+            reopen: Some(true),
+            before,
+            ..SessionListMessage::new()
+        })
+    };
+    let (mut listed, mut reopenable) = (Vec::new(), Vec::new());
+    let mut next = Some(page(None));
+    while let Some(read) = next {
+        listed.extend(read.entries.into_iter().map(|entry| entry.id));
+        let offers = read.reopen.into_iter().flatten();
+        let offers = offers.filter(|offer| offer.reopen.reopenable);
+        reopenable.extend(offers.map(|offer| offer.session_id));
+        next = read.next_before.map(|before| page(Some(before)));
+    }
+    for id in [&main.id, &agent.id, &below.id] {
+        assert_eq!(listed.iter().filter(|one| *one == id).count(), 1);
+    }
+    assert_eq!(reopenable, [agent.id]);
 }

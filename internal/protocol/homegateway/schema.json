@@ -2431,6 +2431,31 @@
     ],
     "type": "object"
   },
+  "HomeGatewayClosedDispatcher": {
+    "properties": {
+      "agent": {
+        "type": "string"
+      },
+      "delegation_role": {
+        "$ref": "HomeGatewayDelegationRole.json"
+      },
+      "dispatcher_session_id": {
+        "type": "string"
+      },
+      "id": {
+        "type": "string"
+      },
+      "title": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "title",
+      "agent"
+    ],
+    "type": "object"
+  },
   "HomeGatewayClosedLogo": {
     "properties": {
       "agent_logo": {
@@ -4290,6 +4315,40 @@
     ],
     "type": "object"
   },
+  "HomeGatewayQueueOrder": {
+    "properties": {
+      "places": {
+        "items": {
+          "$ref": "HomeGatewayQueuePlace.json"
+        },
+        "type": "array"
+      },
+      "revision": {
+        "type": "integer"
+      }
+    },
+    "required": [
+      "revision",
+      "places"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayQueuePlace": {
+    "properties": {
+      "ask_id": {
+        "type": "string"
+      },
+      "next": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      },
+      "session_id": {
+        "type": "string"
+      }
+    },
+    "type": "object"
+  },
   "HomeGatewayRefused": {
     "properties": {
       "event": {
@@ -5002,6 +5061,12 @@
       "chief": {
         "type": "boolean"
       },
+      "closed_dispatchers": {
+        "items": {
+          "$ref": "HomeGatewayClosedDispatcher.json"
+        },
+        "type": "array"
+      },
       "crew_member": {
         "type": "string"
       },
@@ -5018,6 +5083,9 @@
         "$ref": "HomeGatewayDelegationRole.json"
       },
       "description": {
+        "type": "string"
+      },
+      "dispatcher_session_id": {
         "type": "string"
       },
       "failure": {
@@ -5093,6 +5161,45 @@
       "agent",
       "state",
       "offline"
+    ],
+    "type": "object"
+  },
+  "HomeGatewaySessionClose": {
+    "properties": {
+      "cmd": {
+        "const": "session_close",
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "session_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "session_id"
+    ],
+    "type": "object"
+  },
+  "HomeGatewaySessionCloseResult": {
+    "properties": {
+      "error": {
+        "type": "string"
+      },
+      "event": {
+        "const": "session_close_result",
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "event",
+      "request_id"
     ],
     "type": "object"
   },
@@ -5187,6 +5294,45 @@
     ],
     "type": "string"
   },
+  "HomeGatewaySessionReopen": {
+    "properties": {
+      "cmd": {
+        "const": "session_reopen",
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "session_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "session_id"
+    ],
+    "type": "object"
+  },
+  "HomeGatewaySessionReopenResult": {
+    "properties": {
+      "error": {
+        "type": "string"
+      },
+      "event": {
+        "const": "session_reopen_result",
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "event",
+      "request_id"
+    ],
+    "type": "object"
+  },
   "HomeGatewaySessionSettle": {
     "properties": {
       "cmd": {
@@ -5262,6 +5408,9 @@
       },
       "queue_holds_asks": {
         "type": "boolean"
+      },
+      "queue_order": {
+        "$ref": "HomeGatewayQueueOrder.json"
       },
       "sessions": {
         "items": {

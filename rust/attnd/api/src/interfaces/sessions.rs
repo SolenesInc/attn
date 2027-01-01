@@ -18,7 +18,7 @@ use attn_harness::harness::{
 };
 use attn_protocol::{
     AgentCatalogMessage, AttachSessionMessage, ConversationReadinessResult, LaunchStep, ProfileID,
-    QueryMessage, Session, SessionLedgerEntry, SpawnSessionMessage, StopMessage,
+    QueryMessage, QueueOrder, Session, SessionLedgerEntry, SpawnSessionMessage, StopMessage,
     TerminalShellResult,
 };
 use attn_rt::CancelCtx;
@@ -405,6 +405,9 @@ pub trait SessionsInterface {
     async fn agent_of(&self, session: &str) -> String;
     fn tier_effort(&self, agent: &str, tier: &str) -> String;
     async fn session_shows_tool_images(&self, session: &str) -> bool;
+    fn queue_holds_asks(&self) -> bool;
+    fn joins_queue(&self, session: &Session) -> bool;
+    async fn queue_order(&self, profile: &str) -> Option<QueueOrder>;
     fn snoozing(&self, until: Option<SystemTime>) -> bool;
     async fn view_of_caller(&self, caller: &str) -> Option<String>;
     async fn open_shell_tile(

@@ -10,9 +10,9 @@ use crate::prelude::*;
 use attnd_base::daemon::facts::{
     ASK_CLOSED, ASK_OPENED, ASK_PASSED, CREW_BOUND, CREW_RELEASED, CREW_UPDATED,
 };
-use attnd_base::sessions::projections::SESSIONS_UPDATED;
+use attnd_base::sessions::projections::{QUEUE_ORDER_UPDATED, SESSIONS_UPDATED};
 use attnd_macros::methods;
-use attnd_state::asks::{HeldAsk, HeldAsks, HeldAsksRead};
+use attnd_state::asks::{HeldAsk, HeldAsks, HeldAsksRead, UnheldAsk};
 use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
 
@@ -58,13 +58,20 @@ impl Daemon {
         held.asks.clone()
     }
 
+    pub async fn unheld_asks(&self) -> Arc<Vec<UnheldAsk>> {
+        let mut held = self.asks.held.lock().await;
+        self.freshen(&mut held).await;
+        held.unheld.clone()
+    }
+
     async fn freshen(&self, held: &mut HeldAsksRead) {
         let changes = self.asks.held_changes.load(Ordering::SeqCst);
         if held.changes == Some(changes) {
             return;
         }
-        let now = self.read_held_asks().await;
+        let (now, unheld) = self.read_held_asks().await;
         held.changes = Some(changes);
+        held.unheld = Arc::new(unheld);
         let before = std::mem::replace(&mut held.asks, Arc::new(now));
         let now = &held.asks;
         let changed =
@@ -72,7 +79,7 @@ impl Daemon {
         held.unsent.extend(changed.cloned());
     }
 
-    async fn project_held_asks(&self) {
+    async fn project_held_asks(self: &Arc<Self>) {
         if !self.on(&QUEUE_V2_ENABLED) {
             return;
         }
@@ -90,31 +97,40 @@ impl Daemon {
             self.broadcast_session("session_state_changed", session.as_str())
                 .await;
         }
+        self.project_snapshot(QUEUE_ORDER_UPDATED).await;
     }
 
-    async fn read_held_asks(&self) -> HeldAsks {
+    async fn read_held_asks(&self) -> (HeldAsks, Vec<UnheldAsk>) {
         let open = self.store.open_asks().await.unwrap_or_else(|err| {
             self.logf(&format!("asks: reading the open asks for the queue: {err}"));
             Vec::new()
         });
         let mut held = HeldAsks::new();
+        let mut unheld = Vec::new();
         for asked in open.into_iter().filter(|asked| !asked.is_kept_from_user()) {
             let to = self.reply_address(&asked).await;
-            let Some(holder) = self.inbox_holder(&to).await else {
-                continue;
-            };
             let since = match &asked.passed_at[..] {
                 "" => &asked.created_at,
                 passed_at => passed_at,
             };
-            held.entry(holder.id).or_default().push(HeldAsk {
+            let ask = HeldAsk {
                 since: parse_rfc3339(since),
-                id: asked.id,
-            });
+                id: asked.id.clone(),
+            };
+            match self.inbox_holder(&to).await {
+                Some(holder) => held.entry(holder.id).or_default().push(ask),
+                None => match self.read_ask(asked).await {
+                    Ok(shown) => unheld.push(UnheldAsk {
+                        profile: shown.profile,
+                        ask,
+                    }),
+                    Err(err) => self.logf(&format!("asks: an ask for the queue: {err}")),
+                },
+            }
         }
         for asks in held.values_mut() {
             asks.sort_by_key(|ask| ask.since);
         }
-        held
+        (held, unheld)
     }
 }

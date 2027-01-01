@@ -1,0 +1,233 @@
+{
+  "about": "The order of Queue v2 for the cases that every app shows alike. waiting: since when the agent waits, once for its open turn and once for each open ask. next: for each place of order, the one that comes after it.",
+  "cases": [
+    {
+      "case": "all three wait",
+      "agents": {
+        "B": {"title": "Plan the spring release"},
+        "C": {"title": "Test the checkout", "started_by": "B"},
+        "D": {"title": "Import the price list", "started_by": "B"},
+        "F": {"title": "Index the search page"}
+      },
+      "steps": [
+        {"say": "C asked first, F second and D last", "waiting": {"C": ["09:01"], "F": ["09:02"], "D": ["09:03"]}, "order": ["C", "D", "F"], "next": ["D", "C", "C"]}
+      ]
+    },
+    {
+      "case": "one still works",
+      "agents": {
+        "B": {"title": "Plan the spring release"},
+        "C": {"title": "Test the checkout", "started_by": "B"},
+        "D": {"title": "Import the price list", "started_by": "B"},
+        "F": {"title": "Index the search page"}
+      },
+      "steps": [
+        {"say": "D works", "waiting": {"C": ["09:01"], "F": ["09:02"]}, "order": ["C", "F"], "next": ["F", "C"]}
+      ]
+    },
+    {
+      "case": "one waits a level below",
+      "agents": {
+        "B": {"title": "Plan the spring release"},
+        "C": {"title": "Test the checkout", "started_by": "B"},
+        "D": {"title": "Import the price list", "started_by": "B"},
+        "F": {"title": "Index the search page"},
+        "E": {"title": "Round the currencies", "started_by": "D"}
+      },
+      "steps": [
+        {"say": "E, which D started, asks last", "waiting": {"C": ["09:01"], "F": ["09:02"], "D": ["09:03"], "E": ["09:04"]}, "order": ["C", "D", "E", "F"], "next": ["D", "C", "C", "C"]}
+      ]
+    },
+    {
+      "case": "the one above asks after the user came",
+      "agents": {
+        "B": {"title": "Plan the spring release"},
+        "C": {"title": "Test the checkout", "started_by": "B"},
+        "D": {"title": "Import the price list", "started_by": "B"},
+        "F": {"title": "Index the search page"}
+      },
+      "steps": [
+        {"say": "The user opens C", "waiting": {"C": ["09:01"], "F": ["09:02"], "D": ["09:03"]}, "on_screen": "C", "order": ["C", "D", "F"], "next": ["D", "C", "C"]},
+        {"say": "B asks", "waiting": {"C": ["09:01"], "F": ["09:02"], "D": ["09:03"], "B": ["09:04"]}, "on_screen": "C", "order": ["C", "D", "F", "B"], "next": ["D", "C", "C", "C"]},
+        {"say": "C is settled", "waiting": {"F": ["09:02"], "D": ["09:03"], "B": ["09:04"]}, "on_screen": "C", "order": ["D", "F", "B"], "next": ["F", "D", "D"]},
+        {"say": "The user is at D", "waiting": {"F": ["09:02"], "D": ["09:03"], "B": ["09:04"]}, "on_screen": "D", "order": ["D", "F", "B"], "next": ["F", "D", "D"]},
+        {"say": "D is settled", "waiting": {"F": ["09:02"], "B": ["09:04"]}, "on_screen": "D", "order": ["F", "B"], "next": ["B", "F"]}
+      ]
+    },
+    {
+      "case": "another gets priority while the user is at C",
+      "agents": {
+        "B": {"title": "Plan the spring release"},
+        "C": {"title": "Test the checkout", "started_by": "B"},
+        "D": {"title": "Import the price list", "started_by": "B"},
+        "F": {"title": "Index the search page"}
+      },
+      "steps": [
+        {"say": "The user opens C", "waiting": {"C": ["09:01"], "F": ["09:02"], "D": ["09:03"]}, "on_screen": "C", "order": ["C", "D", "F"], "next": ["D", "C", "C"]},
+        {"say": "F gets priority", "waiting": {"C": ["09:01"], "F": ["09:02"], "D": ["09:03"]}, "priority": ["F"], "on_screen": "C", "order": ["F", "C", "D"], "next": ["C", "F", "F"]},
+        {"say": "C is settled", "waiting": {"F": ["09:02"], "D": ["09:03"]}, "priority": ["F"], "on_screen": "C", "order": ["F", "D"], "next": ["D", "F"]},
+        {"say": "The user is at F", "waiting": {"F": ["09:02"], "D": ["09:03"]}, "priority": ["F"], "on_screen": "F", "order": ["F", "D"], "next": ["D", "F"]},
+        {"say": "F is settled", "waiting": {"D": ["09:03"]}, "on_screen": "F", "order": ["D"], "next": [null]}
+      ]
+    },
+    {
+      "case": "a visit goes on after one with priority",
+      "agents": {
+        "B": {"title": "Plan the spring release"},
+        "C": {"title": "Test the checkout", "started_by": "B"},
+        "D": {"title": "Import the price list", "started_by": "B"},
+        "F": {"title": "Index the search page"},
+        "G": {"title": "Sort the photo archive"}
+      },
+      "steps": [
+        {"say": "The user opens C", "waiting": {"C": ["09:01"], "G": ["09:02"], "D": ["09:03"], "F": ["09:04"]}, "on_screen": "C", "order": ["C", "D", "G", "F"], "next": ["D", "C", "C", "C"]},
+        {"say": "C is settled and F gets priority", "waiting": {"G": ["09:02"], "D": ["09:03"], "F": ["09:04"]}, "priority": ["F"], "on_screen": "C", "order": ["F", "D", "G"], "next": ["D", "F", "F"]},
+        {"say": "The user is at F", "waiting": {"G": ["09:02"], "D": ["09:03"], "F": ["09:04"]}, "priority": ["F"], "on_screen": "F", "order": ["F", "D", "G"], "next": ["D", "F", "F"]},
+        {"say": "F is settled", "waiting": {"G": ["09:02"], "D": ["09:03"]}, "on_screen": "F", "order": ["D", "G"], "next": ["G", "D"]}
+      ]
+    },
+    {
+      "case": "two have priority",
+      "agents": {
+        "B": {"title": "Plan the spring release"},
+        "C": {"title": "Test the checkout", "started_by": "B"},
+        "D": {"title": "Import the price list", "started_by": "B"},
+        "F": {"title": "Index the search page"}
+      },
+      "steps": [
+        {"say": "D and F have priority", "waiting": {"C": ["09:01"], "F": ["09:02"], "D": ["09:03"]}, "priority": ["D", "F"], "order": ["F", "D", "C"], "next": ["D", "F", "F"]}
+      ]
+    },
+    {
+      "case": "two began to wait at once",
+      "agents": {
+        "F": {"title": "Index the search page"},
+        "G": {"title": "Sort the photo archive"}
+      },
+      "steps": [
+        {"say": "F and G ask at the same time", "waiting": {"G": ["09:01"], "F": ["09:01"]}, "order": ["F", "G"], "next": ["G", "F"]}
+      ]
+    },
+    {
+      "case": "a new turn of the same agent does not take the old place",
+      "agents": {
+        "B": {"title": "Plan the spring release"},
+        "C": {"title": "Test the checkout", "started_by": "B"},
+        "D": {"title": "Import the price list", "started_by": "B"},
+        "F": {"title": "Index the search page"}
+      },
+      "steps": [
+        {"say": "The user opens C", "waiting": {"C": ["09:01"], "F": ["09:02"], "D": ["09:03"]}, "on_screen": "C", "order": ["C", "D", "F"], "next": ["D", "C", "C"]},
+        {"say": "C is settled and works", "waiting": {"F": ["09:02"], "D": ["09:03"]}, "on_screen": "C", "order": ["D", "F"], "next": ["F", "D"]},
+        {"say": "C asks again", "waiting": {"F": ["09:02"], "D": ["09:03"], "C": ["09:05"]}, "on_screen": "C", "order": ["D", "F", "C"], "next": ["F", "D", "D"]}
+      ]
+    },
+    {
+      "case": "one answer of two leaves the agent in its place",
+      "agents": {
+        "B": {"title": "Plan the spring release"},
+        "C": {"title": "Test the checkout", "started_by": "B"},
+        "D": {"title": "Import the price list", "started_by": "B"},
+        "F": {"title": "Index the search page"}
+      },
+      "steps": [
+        {"say": "C waits with a question and its turn, and the user opens it", "waiting": {"C": ["09:01", "09:04"], "F": ["09:02"], "D": ["09:03"]}, "on_screen": "C", "order": ["C", "D", "F"], "next": ["D", "C", "C"]},
+        {"say": "The question is answered on a phone", "waiting": {"C": ["09:04"], "F": ["09:02"], "D": ["09:03"]}, "on_screen": "C", "order": ["D", "C", "F"], "next": ["C", "D", "D"]}
+      ]
+    },
+    {
+      "case": "a snoozed agent comes back",
+      "agents": {
+        "B": {"title": "Plan the spring release"},
+        "C": {"title": "Test the checkout", "started_by": "B"},
+        "D": {"title": "Import the price list", "started_by": "B"},
+        "F": {"title": "Index the search page"}
+      },
+      "steps": [
+        {"say": "The user opens C", "waiting": {"C": ["09:01"], "F": ["09:02"], "D": ["09:03"]}, "on_screen": "C", "order": ["C", "D", "F"], "next": ["D", "C", "C"]},
+        {"say": "C is snoozed", "waiting": {"F": ["09:02"], "D": ["09:03"]}, "on_screen": "C", "order": ["D", "F"], "next": ["F", "D"]},
+        {"say": "The user is at D", "waiting": {"F": ["09:02"], "D": ["09:03"]}, "on_screen": "D", "order": ["D", "F"], "next": ["F", "D"]},
+        {"say": "C wakes up", "waiting": {"C": ["09:01"], "F": ["09:02"], "D": ["09:03"]}, "on_screen": "D", "order": ["C", "D", "F"], "next": ["D", "C", "C"]}
+      ]
+    },
+    {
+      "case": "the user picks an agent of another branch",
+      "agents": {
+        "B": {"title": "Plan the spring release"},
+        "C": {"title": "Test the checkout", "started_by": "B"},
+        "D": {"title": "Import the price list", "started_by": "B"},
+        "F": {"title": "Index the search page"},
+        "E": {"title": "Round the currencies", "started_by": "F"}
+      },
+      "steps": [
+        {"say": "The user opens F, below C and D", "waiting": {"C": ["09:01"], "F": ["09:02"], "D": ["09:03"], "E": ["09:04"]}, "on_screen": "F", "order": ["C", "D", "F", "E"], "next": ["D", "C", "E", "F"]},
+        {"say": "F is settled", "waiting": {"C": ["09:01"], "D": ["09:03"], "E": ["09:04"]}, "on_screen": "F", "order": ["C", "D", "E"], "next": ["D", "C", "C"]},
+        {"say": "The user is at E", "waiting": {"C": ["09:01"], "D": ["09:03"], "E": ["09:04"]}, "on_screen": "E", "order": ["C", "D", "E"], "next": ["D", "C", "C"]}
+      ]
+    },
+    {
+      "case": "a turn that opened in front of the user",
+      "agents": {
+        "B": {"title": "Plan the spring release"},
+        "C": {"title": "Test the checkout", "started_by": "B"},
+        "D": {"title": "Import the price list", "started_by": "B"},
+        "F": {"title": "Index the search page"}
+      },
+      "steps": [
+        {"say": "The user is at C, which works", "waiting": {"F": ["09:02"], "D": ["09:03"]}, "on_screen": "C", "order": ["F", "D"], "next": ["D", "F"]},
+        {"say": "C asks", "waiting": {"F": ["09:02"], "D": ["09:03"], "C": ["09:04"]}, "on_screen": "C", "order": ["F", "D", "C"], "next": ["D", "C", "D"]},
+        {"say": "C is settled", "waiting": {"F": ["09:02"], "D": ["09:03"]}, "on_screen": "C", "order": ["F", "D"], "next": ["D", "F"]}
+      ]
+    },
+    {
+      "case": "one out of reach comes last",
+      "agents": {
+        "B": {"title": "Plan the spring release"},
+        "C": {"title": "Test the checkout", "started_by": "B"},
+        "D": {"title": "Import the price list", "started_by": "B"},
+        "F": {"title": "Index the search page"}
+      },
+      "steps": [
+        {"say": "The outpost of C is away", "waiting": {"C": ["09:01"], "F": ["09:02"], "D": ["09:03"]}, "offline": ["C"], "order": ["F", "D", "C"], "next": ["D", "F", "D"]}
+      ]
+    },
+    {
+      "case": "a pinned agent keeps its delegations apart",
+      "agents": {
+        "B": {"title": "Plan the spring release"},
+        "C": {"title": "Test the checkout", "started_by": "B"},
+        "D": {"title": "Import the price list", "started_by": "B"},
+        "F": {"title": "Index the search page"}
+      },
+      "pinned": ["B"],
+      "steps": [
+        {"say": "B is the Chief of Staff", "waiting": {"C": ["09:01"], "F": ["09:02"], "D": ["09:03"]}, "order": ["C", "F", "D"], "next": ["F", "C", "C"]}
+      ]
+    },
+    {
+      "case": "the one above is closed",
+      "agents": {
+        "B": {"title": "Plan the spring release"},
+        "C": {"title": "Test the checkout", "started_by": "B"},
+        "D": {"title": "Import the price list", "started_by": "B"},
+        "F": {"title": "Index the search page"}
+      },
+      "steps": [
+        {"say": "B is closed, and C and D are still one branch", "waiting": {"C": ["09:01"], "F": ["09:02"], "D": ["09:03"]}, "order": ["C", "D", "F"], "next": ["D", "C", "C"]}
+      ]
+    },
+    {
+      "case": "nothing waits any more",
+      "agents": {
+        "B": {"title": "Plan the spring release"},
+        "C": {"title": "Test the checkout", "started_by": "B"},
+        "D": {"title": "Import the price list", "started_by": "B"},
+        "F": {"title": "Index the search page"}
+      },
+      "steps": [
+        {"say": "C waits", "waiting": {"C": ["09:01"]}, "order": ["C"], "next": [null]},
+        {"say": "C is settled", "waiting": {}, "order": [], "next": []}
+      ]
+    }
+  ]
+}

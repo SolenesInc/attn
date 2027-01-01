@@ -528,6 +528,7 @@ const (
 	EventFileBringProgress               = "file_bring_progress"
 	EventFileBringResult                 = "file_bring_result"
 	EventAsksUpdated                     = "asks_updated"
+	EventQueueOrderUpdated               = "queue_order_updated"
 	EventSetVentDismissedResult          = "set_vent_dismissed_result"
 	EventSetVentSendResult               = "set_vent_send_result"
 	EventSetVentKindResult               = "set_vent_kind_result"

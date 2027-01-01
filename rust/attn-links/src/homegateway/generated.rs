@@ -9,7 +9,7 @@ use attn_rt::gojson;
 use serde::Serialize;
 use serde_json::Value;
 
-pub const API_VERSION: i64 = 65;
+pub const API_VERSION: i64 = 66;
 pub const OLDEST_API_VERSION: i64 = 10;
 
 pub type HomeGatewayActionOutcome = String;
@@ -1099,6 +1099,17 @@ gojson::from_json! {
     }
 
     #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayClosedDispatcher {
+        pub agent: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub delegation_role: Option<HomeGatewayDelegationRole>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub dispatcher_session_id: Option<String>,
+        pub id: String,
+        pub title: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
     pub struct HomeGatewayClosedLogo {
         pub agent_logo: String,
         pub id: String,
@@ -1801,6 +1812,22 @@ gojson::from_json! {
     }
 
     #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayQueueOrder {
+        pub places: Vec<HomeGatewayQueuePlace>,
+        pub revision: i64,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewayQueuePlace {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub ask_id: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub next: Option<i64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub session_id: Option<String>,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
     pub struct HomeGatewayRefused {
         pub event: String,
         pub message: String,
@@ -2044,6 +2071,8 @@ gojson::from_json! {
         pub bot: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         pub chief: Option<bool>,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        pub closed_dispatchers: Vec<HomeGatewayClosedDispatcher>,
         #[serde(skip_serializing_if = "Option::is_none")]
         pub crew_member: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -2056,6 +2085,8 @@ gojson::from_json! {
         pub delegation_role: Option<HomeGatewayDelegationRole>,
         #[serde(skip_serializing_if = "Option::is_none")]
         pub description: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub dispatcher_session_id: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         pub failure: Option<HomeGatewayChatFailureKind>,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -2095,6 +2126,21 @@ gojson::from_json! {
     }
 
     #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewaySessionClose {
+        pub cmd: String,
+        pub request_id: String,
+        pub session_id: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewaySessionCloseResult {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub error: Option<String>,
+        pub event: String,
+        pub request_id: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
     pub struct HomeGatewaySessionFile {
         pub at: Time,
         pub how: HomeGatewaySessionFileUse,
@@ -2116,6 +2162,21 @@ gojson::from_json! {
         pub files: Vec<HomeGatewaySessionFile>,
         pub folder: String,
         pub more: bool,
+        pub request_id: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewaySessionReopen {
+        pub cmd: String,
+        pub request_id: String,
+        pub session_id: String,
+    }
+
+    #[derive(Clone, PartialEq, Serialize)]
+    pub struct HomeGatewaySessionReopenResult {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub error: Option<String>,
+        pub event: String,
         pub request_id: String,
     }
 
@@ -2145,6 +2206,8 @@ gojson::from_json! {
         pub for_bots: Vec<HomeGatewaySession>,
         #[serde(skip_serializing_if = "Option::is_none")]
         pub queue_holds_asks: Option<bool>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub queue_order: Option<HomeGatewayQueueOrder>,
         pub sessions: Vec<HomeGatewaySession>,
     }
 
@@ -2517,6 +2580,7 @@ gojson::to_json!(HomeGatewayChatStopTarget);
 gojson::to_json!(HomeGatewayChatTree);
 gojson::to_json!(HomeGatewayChatWatch);
 gojson::to_json!(HomeGatewayCheckTally);
+gojson::to_json!(HomeGatewayClosedDispatcher);
 gojson::to_json!(HomeGatewayClosedLogo);
 gojson::to_json!(HomeGatewayClosedWorker);
 gojson::to_json!(HomeGatewayCourierAck);
@@ -2589,6 +2653,8 @@ gojson::to_json!(HomeGatewayPushPrefsEvent);
 gojson::to_json!(HomeGatewayPushPrefsSet);
 gojson::to_json!(HomeGatewayPushPrefsSetResult);
 gojson::to_json!(HomeGatewayPushRules);
+gojson::to_json!(HomeGatewayQueueOrder);
+gojson::to_json!(HomeGatewayQueuePlace);
 gojson::to_json!(HomeGatewayRefused);
 gojson::to_json!(HomeGatewayResolvedRef);
 gojson::to_json!(HomeGatewayResolvedSlug);
@@ -2613,9 +2679,13 @@ gojson::to_json!(HomeGatewaySeedWait);
 gojson::to_json!(HomeGatewaySeedWaitEndCommand);
 gojson::to_json!(HomeGatewaySentPlanMark);
 gojson::to_json!(HomeGatewaySession);
+gojson::to_json!(HomeGatewaySessionClose);
+gojson::to_json!(HomeGatewaySessionCloseResult);
 gojson::to_json!(HomeGatewaySessionFile);
 gojson::to_json!(HomeGatewaySessionFiles);
 gojson::to_json!(HomeGatewaySessionFilesResult);
+gojson::to_json!(HomeGatewaySessionReopen);
+gojson::to_json!(HomeGatewaySessionReopenResult);
 gojson::to_json!(HomeGatewaySessionSettle);
 gojson::to_json!(HomeGatewaySessionSettleResult);
 gojson::to_json!(HomeGatewaySessions);
@@ -3924,6 +3994,28 @@ impl HomeGatewaySeedWaitEndCommand {
     }
 }
 
+impl HomeGatewaySessionClose {
+    pub const CMD: &'static str = "session_close";
+
+    pub fn new() -> HomeGatewaySessionClose {
+        HomeGatewaySessionClose {
+            cmd: HomeGatewaySessionClose::CMD.into(),
+            ..HomeGatewaySessionClose::default()
+        }
+    }
+}
+
+impl HomeGatewaySessionCloseResult {
+    pub const EVENT: &'static str = "session_close_result";
+
+    pub fn new() -> HomeGatewaySessionCloseResult {
+        HomeGatewaySessionCloseResult {
+            event: HomeGatewaySessionCloseResult::EVENT.into(),
+            ..HomeGatewaySessionCloseResult::default()
+        }
+    }
+}
+
 impl HomeGatewaySessionFiles {
     pub const CMD: &'static str = "session_files";
 
@@ -3942,6 +4034,28 @@ impl HomeGatewaySessionFilesResult {
         HomeGatewaySessionFilesResult {
             event: HomeGatewaySessionFilesResult::EVENT.into(),
             ..HomeGatewaySessionFilesResult::default()
+        }
+    }
+}
+
+impl HomeGatewaySessionReopen {
+    pub const CMD: &'static str = "session_reopen";
+
+    pub fn new() -> HomeGatewaySessionReopen {
+        HomeGatewaySessionReopen {
+            cmd: HomeGatewaySessionReopen::CMD.into(),
+            ..HomeGatewaySessionReopen::default()
+        }
+    }
+}
+
+impl HomeGatewaySessionReopenResult {
+    pub const EVENT: &'static str = "session_reopen_result";
+
+    pub fn new() -> HomeGatewaySessionReopenResult {
+        HomeGatewaySessionReopenResult {
+            event: HomeGatewaySessionReopenResult::EVENT.into(),
+            ..HomeGatewaySessionReopenResult::default()
         }
     }
 }

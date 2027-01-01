@@ -89,10 +89,12 @@ using TypeSpec.JsonSchema;
 // Since api 64, the phone draws modules that need module API 4.
 // Since api 65, sessions says when the queue holds asks and why each session is
 // in it, and the phone settles a session's turn with session_settle.
+// Since api 66, sessions carries the order of the queue and who started each
+// session, and the phone closes a session and opens it again.
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 65;
+const HOME_GATEWAY_API_VERSION = 66;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -263,6 +265,41 @@ model HomeGatewaySession {
   // Since api 65: why the queue holds the session, where queue_holds_asks is on;
   // absent while the session is not in it.
   needs_you?: HomeGatewayNeedsYou;
+  // Since api 66: the session that delegated to this one or started it, in this
+  // list, in for_bots or the first of closed_dispatchers. Absent when nobody did.
+  dispatcher_session_id?: string;
+  // Since api 66: the closed sessions between this one and the next open one
+  // above it, the nearest first.
+  closed_dispatchers?: HomeGatewayClosedDispatcher[];
+}
+
+// Since api 66: a closed session that an open one below it came from, for the
+// chain of agents.
+model HomeGatewayClosedDispatcher {
+  id: string;
+  title: string;
+  agent: string;
+  delegation_role?: HomeGatewayDelegationRole;
+  // The one above it: the next entry, or an open session.
+  dispatcher_session_id?: string;
+}
+
+// Since api 66: what waits for the user in the profile, in the order to take
+// it, as the desktop app shows it. A phone keeps this order within a pairing
+// and works out none. revision grows with every change, also over a restart of
+// the home.
+model HomeGatewayQueueOrder {
+  revision: safeint;
+  places: HomeGatewayQueuePlace[];
+}
+
+// A session of sessions, or an open ask that no session holds: one of session_id
+// and ask_id. next is where in places the one is that comes after this one, once
+// the user is done here; absent when nothing else waits within reach.
+model HomeGatewayQueuePlace {
+  session_id?: string;
+  ask_id?: string;
+  next?: int32;
 }
 
 // Since api 65: why the queue holds a session.
@@ -287,6 +324,35 @@ model HomeGatewaySessionSettle {
 
 model HomeGatewaySessionSettleResult {
   event: "session_settle_result";
+  request_id: string;
+  error?: string;
+}
+
+// Since api 66: closes one session, as the desktop's close does. The sessions
+// that it started stay open. The home answers with session_close_result; error is
+// absent once the session is closed.
+model HomeGatewaySessionClose {
+  cmd: "session_close";
+  request_id: string;
+  session_id: string;
+}
+
+model HomeGatewaySessionCloseResult {
+  event: "session_close_result";
+  request_id: string;
+  error?: string;
+}
+
+// Since api 66: opens one closed session again with its conversation. The home
+// answers with session_reopen_result; error is absent once the session is open.
+model HomeGatewaySessionReopen {
+  cmd: "session_reopen";
+  request_id: string;
+  session_id: string;
+}
+
+model HomeGatewaySessionReopenResult {
+  event: "session_reopen_result";
   request_id: string;
   error?: string;
 }
@@ -851,6 +917,8 @@ model HomeGatewaySessions {
   // Since api 65: the queue holds each session once with its open asks, as
   // needs_you says, and the asks that no session holds.
   queue_holds_asks?: boolean;
+  // Since api 66, while queue_holds_asks is on.
+  queue_order?: HomeGatewayQueueOrder;
 }
 
 // No longer sent: the phone shows no module screens. This message and

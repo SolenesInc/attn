@@ -11473,6 +11473,9 @@ type InitialStateMessage struct {
 	// Prs corresponds to the JSON schema field "prs".
 	Prs []PR `json:"prs,omitempty,omitzero"`
 
+	// QueueOrder corresponds to the JSON schema field "queue_order".
+	QueueOrder *QueueOrder `json:"queue_order,omitempty,omitzero"`
+
 	// Repos corresponds to the JSON schema field "repos".
 	Repos []RepoState `json:"repos,omitempty,omitzero"`
 
@@ -16345,6 +16348,36 @@ type QueryReposMessage struct {
 
 	// Filter corresponds to the JSON schema field "filter".
 	Filter *string `json:"filter,omitempty,omitzero"`
+}
+
+type QueueOrder struct {
+	// Places corresponds to the JSON schema field "places".
+	Places []QueuePlace `json:"places"`
+
+	// Revision corresponds to the JSON schema field "revision".
+	Revision int `json:"revision"`
+}
+
+type QueueOrderUpdatedMessage struct {
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// ProfileID corresponds to the JSON schema field "profile_id".
+	ProfileID ProfileID `json:"profile_id"`
+
+	// QueueOrder corresponds to the JSON schema field "queue_order".
+	QueueOrder *QueueOrder `json:"queue_order,omitempty,omitzero"`
+}
+
+type QueuePlace struct {
+	// AskID corresponds to the JSON schema field "ask_id".
+	AskID *string `json:"ask_id,omitempty,omitzero"`
+
+	// Next corresponds to the JSON schema field "next".
+	Next *int `json:"next,omitempty,omitzero"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID *SessionID `json:"session_id,omitempty,omitzero"`
 }
 
 type QuickCaptureDraft struct {

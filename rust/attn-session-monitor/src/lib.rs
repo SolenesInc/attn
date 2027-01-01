@@ -19,6 +19,7 @@ mod lane_wire;
 mod link_rest;
 mod pausepoints;
 mod poll;
+pub mod queue_order;
 mod registry;
 mod reports;
 mod run_record;

@@ -23,6 +23,7 @@ mod launch_watch;
 mod model_switch;
 mod prelude;
 mod projections;
+mod queue_order;
 mod recent_files;
 mod recovered_evidence;
 mod reload;
@@ -86,6 +87,7 @@ impl Sessions {
             forgetting_files: tokio::sync::Mutex::default(),
             cost_windows: CostWindows::default(),
             pending_starts: PendingStarts::default(),
+            queues: tokio::sync::Mutex::default(),
         }
     }
 
@@ -114,6 +116,7 @@ pub fn register(f: &mut Features) {
     session_lifecycle::register(f);
     ws_session::register(f);
     projections::register(f);
+    queue_order::register(f);
     recent_files::register(f);
     reload::register(f);
     revival::register(f);

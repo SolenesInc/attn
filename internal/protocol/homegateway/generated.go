@@ -1454,6 +1454,24 @@ type HomeGatewayCheckTally struct {
 	Total int `json:"total"`
 }
 
+type HomeGatewayClosedDispatcher struct {
+	// Agent corresponds to the JSON schema field "agent".
+	Agent string `json:"agent"`
+
+	// DelegationRole corresponds to the JSON schema field "delegation_role".
+	DelegationRole *HomeGatewayDelegationRole `json:"delegation_role,omitempty,omitzero"`
+
+	// DispatcherSessionID corresponds to the JSON schema field
+	// "dispatcher_session_id".
+	DispatcherSessionID *string `json:"dispatcher_session_id,omitempty,omitzero"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Title corresponds to the JSON schema field "title".
+	Title string `json:"title"`
+}
+
 type HomeGatewayClosedLogo struct {
 	// AgentLogo corresponds to the JSON schema field "agent_logo".
 	AgentLogo string `json:"agent_logo"`
@@ -2561,6 +2579,25 @@ type HomeGatewayPushRules struct {
 	Roles []string `json:"roles"`
 }
 
+type HomeGatewayQueueOrder struct {
+	// Places corresponds to the JSON schema field "places".
+	Places []HomeGatewayQueuePlace `json:"places"`
+
+	// Revision corresponds to the JSON schema field "revision".
+	Revision int `json:"revision"`
+}
+
+type HomeGatewayQueuePlace struct {
+	// AskID corresponds to the JSON schema field "ask_id".
+	AskID *string `json:"ask_id,omitempty,omitzero"`
+
+	// Next corresponds to the JSON schema field "next".
+	Next *int `json:"next,omitempty,omitzero"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID *string `json:"session_id,omitempty,omitzero"`
+}
+
 type HomeGatewayRefused struct {
 	// Event corresponds to the JSON schema field "event".
 	Event string `json:"event"`
@@ -2998,6 +3035,9 @@ type HomeGatewaySession struct {
 	// Chief corresponds to the JSON schema field "chief".
 	Chief *bool `json:"chief,omitempty,omitzero"`
 
+	// ClosedDispatchers corresponds to the JSON schema field "closed_dispatchers".
+	ClosedDispatchers []HomeGatewayClosedDispatcher `json:"closed_dispatchers,omitempty,omitzero"`
+
 	// CrewMember corresponds to the JSON schema field "crew_member".
 	CrewMember *string `json:"crew_member,omitempty,omitzero"`
 
@@ -3015,6 +3055,10 @@ type HomeGatewaySession struct {
 
 	// Description corresponds to the JSON schema field "description".
 	Description *string `json:"description,omitempty,omitzero"`
+
+	// DispatcherSessionID corresponds to the JSON schema field
+	// "dispatcher_session_id".
+	DispatcherSessionID *string `json:"dispatcher_session_id,omitempty,omitzero"`
 
 	// Failure corresponds to the JSON schema field "failure".
 	Failure *HomeGatewayChatFailureKind `json:"failure,omitempty,omitzero"`
@@ -3077,6 +3121,28 @@ type HomeGatewaySession struct {
 	WorkerOf *string `json:"worker_of,omitempty,omitzero"`
 }
 
+type HomeGatewaySessionClose struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID string `json:"session_id"`
+}
+
+type HomeGatewaySessionCloseResult struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
 type HomeGatewaySessionFile struct {
 	// At corresponds to the JSON schema field "at".
 	At time.Time `json:"at"`
@@ -3132,6 +3198,28 @@ const HomeGatewaySessionKindChat HomeGatewaySessionKind = "chat"
 const HomeGatewaySessionKindTerminal HomeGatewaySessionKind = "terminal"
 const HomeGatewaySessionKindUnknown HomeGatewaySessionKind = "unknown"
 
+type HomeGatewaySessionReopen struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID string `json:"session_id"`
+}
+
+type HomeGatewaySessionReopenResult struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
 type HomeGatewaySessionSettle struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -3181,6 +3269,9 @@ type HomeGatewaySessions struct {
 
 	// QueueHoldsAsks corresponds to the JSON schema field "queue_holds_asks".
 	QueueHoldsAsks *bool `json:"queue_holds_asks,omitempty,omitzero"`
+
+	// QueueOrder corresponds to the JSON schema field "queue_order".
+	QueueOrder *HomeGatewayQueueOrder `json:"queue_order,omitempty,omitzero"`
 
 	// Sessions corresponds to the JSON schema field "sessions".
 	Sessions []HomeGatewaySession `json:"sessions"`

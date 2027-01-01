@@ -183,6 +183,8 @@ unread! {
     seed_lookup_unread: HomeGatewaySeedLookupResult { request_id: request };
     seed_result_unread: HomeGatewaySeedResult { request_id: request, seed_id: seed };
     session_files_unread: HomeGatewaySessionFilesResult { request_id: request };
+    session_close_unread: HomeGatewaySessionCloseResult { request_id: request };
+    session_reopen_unread: HomeGatewaySessionReopenResult { request_id: request };
     session_settle_unread: HomeGatewaySessionSettleResult { request_id: request };
     share_discard_unread: HomeGatewayShareDiscardResult { request_id: request };
     share_file_unread: HomeGatewayShareFileResult { request_id: request };

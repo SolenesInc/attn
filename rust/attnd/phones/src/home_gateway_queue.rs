@@ -4,7 +4,6 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use attn_foundation::command::HandlerError;
-use attn_foundation::setting::{QUEUE_CREW_ENABLED, QUEUE_MODE_ENABLED, QUEUE_V2_ENABLED};
 use attn_links::homegateway::*;
 use attn_protocol::Session;
 use attn_rt::golang::parse_rfc3339;
@@ -50,12 +49,7 @@ impl Daemon {
             return QueueActions::default();
         }
         let automations = session.automations_queue == Some(true);
-        let member = session.crew_member.as_deref().unwrap_or_default();
-        let queued = self.on(&QUEUE_MODE_ENABLED)
-            && session.command_terminal != Some(true)
-            && !automations
-            && !(session.bot.is_some() && self.bots_on())
-            && (member.is_empty() || self.on(&QUEUE_CREW_ENABLED));
+        let queued = self.joins_queue(session);
         let finished = session.attention.as_ref();
         let finished = finished.is_some_and(|attention| attention.verdict == "finished");
         let owes = session.turn_owed == Some(true) || finished;
@@ -63,10 +57,6 @@ impl Daemon {
             settle: owes && (queued || automations),
             snooze: queued,
         }
-    }
-
-    pub fn queue_holds_asks(&self) -> bool {
-        self.on(&QUEUE_V2_ENABLED) && self.on(&QUEUE_MODE_ENABLED)
     }
 
     /// Why the queue of `profile` holds each session in it. A run of an automation is in the one

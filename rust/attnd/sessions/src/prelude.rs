@@ -32,6 +32,7 @@ pub(crate) use crate::launch_model::DaemonMethods as _;
 pub(crate) use crate::launch_request::DaemonMethods as _;
 pub(crate) use crate::launch_watch::DaemonMethods as _;
 pub(crate) use crate::projections::DaemonMethods as _;
+pub(crate) use crate::queue_order::DaemonMethods as _;
 pub(crate) use crate::recovered_evidence::DaemonMethods as _;
 pub(crate) use crate::reload::DaemonMethods as _;
 pub(crate) use crate::rename::DaemonMethods as _;
