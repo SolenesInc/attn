@@ -23,7 +23,8 @@ func TestCloseDesktopSelectsItsNeighbourAndRefusesTheLast(t *testing.T) {
 	inWorld(t, func(t *testing.T, w *world) {
 		app := w.App()
 		profile := app.SelectedProfile()
-		first := app.Initial.Desktops[0]
+		home := viewProfile(t, w, profile).profile.CurrentDesktopID
+		first := app.LeaveHome()
 		second := createDesktop(app, profile)
 		third := createDesktop(app, profile)
 		id := uuid.NewString()
@@ -36,16 +37,19 @@ func TestCloseDesktopSelectsItsNeighbourAndRefusesTheLast(t *testing.T) {
 			t.Fatal("closed desktop remains")
 		}
 		result = requestCloseDesktop(app, first)
-		if !result.Success || result.Profile.CurrentDesktopID != third.ID {
+		if !result.Success || result.Profile.CurrentDesktopID != home {
 			t.Fatalf("close first: %+v", result)
 		}
-		result = requestCloseDesktop(app, third)
-		if result.Success || protocol.Deref(result.ErrorCode) != protocol.ProfileErrorCodeLastDesktop {
-			t.Fatalf("close last: %+v", result)
+		if result = requestCloseDesktop(app, third); !result.Success {
+			t.Fatalf("close last beside Home: %+v", result)
+		}
+		result = requestCloseDesktop(app, viewProfile(t, w, profile).desktops[home])
+		if result.Success || protocol.Deref(result.ErrorCode) != protocol.ProfileErrorCodeInvalid {
+			t.Fatalf("close Home: %+v", result)
 		}
 		w.restart()
 		view := viewProfile(t, w, profile)
-		if len(view.desktops) != 1 || view.profile.CurrentDesktopID != third.ID {
+		if len(view.desktops) != 1 || view.profile.CurrentDesktopID != home {
 			t.Fatalf("after restart: %+v", view)
 		}
 	})
@@ -55,8 +59,8 @@ func TestCloseDesktopClosesAgentsAndShellsAndKeepsTheAgentInTheLedger(t *testing
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
 	profile := app.SelectedProfile()
-	keeper := createDesktop(app, profile)
-	switchDesktop(app, profile, app.Initial.Desktops[0].ID)
+	home := viewProfile(t, w, profile).profile.CurrentDesktopID
+	app.LeaveHome()
 	agent := w.Spawn(app, fakeagent.Claude, w.Path("agent"))
 	run := w.Launched(agent)
 	app.TypeLine(agent, "keep this conversation")
@@ -84,8 +88,8 @@ func TestCloseDesktopClosesAgentsAndShellsAndKeepsTheAgentInTheLedger(t *testing
 		t.Fatalf("closed ledger: %v, want only the agent %s; the shell %s has nothing to resume", closed, agent, shell)
 	}
 	view := viewProfile(t, w, profile)
-	if _, remains := view.desktops[desktop.ID]; remains || view.profile.CurrentDesktopID != keeper.ID {
-		t.Fatalf("close arrangement: %+v, want the closed desktop gone and the keeper current", view)
+	if _, remains := view.desktops[desktop.ID]; remains || view.profile.CurrentDesktopID != home {
+		t.Fatalf("close arrangement: %+v, want the closed desktop gone and Home current", view)
 	}
 	reopened := reopenOverTheWebSocket(app, agent)
 	if !reopened.Success {

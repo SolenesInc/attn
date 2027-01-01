@@ -88,6 +88,7 @@ func TestAClientThatStopsAnsweringPingsIsDropped(t *testing.T) {
 		defer cancel()
 		link := &evictionLink{frozen: make(chan struct{}), severed: make(chan struct{}), closed: make(chan struct{})}
 		quiet := evictionDialThrough(t, ctx, w, link)
+		quiet.SetReadLimit(-1)
 		go func() {
 			for {
 				if _, _, err := quiet.Read(context.Background()); err != nil {

@@ -65,6 +65,7 @@ func TestARenamedSessionKeepsItsNameAcrossRespawn(t *testing.T) {
 func TestARenamedDesktopKeepsItsNameAcrossARestart(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
+	app.LeaveHome()
 	spawned, desktopID, _ := w.RequestSpawn(app, fakeagent.Claude, w.Path("shop"))
 	if !spawned.Success {
 		t.Fatalf("spawn: %s", protocol.Deref(spawned.Error))

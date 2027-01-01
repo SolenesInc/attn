@@ -141,6 +141,7 @@ func TestEditsToAMarkdownFileReachItsTileAndStopWhenTheTileLeaves(t *testing.T) 
 func TestEachMarkdownFileGetsOneTileThatFollowsItsLatestOpener(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
+	app.LeaveHome()
 	placeSessions(t, w, app, cli, "s1", "s2")
 	desktopID := currentDesktop(t, w).ID
 	first, second, docked := markdownFile(t, w, "first.md"), markdownFile(t, w, "second.md"), markdownFile(t, w, "docked.md")
@@ -226,6 +227,7 @@ func TestEachMarkdownFileGetsOneTileThatFollowsItsLatestOpener(t *testing.T) {
 func TestFilesAnAgentSendsOpenAsMarkdownTilesUnlessTurnedOff(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
+	app.LeaveHome()
 	placeSessions(t, w, app, cli, "s1")
 	plan, notes, report, later, off := markdownFile(t, w, "plan.md"), markdownFile(t, w, "notes.markdown"),
 		markdownFile(t, w, "report.html"), markdownFile(t, w, "later.md"), markdownFile(t, w, "off.md")
@@ -366,6 +368,7 @@ func (n layoutNode) rebound(tileID, sessionID string) layoutNode {
 func TestABareMarkdownOpenLandsBesideTheFocusedAgent(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
+	app.LeaveHome()
 	placeSessions(t, w, app, cli, "s1", "s2")
 	file := markdownFile(t, w, "focused.md")
 

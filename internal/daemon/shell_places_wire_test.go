@@ -15,12 +15,21 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
+func currentAmong(m protocol.ProfileArrangementChangedMessage) protocol.Desktop {
+	for _, desktop := range m.Desktops {
+		if desktop.ID == m.Profile.CurrentDesktopID {
+			return desktop
+		}
+	}
+	return protocol.Desktop{}
+}
+
 func awaitShellStacks(app *testworld.Peer, since int, letters map[string]string) (stacks [][]string, active string) {
 	app.T.Helper()
 	arranged := testworld.AwaitSince(app, since, protocol.EventProfileArrangementChanged, func(m protocol.ProfileArrangementChangedMessage) bool {
-		return len(m.Desktops) == 1 && len(m.Desktops[0].Panes) == len(letters)
+		return len(currentAmong(m).Panes) == len(letters)
 	})
-	desktop := arranged.Desktops[0]
+	desktop := currentAmong(arranged)
 	panes := map[string]string{}
 	for _, pane := range desktop.Panes {
 		panes[pane.PaneID] = letters[string(pane.SessionID)]
@@ -42,10 +51,11 @@ func awaitShellStacks(app *testworld.Peer, since int, letters map[string]string)
 func TestAShellOpensAtTheOneItWasAskedForAndGivesTheFocusBackWhenItCloses(t *testing.T) {
 	w := newWorld(t)
 	app := w.App()
+	app.LeaveHome()
 	first := w.Spawn(app, shellHarness, w.Path("first"))
-	anchor := testworld.Await(app, protocol.EventProfileArrangementChanged, func(m protocol.ProfileArrangementChangedMessage) bool {
-		return len(m.Desktops) == 1 && len(m.Desktops[0].Panes) == 1
-	}).Desktops[0].Panes[0].PaneID
+	anchor := currentAmong(testworld.Await(app, protocol.EventProfileArrangementChanged, func(m protocol.ProfileArrangementChangedMessage) bool {
+		return len(currentAmong(m).Panes) == 1
+	})).Panes[0].PaneID
 	at := func(direction protocol.LayoutSplitDirection) func(*protocol.SpawnSessionMessage) {
 		return func(m *protocol.SpawnSessionMessage) {
 			m.Placement = &protocol.SessionPlacement{AnchorPaneID: &anchor, Direction: &direction}

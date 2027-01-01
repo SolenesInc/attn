@@ -775,6 +775,25 @@ func (p *Peer) SelectedProfile() string {
 	return ""
 }
 
+// LeaveHome switches the profile from Home, where a new one opens, to its first other desktop, which is empty.
+func (p *Peer) LeaveHome() protocol.Desktop {
+	p.T.Helper()
+	for _, desktop := range p.Initial.Desktops {
+		if desktop.Kind == protocol.DesktopKindHome {
+			continue
+		}
+		switched := Request(p, protocol.DesktopSetCurrentMessage{
+			Cmd: protocol.CmdDesktopSetCurrent, RequestID: "leave-home", ProfileID: protocol.ProfileRef(desktop.ProfileID), DesktopID: desktop.ID,
+		}, protocol.EventProfileActionResult, func(r protocol.ProfileActionResultMessage) bool { return r.RequestID == "leave-home" })
+		if !switched.Success {
+			p.T.Fatalf("leave Home: %s", protocol.Deref(switched.Error))
+		}
+		return desktop
+	}
+	p.T.Fatal("the profile has only Home")
+	return protocol.Desktop{}
+}
+
 func (p *Peer) Placed(sessionID string) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()

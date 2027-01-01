@@ -475,7 +475,10 @@ func TestAClaudeAndEachSubagentItStartsGetTheWholeMapOnce(t *testing.T) {
 	}
 	mark := sendToChat(t, app, chat, "words-1", "hello")
 	first := w.HeadlessTask()
-	before := mapFrom(served)
+	chatMap := func() string {
+		return mapFrom(agentToolsCaller{w: w, bearer: agentCredential(t, w, "c."+chat), endpoint: served.endpoint})
+	}
+	before := chatMap()
 	requireMapOnce("a chat", before, first.Instructions, chatEndpoint(first), first.Argv)
 	ended := w.PauseAt(pausepoint.ChatRunEndReported)
 	first.Answer("hi")
@@ -490,7 +493,7 @@ func TestAClaudeAndEachSubagentItStartsGetTheWholeMapOnce(t *testing.T) {
 	first.AwaitExited()
 	mark = sendToChat(t, app, chat, "words-2", "and now?")
 	second := w.HeadlessTask()
-	after := mapFrom(served)
+	after := chatMap()
 	if after == before {
 		t.Fatal("turning bots on left the map as it was")
 	}

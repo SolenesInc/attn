@@ -158,7 +158,7 @@ func TestANamedDesktopIsNeverRemovedUntilItsNameIsCleared(t *testing.T) {
 	inWorld(t, func(t *testing.T, w *world) {
 		app := w.App()
 		profile := app.SelectedProfile()
-		left := viewProfile(t, w, profile).profile.CurrentDesktopID
+		left := app.LeaveHome().ID
 		named := createDesktop(app, profile)
 		mustProfileRequest(app, protocol.DesktopRenameMessage{Cmd: protocol.CmdDesktopRename, RequestID: "name", DesktopID: named.ID, Name: "Notes"}, "name")
 		shown := createDesktop(app, profile)
@@ -188,8 +188,8 @@ func TestAFreshInstanceStartsCrewFoundAtFirstStartOnTheirOwnDesktopsWithoutALaun
 	app, cli := w.App(), w.Client()
 	profile := app.SelectedProfile()
 	view := viewProfile(t, w, profile)
-	if len(view.desktops) != 1 {
-		t.Fatalf("fresh instance created %d desktops before any crew woke: %+v", len(view.desktops), view.desktops)
+	if len(view.desktops) != 2 {
+		t.Fatalf("fresh instance created %d desktops, want Home and an empty one, before any crew woke: %+v", len(view.desktops), view.desktops)
 	}
 	for member, name := range map[string]string{"alder": "Alder", "keel": "Keel", "trellis": "Trellis"} {
 		item := readLaunchSetting(app, "crew", member)
@@ -211,7 +211,8 @@ func TestEphemeralOwnLaunchDesktopsReapWhenEmptyAndRecreateOnNextRun(t *testing.
 	inWorldWithFakeTerminals(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		profile := app.SelectedProfile()
-		homeDesktop := viewProfile(t, w, profile).profile.CurrentDesktopID
+		startDesktop := app.LeaveHome().ID
+		starting := len(viewProfile(t, w, profile).desktops)
 		w.terminalClaude(t, app, "anchor")
 		dir := w.Path("nightly")
 		if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -221,7 +222,7 @@ func TestEphemeralOwnLaunchDesktopsReapWhenEmptyAndRecreateOnNextRun(t *testing.
 			return fmt.Sprintf("api_version: attn.dev/automations/v1alpha1\nname: %s\ntrigger: {type: manual}\nprompt: Check locally.\nlaunch: {driver: claude}\nlocation: {type: directory, path: %q}\n", name, dir)
 		}
 		defined := applyAutomation(t, cli, makeSpec("Nightly check"))
-		if len(viewProfile(t, w, profile).desktops) != 1 {
+		if len(viewProfile(t, w, profile).desktops) != starting {
 			t.Fatalf("defining an automation created an eager empty desktop: %+v", viewProfile(t, w, profile).desktops)
 		}
 
@@ -264,7 +265,7 @@ func TestEphemeralOwnLaunchDesktopsReapWhenEmptyAndRecreateOnNextRun(t *testing.
 		}
 
 		// Leave it: stays for 29s grace, reaped at 30s.
-		switchDesktop(app, profile, homeDesktop)
+		switchDesktop(app, profile, startDesktop)
 		w.advance(29 * time.Second)
 		if _, exists := viewProfile(t, w, profile).desktops[firstDesktop.ID]; !exists {
 			t.Fatal("ephemeral launch desktop was reaped before the 30s grace elapsed")

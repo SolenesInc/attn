@@ -50,7 +50,7 @@ func TestRemoteMonitorCommandsLeaveTheAppPumpAndArrangementsFree(t *testing.T) {
 	local := home.Launched(localID)
 	app.Watch(localID)
 	otherApp := home.App()
-	desktop := otherApp.Initial.Desktops[0]
+	desktop := otherApp.LeaveHome()
 	session := protocol.SessionID(id)
 	asked, err := home.Client().AskOpen(session, "", ":::question\nWhich color?\n- [ ] Blue\n- [ ] Red\n:::\n", "Pick a color", outpost.Path("remote"))
 	if err != nil {
@@ -194,6 +194,7 @@ func TestRemoteDesktopClosesLeaveUnrelatedSnapshotsAndTypingFree(t *testing.T) {
 			pair := testworld.PrepareOutpostPair(t, home, outpost)
 			pair.Start()
 			app := pair.App
+			app.LeaveHome()
 			remoteID := home.Spawn(app, fakeagent.Harness("shell"), outpost.Path("remote"), func(m *protocol.SpawnSessionMessage) { m.Host = &pair.Host })
 			if kind == "desktop" {
 				home.Spawn(app, fakeagent.Harness("shell"), outpost.Path("other"), func(m *protocol.SpawnSessionMessage) { m.Host = &pair.Host })

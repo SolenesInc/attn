@@ -73,6 +73,8 @@ try {
     await launchFreshAppAndConnect(client, observer);
     observer.send({ cmd: 'set_setting', key: 'queue_mode_enabled', value: 'true' });
     await driver.waitFor({ key: 'sidebar.queue' });
+    const agents = await observer.createDesktop();
+    await observer.setCurrentDesktop(agents.id);
   });
 
   let alpha;
@@ -113,7 +115,6 @@ try {
   });
 
   await runner.step('waking_returns_the_agent_to_the_queue', async () => {
-    await driver.click({ key: 'tile.tile-module-sessions-home:snoozed.head' });
     await pressRowControl(`tile.tile-module-sessions-home:agent.${alpha}`, 'unsnooze', 'the press lands on alpha\'s wake control');
     await waitForTurns([alpha], 'alpha woke');
   });

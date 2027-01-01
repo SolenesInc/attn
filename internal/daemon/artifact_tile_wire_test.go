@@ -12,6 +12,7 @@ import (
 func TestAnArtifactTileOpensAnArtifactOfItsProfileAndComesBackAfterARestart(t *testing.T) {
 	w := newWorld(t)
 	app := w.App()
+	app.LeaveHome()
 	_, port, err := net.SplitHostPort(w.WSAddr)
 	if err != nil {
 		t.Fatal(err)

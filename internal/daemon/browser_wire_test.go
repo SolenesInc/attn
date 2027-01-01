@@ -53,6 +53,7 @@ func TestAttnBrowserOpenDocksBesideTheFocusedAgent(t *testing.T) {
 	t.Setenv("ATTN_BROWSER_HOST_TOKEN", browserHostToken)
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
+	app.LeaveHome()
 	host := browserHostPeer(w, "", browserHostToken)
 	shop, shopDesktop, shopPane := w.RequestSpawn(app, shellHarness, w.Path("shop"))
 	focusAgent(t, w, app, string(shop.ID))

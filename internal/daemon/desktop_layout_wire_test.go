@@ -105,6 +105,7 @@ func TestASplitRatioTheUserSetStaysLockedAsPanesComeAndGoAndAcrossARestart(t *te
 func TestASplitRatioSetInATallStackMovesOnlyItsTwoTilesAndARatioOf0SharesTheStackAgain(t *testing.T) {
 	w := newWorld(t)
 	app := w.App()
+	app.LeaveHome()
 	cwd := w.Path("shop")
 	spawned, desktopID, pane := w.RequestSpawn(app, shellHarness, cwd)
 	if !spawned.Success {
@@ -173,6 +174,7 @@ func (n layoutNode) columns() []layoutNode {
 func TestATileStepsOutOfItsStackBesideASiblingAndJoinsTheBottomOfAColumnSharingItEvenly(t *testing.T) {
 	w := newWorld(t)
 	app := w.App()
+	app.LeaveHome()
 	desktop, a, c := spawnSideBySide(t, w, app, w.Path("shop"))
 	below, _, b := w.RequestSpawn(app, shellHarness, w.Path("shop"), func(m *protocol.SpawnSessionMessage) {
 		m.Placement = &protocol.SessionPlacement{
@@ -219,6 +221,7 @@ func TestMovingATileInItsStackPassesOverATilePoppedOutOfIt(t *testing.T) {
 	bottom := protocol.LayoutDockEdgeBottom
 	inWorld(t, func(t *testing.T, w *world) {
 		app := w.App()
+		app.LeaveHome()
 		profileID := app.SelectedProfile()
 		row := rowDesktop{t: t, w: w, app: app, profileID: profileID, desktopID: viewProfile(t, w, profileID).profile.CurrentDesktopID}
 		row.dockBrowser("a", "", protocol.LayoutDockEdgeRight)

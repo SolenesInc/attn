@@ -15,6 +15,7 @@ import (
 func TestTerminalMovePreservesPlacementAndDelegationAuthority(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
+	app.LeaveHome()
 	cwd := w.Path("notes")
 	profile := app.SelectedProfile()
 	s, home, _ := w.RequestSpawn(app, fakeagent.Codex, cwd)

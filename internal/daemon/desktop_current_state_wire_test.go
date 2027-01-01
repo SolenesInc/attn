@@ -28,7 +28,7 @@ func TestDesktopOperationsApplyToCurrentStateAcrossClients(t *testing.T) {
 	w := newWorld(t)
 	app := w.App()
 	other := w.AppOn(app.SelectedProfile())
-	first := app.Initial.Desktops[0]
+	first := app.LeaveHome()
 	second := createDesktop(app, app.SelectedProfile())
 	third := createDesktop(app, app.SelectedProfile())
 
@@ -61,7 +61,7 @@ func TestDesktopMoveResolvesOrCreatesDestinationAtomically(t *testing.T) {
 	w := newWorld(t)
 	app := w.App()
 	profileID := app.SelectedProfile()
-	source := app.Initial.Desktops[0]
+	source := app.LeaveHome()
 	starting := map[string]bool{}
 	for _, desktop := range app.Initial.Desktops {
 		starting[desktop.ID] = true
@@ -117,7 +117,7 @@ func TestDesktopMoveChoosesCurrentPlacementAndKeepsExplicitDragGeometry(t *testi
 	w := newWorld(t)
 	app := w.App()
 	other := w.AppOn(app.SelectedProfile())
-	source := app.Initial.Desktops[0]
+	source := app.LeaveHome()
 	target := createDesktop(app, app.SelectedProfile())
 	dockCurrentStateTile(app, source.ID, "moving")
 	dockCurrentStateTile(app, source.ID, "dragged")

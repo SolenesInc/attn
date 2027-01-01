@@ -104,6 +104,9 @@ type layoutNode struct {
 func desktopTree(t *testing.T, desktop protocol.Desktop) layoutNode {
 	t.Helper()
 	var root layoutNode
+	if desktop.TreeJson == "" {
+		return root
+	}
 	if err := json.Unmarshal([]byte(desktop.TreeJson), &root); err != nil {
 		t.Fatalf("the tree of desktop %s is not a node tree: %v: %s", desktop.ID, err, desktop.TreeJson)
 	}
