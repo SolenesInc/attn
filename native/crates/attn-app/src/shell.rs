@@ -40,6 +40,7 @@ pub struct WindowEphemeral {
     pub(crate) vim_prefix: Option<crate::vim::Pending>,
     pub(crate) hints: crate::hints::Hints,
     pub(crate) words: crate::markdown::ids::Pointed,
+    pub(crate) fading_terminal: Option<crate::asks::turning::FadingTerminal>,
     pub(crate) terminal_vis: Option<crate::visibility::TerminalVisibilityKey>,
     pub(crate) pane_vis: Option<crate::visibility::PaneVisibilityKey>,
     pub(crate) acting_override: Option<Holder>,

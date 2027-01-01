@@ -7,6 +7,7 @@ mod place;
 pub(crate) mod proposals;
 mod saving;
 pub(crate) mod tile;
+pub(crate) mod turning;
 pub(crate) mod view;
 
 use std::cell::Cell;
@@ -663,7 +664,7 @@ pub(crate) fn number(state: &mut State, n: usize, tx: &mut Tx) -> bool {
     let Some(choice) = question.choices.get(n - 1) else {
         return false;
     };
-    choose(state, &ask.id, &key, kind, &choice.label);
+    choose(state, &ask.id, &key, kind, &choice.label, tx);
     tx.scroll_into_view(view::choice_key(&key, n - 1));
     true
 }
@@ -1747,7 +1748,10 @@ pub(crate) fn step(state: &mut State, by: isize, tx: &mut Tx) {
     focus_active(state, tx);
 }
 
-fn choose(state: &mut State, ask: &str, question: &str, kind: Kind, label: &str) {
+fn choose(state: &mut State, ask: &str, question: &str, kind: Kind, label: &str, tx: &mut Tx) {
+    if !is_open(state) {
+        turning::rests_in_place(tx);
+    }
     activate(state, ask, Stop::Question(question.to_owned()));
     state.draft(ask).sends_after_upload = None;
     let answer = state.answer(ask, question);

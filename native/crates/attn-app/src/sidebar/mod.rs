@@ -1542,7 +1542,7 @@ pub(crate) fn open_agent_beside(
     beside: Option<&attn_protocol::SessionID>,
     tx: &mut Tx,
 ) {
-    crate::asks::tile::land(state, session);
+    crate::asks::tile::land(state, session, tx);
     reach_agent(state, session, beside, tx);
 }
 
@@ -1566,7 +1566,7 @@ pub(crate) fn reach_agent(
 }
 
 pub(crate) fn show_agent(state: &mut State, session: &attn_protocol::SessionID, tx: &mut Tx) {
-    crate::asks::tile::land(state, session);
+    crate::asks::tile::land(state, session, tx);
     show_agent_beside(state, session, None, tx);
 }
 

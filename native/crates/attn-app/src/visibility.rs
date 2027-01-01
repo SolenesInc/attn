@@ -36,6 +36,13 @@ impl TerminalVisibilityKey {
         }
     }
 
+    pub(crate) fn drew(&self, desktop: Option<&str>, leaf: &str) -> bool {
+        self.window_visible
+            && !self.window_held
+            && self.desktop_id.as_deref() == desktop
+            && self.drawn_tiles.iter().any(|drawn| drawn == leaf)
+    }
+
     pub(crate) fn matches(&self, vis: &SurfaceVisibility) -> bool {
         self.window_visible == vis.window_visible
             && self.window_held == vis.window_held
@@ -293,7 +300,13 @@ pub(crate) fn drawn_terminals<'f>(
     vis: &SurfaceVisibility,
 ) -> Vec<crate::terminal::Drawn<'f>> {
     let window = &state.window;
-    let visible = vis.drawn_terminal_tiles(facts);
+    let mut visible = vis.drawn_terminal_tiles(facts);
+    let fading = window.ephemeral.fading_terminal.as_ref();
+    visible.extend(
+        vis.desktop(facts)
+            .zip(fading.filter(|_| !vis.window_held))
+            .and_then(|(desktop, fading)| desktop.panes.iter().find(|p| p.pane_id == fading.leaf)),
+    );
     let keyboard = (!vis.window_held && vis.desktop_id.is_some())
         .then(|| window.keyboard_pane(facts))
         .flatten()

@@ -300,6 +300,6 @@ pub(super) fn answer_with(state: &mut State, ask: &str, question: &str, label: &
     if taken(state, ask) {
         return;
     }
-    super::choose(state, ask, question, Kind::One, label);
+    super::choose(state, ask, question, Kind::One, label, tx);
     super::send_shown(state, ask, tx);
 }

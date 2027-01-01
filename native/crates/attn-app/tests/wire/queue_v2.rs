@@ -469,6 +469,93 @@ fn the_last_answer_to_an_agent_at_work_opens_the_next_agent() {
     assert!(sent_ids(&world, "settle_turn").is_empty());
 }
 
+/// Presses `node` on the builder's track, and returns how opaque the page that leaves and the page
+/// that comes are on each frame, once the tile itself has held still on every one of them.
+fn turned(world: &mut World, node: &str, leaves: &str, comes: &str) -> [Vec<f32>; 2] {
+    let rest = world.rect("tile.p0").map(|at| at as f32);
+    let button = format!("tile.p0.track.{node}");
+    let rec = world.record(60.0, 0.5, |_, app| app.click(Target::key(&button)));
+    let frames = |key: &str| {
+        let end = format!("/{key}");
+        (rec.tracks
+            .iter()
+            .filter(move |track| track.path.ends_with(&end)))
+        .flat_map(|track| &track.frames)
+    };
+    for (frame, tile) in frames("tile.p0") {
+        let still = tile
+            .rect
+            .iter()
+            .zip(rest)
+            .all(|(at, rest)| (at - rest).abs() < 0.01);
+        assert!(still && tile.op > 0.99, "{node}, frame {frame}: {tile:?}");
+    }
+    [leaves, comes].map(|page| {
+        let key = format!("tile.p0.page.{page}");
+        frames(&key).map(|(_, page)| page.op).collect()
+    })
+}
+
+#[test]
+fn a_tile_stays_still_while_what_it_shows_fades_through_and_a_covered_terminal_is_let_go() {
+    let mut world = super::ask_terminals::attaching(waiting_builder(true));
+    world.gesture(|app| app.key(chord(Action::SessionJumpToWaiting)));
+    let detached = |world: &World| -> Vec<String> {
+        let sent = world.daemon.sent_of("detach_session");
+        (sent
+            .iter()
+            .map(|sent| sent["id"].as_str().unwrap().to_owned()))
+        .collect()
+    };
+    click(&mut world, "tile.p0.track.agent");
+    let before = detached(&world).len();
+    click(&mut world, "tile.p0.track.a-rollout");
+    assert_eq!(detached(&world).len(), before, "it fades out as it was");
+    world.terminal_text("r-builder");
+    assert!(
+        !world.runtime_rests_for(std::time::Duration::from_millis(300)),
+        "an idle window wakes to let the terminal go"
+    );
+    world.advance(std::time::Duration::from_secs(1));
+    assert_eq!(
+        detached(&world)[before..],
+        ["r-builder"],
+        "and then it rests"
+    );
+
+    for (node, leaves, comes) in [
+        ("agent", "a-rollout", "agent"),
+        ("a-rollout", "agent", "a-rollout"),
+        ("a-flaky", "a-rollout", "a-flaky"),
+    ] {
+        let [left, came] = turned(&mut world, node, leaves, comes);
+        assert!(
+            left.iter().any(|op| (0.1..0.9).contains(op)),
+            "{node}: {left:?}"
+        );
+        assert!(
+            came.iter().any(|op| (0.1..0.9).contains(op)),
+            "{node}: {came:?}"
+        );
+        assert!(came.is_sorted(), "{node}: {came:?}");
+    }
+
+    super::asks::open_sheet(&mut world);
+    let rec = world.record(60.0, 0.5, |_, app| app.press("escape"));
+    assert_eq!(
+        in_the_tile(&world).as_deref(),
+        Some("One flaky test is fixed")
+    );
+    let pages = (rec.tracks.iter()).filter(|track| {
+        let key = track.path.rsplit('/').next().unwrap_or_default();
+        key.starts_with("tile.p0.page.")
+    });
+    for page in pages {
+        let whole = page.frames.iter().all(|(_, page)| page.op > 0.99);
+        assert!(whole, "{} fades as the dialog closes", page.path);
+    }
+}
+
 #[test]
 fn an_ask_in_the_tile_has_the_keyboard_until_the_agent_shows_again() {
     let mut world = waiting_builder(true);

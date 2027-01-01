@@ -8,7 +8,7 @@ use attn_ui::Tokens;
 use attn_ui::blocks::{AskTrack, TrackMark, TrackNode};
 use rune::{El, Tx};
 
-use super::{Asked, SHEET, inline, panel, questions};
+use super::{Asked, SHEET, inline, panel, questions, turning};
 use crate::State;
 use crate::sidebar::AgentState;
 use crate::sidebar::queue::{self, Entry, Turn};
@@ -211,7 +211,7 @@ pub(crate) fn on_screen(state: &State) -> Option<(&Ask, String)> {
     Some((ask, leaf))
 }
 
-fn hold(state: &mut State, session: &SessionID, ask: &str) {
+fn hold(state: &mut State, session: &SessionID, ask: &str, tx: &mut Tx) {
     let closed = (state.facts.asks.iter()).any(|a| a.id == ask && a.reply.is_some());
     let asks = &mut state.window.asks;
     asks.focused_on = None;
@@ -222,11 +222,12 @@ fn hold(state: &mut State, session: &SessionID, ask: &str) {
         ask: ask.to_owned(),
         closed,
     });
+    turning::plays(tx);
 }
 
 /// Turns the tile of `session` to its oldest open ask before the user gets there, unless it
 /// shows an open one already.
-pub(crate) fn land(state: &mut State, session: &SessionID) {
+pub(crate) fn land(state: &mut State, session: &SessionID, tx: &mut Tx) {
     if state.window.tile.is_some() || is_popped(state, session) {
         return;
     }
@@ -238,8 +239,11 @@ pub(crate) fn land(state: &mut State, session: &SessionID) {
         return;
     }
     match track.as_ref().and_then(Track::first_open) {
-        Some(stop) => hold(state, session, &stop.ask),
-        None if shown.is_some() => state.window.asks.in_tile = None,
+        Some(stop) => hold(state, session, &stop.ask, tx),
+        None if shown.is_some() => {
+            state.window.asks.in_tile = None;
+            turning::plays(tx);
+        }
         None => {}
     }
 }
@@ -267,7 +271,7 @@ pub(super) fn show(state: &mut State, session: &SessionID, ask: &str, tx: &mut T
         });
     }
     crate::shell::uncover_tiles(state, tx);
-    hold(state, session, ask);
+    hold(state, session, ask, tx);
     crate::sidebar::reach_agent(state, session, None, tx);
     super::follow(state, tx);
 }
@@ -293,6 +297,7 @@ fn let_go(state: &mut State, tx: &mut Tx) {
     asks.in_tile = None;
     asks.focused_on = None;
     asks.quotable = None;
+    turning::plays(tx);
     if tx.focus_within(SHEET) {
         tx.blur();
     }
@@ -319,7 +324,7 @@ pub(super) fn follow(state: &mut State, tx: &mut Tx) {
     }
     let session = shown.session.clone();
     match track.as_ref().and_then(Track::first_open) {
-        Some(next) => hold(state, &session, &next.ask),
+        Some(next) => hold(state, &session, &next.ask, tx),
         None => let_go(state, tx),
     }
 }

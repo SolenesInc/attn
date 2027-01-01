@@ -647,8 +647,11 @@ pub(crate) fn follow_terminals(state: &mut State, tx: &mut Tx) {
 }
 
 fn follow_terminals_for(state: &mut State, vis: &visibility::SurfaceVisibility, tx: &mut Tx) {
-    state.window.ephemeral.terminal_vis =
-        Some(visibility::TerminalVisibilityKey::from_visibility(vis));
+    let was = (state.window.ephemeral.terminal_vis)
+        .replace(visibility::TerminalVisibilityKey::from_visibility(vis));
+    let desktop = vis.desktop_id.as_deref();
+    let was_drawn = |leaf: &str| was.as_ref().is_some_and(|was| was.drew(desktop, leaf));
+    asks::turning::keep_terminal(state, vis, was_drawn, tx);
     let keyboard = asks::panel::keys_terminal(state)
         .or_else(|| held_shell::keys_terminal(state))
         .or_else(|| state.window.keyboard_terminal(&state.facts));
@@ -790,6 +793,7 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let mut vis = visibility::SurfaceVisibility::of(state, tx);
     let synced_terminals = sync_terminal_visibility(state, &vis, tx);
     let synced_panes = sync_pane_tick(state, &vis, false, tx);
+    asks::turning::poll(state, now, tx);
 
     let asks_open = asks::is_open(state);
     let ask_shown = asks_open || asks::tile::on_screen(state).is_some();

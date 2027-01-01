@@ -277,7 +277,7 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
     let shows_an_ask = crate::asks::tile::on_screen(state).is_some();
     let content = match launcher {
         Some(launcher) => launcher,
-        None if shows_an_ask => drawn(),
+        None if shows_an_ask => drawn().key("tiles.area"),
         None => memo("tiles.area", reads, drawn),
     };
     let tabs = desktop.and_then(|d| review_tabs(d, desk.row(&d.id).view.clone(), t));
@@ -1518,6 +1518,14 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
             }
         }
     });
+    let has_a_track = crate::sidebar::queue::holds_asks(&cx.state.facts);
+    let body = match pane_of(desktop, &leaf.id).filter(|_| has_a_track) {
+        Some(pane) => body.map(|body| {
+            let ask = crate::asks::tile::ask_of(cx.state, &pane.session_id);
+            crate::asks::turning::page(body, &leaf.id, ask)
+        }),
+        None => body,
+    };
     let look = super::tile_look::Look::of(
         matches!(leaf.kind, LeafKind::Pane),
         active,

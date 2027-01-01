@@ -2022,8 +2022,8 @@ fn choice_list(
             shown.build(
                 (i, n),
                 t,
-                prose.or_mark(linked, move |state: &mut State, _: &mut Tx| {
-                    super::choose(state, &picked_at.ask, &q, kind, &label)
+                prose.or_mark(linked, move |state: &mut State, tx: &mut Tx| {
+                    super::choose(state, &picked_at.ask, &q, kind, &label, tx)
                 }),
             ),
         )
