@@ -1,0 +1,1 @@
+The last red check on main was the app scenario for the agent queue. Its window is narrow, so Home shows one column at a time and keeps the last one. The scenarios before it left Home on Pull requests, and it waited for the Sessions tile, which was off the screen. It now shows that tile first. Nothing in the app changes.
