@@ -97,10 +97,16 @@ fn is_same(got: &Step, want: &Step) -> bool {
 }
 
 /// A daemon that starts has a harness ask its program for its models and account while it takes up the chat, so what it
-/// asks and what the chat reports keep their order only among themselves.
+/// asks and what the chat reports keep their order only among themselves. So do the words that no agent read, which the
+/// start gives back while the loop of the chat reports what its runs spent.
 fn beside_programs(step: &Step) -> Step {
     let mut step = step.clone();
-    step.said.sort_by_key(|said| said.starts_with("[\"run\""));
+    step.said.sort_by_key(|said| {
+        (
+            said.starts_with("[\"run\""),
+            said.starts_with("[\"unread\""),
+        )
+    });
     step
 }
 
