@@ -6,6 +6,10 @@ inputs:
   cache:
     description: Names the Rust cache of one matrix entry whose build differs from the others of its job
     default: ''
+  rust-cache:
+    description: "Use the Actions Rust cache; 'false' when the job uses scripts/nightly-build"
+    required: false
+    default: 'true'
 runs:
   using: composite
   steps:
@@ -46,9 +50,9 @@ runs:
         toolchain: '1.100.0'
         components: clippy, rustfmt
 
-    # A Mac job takes its build with scripts/nightly-build.
+    # Nightly jobs take their build with scripts/nightly-build.
     - name: Cache rust/ builds
-      if: runner.os != 'macOS'
+      if: runner.os != 'macOS' && inputs.rust-cache != 'false'
       uses: Swatinem/rust-cache@c8037a86dde8214a8310e9f54a8fc61ab362aa31 # 2.9.3 and #395
       with:
         workspaces: rust -> target

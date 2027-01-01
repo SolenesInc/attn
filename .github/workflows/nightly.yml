@@ -30,6 +30,11 @@ jobs:
       - name: Report runner class
         run: ./scripts/ci-runner-class.sh
 
+      - name: Take the build of an earlier night
+        uses: ./.github/actions/take-nightly-build
+        with:
+          job: checks
+
       - name: Set up Go and Node.js
         uses: ./.github/actions/setup-toolchains
         with:
@@ -56,15 +61,6 @@ jobs:
         with:
           toolchain: '1.100.0'
           components: clippy, rustfmt
-
-      - name: Cache Rust builds
-        uses: Swatinem/rust-cache@c8037a86dde8214a8310e9f54a8fc61ab362aa31 # 2.9.3 and #395
-        with:
-          workspaces: |
-            rust -> target
-            cli
-          key: checks
-          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # Installs the version that workspace.blood pins, checked against its release's checksums, and caches it.
       - name: Set up Blood
@@ -219,10 +215,11 @@ jobs:
             cargo check --locked --all-targets -p "$crate"
           done
 
-      - name: Keep this repository's crates out of the Rust cache
-        # 2026-12-25: rust-cache 2.9 takes attn-<word> for the dependency attn and saves its build: 2.06 GB, 0.34 GB without.
-        if: always() && github.ref == 'refs/heads/main'
-        run: find rust/target -type d -path '*/build/attn*' -prune -exec rm -rf {} +
+      - name: Keep the build for the next night
+        if: "!cancelled()"
+        uses: ./.github/actions/keep-nightly-build
+        with:
+          job: checks
 
   native:
     name: Native
@@ -242,9 +239,16 @@ jobs:
         working-directory: .
         run: ./scripts/ci-runner-class.sh
 
-      - name: Set up runner and Rust cache
+      - name: Take the build of an earlier night
+        uses: ./.github/actions/take-nightly-build
+        with:
+          job: native
+
+      - name: Set up runner
         id: setup
         uses: ./.github/actions/setup-native
+        with:
+          rust-cache: 'false'
 
       - name: Cargo clippy
         if: "!cancelled() && steps.setup.outcome == 'success'"
@@ -291,6 +295,12 @@ jobs:
         with:
           name: native-linux
 
+      - name: Keep the build for the next night
+        if: "!cancelled()"
+        uses: ./.github/actions/keep-nightly-build
+        with:
+          job: native
+
   pty-upgrade:
     name: PTY upgrade
     permissions:
@@ -307,8 +317,15 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Take the build of an earlier night
+        uses: ./.github/actions/take-nightly-build
+        with:
+          job: pty-upgrade
+
       - id: rust-setup
         uses: ./.github/actions/setup-rust-daemon
+        with:
+          rust-cache: 'false'
 
       - name: Ensure the attn CLI
         uses: ./.github/actions/cache-attn-cli
@@ -355,7 +372,8 @@ jobs:
         with:
           name: pty-upgrade-and-sdk-replay
 
-      - name: Keep this repository's crates out of the Rust cache
-        # 2026-12-25: rust-cache 2.9 takes attn-<word> for the dependency attn and saves its build: 2.06 GB, 0.34 GB without.
-        if: always() && github.ref == 'refs/heads/main'
-        run: find rust/target -type d -path '*/build/attn*' -prune -exec rm -rf {} +
+      - name: Keep the build for the next night
+        if: "!cancelled()"
+        uses: ./.github/actions/keep-nightly-build
+        with:
+          job: pty-upgrade

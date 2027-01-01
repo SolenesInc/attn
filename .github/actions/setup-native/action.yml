@@ -9,6 +9,10 @@ inputs:
     description: "'false' for a job that builds only a part of what another job with the same cache builds"
     required: false
     default: 'true'
+  rust-cache:
+    description: "Use the Actions Rust cache; 'false' when the job uses scripts/nightly-build"
+    required: false
+    default: 'true'
 runs:
   using: composite
   steps:
@@ -32,9 +36,9 @@ runs:
     - name: Ensure ghostty-vt artifacts
       uses: ./.github/actions/cache-ghostty-vt
 
-    # A Mac job takes its build with scripts/nightly-build.
+    # Nightly jobs take their build with scripts/nightly-build.
     - name: Cache Rust build
-      if: runner.os != 'macOS'
+      if: runner.os != 'macOS' && inputs.rust-cache != 'false'
       uses: Swatinem/rust-cache@c8037a86dde8214a8310e9f54a8fc61ab362aa31 # 2.9.3 and #395
       with:
         workspaces: |
