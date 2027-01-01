@@ -282,11 +282,7 @@ const Message = (h: H, shown: Shown, { row, reaction }: Extract<ChatItem, { read
 
 const Compaction = (h: H, palette: ChatPalette, row: ChatNoticeRow) => {
   const running = row.event === 'compacting'
-  const color = running
-    ? palette.working
-    : row.event === 'compaction_failed'
-      ? palette.approval
-      : palette.muted
+  const color = running ? palette.working : row.event === 'compaction_failed' ? palette.error : palette.muted
   const rule = () => h.view.style({ flex: 1, minWidth: 8, height: 1, backgroundColor: palette.line })
   return h.view
     .prop('testID', 'chat-compaction')
@@ -332,7 +328,12 @@ const Work = (h: H, palette: ChatPalette, item: Extract<ChatItem, { readonly kin
 const Notice = (h: H, palette: ChatPalette, row: ChatNoticeRow) =>
   h.text
     .prop('testID', 'chat-notice')
-    .style({ fontSize: 13, lineHeight: 19, color: palette.muted, paddingVertical: 6 })
+    .style({
+      fontSize: 13,
+      lineHeight: 19,
+      color: row.failed ? palette.error : palette.muted,
+      paddingVertical: 6,
+    })
     .children(row.text)
 
 const Answered = (h: H, { palette, held, revokes }: Shown, call: ChatCallRow) => {

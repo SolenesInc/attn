@@ -313,7 +313,7 @@ pub fn chat_went_on(
 /// Words in place of the messages of a branch that could not be read, with what to do.
 pub fn chat_unread(said: String, retry: El, t: &Tokens) -> El {
     let told = door::gap(col().w_full().items_center(), Space::S12)
-        .child(words(said, Type::Body, t.text_tertiary).wrap())
+        .child(words(said, Type::Body, t.error).wrap())
         .child(retry);
     chat_measure(told.max_w(CHAT_MEASURE).grow(1.0).center())
 }

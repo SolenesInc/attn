@@ -12,8 +12,9 @@ use serde_json::{Value, json};
 
 use super::chat_sign_in::with_opencode;
 use super::chat_tile::{
-    COMPOSER, OTHER_SESSION, arrange, chat_session, emit, failure, focused, idle, press,
-    press_chord, refused, says, start_as, talked, timeline, two_chats, two_chats_with,
+    COMPOSER, OTHER_SESSION, arrange, chat_session, emit, failure, focused, idle, in_error_ink,
+    press, press_chord, refused, says, start_as, start_with, talked, themed, timeline, two_chats,
+    two_chats_with,
 };
 
 const CARD: &str = "tile.c.chat.failed.end";
@@ -1852,4 +1853,43 @@ fn locally_revealed_working_chat_shows_elapsed_time_and_ticks() {
         "widened working chat must keep ticking: {}",
         resize_world.screen()
     );
+}
+
+#[test]
+fn what_went_wrong_in_a_chat_is_said_in_the_error_ink_in_a_dark_and_a_light_theme() {
+    let why = "provider rejected the request";
+    for dark in [true, false] {
+        let mut session = chat_session(None);
+        session.state = attn_protocol::SessionState::Idle;
+        session.failure = Some(attn_protocol::ChatFailureKind::Unknown);
+        let mut world = start_with(with_two_providers("ready"), session, |state| {
+            themed(state, dark)
+        });
+        world.open_desktop();
+        let end = json!({"_tag": "end", "id": "end", "entry": 3, "outcome": "failed",
+                         "failure": failure("unknown", "", why)});
+        let refused_mode = json!({"_tag": "notice", "id": "mode/failed/2", "entry": 2, "event": "info",
+                                  "text": "The mode stays as it was", "failed": true});
+        let mut state = on_north();
+        state["pick_failure"] = failure("mode_failed", "", "the agent refused it");
+        emit(
+            &mut world,
+            1,
+            true,
+            timeline(json!([said(), refused_mode, end]), state),
+        );
+        click(&mut world, &format!("{CARD}.details"));
+        click(&mut world, &format!("{PICK_BAR}.details"));
+        in_error_ink(
+            &world,
+            &[
+                "The mode stays as it was",
+                "Something went wrong",
+                why,
+                "Could not change the mode",
+                "the agent refused it",
+            ],
+            dark,
+        );
+    }
 }

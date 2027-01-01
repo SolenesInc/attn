@@ -171,6 +171,7 @@ export interface ChatNoticeRow {
     readonly author?:    Author;
     readonly entry:      number;
     readonly event:      Event;
+    readonly failed?:    boolean;
     readonly id:         string;
     readonly reason?:    string;
     readonly requestId?: string;

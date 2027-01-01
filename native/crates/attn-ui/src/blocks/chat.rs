@@ -3,7 +3,7 @@ use std::ops::Range;
 use rune::{Color, El, LoopSpec, PillStyle, Pixels, TextHighlight, col, row};
 use rune_kit::ScrollBar;
 
-use super::checklist::error_box;
+use super::checklist::{error_box, error_tinted, ink_on_error_tint};
 use crate::Tokens;
 use crate::colors::{READS, moved_until_it_reads};
 use crate::system::{
@@ -228,7 +228,7 @@ pub fn chat_failed_start<S: 'static>(
     press: impl Fn(&mut S) + 'static,
 ) -> El {
     let said = row().grow(1.0).shrink().min_w(0.0).a11y_hidden().child(
-        words(sentence.to_owned(), Type::Name, t.text_primary)
+        words(sentence.to_owned(), Type::Name, t.error)
             .truncate()
             .shrink()
             .min_w(0.0),
@@ -1354,7 +1354,7 @@ pub fn chat_failure_bar(
     t: &Tokens,
 ) -> El {
     let key = key.into();
-    let sentence = words(sentence, Type::Name, t.text_primary)
+    let sentence = words(sentence, Type::Name, ink_on_error_tint(t))
         .key(format!("{key}.says"))
         .wrap()
         .shrink()
@@ -1397,12 +1397,7 @@ pub fn chat_failure_bar(
     );
     let bar = door::gap(
         door::inset(
-            col()
-                .key(key)
-                .role("status")
-                .w_full()
-                .fill(t.error.alpha(0.08))
-                .border(1.0, t.error.alpha(0.35)),
+            error_tinted(col().key(key).role("status").w_full(), t),
             Space::S12,
             Space::S8,
         ),
@@ -1439,15 +1434,16 @@ pub fn chat_failure_card(
     });
     let card = door::gap(
         door::inset(
-            col()
-                .key(format!("{key}.card"))
-                .role("group")
-                .label(heading.clone())
-                .w_full()
-                .max_w(FAILURE_CARD_W)
-                .self_center()
-                .fill(t.bg_panel)
-                .border(1.0, t.border),
+            error_tinted(
+                col()
+                    .key(format!("{key}.card"))
+                    .role("group")
+                    .label(heading.clone())
+                    .w_full()
+                    .max_w(FAILURE_CARD_W)
+                    .self_center(),
+                t,
+            ),
             Space::S16,
             Space::S16,
         ),
@@ -1456,7 +1452,7 @@ pub fn chat_failure_card(
     .child(
         door::gap(row().w_full().items_center(), Space::S8)
             .child(
-                words(heading, Type::Heading, t.text_primary)
+                words(heading, Type::Heading, ink_on_error_tint(t))
                     .key(format!("{key}.title"))
                     .wrap()
                     .grow(1.0)
@@ -1472,7 +1468,7 @@ pub fn chat_failure_card(
 }
 
 fn failure_note(key: &str, note: String, t: &Tokens) -> El {
-    words(note, Type::Body, t.text_secondary)
+    words(note, Type::Body, ink_on_error_tint(t))
         .key(format!("{key}.note"))
         .wrap()
 }
@@ -1952,6 +1948,21 @@ pub fn chat_composer_card(
 mod tests {
     use super::*;
     use crate::colors::{SCHEMES, contrast};
+
+    #[test]
+    fn an_error_reads_on_its_own_tint_in_every_scheme() {
+        for scheme in SCHEMES.iter() {
+            for (theme, t) in [("dark", &scheme.dark.ui), ("light", &scheme.light.ui)] {
+                let tint = |ground| crate::colors::mix_srgb(ground, t.error, 0.08);
+                for ground in [t.bg_tile, t.bg_panel] {
+                    for ground in [tint(ground), tint(tint(ground))] {
+                        let read = contrast(ink_on_error_tint(t), ground);
+                        assert!(read >= READS, "{} {theme}: {read}", scheme.id);
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn a_chats_activity_reads_in_every_scheme() {

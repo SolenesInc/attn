@@ -602,6 +602,9 @@ async fn a_bots_own_chat_shows_what_was_said_and_none_of_the_work() {
         };
         chat.commit(batch).await.unwrap();
         assert_eq!(seen(&chat).await, want, "the permission mode: {name}");
+        let failed =
+            (rows_of(&chat, Query::default()).await.iter()).any(|row| row["failed"] == true);
+        assert_eq!(failed, by.is_none(), "the permission mode: {name}");
     }
 
     let did = vec![read_file(), of(run("done")), text("done", false)];

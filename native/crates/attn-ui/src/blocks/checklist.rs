@@ -1,8 +1,9 @@
-use rune::{El, ScrollSpec, col, row};
+use rune::{Color, El, ScrollSpec, col, row};
 use rune_kit::ScrollBar;
 
 use super::block::{Block, Kind};
 use crate::Tokens;
+use crate::colors::{READS, mix_srgb, moved_until_it_reads};
 use crate::system::{IconSize, Radius, Said, Size, Space, Type, door, glyph, words};
 
 /// The lines of an error its well shows before it scrolls, so a long log leaves what follows the
@@ -165,7 +166,7 @@ fn line(step: Step, t: &Tokens) -> El {
 /// `error` in Mono on a well washed in the error's tone, scrolling past [`ERROR_LINES`].
 pub fn error_box(key: impl Into<String>, error: impl Into<String>, t: &Tokens) -> El {
     let error = error.into();
-    let said = words(error.clone(), Type::Mono, t.text_primary)
+    let said = words(error.clone(), Type::Mono, ink_on_error_tint(t))
         .wrap_anywhere()
         .selectable(true);
     let well = col()
@@ -179,9 +180,24 @@ pub fn error_box(key: impl Into<String>, error: impl Into<String>, t: &Tokens) -
         })
         .child(door::inset(col().w_full(), Space::S12, Space::S8).child(said))
         .scroll_bar_styled(crate::scroll_bar(t));
-    door::corner(
-        well.fill(t.error.alpha(0.08))
-            .border(1.0, t.error.alpha(0.35)),
-        Radius::Control,
-    )
+    door::corner(error_tinted(well, t), Radius::Control)
+}
+
+const ERROR_TINT: f32 = 0.08;
+
+/// `part` on the ground and in the edge of something that went wrong.
+pub(super) fn error_tinted(part: El, t: &Tokens) -> El {
+    part.fill(t.error.alpha(ERROR_TINT))
+        .border(1.0, t.error.alpha(0.35))
+}
+
+/// The error's ink for words on its tint, also where a tinted box lies in a tinted card.
+pub(super) fn ink_on_error_tint(t: &Tokens) -> Color {
+    [t.bg_tile, t.bg_panel]
+        .into_iter()
+        .fold(t.error, |ink, ground| {
+            let tinted = |ground| mix_srgb(ground, t.error, ERROR_TINT);
+            let ground = tinted(tinted(ground));
+            moved_until_it_reads(ink, t.text_primary, ground, READS)
+        })
 }

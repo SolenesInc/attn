@@ -7,7 +7,7 @@ use crate::wire_types::{wire_enum, wire_scalar};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "bc9e9b1bdcb6";
+pub const PROTOCOL_VERSION: &str = "e0b7eb5ed2e3";
 pub const MODULE_API_OLDEST: i64 = 1;
 pub const MODULE_API_NEWEST: i64 = 4;
 
@@ -5809,6 +5809,8 @@ pub struct ChatNoticeRow {
     pub author: Option<ChatAuthor>,
     pub entry: i64,
     pub event: ChatNoticeEvent,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub failed: Option<bool>,
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
@@ -5827,6 +5829,7 @@ impl Default for ChatNoticeRow {
             author: Default::default(),
             entry: Default::default(),
             event: Default::default(),
+            failed: Default::default(),
             id: Default::default(),
             reason: Default::default(),
             requestId: Default::default(),
@@ -5836,7 +5839,7 @@ impl Default for ChatNoticeRow {
     }
 }
 
-read_object!(ChatNoticeRow requires [0, 3, 4, 5, 8] reads [0 "_tag" _tag required, 1 "at" at plain, 2 "author" author plain, 3 "entry" entry required, 4 "event" event required, 5 "id" id required, 6 "reason" reason plain, 7 "requestId" requestId plain, 8 "text" text required, 9 "withdrawn" withdrawn many_or_none]);
+read_object!(ChatNoticeRow requires [0, 3, 4, 6, 9] reads [0 "_tag" _tag required, 1 "at" at plain, 2 "author" author plain, 3 "entry" entry required, 4 "event" event required, 5 "failed" failed plain, 6 "id" id required, 7 "reason" reason plain, 8 "requestId" requestId plain, 9 "text" text required, 10 "withdrawn" withdrawn many_or_none]);
 
 impl ChatNoticeRow {
     #[must_use]

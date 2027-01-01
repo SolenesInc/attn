@@ -815,12 +815,12 @@ const Meter = (h: H, palette: ChatPalette, state: ChatState | undefined) => {
     )
 }
 
-const Middle = (h: H, palette: ChatPalette, text: string, spins: boolean) =>
+const Middle = (h: H, palette: ChatPalette, text: string, spins: boolean, color: string = palette.muted) =>
   h.view
     .style({ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 })
     .children(
       spins ? Spinner(h, palette, 20) : null,
-      h.text.style({ fontSize: 15, color: palette.muted, textAlign: 'center' }).children(text),
+      h.text.style({ fontSize: 15, color, textAlign: 'center' }).children(text),
     )
 
 const liftOf = (dark: boolean) =>
@@ -914,7 +914,7 @@ const Older = (
               paddingVertical: 8,
               borderRadius: 12,
               borderWidth: 1,
-              borderColor: older.failed === undefined ? palette.line : palette.approvalFill,
+              borderColor: older.failed === undefined ? palette.line : palette.errorBorder,
               backgroundColor: palette.surface,
             })
             .children(
@@ -923,7 +923,7 @@ const Older = (
                 .style({
                   flexShrink: 1,
                   fontSize: 13,
-                  color: older.failed === undefined ? palette.muted : palette.approval,
+                  color: older.failed === undefined ? palette.muted : palette.error,
                 })
                 .children(older.failed === undefined ? what.reading : `${what.failed}: ${older.failed}`),
               older.failed === undefined ? null : Retry(h, palette, AppMessage.PressedReadOlder()),
@@ -954,7 +954,7 @@ const Banner = (h: H, palette: ChatPalette, home: Home, session: QueueSession, v
         reopens ? Retry(h, palette, AppMessage.PressedReopenChat()) : null,
       )
   const notLive = (why: string, reopens = false) =>
-    box(`Not live: ${why}`, palette.approval, palette.approvalFill, reopens)
+    box(`Not live: ${why}`, palette.error, palette.errorBorder, reopens)
   if (status === 'connecting')
     return box(`Connecting to ${pairing.homeName}…`, palette.muted, palette.line, false)
   if (status !== 'online') return notLive(reason || `${pairing.homeName} is not connected`)
@@ -1247,9 +1247,12 @@ const Body = (
   hiddenNotices: ReadonlySet<string> | undefined,
 ) => {
   const { palette } = shown
-  if (view?.status._tag === 'Unserved') return Middle(h, palette, view.status.reason, false)
+  if (view?.status._tag === 'Unserved') return Middle(h, palette, view.status.reason, false, palette.error)
   if (view?.state === undefined) {
-    if (session.launch) return Middle(h, palette, launchText(session.launch), session.launch.error === null)
+    if (session.launch) {
+      const starts = session.launch.error === null
+      return Middle(h, palette, launchText(session.launch), starts, starts ? palette.muted : palette.error)
+    }
     return view === null || view.status._tag === 'Opening'
       ? Middle(h, palette, 'Opening the chat…', true)
       : h.view.style({ flex: 1 })

@@ -14302,6 +14302,8 @@ model ChatNoticeRow {
   withdrawn?: ChatWithdrawnInput[];
   // The unprefixed reason of a failed compaction notice.
   reason?: string;
+  // It tells of what was refused or went wrong.
+  failed?: boolean;
 }
 
 // cut_short: the agent's process was gone before the run ended. no_reply: the

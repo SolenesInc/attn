@@ -466,6 +466,13 @@ fn tells_of_the_harness(id: &str, event: &NoticeEvent, no_author: bool) -> bool 
     *event == NoticeEvent::MODEL || id.starts_with("mode/") && !no_author
 }
 
+/// Whether a notice tells of what was refused or went wrong.
+fn tells_of_a_failure(id: &str, notice: &Notice) -> bool {
+    let of_failures = ["unfenced/", "stay/", "problem/"];
+    of_failures.iter().any(|kind| id.starts_with(kind))
+        || id.starts_with("mode/") && notice.author.is_none()
+}
+
 fn notice_row(entry: &Entry, notice: &Notice) -> ChatNoticeRow {
     let mut text = match &notice.compaction {
         Some(compaction) => compaction_line(&notice.event, compaction),
@@ -500,6 +507,7 @@ fn notice_row(entry: &Entry, notice: &Notice) -> ChatNoticeRow {
         requestId: optional(&notice.request_id),
         withdrawn: withdrawn(notice),
         reason,
+        failed: tells_of_a_failure(&entry.id, notice).then_some(true),
         ..ChatNoticeRow::default()
     }
 }

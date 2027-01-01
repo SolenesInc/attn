@@ -8,7 +8,7 @@ use attn_testkit::{Daemon, Target, World};
 use serde_json::{Value, json};
 
 use super::bots::{bot, bot_desktop, bot_session, the_bots_module, with_bots};
-use super::chat_tile::focused;
+use super::chat_tile::{focused, in_error_ink};
 
 const IRIS: &str = "s-iris";
 const LEDGER: &str = "s-ledger";
@@ -397,4 +397,18 @@ fn only_a_line_that_waits_for_a_bot_at_work_moves() {
     ledger_is(&mut world, "idle");
     assert!(!line_moves(&mut world), "Ledger stopped");
     assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn a_message_that_the_other_bot_did_not_get_is_said_in_the_error_ink() {
+    let mut world = iris_chat();
+    let lost = exchange(
+        "iris",
+        "ledger",
+        vec![not_started(asks("bm-1", "iris", COST))],
+    );
+    read(&mut world, vec![lost]);
+    shows(&mut world, "No answer from Ledger, It could not start");
+    let words = ["No answer from Ledger", "It could not start"];
+    in_error_ink(&world, &words, world.runtime().env.system_dark);
 }

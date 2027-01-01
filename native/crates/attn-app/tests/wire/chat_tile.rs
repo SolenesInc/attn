@@ -1487,6 +1487,29 @@ pub(super) fn failure(kind: &str, text: &str, details: &str) -> Value {
     json!({"kind": kind, "text": text, "details": details, "steps": ["retry", "details"]})
 }
 
+/// Whether each of `words` is on screen and drawn in the error ink of the theme that the app shows.
+pub(super) fn in_error_ink(world: &World, words: &[&str], dark: bool) {
+    let error = attn_ui::colors::scheme_for(None).colors(dark).ui.error;
+    for said in words {
+        let inks: Vec<_> = (world.runtime().elements().into_iter())
+            .filter(|e| e.text.as_deref() == Some(*said))
+            .map(|e| e.text_color)
+            .collect();
+        assert!(!inks.is_empty(), "{said} is not shown: {}", world.screen());
+        assert!(
+            inks.iter().all(|ink| *ink == Some(error)),
+            "{said} in {inks:?}, not {error:?}"
+        );
+    }
+}
+
+/// Settings that show the app in its dark or light theme.
+pub(super) fn themed(mut state: InitialStateMessage, dark: bool) -> InitialStateMessage {
+    let theme = if dark { "dark" } else { "light" };
+    (state.settings.get_or_insert_default()).insert("theme".into(), theme.into());
+    state
+}
+
 /// The answer of a chat that did not do what the app asked.
 pub(super) fn refused(why: &str) -> Value {
     json!({"event": "chat_result", "success": false,
@@ -3300,8 +3323,8 @@ fn a_compaction_shows_as_its_line_in_the_ink_of_how_it_went() {
     );
     assert!(says(&world, "Compaction failed: prompt is too long"));
     assert!(
-        drawn_in(&mut world, &line, |t| t.warning),
-        "a failed compaction takes the warning ink"
+        drawn_in(&mut world, &line, |t| t.error),
+        "a failed compaction takes the error ink"
     );
     assert!(!drawn_in(&mut world, &line, |t| t.state_working));
     assert!(world.runtime_is_at_rest());

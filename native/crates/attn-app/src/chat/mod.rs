@@ -1080,15 +1080,15 @@ pub(crate) fn body(
         tiles.tiles.get(session),
         tiles.talks.get(session),
     ) else {
-        let said = match chat.map(|chat| chat.live()) {
-            Some(Live::Ended(why)) => format!("This chat can't be shown: {why}"),
-            _ => "Opening the chat…".to_owned(),
+        let (said, ink) = match chat.map(|chat| chat.live()) {
+            Some(Live::Ended(why)) => (format!("This chat can't be shown: {why}"), t.error),
+            _ => ("Opening the chat…".to_owned(), t.text_tertiary),
         };
         return col()
             .w_full()
             .h_full()
             .center()
-            .child(words(said, Type::Body, t.text_tertiary));
+            .child(words(said, Type::Body, ink));
     };
     let owned_session = session.to_owned();
     let owned_pane = pane.to_owned();

@@ -16,8 +16,10 @@ const DetailsBox = (h: H, palette: ChatPalette, text: string, testID: string) =>
       ...monospace,
       fontSize: 13,
       lineHeight: 19,
-      color: palette.text,
-      backgroundColor: palette.sunken,
+      color: palette.error,
+      backgroundColor: palette.errorFill,
+      borderWidth: 1,
+      borderColor: palette.errorBorder,
       borderRadius: 10,
       overflow: 'hidden',
       paddingHorizontal: 12,
@@ -136,8 +138,8 @@ export const FailureCard = (
       marginTop: 10,
       borderRadius: 16,
       borderWidth: 1,
-      borderColor: palette.line,
-      backgroundColor: palette.surface,
+      borderColor: palette.errorBorder,
+      backgroundColor: palette.errorFill,
       padding: 14,
       gap: 10,
     })
@@ -145,7 +147,7 @@ export const FailureCard = (
       h.view.style({ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }).children(
         h.text
           .prop('testID', 'chat-end')
-          .style({ flex: 1, fontSize: 15, lineHeight: 21, fontWeight: '600', color: palette.text })
+          .style({ flex: 1, fontSize: 15, lineHeight: 21, fontWeight: '600', color: palette.error })
           .children(failure.sentence),
         CloseButton(
           h,
@@ -190,7 +192,7 @@ export const FailureLine = (
     Icon(h, 'close', 14, palette.error),
     h.text
       .prop('testID', 'chat-end')
-      .style({ flex: 1, fontSize: 14, lineHeight: 20, color: palette.text })
+      .style({ flex: 1, fontSize: 14, lineHeight: 20, color: palette.error })
       .children(failure.sentence),
     hasDetails ? turning.prop('angle', open ? 90 : 0).children(Icon(h, 'chevron', 14, palette.muted)) : null,
   ]
@@ -270,7 +272,7 @@ const BarFrame = (
               FailedCircle(h, palette),
               h.text
                 .prop('testID', `${options.testID}-sentence`)
-                .style({ flex: 1, fontSize: 14, lineHeight: 19, fontWeight: '500', color: palette.text })
+                .style({ flex: 1, fontSize: 14, lineHeight: 19, fontWeight: '500', color: palette.error })
                 .children(options.sentence),
               !hasExtraRow ? detailsToggle : null,
               CloseButton(

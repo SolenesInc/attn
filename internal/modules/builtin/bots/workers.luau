@@ -132,6 +132,10 @@ local function answered(worker: Worker): { any }
 	return lines
 end
 
+local function ink(kind: shared.Kind): string
+	return if kind == "failed" then "error" else "text-3"
+end
+
 -- A press on the worker opens it. The arrow beside it shows its earlier answers.
 local function pressable(worker: Worker, key: string, py: number, children: { any }): any
 	local unfolded = all_answers[worker.id] == true
@@ -178,7 +182,7 @@ local function row(worker: Worker): any
 		ui.row({ h = 17, align = "center" }, { shared.mark(shared.kind_of(worker), true) }),
 		ui.text(worker.title, { size = 13, color = "text", w = 190, truncate = true }),
 		ui.col({ grow = 1, shrink = true, minW = 0, pt = 1 }, {
-			quiet(worker.says, { truncate = true }),
+			quiet(worker.says, { truncate = true, color = ink(shared.kind_of(worker)) }),
 			table.unpack(answered(worker)),
 		}),
 	})
@@ -191,7 +195,7 @@ local function lone(worker: Worker, key: string): any
 			ui.col({ grow = 1, shrink = true, minW = 0 }, {
 				ui.row({ gap = 10, align = "center" }, {
 					name(worker.title),
-					quiet(worker.says, { grow = 1, shrink = true, minW = 0 }),
+					quiet(worker.says, { grow = 1, shrink = true, minW = 0, color = ink(shared.kind_of(worker)) }),
 				}),
 				table.unpack(answered(worker)),
 			}),
@@ -216,7 +220,7 @@ local function several(all: { Worker }, title: string): any
 		}, {
 			shared.mark(kind),
 			name(title),
-			quiet(count(all), { noWrap = true }),
+			quiet(count(all), { noWrap = true, color = ink(kind) }),
 			ui.spacer(),
 			ui.row({ gap = 4, align = "center" }, {
 				quiet(if open then "Hide workers" else "Show workers", { noWrap = true }),
@@ -246,7 +250,7 @@ local function shrunk(all: { Worker }): any
 		onPress = toggle,
 	}, {
 		shared.mark(kind),
-		quiet(says, { truncate = true, shrink = true, minW = 0 }),
+		quiet(says, { truncate = true, shrink = true, minW = 0, color = ink(kind) }),
 		ui.icon("chevron-down", { size = "small", color = "text-3", rotate = if open then 0 else -90 }),
 	})
 end

@@ -4571,6 +4571,9 @@ type ChatNoticeRow struct {
 	// Event corresponds to the JSON schema field "event".
 	Event ChatNoticeEvent `json:"event"`
 
+	// Failed corresponds to the JSON schema field "failed".
+	Failed *bool `json:"failed,omitempty,omitzero"`
+
 	// ID corresponds to the JSON schema field "id".
 	ID string `json:"id"`
 

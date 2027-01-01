@@ -464,7 +464,11 @@ fn row_of(ctx: &RowCtx<'_>, t: &Tokens) -> El {
                 stage.ink(t),
                 t,
             ),
-            None => chat_notice(text(value, "text"), t.text_tertiary),
+            None => {
+                let failed = value.get("failed").and_then(Value::as_bool) == Some(true);
+                let ink = if failed { t.error } else { t.text_tertiary };
+                chat_notice(text(value, "text"), ink)
+            }
         },
         Some(RowKind::End) => match ctx.failed {
             Some((failed, _)) if failed.is_over => {
@@ -548,7 +552,7 @@ impl Compaction {
         match self {
             Compaction::Running => t.state_working,
             Compaction::Done => t.text_tertiary,
-            Compaction::Failed => t.warning,
+            Compaction::Failed => t.error,
         }
     }
 }

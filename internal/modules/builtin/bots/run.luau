@@ -18,7 +18,8 @@ end
 local function line(said: string)
 	return ui.rich({
 		{ text = subject.name, bold = true, color = "text" },
-		" · " .. clock .. said,
+		" · " .. clock,
+		{ text = said, color = "error" },
 	}, { key = "run.line", size = 13, color = "text-2", wrap = true, shrink = true, minW = 0 })
 end
 

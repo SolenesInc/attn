@@ -123,11 +123,15 @@ local function first_line(text: string): string
 	return string.match(text, "^%s*([^\n]*)") or ""
 end
 
+local function is_undelivered(side: Side): boolean
+	return side.is_mine and not side.ask and side.last.error ~= nil
+end
+
 local function says(side: Side): string
 	if side.ask then
 		return from_attn.read.value("asks", side.ask, "subject") or ""
 	end
-	return if side.is_mine and side.last.error then COULD_NOT_START else first_line(side.last.text)
+	return if is_undelivered(side) then COULD_NOT_START else first_line(side.last.text)
 end
 
 local function has_answered(all: { Side }): string
@@ -193,13 +197,13 @@ local function first_asked(all: { Side }): Side?
 	return nil
 end
 
-local function said(key: string, name: string, at: string?, text: string): any
+local function said(key: string, name: string, at: string?, text: string, color: string): any
 	return ui.col({ key = key, gap = 1 }, {
 		ui.row({ gap = 7, align = "center" }, {
 			ui.text(name, { size = 12, weight = "semibold", color = "text" }),
 			if at then ui.text(from_attn.read.timeLabel(at), { size = 12, color = "text-3" }) else nil,
 		}),
-		ui.text(text, { size = 13, color = "text-2", wrap = true }),
+		ui.text(text, { size = 13, color = color, wrap = true }),
 	})
 end
 
@@ -213,11 +217,11 @@ local function messages(all: { Side }): { any }
 			if not (#all > 1 and i == 1 and asked[message.text]) then
 				asked[message.text] = asked[message.text] or i == 1
 				local name = if message.from == exchange.from then exchange.from_name else exchange.to_name
-				table.insert(entries, { at = message.sent_at, drawn = said("exchange." .. message.id, name, message.sent_at, message.text) })
+				table.insert(entries, { at = message.sent_at, drawn = said("exchange." .. message.id, name, message.sent_at, message.text, "text-2") })
 			end
 			if message.error then
 				local reader = if message.from == exchange.from then exchange.to_name else exchange.from_name
-				table.insert(entries, { at = message.sent_at .. "~", drawn = said("exchange.error." .. message.id, reader, nil, NOT_READ_YET) })
+				table.insert(entries, { at = message.sent_at .. "~", drawn = said("exchange.error." .. message.id, reader, nil, NOT_READ_YET, "error") })
 			end
 		end
 	end
@@ -241,6 +245,7 @@ return {
 		local text = if #all > 1 then has_answered(all) else says(all[1])
 		local asks = first_asked(all)
 		local busy = any_busy(all)
+		local undelivered = #all == 1 and is_undelivered(all[1])
 		return ui.col({ key = "exchange", radius = 9, fill = "elevated", border = "border" }, {
 			ui.row({
 				key = "exchange.head",
@@ -258,8 +263,8 @@ return {
 				end,
 			}, {
 				pictures(all, busy),
-				ui.text(title, { size = 14, weight = "semibold", color = "text", noWrap = true }),
-				ui.text(if open then "" else text, { size = 13, color = "text-3", truncate = true, grow = 1, shrink = true, minW = 0 }),
+				ui.text(title, { size = 14, weight = "semibold", color = if undelivered then "error" else "text", noWrap = true }),
+				ui.text(if open then "" else text, { size = 13, color = if undelivered then "error" else "text-3", truncate = true, grow = 1, shrink = true, minW = 0 }),
 				if asks then question(asks) else nil,
 				ui.icon("chevron-down", { size = "small", color = "text-3", rotate = if open then 180 else 0 }),
 			}),
