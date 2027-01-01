@@ -206,6 +206,7 @@ pub(crate) fn dismiss(state: &mut State, return_focus: bool, tx: &mut Tx) {
     } else {
         tx.blur();
         state.window.focus_inline_if_empty(tx);
+        crate::focus::sync_tile_keyboard(state, tx);
     }
 }
 

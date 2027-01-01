@@ -323,6 +323,30 @@ fn a_first_setup_opens_on_its_own_and_saves_the_recommended_route_then_starts_th
 }
 
 #[test]
+fn a_first_setup_over_homes_tiles_has_the_keyboard_so_escape_closes_it() {
+    let mut world = start(super::queue::from_home(initial(
+        false,
+        chief(false),
+        Vec::new(),
+    )));
+    world
+        .daemon
+        .emit(super::module_kept_data::every_module(vec![
+            super::module_sessions_home::the_home_screen(),
+        ]));
+    world.settle();
+    assert_eq!(focused(&world).as_deref(), Some(PRIMARY));
+
+    press(&mut world, Key::Escape);
+
+    assert!(!shows(&world, SETUP));
+    assert_eq!(
+        focused(&world).as_deref(),
+        Some("tile.tile-module-sessions-home.render")
+    );
+}
+
+#[test]
 fn while_agents_run_the_first_setup_waits_for_the_user_to_ask_and_escape_returns_to_the_slot() {
     let mut world = start(initial(
         true,

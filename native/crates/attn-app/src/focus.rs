@@ -817,7 +817,8 @@ pub(crate) fn sync_tile_keyboard(state: &mut State, tx: &mut Tx) {
             .focus
             .replace_scripted(target, blurred, commit);
     }
-    if !in_front {
+    let chief_setup_holds = (state.window.ephemeral.focus).has_overlay(Overlay::ChiefSetup);
+    if !in_front || chief_setup_holds {
         crate::browser::sync_focus(state, tx);
         return;
     }
