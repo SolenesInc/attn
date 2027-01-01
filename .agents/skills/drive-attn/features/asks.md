@@ -50,7 +50,7 @@ A link in an ask opens as a tab in a panel beside the question, so a half-writte
 
 ## Traps
 
-- The letter and number keys in the asks view work only while keyboard focus is outside a text field. Because the asks view opens with focus in the first question, press `asks.subject` before you use a letter key. Pressing the middle of an ask part can land on a picture and open the gallery.
+- The letter and number keys in the asks view work only while keyboard focus is outside a text field. An ask opens at its top, with focus in the first question if all of its first control is in view, and in the ask's text otherwise. Press `asks.subject` before you use a letter key. Pressing the middle of an ask part can land on a picture and open the gallery.
 - While a command's terminal in the panel has keyboard focus, letters and `Escape` go to its shell. Press `dock.asks` to return to the question.
 - After the asks view closes, letter keys go to whatever holds keyboard focus, such as an agent's terminal.
 - Sending an answer does not confirm delivery. The asks view moves on as soon as the daemon has the answer, so read the agent's screen to confirm that the answer arrived.

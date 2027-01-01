@@ -297,7 +297,7 @@ pub(super) fn type_into(world: &mut World, key: &str, text: &str) {
 }
 
 /// Scrolls the ask the way a person does, with the wheel over it, until `key` is in view.
-fn scroll_to(world: &mut World, key: &str) {
+pub(super) fn scroll_to(world: &mut World, key: &str) {
     let [x, y, w, h] = world.rect("asks.ask");
     for _ in 0..20 {
         let [_, top, _, height] = world.rect(key);

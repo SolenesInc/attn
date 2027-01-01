@@ -10,7 +10,7 @@ use serde_json::Value;
 use super::ask_terminals::{dock_back, in_the_part, popped_out_drawing, the_drawn_ask};
 use super::asks::{
     add_note, api_working, ask, checked, daemon_with, field_text, open_sheet, question, start,
-    update_asks, web_waiting,
+    type_into, update_asks, web_waiting,
 };
 use super::drafts::{Drafts, draft, pushed};
 use super::queue::one_desktop;
@@ -57,11 +57,6 @@ fn tray_in(world: &World, key: &str) -> Vec<(String, String)> {
             })
         })
         .collect()
-}
-
-fn type_into(world: &mut World, key: &str, text: &str) {
-    world.gesture(|app| app.click(Target::key(key)));
-    world.gesture(|app| app.type_text(text));
 }
 
 fn saves(world: &World) -> Vec<Request> {

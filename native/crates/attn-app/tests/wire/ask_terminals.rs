@@ -267,6 +267,7 @@ fn a_command_runs_in_a_terminal_the_ask_holds_where_its_block_names_and_holding_
         "the question holds the keys again"
     );
 
+    super::asks::scroll_to(&mut world, "asks.command.1.open");
     click(&mut world, "asks.command.1.open");
     let sent = spawns(&world);
     assert_eq!(sent.len(), 2);
@@ -623,6 +624,7 @@ fn terminal_tab_chords_move_the_keys_and_work_from_a_text_field_and_snooze_gates
     bound(&mut world, &first, "/srv/shop", "rt-1");
     world.gesture(|app| app.key(chord(Action::DockAsks)));
     world.settle();
+    super::asks::scroll_to(&mut world, "asks.command.1.open");
     click(&mut world, "asks.command.1.open");
     let second = spawns(&world)[1]["id"].as_str().unwrap().to_owned();
     world.daemon.emit(SessionRegisteredMessage {
@@ -1087,10 +1089,21 @@ fn run_in_window(world: &mut World, window: &str) {
 #[test]
 fn run_on_an_ask_drawn_in_the_main_window_opens_the_command_in_the_asks_panel() {
     let mut world = drawing_the_ask(None, the_drawn_ask(), vec![]);
+    world.resize((1400.0, 1100.0));
     world.open_desktop();
     click(&mut world, &in_the_part("asks.command.0.open"));
     assert!(has(&world, "asks.panel.tab.0"));
-    assert_eq!(spawns(&world)[0]["placement"]["ask_id"], ASK);
+    let spawned = spawns(&world);
+    assert_eq!(spawned[0]["placement"]["ask_id"], ASK);
+
+    bound(
+        &mut world,
+        spawned[0]["id"].as_str().unwrap(),
+        "/srv/shop",
+        "rt-1",
+    );
+    world.gesture(|app| app.type_text("ls"));
+    assert_eq!(typed(&world, "rt-1"), "ls", "the command has the keyboard");
 }
 
 #[test]

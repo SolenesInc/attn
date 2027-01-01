@@ -149,6 +149,9 @@ struct Drawn {
     laid: bool,
     fitted: bool,
     asked: bool,
+    /// Whether it starts at its top when it has no place, and not where its view was scrolled
+    /// with another document.
+    from_top: bool,
     /// Until then its view scrolls because it lands, not because its reader moved.
     lands_until: Option<f64>,
     offset: Option<f32>,
@@ -396,8 +399,13 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) {
                 continue;
             }
         }
-        if d.laid && !d.asked && land(state, d, landed, tx) {
+        if !d.laid || d.asked {
+            continue;
+        }
+        if land(state, d, landed, tx) {
             d.lands_until = Some(now + REST_S);
+        } else if before.is_none() && d.from_top {
+            tx.scroll_to_y(d.view.as_str(), 0.0);
         }
     }
     state.places.drawn = next;
@@ -518,7 +526,10 @@ fn shown(state: &State) -> Vec<Drawn> {
     if let Some(ask) = crate::asks::panel::shown_ask(state) {
         let part = |part: &str| Spot::of_window(state, &format!("{part}:{ask}"));
         let page = |spot, document, view: &str| page(spot, document, view.to_owned(), None, 0);
-        shown.push(page(part("ask"), ask.clone(), crate::asks::view::ASK_VIEW));
+        shown.push(Drawn {
+            from_top: !crate::asks::is_begun(state, &ask),
+            ..page(part("ask"), ask.clone(), crate::asks::view::ASK_VIEW)
+        });
         if let Some((view, document)) = crate::asks::panel::shown_document(state) {
             let spot = part(&format!("beside:{document}"));
             shown.push(page(spot, document, view));
@@ -562,6 +573,7 @@ fn page(
         laid: true,
         fitted: true,
         asked: false,
+        from_top: false,
         lands_until: None,
         offset: None,
         moved: false,

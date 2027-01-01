@@ -238,7 +238,7 @@ pub(crate) fn sheet(state: &State, t: &Tokens, scale: f32) -> El {
                 .top_floor(floor)
                 .keeps_room(rows)
                 .article(ASK_VIEW, Line::plain(&item.ask.subject))
-                .watched(|ask| crate::places::keeps_place(ask, ASK_VIEW).scroll_anchor())
+                .watched(read_by_keys)
                 .push(Block::custom("asks.header.block", header(state, item, t)))
                 .push_all(blocks)
                 .footer(footer(
@@ -332,6 +332,15 @@ fn over_column(state: &State, column: El, quoting: bool, t: &Tokens) -> El {
     column.children(quote).children(drop)
 }
 
+/// The scrolling text of an ask: it keeps its place, and the keys scroll it while they are at it.
+fn read_by_keys(ask: El) -> El {
+    crate::places::keeps_place(ask, ASK_VIEW)
+        .scroll_anchor()
+        .focusable(true)
+        .tab_index(-1)
+        .no_focus_ring()
+}
+
 fn reading(state: &State, item: &Item<'_>, stands: Stands, t: &Tokens) -> El {
     let (blocks, has_commands) = article(state, item, &At::panel(&item.ask.id), Some(MEASURE), t);
     let sheet = Sheet::new("asks.reading", Line::plain(&item.ask.subject));
@@ -341,7 +350,7 @@ fn reading(state: &State, item: &Item<'_>, stands: Stands, t: &Tokens) -> El {
     };
     sheet
         .article(ASK_VIEW, Line::plain(&item.ask.subject))
-        .watched(|ask| crate::places::keeps_place(ask, ASK_VIEW).scroll_anchor())
+        .watched(read_by_keys)
         .measure(MEASURE)
         .push_all(blocks)
         .footer(footer(state, item, stands, has_commands, t))

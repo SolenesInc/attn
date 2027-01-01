@@ -513,6 +513,180 @@ fn an_ask_in_the_tile_has_the_keyboard_until_the_agent_shows_again() {
     );
 }
 
+/// The same questions under several screens of text.
+fn under_a_long_read(asked: Ask) -> Ask {
+    let read: String = (0..80)
+        .map(|n| format!("Paragraph {n} of what the agent found.\n\n"))
+        .collect();
+    let parts = std::iter::once(prose(&read)).chain(asked.parts).collect();
+    Ask { parts, ..asked }
+}
+
+fn scrolled(world: &World) -> Option<f32> {
+    world.screen().scrolled(Target::key("asks.ask"))
+}
+
+fn in_sight(world: &mut World, key: &str) -> bool {
+    let [_, top, _, height] = world.rect("asks.ask");
+    let [_, y, _, h] = world.rect(key);
+    y >= top && y + h <= top + height
+}
+
+/// An agent that waits, and after it one that works with a question under several screens of text.
+fn a_long_read_next() -> World {
+    let agents = vec![turn("stopped", 30), asking("working", "a-release", 20)];
+    let asks = vec![under_a_long_read(release(20))];
+    let message = with_queue_v2(queue(one_desktop(agents)), asks.clone(), true);
+    let message = in_order(message, &["stopped", "working"]);
+    let settings = [("queue_mode_enabled", "true"), ("queue_v2_enabled", "true")];
+    World::start(daemon_with(message, asks, &settings))
+}
+
+#[test]
+fn the_next_ask_opens_at_its_top_and_its_question_comes_into_view_with_the_key_that_answers_it() {
+    let mut world = a_long_read_next();
+    world.gesture(|app| app.key(chord(Action::SessionJumpToWaiting)));
+    world.gesture(|app| app.key(chord(Action::SessionSettle)));
+    let stopped = session("stopped", "working");
+    changes(&mut world, stopped.clone());
+    orders(&mut world, Some(order(2, &["working"], &[])));
+    let agents = [&stopped, &asking("working", "a-release", 20)];
+    super::queue::daemon_shows(&mut world, &agents, "working");
+    assert_eq!(said(&world, "asks.ask"), "Ship the release?");
+    assert_eq!(scrolled(&world), Some(0.0), "settling opens it at its top");
+
+    world.gesture(|app| app.press("space"));
+    world.settle();
+    let read_on = scrolled(&world);
+    assert!(read_on > Some(0.0), "space reads on");
+    assert!(!checked(&world, "asks.q.q1.choice.0"), "space picks unseen");
+
+    world.gesture(|app| app.press("end"));
+    world.settle();
+    let end = scrolled(&world);
+    letter(&mut world, "]");
+    world.gesture(|app| app.click(Target::key("tile.p1.track.a-release")));
+    assert_eq!(scrolled(&world), end, "where the person had read to");
+    assert_eq!(
+        focused(&world).as_deref(),
+        Some("asks.q.q1.choice.0"),
+        "the question in view has the keyboard"
+    );
+    world.gesture(|app| app.press("home"));
+    world.settle();
+
+    letter(&mut world, "2");
+    world.settle();
+    assert!(checked(&world, "asks.q.q1.choice.1"));
+    assert!(in_sight(&mut world, "asks.q.q1.choice.1"));
+}
+
+#[test]
+fn each_ask_of_an_agent_opens_at_its_top_however_the_user_gets_there() {
+    let mut world = waiting_builder(true);
+    let asks = [rollout(), flaky()].map(under_a_long_read);
+    update_asks(&mut world, asks.to_vec());
+    world.gesture(|app| app.key(chord(Action::SessionJumpToWaiting)));
+    assert_eq!(in_the_tile(&world).as_deref(), Some("Ship the rollout?"));
+    assert_eq!(scrolled(&world), Some(0.0), "the queue's key");
+
+    letter(&mut world, "1");
+    world.settle();
+    assert!(scrolled(&world) > Some(0.0));
+    letter(&mut world, "]");
+    assert_eq!(
+        in_the_tile(&world).as_deref(),
+        Some("One flaky test is fixed")
+    );
+    assert_eq!(scrolled(&world), Some(0.0), "a step along the track");
+
+    world.gesture(|app| app.press("space"));
+    world.settle();
+    let left = scrolled(&world);
+    assert!(left > Some(0.0), "space reads on in a notice");
+    click(&mut world, "tile.p0.track.a-rollout");
+    assert!(in_sight(&mut world, "asks.q.q1.choice.0"), "one they began");
+    click(&mut world, "tile.p0.track.a-flaky");
+    assert_eq!(scrolled(&world), left, "where the person left it");
+
+    click(&mut world, "tile.p0.track.a-rollout");
+    update_asks(
+        &mut world,
+        vec![
+            replied(asks[0].clone(), vec![picked("q1", &["Yes"])], None),
+            under_a_long_read(Ask {
+                id: "a-third".into(),
+                ..rollout()
+            }),
+        ],
+    );
+    assert_eq!(scrolled(&world), Some(0.0), "after the one that closed");
+}
+
+#[test]
+fn a_picture_that_arrives_late_leaves_the_ask_at_its_top() {
+    let mut world = waiting_builder(true);
+    let tall = super::asks::clip(&[[200, 0, 0]], 400, 1600);
+    let bytes = tall.len();
+    world.daemon.on_file_open(move |_| Ok(tall.clone()));
+    let pictured = |asked: Ask, picture: &str| {
+        let shows = prose(&format!("How it looks now:\n\n![the edge]({picture})"));
+        Ask {
+            base_dir: "/tmp/api".into(),
+            parts: std::iter::once(shows).chain(asked.parts).collect(),
+            ..asked
+        }
+    };
+    let asks = vec![
+        pictured(rollout(), "soon.gif"),
+        pictured(
+            Ask {
+                parts: rollout().parts,
+                ..flaky()
+            },
+            "late.gif",
+        ),
+    ];
+    update_asks(&mut world, asks);
+    world.gesture(|app| app.key(chord(Action::SessionJumpToWaiting)));
+    super::video_player::hold_file_opens(&world);
+    letter(&mut world, "]");
+    assert_eq!(focused(&world).as_deref(), Some("asks.q.q1.choice.0"));
+    let waits = world.daemon.sent_of("file_open").pop().unwrap();
+    let before = world.rect("asks.q.q1")[1];
+
+    world.daemon.reply_to(
+        &waits,
+        serde_json::json!({
+            "event": "file_open_result", "success": true,
+            "file": {
+                "ticket": "ticket-0", "name": "late.gif", "media_type": "image/gif",
+                "version": "1", "bytes": bytes, "text": false, "place": {"path": "/tmp/api/late.gif"},
+            },
+        }),
+    );
+    world.settle_until("the picture to take its room", |world| {
+        world.screen().bounds(Target::key("asks.q.q1")).unwrap()[1] > before as f32
+    });
+    assert_eq!(scrolled(&world), Some(0.0));
+}
+
+#[test]
+fn an_ask_with_no_agent_left_opens_at_its_top_in_the_dialog() {
+    let asks = vec![under_a_long_read(cache(10))];
+    let message = with_queue_v2(queue(one_desktop(vec![])), asks.clone(), true);
+    let message = in_order(message, &["a-cache"]);
+    let settings = [("queue_mode_enabled", "true"), ("queue_v2_enabled", "true")];
+    let mut world = World::start(daemon_with(message, asks, &settings));
+    world.gesture(|app| app.key(chord(Action::SessionJumpToWaiting)));
+    assert!(dialog_shows(&world, "cache?"));
+    assert_eq!(scrolled(&world), Some(0.0));
+    world.gesture(|app| app.press("tab"));
+    world.settle();
+    assert_eq!(focused(&world).as_deref(), Some("asks.q.q1.choice.0"));
+    assert!(in_sight(&mut world, "asks.q.q1.choice.0"));
+}
+
 #[test]
 fn a_command_of_an_ask_in_the_tile_has_the_keyboard_until_the_user_goes_to_another_tile() {
     let mut world = super::ask_terminals::attaching(waiting_builder(true));

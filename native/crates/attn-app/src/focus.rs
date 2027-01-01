@@ -677,20 +677,6 @@ impl Window {
         }
     }
 
-    pub(crate) fn focus_layer_target(
-        &mut self,
-        layer: Layer,
-        key: impl Into<String>,
-        ring: bool,
-        tx: &mut Tx,
-    ) -> bool {
-        if !self.ephemeral.focus.is_top_layer(layer) {
-            return false;
-        }
-        tx.focus_and_reveal(key.into(), ring);
-        true
-    }
-
     pub(crate) fn pop_overlay(&mut self, overlay: Overlay, tx: &mut Tx) -> Option<FocusReturn> {
         let ret = self.ephemeral.focus.pop_overlay(overlay)?;
         self.apply_focus_return(ret.clone(), tx);

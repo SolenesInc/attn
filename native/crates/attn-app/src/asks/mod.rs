@@ -9,8 +9,10 @@ mod saving;
 pub(crate) mod tile;
 pub(crate) mod view;
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::Hash;
+use std::rc::Rc;
 
 use attn_client::Facts;
 use attn_protocol::{
@@ -23,6 +25,8 @@ use rune::Tx;
 use rune_kit::markdown::{Block, Style, parse_cached};
 
 use crate::State;
+use crate::draft_keeping::Kept as _;
+use crate::reads::Reads as _;
 use crate::shell::Layer;
 use crate::sidebar::queue::{self, Entry, Turn};
 use crate::uploads::File;
@@ -571,7 +575,9 @@ pub(crate) fn tab(state: &mut State, by: isize, tx: &mut Tx) -> bool {
     let Some(ask) = shown_open(state) else {
         return false;
     };
-    let focused = tx.focused().filter(|f| *f != SHEET).map(str::to_owned);
+    let focused = (tx.focused())
+        .filter(|f| *f != SHEET && *f != view::ASK_VIEW)
+        .map(str::to_owned);
     let here = match &focused {
         Some(focused) => match stop_of(state, &ask, focused) {
             Some(stop) => stop,
@@ -579,6 +585,10 @@ pub(crate) fn tab(state: &mut State, by: isize, tx: &mut Tx) -> bool {
         },
         None => active(state, &ask),
     };
+    if by > 0 && focused.is_none() && !is_begun(state, &ask.id) {
+        enter(state, &ask, here, tx);
+        return true;
+    }
     let inside = tab_controls(state, &ask, &here);
     let within = focused
         .and_then(|f| inside.iter().position(|c| *c == f))
@@ -654,6 +664,7 @@ pub(crate) fn number(state: &mut State, n: usize, tx: &mut Tx) -> bool {
         return false;
     };
     choose(state, &ask.id, &key, kind, &choice.label);
+    tx.scroll_into_view(view::choice_key(&key, n - 1));
     true
 }
 
@@ -1574,6 +1585,50 @@ pub(crate) fn close(state: &mut State, tx: &mut Tx) {
     crate::garden::follow(state, tx);
 }
 
+/// Whether the person has answered something in `ask`, or been at one of its controls.
+pub(crate) fn is_begun(state: &State, ask: &str) -> bool {
+    (state.window.asks.drafts.get(ask))
+        .is_some_and(|draft| draft.active.is_some() || !draft.form().is_null())
+}
+
+/// Gives the keyboard to the text of the ask, whose keys scroll it, and then to `control` if the
+/// ask shows all of it without a scroll and nothing else took the keyboard meanwhile.
+fn focus_from_the_top(control: Option<String>, ring: bool, tx: &mut Tx) {
+    tx.focus_when_shown(view::ASK_VIEW, false);
+    let Some(control) = control else {
+        return;
+    };
+    tx.elements_alone(move |_, tx| {
+        let scrolled = Rc::new(Cell::new(0.0));
+        let read = scrolled.clone();
+        tx.scrolled_to(view::ASK_VIEW, move |at, _| {
+            read.set(at.map_or(0.0, |at| at.offset[1]));
+        });
+        tx.elements_alone(move |elements, tx| {
+            let still_has_it = (elements.iter())
+                .any(|e| !e.exiting && e.focused && e.key.as_deref() == Some(view::ASK_VIEW));
+            if still_has_it && shows_all_of(&control, elements, scrolled.get()) {
+                tx.focus(control, ring);
+            }
+        });
+    });
+}
+
+/// Whether `control` stands between the top and the bottom of the ask's view, `scrolled` points
+/// down, once whatever moves on screen has come to rest.
+fn shows_all_of(control: &str, elements: &[rune::ElementInfo], scrolled: f32) -> bool {
+    let laid = |key: &str| {
+        let drawn = (elements.iter()).find(|e| !e.exiting && e.key.as_deref() == Some(key))?;
+        let [_, top, _, height] = drawn.target;
+        Some((top, top + height))
+    };
+    (laid(view::ASK_VIEW).zip(laid(control))).is_some_and(|(view, control)| {
+        control.0 - scrolled >= view.0 && control.1 - scrolled <= view.1
+    })
+}
+
+/// Gives the keyboard to the ask on screen: to what the person was at in it, or, in one they have
+/// not begun, to its first question without leaving the top.
 pub(crate) fn focus_active(state: &mut State, tx: &mut Tx) {
     let in_dialog = is_open(state);
     if !in_dialog && !tile::has_keyboard(state) {
@@ -1585,19 +1640,19 @@ pub(crate) fn focus_active(state: &mut State, tx: &mut Tx) {
     if panel::let_keys_go(state) {
         crate::follow_terminals(state, tx);
     }
+    if in_dialog && !state.window.ephemeral.focus.is_top_layer(Layer::Asks) {
+        return;
+    }
     let ring = tx.by_keys() || tx.focus_visible();
-    let target = match shown_open(state) {
-        Some(ask) if in_dialog || questions(&ask).next().is_some() => {
-            input_of(state, &ask, &active(state, &ask))
-        }
-        _ => SHEET.to_owned(),
+    let Some((shown, _)) = state.shown_ask() else {
+        return tx.focus_and_reveal(SHEET, ring);
     };
-    if in_dialog {
-        state
-            .window
-            .focus_layer_target(Layer::Asks, target, ring, tx);
-    } else {
-        tx.focus_when_shown_and_reveal(target, ring);
+    let control = shown_open(state)
+        .filter(|ask| in_dialog || questions(ask).next().is_some())
+        .map(|ask| input_of(state, &ask, &active(state, &ask)));
+    match control {
+        Some(control) if is_begun(state, &shown) => tx.focus_when_shown_and_reveal(control, ring),
+        control => focus_from_the_top(control, ring, tx),
     }
 }
 
