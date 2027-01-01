@@ -206,6 +206,7 @@ fn words_are_searched_once_typing_rests_and_enter_walks_the_matches_of_every_con
         name(&world, "ledger.said.count"),
         "2 conversations, 3 messages"
     );
+    assert_eq!(name(&world, "ledger.counts"), "0 by name");
     assert!(text_in(&world, "ledger.row.said.lamp").contains("The brass lantern"));
     assert_eq!(selected(&world).as_deref(), Some("said.lamp"));
     assert_eq!(place(&world), "2 of 3");
@@ -303,6 +304,7 @@ fn words_nobody_said_and_a_failed_search_both_say_so_and_leave_the_names() {
     search(&mut world, "docs");
     assert!(has(&world, "ledger.said.none"));
     assert_eq!(rows(&world), ["docs"]);
+    assert_eq!(name(&world, "ledger.counts"), "1 by name  ·  1 closed");
 
     plain(&mut world, Key::Escape);
     type_query(&mut world, "broken");
@@ -439,6 +441,10 @@ fn with_search_off_words_only_filter_the_names() {
     assert!(searches(&world).is_empty());
     assert_eq!(rows(&world), ["docs"]);
     assert!(!has(&world, "ledger.said"));
+    assert_eq!(
+        name(&world, "ledger.counts"),
+        "1 session  ·  1 closed  ·  1 hidden by the query"
+    );
     let reopened = hold(&world, "session_reopen");
     enter(&mut world, Mods::default());
     assert!(reopened.lock().unwrap().is_empty());

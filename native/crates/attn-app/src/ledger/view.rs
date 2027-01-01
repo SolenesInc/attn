@@ -902,10 +902,13 @@ fn session_counts(state: &State, rows: &[Row<'_>], t: &Tokens) -> Vec<El> {
     let shown = rows.len();
     let live = rows.iter().filter(|r| r.live).count();
     let closed = rows.iter().filter(|r| is_closed(r.entry)).count();
-    let mut counts = vec![format!(
-        "{shown} {}",
-        if shown == 1 { "session" } else { "sessions" }
-    )];
+    let searching = found::is_searching(state);
+    let counted = match shown {
+        _ if searching => "by name",
+        1 => "session",
+        _ => "sessions",
+    };
+    let mut counts = vec![format!("{shown} {counted}")];
     if live > 0 {
         counts.push(format!("{live} live"));
     }
@@ -913,7 +916,7 @@ fn session_counts(state: &State, rows: &[Row<'_>], t: &Tokens) -> Vec<El> {
         counts.push(format!("{closed} closed"));
     }
     let hidden = ledger.entries().len() - shown;
-    if hidden > 0 {
+    if hidden > 0 && !searching {
         counts.push(format!("{hidden} hidden by the query"));
     }
     let older = (ledger.omitted() > 0).then(|| {
