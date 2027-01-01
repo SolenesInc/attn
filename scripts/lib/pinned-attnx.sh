@@ -1,5 +1,5 @@
 # The attnx that the tests of its profile server start. No release has protocol 2 yet, so it is built from this commit.
-readonly attnx_commit=e9f35d7e4b9229624ddae5405cf4606d7a36df6c
+readonly attnx_commit=108b34d1767971a776593ff8d609d43ff7f67246
 
 provide_attnx() {
   local store entry

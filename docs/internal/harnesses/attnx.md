@@ -198,7 +198,7 @@ the release binary in attn against a loopback OpenAI stand-in.
 
 When `attnx_server_enabled` is on, attn runs one `attnx serve --socket <socket>
 --session <database>` process (protocol 2) per profile on each machine. All
-claims in this section come from `[e9f35d7]`, which is not in any release yet.
+claims in this section come from `[108b34d]`, which is not in any release yet.
 Tests build that revision with `scripts/lib/pinned-attnx.sh`. Live turn
 measured: no. Settings does not offer `attnx_server_enabled`. With an older
 attnx binary, chats tell the user to update Attnx or turn off
@@ -229,10 +229,11 @@ attnx binary, chats tell the user to update Attnx or turn off
   while nothing runs. New keys, models, and tools reach the server immediately
   without a restart.
 - **After a crash:** attn restarts the server and continues each chat from its
-  last `position`. If the server exits 11 times in a row while a chat is active
-  and stores no new entry, attn stops that chat's run. Chats that stored an
-  entry between crashes keep running. If the server does not respond within 10
-  seconds, attn stops it and starts a new one.
+  last `position`. The new server continues unfinished runs only after attn's
+  `hello`, which brings the provider keys. If the server exits 11 times in a
+  row while a chat is active and stores no new entry, attn stops that chat's
+  run. Chats that stored an entry between crashes keep running. If the server
+  does not respond within 10 seconds, attn stops it and starts a new one.
 - **Configuration:** if attn cannot read provider keys (for example, on an
   outpost whose home is unreachable), attn connects to a running server without
   them. The server keeps the keys it has until attn can send them.
