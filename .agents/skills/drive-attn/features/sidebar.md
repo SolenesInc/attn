@@ -13,6 +13,7 @@ The sidebar lists your agents and desktops, and in desktop flow your tiles too, 
     - Typing filters the list by name, seed id, or seed slug. Pressing Escape clears the filter first, then closes the list.
     - Clicking a role heading folds its section.
     - Role chips appear above the waiting agents when the sidebar's agents span two or more roles. You can turn on any number of chips to choose which roles appear among the waiting agents and in the agent list. With no chips on, or with All on, every role shows. Each chip's count stays the total for its role.
+  - **Agents under the one that started them:** while `queue_v2_enabled` is on, "Fold" and "Expand" above the waiting agents, or the module command `queue.fold`, set `queue.fold` for the profile. In desktop flow the sidebar keeps its order and indents an agent only right under the one that started it.
   - **Rows:** pressing a row opens that item. A row's buttons appear on hover, except the × on the tab a browser tile shows, which stays in view ([browser.md](browser.md)).
     - The row's actions menu includes priority, rename, reload, and close, along with moving an agent in a tile to a desktop, and phone notifications when a phone is paired. For the chief and crew members, the close item reads "Ask … to close". A bot's session has no close item.
     - Opening the popover for a delegation or a pull request highlights the rows of its agents.
