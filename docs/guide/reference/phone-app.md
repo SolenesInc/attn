@@ -158,8 +158,9 @@ An Attnx agent can run a program, a script that makes many tool calls. While the
 agent waits on a program, two buttons appear under the program in the chat.
 **Move to background** lets the agent keep working while the program runs.
 **Stop** ends only that program, not the agent's turn. A program in the
-background keeps its **Stop** button until it finishes. Against an older attn on
-your computer, these buttons do not show.
+background keeps its **Stop** button in the chat and in the card above the
+message box until it finishes. Against an older attn on your computer, these
+buttons do not show.
 
 A bot's own chat shows its messages, its cards and the calls that wait for you,
 and no other work.

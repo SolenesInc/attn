@@ -3,7 +3,7 @@
 Phone access lets the user pair a phone with one profile to see its bots, crew, agents, asks, Garden, and Notebook, and get notified when an agent needs the user. Both the home and the phone connect to a Cloud Relay in Attn Cloud, so neither needs an open port, and the relay forwards only what they encrypt for each other. Phone access is experimental and off until the user turns it on. [The phone app](../../../../docs/guide/reference/phone-app.md) explains how each screen works.
 
 - **People:**
-  - "Phone access" (`phone_access_enabled`) is in **Settings → Experimental** and at the top of **Settings → Phones**. **Settings → Phones** also shows whether the home is connected to Attn Cloud, and shows the last error when the home is not connected.
+  - "Phone access" (`phone_access_enabled`) is in **Settings → Experimental** and at the top of **Settings → Phones**. **Settings → Phones** also shows whether the home is connected to Attn Cloud, or the last error.
   - In **Settings → Phones**, the user pairs a phone with the profile on screen and sees its paired phones. Each paired phone has its own notification level, "Pause", and "Revoke".
   - Below the paired phones in **Settings → Phones**, the user chooses which agents of the profile notify its phones. That section also holds "Hold notifications while I'm at the computer" (`phone_hold_at_computer`, on by default).
   - "Phone notifications…" in an agent's sidebar row menu sets that agent's bell for all phones. The menu item appears once the profile has a paired phone or the agent has a bell set.
@@ -25,7 +25,7 @@ Phone access lets the user pair a phone with one profile to see its bots, crew, 
 - **At the computer:** attn holds notifications while the user is active at a computer running attn. If the user is still needed when they lock the screen or give no input for `activity.presence_idle_seconds` (90 by default), attn sends the held notifications. Held notifications survive a daemon restart, and turning phone access off drops them.
 - **When the reason is gone:** attn removes a notification from the phone once the user answers the ask, sends the agent back to work, or settles the turn.
 - **When Attn Cloud is unreachable:** if the home cannot reach Attn Cloud, attn drops notifications that are more than two minutes old.
-- **Answering from the notification:** the user can answer an ask from its notification only when the ask is one free-text question or one question with up to three short choices, and nothing else. Amending the ask removes that notification and sends no new one. The user can dismiss a message from `attn tell` from its notification when the notification shows the whole text. The notification of an agent that waits offers "Reply", which sends the user's words to the agent. The notification of a chat's waiting call offers "Now" and "Refuse", and also "Always" when the user can allow that kind of command for good. When the call is too long to show, the notification offers only "Refuse".
+- **Answering from the notification:** the user can answer an ask from its notification only when the ask is one free-text question or one question with up to three short choices, and nothing else. Amending the ask removes that notification and sends no new one. The user can dismiss a message from `attn tell` from its notification when the notification shows the whole text. The notification of an agent that waits offers "Reply", which sends the user's words to the agent. The notification of a chat's waiting call offers "Now" and "Refuse", and also "Always" when the user can allow that kind of command for good. A call too long to show gets only "Refuse".
 
 ## Asks on the phone
 
@@ -33,7 +33,7 @@ Phone access lets the user pair a phone with one profile to see its bots, crew, 
 - When an ask has only one single-choice question, tapping a choice sends the answer at once, so the user adds a note or a file first.
 - The phone cannot add a condition to a choice, and shows only conditions sent from the computer.
 - An unfinished ask answer stays on the phone while the phone app runs and does not show on the computer.
-- An ask too large for one message shows its size and must be answered on the computer.
+- An ask too large for one message must be answered on the computer.
 - When an ask is stranded because no agent would get the answer, the ask says so, and the user can send the answer to the Chief if the profile has one.
 
 ## Differs
@@ -49,7 +49,7 @@ Phone access lets the user pair a phone with one profile to see its bots, crew, 
 - **Always:** a rule that "Always" makes holds in every chat of the profile until the user revokes it at the call, in **Pairings → Approvals**, or in Settings on the computer. A chat on YOLO does not ask even after that.
 - **Linked files:** a tap on a file link in an ask, a chat message, a seed or a note saves the file on the phone. An interrupted download resumes from the saved part. When the file of an ask or a chat message is gone, the phone opens the copy that the home made.
 - **Mentions:** in a chat, an ask, a seed or a note, an agent's full or short id is a link, as is a seed's id or hyphenated slug. Hold and tap also copy in a terminal. In a module's screen, a card or a surface, a tap copies a plain id, but presses a control that holds one. A hold offers "Copy ID". An unknown or shared name stays plain. A home below api 63 links only full ids, and below api 37 none. Going back from a mention in an ask returns to the unfinished answer.
-- **A program in a chat:** "Move to background" and "Stop" show under the call row for the actions its `can` lists. Only Attnx offers them. A home below api 69 sends neither.
+- **A program in a chat:** "Move to background" and "Stop" show under the call row for the actions its `can` lists, and "Stop" on a task in the background card when its `can` lists it. Only Attnx offers them. A home below api 69 sends neither, and one below api 70 none in the card.
 - **A chat's model:** the sheet behind the model button cannot sign in, add a key or choose the permission mode. A bot's chat and a home below api 61 get no button.
 - **Offline:** when the phone cannot reach the home, it keeps its lists, marks them offline, and disables buttons that need the home. Boards opened on it in the last week still open. Comments and Board changes wait on it until then. "Forget" asks the home to revoke the phone first. When the home is offline, refuses, or is too old to revoke a phone, the app warns that notifications go on until the user revokes the phone there.
 - **Outposts:** phones reach an outpost's agents through the home, and only the home connects to Attn Cloud.
@@ -65,7 +65,7 @@ Phone access lets the user pair a phone with one profile to see its bots, crew, 
 - To build the app for the emulator, follow [the app's guide](../../../../mobile/app/AGENTS.md#running-locally) with two additions. First, `mobile/app` must hold a `google-services.json`. Any file naming the package `codes.attn.mobile` works, but without the real file the app shows "attn could not set up notifications" in red and gets no push notifications. Second, because the stand-in Attn Cloud has no TLS, add `android:usesCleartextTraffic="true"` to `<application>` in the generated manifest after prebuild.
 - Rebuild and reinstall the app after any change to `mobile/`, because the checks test the installed app.
 - An emulator has no camera, so paste the pairing code's text in Pairings. The code expires after ten minutes and pairs one phone.
-- Because `adb shell` reads standard input, pass `</dev/null` when running it inside a loop.
+- `adb shell` reads standard input, so pass `</dev/null` to it in a loop.
 - `uiautomator dump` fails while anything on the screen moves, and a running turn's timer ticks each second. The checks turn animations off and set the emulator's clock back one hour so the timer stays at zero, and undo both at the end.
 - Known fault: a bot's details and a module's cards are missing from Android's accessibility tree, so neither `uiautomator` nor a screen reader sees their contents. Use screenshots and coordinates there.
 

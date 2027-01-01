@@ -2,7 +2,7 @@ import { Locator } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import type { ChatView } from 'attn-phone-core/chat/chat'
 import type { ChatRow } from 'attn-phone-core/chat/rows'
-import type { ChatCallAct, ChatCallRow } from 'attn-phone-core/chat/rows.generated'
+import type { ChatBackgroundTask, ChatCallAct, ChatCallRow } from 'attn-phone-core/chat/rows.generated'
 import { Effect, Exit } from 'effect'
 import { minutesAgo, now, personal, phone, role, session, testId, type World } from './world'
 
@@ -29,7 +29,7 @@ const answered = {
   output: { text: 'Program moved to the background as 17 (Watch the build).' },
 } as const
 
-const working: ChatView['state'] = {
+const working: NonNullable<ChatView['state']> = {
   status: 'working',
   since: now,
   stopTarget: { conversation: 'one', entry: 1 },
@@ -49,6 +49,7 @@ const both = ['stop', 'background'] as const
 const move = role('button', 'Move to background: Watch the build')
 const stop = role('button', 'Stop: Watch the build')
 const stopTurn = role('button', 'Stop')
+const actions = testId('chat-call-actions')
 const acted = (w: World) => w.take('chat', ({ asked }) => asked === 'act')
 const isDisabled = (w: World, button: typeof move) =>
   Effect.map(w.prop(button, 'accessibilityState'), (state) => (state as { disabled: boolean }).disabled)
@@ -91,7 +92,7 @@ describe.each(['android', 'ios'] as const)('a program in a chat, on %s', (platfo
         assert.strictEqual(stopped.acted?.act, 'stop')
         yield* w.answer(stopped, undefined)
         yield* w.showChat(chatOf([program(undefined, answered)]))
-        yield* w.expect(testId('chat-call-actions')).toBeAbsent()
+        yield* w.expect(actions).toBeAbsent()
       }),
     ),
   )
@@ -140,12 +141,38 @@ describe.each(['android', 'ios'] as const)('a program in a chat, on %s', (platfo
     ),
   )
 
+  it.effect('stops from the list of background work, where the row of the call is out of reach', () =>
+    opened((w) =>
+      Effect.gen(function* () {
+        const build = { id: 'c/build', kind: 'command', description: 'Watch the build' } as const
+        const tests = { id: 'c/tests', kind: 'command', description: 'Watch the tests' } as const
+        const beside = { id: 'b1', kind: 'command', description: 'Serve the docs' } as const
+        const behind = (...background: ReadonlyArray<ChatBackgroundTask>) =>
+          chatOf([], { status: 'idle', background: [...background] })
+        yield* w.showChat(behind({ ...build, can: ['stop'] }))
+        yield* w.press(stop)
+        const stopped = acted(w)
+        assert.strictEqual(stopped.acted?.call, 'c/build')
+        assert.strictEqual(stopped.acted?.act, 'stop')
+        assert.isTrue(yield* isDisabled(w, stop))
+        yield* w.answer(stopped, undefined)
+
+        yield* w.showChat(behind({ ...tests, can: ['stop'] }, beside))
+        yield* w.expect(actions).toBeAbsent()
+        yield* w.press(role('button', /Running in the background/))
+        yield* w.press(role('button', 'Stop: Watch the tests'))
+        assert.strictEqual(acted(w).acted?.call, 'c/tests')
+        assert.lengthOf(yield* w.all(actions), 1)
+      }),
+    ),
+  )
+
   it.effect('offers neither action with an older home, though the program runs', () =>
     opened((w) =>
       Effect.gen(function* () {
         yield* w.showChat(chatOf([program(undefined, { calls: { execute: 1 } })]))
         yield* w.expect(Locator.text('Watch the build')).toExist()
-        yield* w.expect(testId('chat-call-actions')).toBeAbsent()
+        yield* w.expect(actions).toBeAbsent()
       }),
     ),
   )

@@ -2329,6 +2329,7 @@ export const ChatScreen = Native.component({
                       opened: local.opened,
                       brief: local.keyboardUp,
                       now,
+                      acting: { sent: local.actsSent, canAct: sends },
                     }),
                 showStandingBar
                   ? StandingFailureBar(h, palette, standingChatFailure!, {

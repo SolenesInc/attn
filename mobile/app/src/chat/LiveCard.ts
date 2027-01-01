@@ -14,6 +14,7 @@ import { callSaid, callSubject, callVerb, clockOrWeekday } from 'attn-phone-core
 import { AppMessage } from '../model'
 import { monospace } from '../monospace'
 import type { ChatPalette, H } from '../ui'
+import { CallActions, type Acting } from './CallActions'
 import { Elapsed } from './Clocks'
 import { Icon, Spinner, callIcon } from './Marks'
 import { Chevron } from './Rows'
@@ -26,6 +27,7 @@ type Live = {
   /** Whether the card leaves its room to the keyboard. */
   readonly brief: boolean
   readonly now: number
+  readonly acting: Acting
 }
 
 const headLine = { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 32 } as const
@@ -147,25 +149,37 @@ const taskIcon = { command: 'execute', agent: 'agent', other: 'other' } as const
 const since = (task: ChatBackgroundTask, now: number) =>
   task.since === undefined ? undefined : `since ${clockOrWeekday(task.since, now)}`
 
-const Task = (h: H, palette: ChatPalette, task: ChatBackgroundTask, aside: string | undefined) =>
-  h.view
+const Task = (
+  h: H,
+  palette: ChatPalette,
+  task: ChatBackgroundTask,
+  aside: string | undefined,
+  acting: Acting | undefined,
+) => {
+  const said = Words(h, palette.muted).children(taskSaid(task))
+  const beside =
+    aside === undefined
+      ? null
+      : Words(h, palette.muted)
+          .style({ fontSize: 12, color: palette.muted, fontVariant: ['tabular-nums'] })
+          .children(aside)
+  const actions = acting && CallActions(h, palette, acting, { ...task, said: taskSaid(task) })
+  return h.view
     .key(task.id)
     .prop('testID', 'chat-background-task')
-    .style(line)
+    .style(actions ? { ...line, paddingVertical: 4 } : line)
     .children(
       Icon(h, taskIcon[task.kind], 15, palette.muted),
-      Words(h, palette.muted).style({ flex: 1, fontSize: 13, color: palette.muted }).children(taskSaid(task)),
-      aside === undefined
-        ? null
-        : Words(h, palette.muted)
-            .style({ fontSize: 12, color: palette.muted, fontVariant: ['tabular-nums'] })
-            .children(aside),
+      ...(actions
+        ? [h.view.key('said').style({ flex: 1 }).children(said, beside), actions]
+        : [said.style({ flex: 1, fontSize: 13, color: palette.muted }), beside]),
     )
+}
 
 const Background = (
   h: H,
   palette: ChatPalette,
-  { opened, brief, now }: Live,
+  { opened, brief, now, acting }: Live,
   tasks: ReadonlyArray<ChatBackgroundTask>,
   alone: boolean,
 ) => {
@@ -186,7 +200,7 @@ const Background = (
           aside === undefined ? null : Words(h, palette.muted).children(aside),
           open === undefined ? null : Chevron(h, palette, open),
         ),
-      brief || newest === undefined ? null : Task(h, palette, newest, undefined),
+      brief || newest === undefined ? null : Task(h, palette, newest, undefined, only && acting),
     ]),
     open && !brief
       ? h.scroll
@@ -194,7 +208,7 @@ const Background = (
           .prop('testID', 'chat-background-list')
           .style({ maxHeight: listHeight, flexGrow: 0 })
           .prop('contentContainerStyle', { paddingLeft: 36, paddingRight: 12, paddingBottom: 6 })
-          .children(...tasks.map((task) => Task(h, palette, task, since(task, now))))
+          .children(...tasks.map((task) => Task(h, palette, task, since(task, now), acting)))
       : null,
   ]
 }
