@@ -46,7 +46,7 @@ use super::super::{
 };
 use super::run::Moment;
 use super::session::{self, Kept};
-use super::{agent, client, cookies, downloads, extensions, find, permissions, run};
+use super::{agent, client, cookies, downloads, extensions, find, permissions, run, window};
 use crate::keymap::Zoom;
 
 /// The longest a quit without Chromium's shutdown waits for Chromium to write the profiles'
@@ -486,7 +486,7 @@ fn open_devtools(browser: &Browser) {
     }
 }
 
-fn view_of(browser: &Browser) -> Option<Retained<NSView>> {
+pub(super) fn view_of(browser: &Browser) -> Option<Retained<NSView>> {
     let view = browser.host()?.window_handle();
     // SAFETY: on macOS a browser's window handle is its NSView, which CEF keeps alive while the
     // browser lives.
@@ -1705,9 +1705,9 @@ impl ChromiumHost {
     }
 
     /// Closes every tab's DevTools, then leaves each tile's session storage for its next launch,
-    /// once the pages that closed just before have left theirs. Chromium's quit with DevTools open
-    /// never ends: an Apple Event quit waited 17 min on macvm, and none of 7 quits did once
-    /// DevTools closed first.
+    /// once the pages that closed just before have left theirs, and last closes Chromium's own
+    /// windows. Chromium's quit with DevTools open never ends: an Apple Event quit waited 17 min on
+    /// macvm, and none of 7 quits did once DevTools closed first.
     pub(super) fn quitting(&self) -> impl FnOnce(Box<dyn FnOnce()>) + 'static {
         let pages = Rc::downgrade(&self.pages);
         let leave = move |then: Box<dyn FnOnce()>| {
@@ -1727,7 +1727,7 @@ impl ChromiumHost {
             for browser in &browsers {
                 close_devtools(browser);
             }
-            session::keep_all(keeping, then);
+            session::keep_all(keeping, Box::new(move || window::close(None, then)));
         };
         move |then| {
             downloads::stop_all();
@@ -2021,7 +2021,10 @@ impl BrowserHost for ChromiumHost {
             return;
         }
         let (contexts, restarted) = (self.contexts.clone(), profile.to_owned());
-        run::when_ready(move || contexts.replace(restarted));
+        run::when_ready(move || {
+            let folder = contexts.folder(&restarted);
+            window::close(folder, move || contexts.replace(restarted));
+        });
         downloads::stop(profile);
         let pages: Vec<PageId> = (self.pages.borrow().iter())
             .filter(|(_, page)| page.borrow().profile == profile)
@@ -2164,6 +2167,25 @@ impl BrowserHost for ChromiumHost {
         {
             open_devtools(&browser);
         }
+    }
+
+    fn open_window(&mut self, page: &PageId) {
+        let Some(shared) = self.page(page) else {
+            return;
+        };
+        let (profile, url) = {
+            let page = shared.borrow();
+            (page.profile.clone(), page.tabs[page.shown].url.clone())
+        };
+        let contexts = self.contexts.clone();
+        run::when_ready(move || {
+            let (of, named) = (contexts.clone(), profile.clone());
+            contexts.once_open(&profile, move || {
+                if let Some(mut context) = of.of(&named) {
+                    window::open(&url, &mut context);
+                }
+            });
+        });
     }
 
     fn answer_permission(&mut self, id: u64, allowed: bool) {

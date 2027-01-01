@@ -162,6 +162,19 @@ pub(crate) fn waits(shared: &AppStore, profile: &str, id: &ExtensionId) -> bool 
     runs(shared, profile, |held| held.waiting.contains(id)).unwrap_or_default()
 }
 
+/// Whether an extension runs in the tile's profile now, not only from Chromium's next start.
+pub(super) fn any_runs(shared: &AppStore, page: &TileKey) -> bool {
+    let shared = shared.browser.lock();
+    let Some(profile) = shared.pages.get(page).map(|known| &known.profile) else {
+        return false;
+    };
+    let listed = (shared.extensions.of(profile)).and_then(|held| held.listed.as_ref());
+    let waiting = (shared.extensions.profiles.get(profile)).map(|runs| &runs.waiting);
+    listed.is_some_and(|listed| {
+        (listed.iter()).any(|added| waiting.is_none_or(|waiting| !waiting.contains(&added.id)))
+    })
+}
+
 pub(crate) fn list_again(state: &State, profile: &str) {
     let listed = host::extension_list(profile)
         .map(|list| extensions::listed(&list))

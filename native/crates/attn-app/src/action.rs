@@ -108,6 +108,7 @@ macro_rules! actions {
             NextAgentItem,
             PreviousAgentItem,
             RestartBrowser,
+            OpenBrowserWindow,
             CreateDiagnosticReport,
             CompactChat { session: SessionID },
         }
@@ -180,6 +181,7 @@ macro_rules! actions {
                     Action::NextAgentItem => "session.nextItem",
                     Action::PreviousAgentItem => "session.previousItem",
                     Action::RestartBrowser => "browser.restart",
+                    Action::OpenBrowserWindow => "browser.openWindow",
                     Action::CreateDiagnosticReport => "diagnosticReport.create",
                     Action::CompactChat { .. } => "chat.compact",
                 }
@@ -255,6 +257,7 @@ macro_rules! actions {
                     Action::NextAgentItem => "Next item on this agent",
                     Action::PreviousAgentItem => "Previous item on this agent",
                     Action::RestartBrowser => "Restart browser",
+                    Action::OpenBrowserWindow => "Open page with extension buttons",
                     Action::CreateDiagnosticReport => "Create diagnostic report",
                     Action::CompactChat { .. } => "Compact this chat",
                 }

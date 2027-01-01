@@ -60,6 +60,8 @@ pub(super) enum Asked {
     DevTools,
     /// Whether the browser still answers, while the shown tab waits for this.
     CheckAnswers(Awaits),
+    /// Opened the page in a window of the engine's own.
+    Window,
     /// Searched the tab with this id.
     Find(String, String, Seek),
     StopFinding(String),
@@ -399,6 +401,9 @@ impl BrowserHost for Scripted {
     }
     fn toggle_devtools(&mut self, page: &PageId) {
         self.note(page, Asked::DevTools);
+    }
+    fn open_window(&mut self, page: &PageId) {
+        self.note(page, Asked::Window);
     }
     fn proposed(&mut self, page: &PageId, reply: u64, outcome: Result<(), String>) {
         self.note(page, Asked::Proposed(reply, outcome));

@@ -55,10 +55,31 @@ engine_functions! {
         extra_info: *mut _cef_dictionary_value_t,
         request_context: *mut _cef_request_context_t
     ) -> c_int;
+    fn cef_browser_host_create_browser_sync(
+        window_info: *const cef_window_info_t,
+        client: *mut _cef_client_t,
+        url: *const cef_string_t,
+        settings: *const _cef_browser_settings_t,
+        extra_info: *mut _cef_dictionary_value_t,
+        request_context: *mut _cef_request_context_t
+    ) -> *mut cef_browser_t;
     fn cef_request_context_create_context(
         settings: *const _cef_request_context_settings_t,
         handler: *mut _cef_request_context_handler_t
     ) -> *mut cef_request_context_t;
+    fn cef_preference_manager_get_global() -> *mut cef_preference_manager_t;
+    fn cef_browser_view_create(
+        client: *mut cef_client_t,
+        url: *const cef_string_t,
+        settings: *const cef_browser_settings_t,
+        extra_info: *mut cef_dictionary_value_t,
+        request_context: *mut cef_request_context_t,
+        delegate: *mut cef_browser_view_delegate_t
+    ) -> *mut cef_browser_view_t;
+    fn cef_browser_view_get_for_browser(browser: *mut cef_browser_t) -> *mut cef_browser_view_t;
+    fn cef_panel_create(delegate: *mut cef_panel_delegate_t) -> *mut cef_panel_t;
+    fn cef_window_create_top_level(delegate: *mut cef_window_delegate_t) -> *mut cef_window_t;
+    fn cef_id_for_command_id_name(name: *const c_char) -> c_int;
     fn cef_string_utf8_clear(text: *mut cef_string_utf8_t);
     fn cef_string_utf16_clear(text: *mut cef_string_utf16_t);
     fn cef_string_utf8_to_utf16(src: *const c_char, len: usize, out: *mut cef_string_utf16_t) -> c_int;

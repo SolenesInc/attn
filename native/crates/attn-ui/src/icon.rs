@@ -235,6 +235,12 @@ outline!(
     r#"<path d="M5.2 4.6 1.8 8l3.4 3.4M10.8 4.6 14.2 8l-3.4 3.4M9.3 3.2l-2.6 9.6"/>"#
 );
 outline!(
+    EXTENSIONS,
+    16.0,
+    "1.4",
+    r#"<path d="M3 5.5h3.2a1.7 1.7 0 1 1 3.1 0h3.2v3.2a1.7 1.7 0 1 1 0 3.1v2.2H3z"/>"#
+);
+outline!(
     EDITOR,
     16.0,
     "1.4",
@@ -781,6 +787,7 @@ pub fn named(name: &str) -> Option<&'static Icon> {
         "markdown" => &MARKDOWN,
         "browser" => &BROWSER,
         "devtools" => &DEVTOOLS,
+        "extensions" => &EXTENSIONS,
         "editor" => &EDITOR,
         "recent" => &RECENT,
         "opened" => &OPENED,

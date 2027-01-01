@@ -551,6 +551,17 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
             .shortcut(Some(Action::BrowserFind)),
         );
     }
+    if crate::browser::tile_that_offers_window(state).is_some() {
+        commands.push(
+            Command::new(
+                "browser-window",
+                "Open page with extension buttons",
+                &["browser", "extension", "extensions", "button", "window", "popup", "chromium"],
+                Action::OpenBrowserWindow,
+            )
+            .describe("The browser tile's page in a separate window, which has the buttons of your extensions"),
+        );
+    }
     if crate::browser::can_restart(state) {
         commands.push(
             Command::new(
