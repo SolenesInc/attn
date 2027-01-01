@@ -2248,6 +2248,7 @@ export const initialModel: OwnerModel = {
   agentSheet: null,
   ending: {},
   folding: {},
+  openRuns: [],
   askUploads: {},
   askAttachNotes: {},
   pendingDiscards: {},
@@ -2855,6 +2856,10 @@ export const Owner = Native.component({
     FailedEndAgent: ($, { message, ...open }) =>
       $.evolve({
         ending: (ending) => ({ ...ending, [composerKey(open)]: { status: 'failed', message } }),
+      }),
+    PressedRun: ($, { key }) =>
+      $.evolve({
+        openRuns: (open) => (open.includes(key) ? open.filter((each) => each !== key) : [...open, key]),
       }),
     PressedChooseFold: ($) => $.evolve({ agentSheet: { shows: 'fold' } }),
     PressedFold: ($, { pairingId, fold }) =>

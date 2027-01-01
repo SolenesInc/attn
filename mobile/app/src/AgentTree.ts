@@ -30,12 +30,12 @@ export const standOf = (rows: ReadonlyArray<TreeRow<unknown>>, index: number, st
   return { depth, through, hasBelow, step, goesOn: (rows[index + 1]?.depth ?? 0) > 0 }
 }
 
-export const standStyle = ({ depth, step, goesOn }: Stand) => ({
+const standStyle = ({ depth, step, goesOn }: Stand) => ({
   paddingLeft: rowStart + depth * step,
   ...(goesOn ? { borderBottomWidth: 0 } : {}),
 })
 
-export const BranchLines = (h: H, palette: ChatPalette, { depth, through, hasBelow, step }: Stand) => {
+const BranchLines = (h: H, palette: ChatPalette, { depth, through, hasBelow, step }: Stand) => {
   const columnAt = (level: number) => rowStart + level * step + (markSize - lineWidth) / 2
   const line = (key: string, level: number) =>
     h.view.key(key).style({ position: 'absolute', left: columnAt(level), top: 0, bottom: 0 })
@@ -71,7 +71,7 @@ export const BranchLines = (h: H, palette: ChatPalette, { depth, through, hasBel
 export const showsChain = (home: Home, session: QueueSession): boolean =>
   home.queueOrder !== null && !hasOwnRow(session)
 
-/** The role of an agent, which opens the chain of agents that it belongs to. */
+/** The role of an agent, or the sign of a tree without one, which opens the chain of agents that it belongs to. */
 export const ChainMark = (h: H, palette: ChatPalette, home: Home, session: QueueSession, live: boolean) => {
   const mark = roleMark(null, session.delegationRole)
   const label = `Show agent chain for ${nameOf(session)}`
@@ -98,6 +98,7 @@ export const chainAction = <B extends Native.ViewElement<AppMessage, any, any, a
   session: QueueSession,
 ): B =>
   element
+    .prop('accessible', true)
     .prop('accessibilityActions', [{ name: 'chain', label: 'Show agent chain' }])
     .on('accessibilityAction', () =>
       AppMessage.PressedAgentChain({ pairingId: home.pairing.id, sessionId: session.id }),
@@ -111,7 +112,13 @@ const stateOf = (session: QueueSession, live: boolean) => {
     : stateLabel[session.state]
 }
 
-/** An agent that is in a tree without waiting for the user. */
+export const agentName = (shown: TreeAgent): string =>
+  shown.kind === 'closed' ? shown.agent.title || shown.agent.id : nameOf(shown.row.session)
+
+export const agentState = (shown: TreeAgent): string =>
+  shown.kind === 'closed' ? 'closed' : stateOf(shown.row.session, shown.row.live)
+
+/** An agent of a chain. */
 export const TreeAgentRow = (
   h: H,
   palette: ChatPalette,
@@ -122,22 +129,16 @@ export const TreeAgentRow = (
   press: AppMessage | undefined,
 ) => {
   const look: {
-    readonly name: string
     readonly role: DelegationRole | null
-    readonly state: string
     readonly sign: ReturnType<typeof AgentMark> | ReturnType<typeof Icon>
   } =
     shown.kind === 'closed'
       ? {
-          name: shown.agent.title || shown.agent.id,
           role: shown.agent.delegationRole,
-          state: 'closed',
           sign: Icon(h, 'agent', markSize - 4, palette.offline),
         }
       : {
-          name: nameOf(shown.row.session),
           role: shown.row.session.delegationRole,
-          state: stateOf(shown.row.session, shown.row.live),
           sign: AgentMark(
             h,
             palette,
@@ -161,7 +162,7 @@ export const TreeAgentRow = (
       Main(h)
         .key('main')
         .children(
-          Title(h, palette, isHere ? palette.text : palette.muted, look.name, false)
+          Title(h, palette, isHere ? palette.text : palette.muted, agentName(shown), false)
             .prop('numberOfLines', 2)
             .style({ fontWeight: isHere ? '600' : '400' }),
           under === ''
@@ -176,6 +177,6 @@ export const TreeAgentRow = (
                     .children(under),
                 ),
         ),
-      h.text.key('state').style({ fontSize: 12, color: palette.muted }).children(look.state),
+      h.text.key('state').style({ fontSize: 12, color: palette.muted }).children(agentState(shown)),
     )
 }

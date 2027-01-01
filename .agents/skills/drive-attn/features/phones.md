@@ -1,6 +1,6 @@
 # Phones
 
-Phone access lets the user pair a phone with one profile to see its bots, crew, agents, asks, Garden, and Notebook, and get notified when an agent needs the user. On the phone, the user can answer asks, type to agents, approve calls, change a chat's model, move seeds, comment on notes, and mark up a plan. Both the home and the phone connect to a Cloud Relay in Attn Cloud, so neither needs an open port, and the relay forwards only what they encrypt for each other. Phone access is experimental and off until the user turns it on. [The phone app](../../../../docs/guide/reference/phone-app.md) explains how each screen works, and this card does not repeat those details.
+Phone access lets the user pair a phone with one profile to see its bots, crew, agents, asks, Garden, and Notebook, and get notified when an agent needs the user. On the phone, the user can answer asks, type to agents, approve calls, change a chat's model, move seeds, comment on notes, and mark up a plan. Both the home and the phone connect to a Cloud Relay in Attn Cloud, so neither needs an open port, and the relay forwards only what they encrypt for each other. Phone access is experimental and off until the user turns it on. [The phone app](../../../../docs/guide/reference/phone-app.md) explains how each screen works.
 
 - **People:**
   - "Phone access" (`phone_access_enabled`) is in **Settings → Experimental** and at the top of **Settings → Phones**. **Settings → Phones** also shows whether the home is connected to Attn Cloud, and shows the last error when the home is not connected.
@@ -13,7 +13,7 @@ Phone access lets the user pair a phone with one profile to see its bots, crew, 
 - **Agents:** an agent cannot pair a phone or send to a phone directly.
   - `attn ask` and `attn tell` notify the user's phone ([asks.md](asks.md)), and `attn turn open` notifies the phone when the agent stops.
   - When attn starts a run to deliver messages, the output of `attn agent inbox` ends by telling the agent what its stop leaves out. While the setting `queue_quiet_notifications` applies, which it does by default in queue flow, the text says that the stop opens no turn for the user. Otherwise, while phone access is on, it says that the stop does not notify the phone. Both texts name `attn turn open` as the way to reach the user.
-  - `attn agent attachment` saves a file attached on the phone in the same way as a file from the computer.
+  - `attn agent attachment` saves a file attached on the phone as it does one from the computer.
 - **Triggers:** the events in the next section notify paired phones without anyone invoking them.
 
 ## What notifies the phone
@@ -63,10 +63,10 @@ Phone access lets the user pair a phone with one profile to see its bots, crew, 
 - The checks whose names begin with "In the phone app" need an Android emulator with the app installed, and print "not run" without an emulator. `run.sh <instance> --display --emulator <avd>` starts one and sets `HANDSET`. Because these checks erase the app's pairings, they refuse a real phone.
 - To build the app for the emulator, follow [the app's guide](../../../../mobile/app/AGENTS.md#running-locally) with two additions. First, `mobile/app` must hold a `google-services.json`. Any file naming the package `codes.attn.mobile` works, but without the real file the app shows "attn could not set up notifications" in red and gets no push notifications. Second, because the stand-in Attn Cloud has no TLS, add `android:usesCleartextTraffic="true"` to `<application>` in the generated manifest after prebuild.
 - Rebuild and reinstall the app after any change to `mobile/`, because the checks test the installed app.
-- An emulator has no camera to scan a pairing code, so paste the code's text in Pairings. A pairing code expires after ten minutes and pairs one phone.
+- An emulator has no camera, so paste the pairing code's text in Pairings. The code expires after ten minutes and pairs one phone.
 - Because `adb shell` reads standard input, pass `</dev/null` when running it inside a loop.
 - `uiautomator dump` fails while anything on the screen moves, and a running turn's timer ticks each second. The checks turn animations off and set the emulator's clock back one hour so the timer stays at zero, and undo both at the end.
-- Known fault: a bot's details and a module's cards are missing from Android's accessibility tree, so neither `uiautomator` nor a screen reader sees their contents. Use screenshots and coordinates when checking those screens.
+- Known fault: a bot's details and a module's cards are missing from Android's accessibility tree, so neither `uiautomator` nor a screen reader sees their contents. Use screenshots and coordinates there.
 
 ## By hand
 
@@ -75,5 +75,6 @@ Phone access lets the user pair a phone with one profile to see its bots, crew, 
 - **The share sheet:** on an iPhone, share a picture from Photos to attn and pick an agent. The agent gets a message with a command that saves the picture.
 - **Gestures:** on a real phone, open the terminal of an agent with a long screen. Dragging scrolls back, a double tap returns to the bottom, a tap on a link opens it, and a long press selects text to copy. On an iPhone, open an ask from the middle of a long Queue and swipe from the left edge. Queue is where the user left it, as it is after `‹` and Android Back.
 - **A plan's review:** mark parts of a seed's body, reopen the app, and send. Have the agent edit the body and run `attn review reply` per mark. The review shows both. Repeat with a note.
+- **The queue's tree:** with Queue v2 on and the phone's largest text, marks and ages stay level with each name's first line.
 - **A wide window:** on an iPad, open an agent from Queue. The list stays on the left. Make the window narrower than 700 points, and the agent fills the whole window.
 - **A bot's details and workers:** on the emulator, tap the "i" at the top of a bot's chat and take screenshots. Every tab opens, and none has a button that changes anything. While a worker is busy, the details page opens on Workers. Tap the worker to open its terminal, and tap Back to return to the details page. Close the worker, then tap the worker again. The tap opens its seed.

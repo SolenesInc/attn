@@ -99,11 +99,39 @@ const grow =
     }
   }
 
-export type QueueRow = TreeRow<QueuePlace | TreeAgent>
+/** Agents that do not wait, each the only one that the one before it has below it in the tree. */
+export type Run = {
+  readonly kind: 'run'
+  /** The key of the first agent. */
+  readonly key: string
+  /** The first agent to the one nearest to those that wait. */
+  readonly agents: readonly [TreeAgent, ...ReadonlyArray<TreeAgent>]
+}
+
+export type QueueRow = TreeRow<QueuePlace | Run>
+
+const isPlace = (shown: QueuePlace | TreeAgent): shown is QueuePlace =>
+  shown.kind === 'agent' || shown.kind === 'ask'
+
+const joinRuns = (nodes: ReadonlyArray<Node<QueuePlace | TreeAgent>>): Array<Node<QueuePlace | Run>> =>
+  nodes.map(({ shown, below, startedBy }) => {
+    if (isPlace(shown)) return { shown, below: joinRuns(below), startedBy }
+    const further: Array<TreeAgent> = []
+    let under = below
+    while (under.length === 1 && !isPlace(under[0]!.shown)) {
+      further.push(under[0]!.shown)
+      under = under[0]!.below
+    }
+    return {
+      shown: { kind: 'run', key: shown.key, agents: [shown, ...further] },
+      below: joinRuns(under),
+      startedBy,
+    }
+  })
 
 /**
- * The rows of the queue. A home that orders its queue also shows the agents above each place, unless
- * the profile folds it. A branch stands where its first place does.
+ * The rows of the queue. A home that orders its queue also shows the agents above each place, as runs,
+ * unless the profile folds it. A branch stands where its first place does.
  */
 export const queueRows = (homes: ReadonlyArray<Home>): ReadonlyArray<QueueRow> => {
   const places = queuePlaces(homes)
@@ -121,13 +149,25 @@ export const queueRows = (homes: ReadonlyArray<Home>): ReadonlyArray<QueueRow> =
     const path = agents.toReversed().map((agent) => [agent.key, held.get(agent.key) ?? agent] as const)
     add([...path, [place.key, place]], startedBy)
   }
-  return rowsOf(roots)
+  return rowsOf(joinRuns(roots))
 }
 
 /** The agents with a row in the queue, by `sessionKey`, for `buildQueue`. */
 export const sessionsInRows = (rows: ReadonlyArray<QueueRow>): ReadonlySet<string> =>
   new Set(
-    rows.flatMap(({ shown }) => (shown.kind === 'agent' || shown.kind === 'open' ? [shown.row.key] : [])),
+    rows
+      .flatMap(({ shown }): ReadonlyArray<QueuePlace | TreeAgent> =>
+        shown.kind === 'run' ? shown.agents : [shown],
+      )
+      .flatMap((shown) => (shown.kind === 'agent' || shown.kind === 'open' ? [shown.row.key] : [])),
+  )
+
+/** The agents that started another one which the home still knows, by id. */
+export const startersIn = (home: Home): ReadonlySet<string> =>
+  new Set(
+    [...home.sessions, ...home.forBots]
+      .flatMap((session) => [session.startedBy, ...session.closedAbove.map(({ startedBy }) => startedBy)])
+      .filter((id) => id !== null),
   )
 
 /** Every agent above the session and every open one that came from the same first agent, or null without the session. */

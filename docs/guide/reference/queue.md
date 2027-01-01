@@ -158,10 +158,14 @@ wait for you in two places. Queue v2 puts both in the queue. Turn it on in
   full list, run "Customize keyboard shortcuts" from the palette and set one for
   "All agents".
 
-On the phone, **Queue** lists each agent the same way and has no Asks section.
-The track stands at the top of an ask, a chat and a terminal. The ✓ at the top
-right of a chat or a terminal settles the agent. The asks of a snoozed agent are
-on its own track, and not in the list.
+On the phone, **Queue** shows the same tree and has no Asks section. The track
+stands at the top of an ask, a chat and a terminal. The ✓ at the top right of a
+chat or a terminal settles the agent. The asks of a snoozed agent are on its own
+track, and not in the list.
+
+The phone's tree has the same thin lines. Tap a line that ends in a state to open
+that agent. Tap one that ends in a count, such as "+3", to open it in place, and
+tap any of its lines to close it. An open line stays open until the app restarts.
 
 The asks button in the title bar still opens the list of all asks. It has no
 number, because the queue counts them.

@@ -604,6 +604,8 @@ export const OwnerModel = Schema.Struct({
   ending: Schema.Record(Schema.String, AnswerState),
   /** The queues that the user folds or expands, by pairing. */
   folding: Schema.Record(Schema.String, AnswerState),
+  /** The runs of the queue that the user opened since the app started, by `Run.key`. */
+  openRuns: Schema.Array(Schema.String),
   images: Schema.Record(Schema.String, ImageState),
   logos: Schema.Record(Schema.String, Schema.String),
   logosAsked: Schema.Record(Schema.String, Schema.Array(Schema.String)),
@@ -818,6 +820,7 @@ const ownerCases = {
   PressedResumeAgent: Sessioned,
   SucceededEndAgent: Sessioned,
   FailedEndAgent: { ...Sessioned, message: Schema.String },
+  PressedRun: { key: Schema.String },
   PressedChooseFold: {},
   PressedFold: { pairingId: Schema.String, fold: Schema.Boolean },
   SucceededFold: { pairingId: Schema.String },
@@ -1262,6 +1265,7 @@ const screenCases = {
   SucceededRevokeRule: { answer: Schema.String },
   FailedRevokeRule: { answer: Schema.String, message: Schema.String },
   MeasuredChatRoom: { height: Schema.Finite },
+  MeasuredScale: { scale: Schema.Finite },
   MeasuredWindow: { width: Schema.Finite, fontScale: Schema.Finite },
   MeasuredPermission: {
     key: Schema.String,

@@ -1,3 +1,4 @@
+import { Dimensions } from '@effect/ui-native/kit'
 import * as Native from '@effect/ui-native/Native'
 import {
   markOf,
@@ -19,20 +20,17 @@ import {
   type SessionLaunch,
   type SessionRow,
 } from 'attn-phone-core/queue'
-import { queueRows, sessionsInRows, type QueueRow } from 'attn-phone-core/agentTree'
+import {
+  queueRows,
+  sessionsInRows,
+  startersIn,
+  type QueueRow,
+  type Run,
+  type TreeAgent,
+} from 'attn-phone-core/agentTree'
 import { Schema } from 'effect'
 import { AgentMark, Dot, Shape, colorOf } from './AgentTrack'
-import {
-  BranchLines,
-  ChainMark,
-  chainAction,
-  TreeAgentRow,
-  showsChain,
-  standOf,
-  standStyle,
-  stepOf,
-  type Stand,
-} from './AgentTree'
+import { agentName, agentState, ChainMark, chainAction, showsChain } from './AgentTree'
 import { AskEntry } from './AskScreen'
 import { BotEntry } from './Bots'
 import { EndedWaitEntry, OpenWaitEntry } from './GardenScreen'
@@ -40,6 +38,17 @@ import { AppMessage, isOwnerMessage, type CrewStart, type Forget, type OwnerMode
 import type { Reference } from './Reference'
 import { Owner, askRowOf, askRows, foldingHomes } from './Owner'
 import { UnsentComments } from './CommentBar'
+import {
+  FirstLine,
+  nameLine,
+  placeMark,
+  PlaceMark,
+  placeStyle,
+  queueStands,
+  ThinRow,
+  ThroughLines,
+  type QueueStand,
+} from './QueueTree'
 import { ListPlace, listNavigationOf, opensBeside } from './routes'
 import { Page, PairHint, PushNotes, pageScroll, paletteOf } from './Page'
 import { ForgetButtons, ForgetWarning } from './PairingsScreen'
@@ -247,49 +256,48 @@ const PlaceRow = (
   press: AppMessage,
   isOpen: boolean,
   sign: ReturnType<typeof AgentMark>,
-  title: ReturnType<typeof Title> | ReturnType<typeof MarkedTitle>,
-  under: ReadonlyArray<ReturnType<typeof Icon> | ReturnType<typeof ChainMark> | string>,
-  age: string,
-  marks: ReturnType<typeof AgentMarks> | null,
-  stand: Stand,
+  title: ReturnType<typeof Title>,
+  under: ReadonlyArray<ReturnType<typeof Line>>,
+  ends: ReadonlyArray<Native.NoTextInput<AppMessage, never>>,
+  stand: QueueStand,
   unnamed: Reference | null = null,
 ) =>
   Row(h, palette, key, press, 'queue-place', isOpen, unnamed)
-    .style(standStyle(stand))
+    .style(placeStyle(palette, stand))
     .children(
-      ...BranchLines(h, palette, stand),
-      sign,
-      Main(h).children(
-        title,
-        h.view
-          .style({ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 })
-          .children(
-            ...under.map((part) =>
-              typeof part === 'string'
-                ? h.text
-                    .prop('numberOfLines', 1)
-                    .style({ flexShrink: 1, fontSize: 13, color: palette.muted })
-                    .children(part)
-                : part,
-            ),
-          ),
-      ),
-      h.view
-        .style({ alignItems: 'flex-end', gap: 7 })
+      ...ThroughLines(h, palette, stand),
+      PlaceMark(h, palette, stand, sign),
+      Main(h)
+        .key('main')
         .children(
-          h.text.style({ fontSize: 12, color: palette.muted, fontVariant: ['tabular-nums'] }).children(age),
-          marks,
+          h.view.style({ flexDirection: 'row', alignItems: 'flex-start', gap: 11 }).children(
+            title.prop('numberOfLines', 2).style({ flex: 1, minWidth: 0, lineHeight: nameLine }),
+            FirstLine(h, ...ends)
+              .key('ends')
+              .style({ gap: 8 }),
+          ),
+          under.length === 0
+            ? null
+            : h.view
+                .style({ flexDirection: 'row', flexWrap: 'wrap', columnGap: 10, marginTop: 2 })
+                .children(...under),
         ),
-      Icon(h, 'chevron', 16, palette.muted),
     )
+
+const Age = (h: H, palette: ChatPalette, owner: OwnerModel, since: number) =>
+  h.text
+    .key('age')
+    .style({ fontSize: 13, color: palette.muted, fontVariant: ['tabular-nums'] })
+    .children(waitedFor(since, owner.now))
 
 const AgentEntry = (
   h: H,
   palette: ChatPalette,
   owner: OwnerModel,
   place: AgentPlace,
-  { startedBy }: QueueRow,
-  stand: Stand,
+  startedBy: string | null,
+  starters: ReadonlySet<string> | undefined,
+  stand: QueueStand,
   list: ListPlace,
 ) => {
   const { row, needs } = place
@@ -310,44 +318,61 @@ const AgentEntry = (
       opensBeside(AppMessage.PressedAsk({ pairingId: pairing.id, askId: ask.id }), list),
     )
   const ground = isOpen ? palette.line : palette.surface
-  const state =
-    session.launch !== null
+  const state = !live
+    ? 'offline'
+    : session.launch !== null
       ? launchText(session.launch)
       : session.state === 'waiting' || session.state === 'idle'
         ? null
         : stateLabel[session.state]
-  const unnamed = unnamedSession(row)
-  const title = Title(
-    h,
-    palette,
-    live ? palette.text : palette.offline,
-    session.crewMemberName ?? (session.title || session.id),
-    session.chief,
-  )
-  const kind = Icon(h, session.kind === 'chat' ? 'chat' : 'execute', 13, palette.muted)
-  const role = chained ? session.delegationRole : null
-  const under = [
-    role?.name,
+  const stateColor = !live
+    ? palette.muted
+    : launchFailed(session)
+      ? palette.error
+      : session.launch === null && session.state === 'needs_approval'
+        ? palette.approval
+        : palette.muted
+  const origin = [
     startedBy === null ? null : `from ${startedBy}`,
-    live ? state : null,
-    chatWhere(pairing, session, owner.homes.length),
+    owner.homes.length > 1 ? where(pairing, session.host) : session.host,
   ]
+    .filter(Boolean)
+    .join(' · ')
+  const unnamed = unnamedSession(row)
+  const mark = roleMarkOf(session)
+  const isInChain =
+    session.delegationRole !== null || session.startedBy !== null || starters?.has(session.id) === true
   const entry = PlaceRow(
     h,
     palette,
     place.key,
     press,
     isOpen,
-    AgentMark(h, palette, owner, session, live, 24, ground),
-    chained ? title.prop('numberOfLines', 2) : MarkedTitle(h, palette, roleMarkOf(session), live, title),
+    AgentMark(h, palette, owner, session, live, placeMark, ground),
+    Title(
+      h,
+      palette,
+      live ? palette.text : palette.offline,
+      session.crewMemberName ?? (session.title || session.id),
+      session.chief,
+    ),
     [
-      chained && (role !== null || session.startedBy !== null)
-        ? ChainMark(h, palette, home, session, live)
-        : kind,
-      under.filter(Boolean).join(' · '),
+      state === null ? null : Line(h, stateColor, state).key('state'),
+      origin === '' ? null : Line(h, palette.muted, origin).key('origin'),
+    ].filter((line) => line !== null),
+    [
+      place.asks.length > 0 || session.state === 'needs_approval'
+        ? AgentMarks(h, palette, place).key('marks')
+        : null,
+      Age(h, palette, owner, needs.since),
+      chained
+        ? isInChain
+          ? ChainMark(h, palette, home, session, live)
+          : null
+        : mark === null
+          ? null
+          : RoleMarkView(h, palette, mark, live).key('role'),
     ],
-    waitedFor(needs.since, owner.now),
-    AgentMarks(h, palette, place),
     stand,
     unnamed,
   )
@@ -359,7 +384,7 @@ const LoneAskEntry = (
   palette: ChatPalette,
   owner: OwnerModel,
   place: AskPlace,
-  stand: Stand,
+  stand: QueueStand,
   list: ListPlace,
 ) => {
   const { ask, pairing } = place
@@ -372,30 +397,82 @@ const LoneAskEntry = (
     press,
     opensBeside(press, list),
     h.view
-      .style({ width: 24, height: 24, alignItems: 'center', justifyContent: 'center' })
+      .style({ width: placeMark, height: placeMark, alignItems: 'center', justifyContent: 'center' })
       .children(Shape(h, mark, 10).style({ backgroundColor: colorOf(palette, mark) })),
     Title(h, palette, palette.text, plainInline(ask.subject), false),
-    [['no agent', ask.seedTitle ?? ask.routine].filter(Boolean).join(' · ')],
-    waitedFor(ask.createdAt, owner.now),
-    null,
+    [Line(h, palette.muted, ['no agent', ask.seedTitle ?? ask.routine].filter(Boolean).join(' · '))],
+    [Age(h, palette, owner, ask.createdAt)],
     stand,
   )
 }
 
-const QueueEntries = (h: H, owner: OwnerModel, rows: ReadonlyArray<QueueRow>, list: ListPlace) => {
-  const palette = owner.dark ? chatDark : chatLight
-  const step = stepOf(rows)
-  return rows.map((row, index) => {
-    const { shown } = row
-    const stand = standOf(rows, index, step)
-    if (shown.kind === 'agent') return AgentEntry(h, palette, owner, shown, row, stand, list)
-    if (shown.kind === 'ask') return LoneAskEntry(h, palette, owner, shown, stand, list)
-    const press = AppMessage.PressedSession(
-      shown.kind === 'open'
-        ? { pairingId: shown.row.pairing.id, sessionId: shown.row.session.id }
-        : { pairingId: shown.pairing.id, sessionId: shown.agent.id },
+const RunEntries = (
+  h: H,
+  palette: ChatPalette,
+  owner: OwnerModel,
+  { key, agents }: Run,
+  stand: QueueStand,
+  list: ListPlace,
+) => {
+  const openAgent = (agent: TreeAgent) =>
+    AppMessage.PressedSession(
+      agent.kind === 'open'
+        ? { pairingId: agent.row.pairing.id, sessionId: agent.row.session.id }
+        : { pairingId: agent.pairing.id, sessionId: agent.agent.id },
     )
-    return TreeAgentRow(h, palette, owner, { ...row, shown }, stand, opensBeside(press, list), press)
+  const isBeside = (agent: TreeAgent) => opensBeside(openAgent(agent), list)
+  const last = agents.at(-1)!
+  const isLong = agents.length > 1
+  const press = isLong ? AppMessage.PressedRun({ key }) : openAgent(last)
+  if (!isLong || !owner.openRuns.includes(key))
+    return [
+      ThinRow(
+        h,
+        palette,
+        {
+          key,
+          name: agentName(last),
+          end: isLong ? `+${agents.length - 1}` : agentState(last),
+          expanded: isLong ? false : null,
+          isOpen: agents.some(isBeside),
+          press,
+        },
+        stand,
+      ),
+    ]
+  return agents.map((agent, index) =>
+    ThinRow(
+      h,
+      palette,
+      {
+        key: index === 0 ? key : `${key}/${agent.key}`,
+        name: agentName(agent),
+        end: agentState(agent),
+        expanded: true,
+        isOpen: isBeside(agent),
+        press,
+      },
+      stand,
+      { isFirst: index === 0, isLast: index === agents.length - 1 },
+    ),
+  )
+}
+
+const QueueEntries = (
+  h: H,
+  owner: OwnerModel,
+  rows: ReadonlyArray<QueueRow>,
+  scale: number,
+  list: ListPlace,
+) => {
+  const palette = owner.dark ? chatDark : chatLight
+  const starters = new Map(owner.homes.map((home) => [home.pairing.id, startersIn(home)]))
+  return queueStands(rows, scale).flatMap((stand, index) => {
+    const { shown, startedBy } = rows[index]!
+    if (shown.kind === 'run') return RunEntries(h, palette, owner, shown, stand, list)
+    return shown.kind === 'agent'
+      ? AgentEntry(h, palette, owner, shown, startedBy, starters.get(shown.row.pairing.id), stand, list)
+      : LoneAskEntry(h, palette, owner, shown, stand, list)
   })
 }
 
@@ -499,7 +576,7 @@ const waitsOf = (owner: OwnerModel) =>
 /** The homes whose asks are a list of their own, because their queue does not hold them. */
 const listingAsks = (owner: OwnerModel) => owner.homes.filter((home) => !home.queueHoldsAsks)
 
-const QueueBody = (h: H, owner: OwnerModel, palette: Palette, place: ListPlace) => {
+const QueueBody = (h: H, owner: OwnerModel, palette: Palette, scale: number, place: ListPlace) => {
   if (!owner.loaded) return h.view
   if (owner.homes.length === 0) return PairHint(h, owner, palette)
   const places = queuePlaces(owner.homes)
@@ -523,7 +600,7 @@ const QueueBody = (h: H, owner: OwnerModel, palette: Palette, place: ListPlace) 
   const nothing = entries === 0 && owner.homes.every((home) => home.listed)
   return h.view.children(
     nothing ? Empty(h, palette, 'No agents yet.') : null,
-    Section(h, palette, 'Queue', QueueEntries(h, owner, rows, place), {
+    Section(h, palette, 'Queue', QueueEntries(h, owner, rows, scale, place), {
       count: places.length,
       action: FoldButton(h, owner, palette),
       note: FoldNote(h, owner, palette),
@@ -593,16 +670,18 @@ const waitingCount = (owner: OwnerModel) => {
 export const Queue = Native.component({
   name: 'Queue',
   props: Schema.Struct({ place: ListPlace }),
-  model: Schema.Null,
+  model: Schema.Struct({ scale: Schema.Finite }),
   message: AppMessage,
   reads: { owner: Owner },
 }).make({
-  init: () => null,
+  init: () => ({ scale: 1 }),
   update: ($, message) => {
+    if (message._tag === 'MeasuredScale') return $.evolve({ scale: message.scale })
     const go = listNavigationOf(message, $.props.place)
     return go ? $.run(go) : isOwnerMessage(message) ? $.send(Owner, message) : $.model
   },
-  view: (h) => {
+  subscriptions: () => [Dimensions.onChange(({ window: { scale } }) => AppMessage.MeasuredScale({ scale }))],
+  view: (h, { scale }) => {
     const owner = h.reads.owner
     const palette = paletteOf(owner)
     const waiting = waitingCount(owner)
@@ -616,7 +695,7 @@ export const Queue = Native.component({
       pageScroll(h).children(
         PushNotes(h, owner, palette),
         UnsentComments(h, owner, palette, owner.homes, ({ notebook }) => notebook === undefined),
-        QueueBody(h, owner, palette, h.props.place),
+        QueueBody(h, owner, palette, scale, h.props.place),
       ),
     )
   },

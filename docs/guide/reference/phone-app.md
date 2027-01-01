@@ -133,11 +133,11 @@ Android has no share sheet for attn yet.
 ## Read and drive a chat
 
 An agent that you started as a chat opens on the phone as a conversation, not a
-terminal. Each chat row in **Queue** and the chat header show the chat's agent
-logo in the color of its state (offline, failed, needs approval, waiting,
-working, or idle), while bots keep their picture and status dot. Against an
-older attn on your computer, chats show the generic agent mark instead of agent
-logos.
+terminal. In **Queue** and the chat header, each chat shows its agent logo in the
+color of its state (offline, failed, needs approval, waiting, working, or idle),
+while bots keep their picture and status dot. A thin line in the queue's tree
+shows an open circle instead. Against an older attn on your computer, chats show
+the generic agent mark instead of agent logos.
 
 A finished turn shows the agent's words in the order it wrote them. The work
 between them folds into lines such as `Worked for 1m 19s`, with a count of what

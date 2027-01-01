@@ -82,10 +82,13 @@ type Step = {
   readonly offline?: ReadonlyArray<string>
   readonly order: ReadonlyArray<string>
   readonly next: ReadonlyArray<string | null>
+  /** Each row of the tree: its level, and the agent that waits or the agents of a run. */
+  readonly rows: ReadonlyArray<readonly [number, string | ReadonlyArray<string>]>
 }
 type Case = {
   readonly case: string
   readonly agents: Readonly<Record<string, { readonly title: string; readonly started_by?: string }>>
+  readonly pinned?: ReadonlyArray<string>
   readonly steps: ReadonlyArray<Step>
 }
 
@@ -96,12 +99,16 @@ const { cases } = JSON.parse(
   ),
 ) as { readonly cases: ReadonlyArray<Case> }
 
-const atHome = ({ agents }: Case, step: Step, revision: number, settled: string | null = null) => {
+const atHome = ({ agents, pinned }: Case, step: Step, revision: number, settled: string | null = null) => {
   const order = step.order.filter((id) => id !== settled)
   return {
     sessions: Object.entries(agents).map(([id, { title, started_by: startedBy = null }]) => {
       const since = id === settled ? undefined : step.waiting[id]?.toSorted()[0]
-      const listed = agent(id, title, { startedBy, offline: step.offline?.includes(id) ?? false })
+      const listed = agent(id, title, {
+        startedBy,
+        offline: step.offline?.includes(id) ?? false,
+        chief: pinned?.includes(id) ?? false,
+      })
       if (since === undefined) return listed
       const waiting = waits(listed, 0, step.priority?.includes(id))
       return {
@@ -145,6 +152,39 @@ describe.each(platforms)('the order of a home, on %s', (platform) => {
             yield* w.press(role('button', 'Back'))
           }
           yield* w.expect(role('header', 'Queue')).toExist()
+        }
+      }),
+    ),
+  )
+})
+
+describe.each(platforms)('the runs of a home, on %s', (platform) => {
+  it.effect.each(cases)('$case', (told) =>
+    phone({ pairings: [personal], platform }, (w) =>
+      Effect.gen(function* () {
+        yield* connected(w, personal)
+        const title = (id: string) => told.agents[id]!.title
+        for (const [index, step] of told.steps.entries()) {
+          const { sessions, order } = atHome(told, step, index + 1)
+          yield* w.home(personal).ordered(sessions, order)
+          const rows = step.rows.filter(([, who]) => typeof who !== 'string' || !step.offline?.includes(who))
+          assert.deepStrictEqual(
+            (yield* w.all(queueRow)).map((row) => row.props?.['testID'] === 'tree-agent'),
+            rows.map(([, who]) => typeof who !== 'string'),
+          )
+          const shown = yield* w.texts(queueRow)
+          assert.deepStrictEqual(
+            shown.map((text) => text.includes('+')),
+            rows.map(([, who]) => typeof who !== 'string' && who.length > 1),
+          )
+          rows.forEach(([, who], at) => {
+            assert.include(shown[at], title(typeof who === 'string' ? who : who.at(-1)!))
+            if (typeof who !== 'string' && who.length > 1) assert.include(shown[at], `+${who.length - 1}`)
+          })
+          assert.deepStrictEqual(
+            yield* levels(w, queueRow),
+            rows.map(([level]) => level - 1),
+          )
         }
       }),
     ),
@@ -220,9 +260,7 @@ describe.each(platforms)('the queue as a tree, on %s', (platform) => {
           'Order the labels',
         )
         assert.deepStrictEqual(yield* levels(w, queueRow), [0, 1, 1, 2, 0, 0])
-        const shown = yield* w.texts(queueRow)
-        assert.include(shown[3], 'iOS QA · ')
-        assert.include(shown[5], 'from Ada · ')
+        assert.include((yield* w.texts(queueRow))[5], 'from Ada')
         assert.deepStrictEqual(yield* w.texts(role('header')), ['Queue', 'QUEUE · 4', 'CREW · 1'])
         yield* w.expect(Locator.text('4 waiting')).toExist()
 
@@ -252,6 +290,103 @@ describe.each(platforms)('the queue as a tree, on %s', (platform) => {
         yield* w.expect(Locator.text('Could not expand: Mac is not connected')).toExist()
         yield* w.home(personal).ordered(shop, shopOrder, false)
         yield* expectRows(w, testId('tree-agent'), 'Plan the spring release', 'Plan the prices')
+      }),
+    ),
+  )
+
+  it.effect('opens a run in place, keeps it open while the queue changes, and closes it from any line', () =>
+    phone({ pairings: [personal], platform }, (w) =>
+      Effect.gen(function* () {
+        yield* connected(w, personal)
+        const plan = agent('plan', 'Plan the prices', { startedBy: 'lead', state: 'working' })
+        const list = agent('list', 'Import the price list', {
+          startedBy: 'gone',
+          closedAbove: [
+            { id: 'gone', title: 'Read the price list', delegationRole: null, startedBy: 'plan' },
+          ],
+        })
+        const all = [lead, plan, waits(list, 5), waits(index, 4)]
+        yield* w.home(personal).ordered(all, orderOf(1, 'list', 'index'))
+        yield* expectRows(
+          w,
+          queueRow,
+          'Read the price list',
+          'Import the price list',
+          'Index the search page',
+        )
+        const run = role('button', /Read the price list/)
+        assert.deepStrictEqual(yield* w.prop(run, 'accessibilityState'), { expanded: false, selected: false })
+
+        yield* w.press(run)
+        const opened = ['Plan the spring release', 'Plan the prices', 'Read the price list']
+        yield* expectRows(w, queueRow, ...opened, 'Import the price list', 'Index the search page')
+        assert.deepStrictEqual(yield* levels(w, queueRow), [0, 0, 0, 1, 0])
+        assert.match((yield* w.texts(queueRow))[1]!, /working$/)
+        assert.match((yield* w.texts(queueRow))[2]!, /closed$/)
+        assert.deepStrictEqual(yield* w.prop(run, 'accessibilityState'), { expanded: true, selected: false })
+        assert.deepStrictEqual(yield* w.texts(role('header')), ['Queue', 'QUEUE · 2'])
+
+        yield* w.home(personal).ordered(all, orderOf(2, 'index', 'list'))
+        yield* expectRows(w, queueRow, 'Index the search page', ...opened, 'Import the price list')
+        const round = waits(agent('round', 'Round the currencies', { startedBy: 'list' }), 3)
+        yield* w
+          .home(personal)
+          .ordered([lead, plan, list, round, waits(index, 4)], orderOf(3, 'index', 'round'))
+        yield* expectRows(
+          w,
+          queueRow,
+          'Index the search page',
+          ...opened,
+          'Import the price list',
+          'Round the currencies',
+        )
+        yield* w.press(role('button', /Plan the prices/))
+        yield* expectRows(
+          w,
+          queueRow,
+          'Index the search page',
+          'Import the price list',
+          'Round the currencies',
+        )
+        assert.deepStrictEqual(w.chats(), [])
+      }),
+    ),
+  )
+
+  it.effect('says on a row what the agent needs, and opens the chain of an agent without a role', () =>
+    phone({ pairings: [personal], platform }, (w) =>
+      Effect.gen(function* () {
+        yield* connected(w, personal)
+        const plan = waits(agent('plan', 'Plan the prices'), 5)
+        const asks = {
+          ...waits(checkout, 3),
+          startedBy: 'plan',
+          state: 'needs_approval' as const,
+          host: 'build-box',
+        }
+        yield* w
+          .home(personal)
+          .ordered([plan, asks, waits(index, 1)], orderOf(1, 'plan', 'checkout', 'index'))
+        const [first, second, third] = yield* w.texts(testId('queue-place'))
+        assert.notInclude(first, 'needs approval')
+        assert.include(second, 'needs approval')
+        assert.include(second, 'build-box')
+        assert.notInclude(second, 'Builder')
+        assert.notInclude(third, 'needs approval')
+        yield* w.expect(role('button', 'Show agent chain for Index the search page')).toBeAbsent()
+        yield* w.press(role('button', 'Show agent chain for Plan the prices'))
+        yield* expectRows(w, chainRow, 'Plan the prices', 'Test the checkout')
+      }),
+    ),
+  )
+
+  it.effect('opens the agent of a run of one', () =>
+    phone({ pairings: [personal], platform }, (w) =>
+      Effect.gen(function* () {
+        yield* connected(w, personal)
+        yield* w.home(personal).ordered(shop, shopOrder)
+        yield* w.press(role('button', /Plan the spring release/))
+        yield* w.expect(inChat('Plan the spring release')).toExist()
       }),
     ),
   )
