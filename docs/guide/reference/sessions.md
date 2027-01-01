@@ -333,8 +333,8 @@ copy and any saved messages for search, open the Conversations tab and click
 **Conversation search** (`conversation_search_enabled`) is experimental and off
 by default. While it is on, Attn saves messages from you and your agents across
 chats and terminals, including on outposts, so you and your agents can search
-past conversations: you in the app's **Sessions** tab, and both of you from a
-terminal.
+past conversations: you in the palette (Cmd+K, or Ctrl+Shift+K on Linux) and in
+the **Sessions** tab, and both of you from a terminal.
 
 Turn it on in **Settings → Experimental**, or from a terminal:
 
@@ -351,21 +351,44 @@ most of them and says so. Words in double quotes must follow each other, as in
 
 ### In the app
 
-Open the ledger (Cmd+Shift+L, or Ctrl+Alt+L on Linux) and type at least 2
-characters in the **Sessions** tab's filter field. The list then has two groups:
+You can search saved messages in the palette or in the ledger's **Sessions**
+tab. Both search conversations in the profile on screen, closed ones included,
+once you type at least 2 characters of search words. Reading a found
+conversation never starts or resumes the agent.
 
-- **Sessions** holds the sessions whose name, id, agent, branch, folder or
+**In the palette.** Press Cmd+K (Ctrl+Shift+K on Linux) and type. The palette
+filters agents and tiles as you type. Below the agents and tiles, **Said in
+conversations** shows the best 3 matching conversations and a last row that
+opens **Sessions** with the same search.
+
+- Results that arrive never take your highlight. Until you press **↑** or **↓**
+  or move the pointer over a row, it stays on the first agent or tile that
+  matches, or on the last row when none matches. If you highlighted a
+  conversation that a newer answer drops, it moves to the last row.
+- Press **Enter** on a conversation to open it in **Sessions** at its best
+  match. Press **Enter** on the last row to open **Sessions** with the search,
+  even before results arrive.
+- Dates (`today`, `yesterday`, `7d`, `30d`, `from:`, `to:`) and `dir:` narrow
+  the conversation search as in **Sessions**. They still count as words for
+  agent and tile names.
+- Commands (`>`) and other palette prompts, such as snooze or move to desktop,
+  never search messages.
+
+**In the Sessions tab.** Open the ledger (Cmd+Shift+L, or Ctrl+Alt+L on Linux)
+and type in the **Sessions** tab's filter field. The list then has two groups:
+
+- **Sessions** holds the sessions whose name, id, agent, branch, folder, or
   profile has your words: the first three, with a link for the rest. It looks
   only at the rows already loaded.
 - **Said in conversations** holds one row per conversation with a matching
   message, best match first. **Show more** loads the next 60.
 
-**Live**, **Closed** or **All**, `repo:`, `dir:` and dates narrow both groups. If
-`profile:` names another profile, **Sessions** lists that profile's sessions, and
-**Said in conversations** says that message search covers only this profile.
+**Live**, **Closed**, or **All**, `repo:`, `dir:`, and dates narrow both groups.
+If `profile:` names another profile, **Sessions** lists that profile's sessions,
+and **Said in conversations** says that message search covers only this profile.
 
 Choose a row under **Said in conversations** to read its saved messages beside
-the list, with the matches marked. Reading never starts or resumes the agent.
+the list, with the matches marked:
 
 - **↑** and **↓** move through the list.
 - **Enter** goes to the next match, and after the last one to the next
@@ -701,7 +724,7 @@ If a crew member's home or letters cannot be read, Attn keeps copying and listin
 - **Where it stays.** Messages are stored in `said/said.db` inside your home's data folder (`~/.attn/said/said.db`). That folder moves when you move your home. Attn's database backups do not include `said/said.db`.
 - **How long it stays.** Messages stay while a session is live and for `conversation_search_days` days after the session closes (30 by default, from 1 to 365). An hourly job deletes expired messages. Messages of a deleted profile are also deleted within the hour.
 - **How to delete it.** Choose **Forget…** in the **···** menu of a found conversation in the **Sessions** tab, click **Forget…** in the **Conversations** tab when Attn keeps a copy, or run `attn conversation forget <session-or-conversation-id>`. In the app, Forget asks first. Attn deletes the conversation's saved messages across every session of your profile first, then deletes Attn's kept copy if one exists. When an open seed keeps Attn's copy, the saved messages still go, the copy stays, and Attn says both. When crew letters point at the copy, **Forget…** in the app unlinks them and leaves the letters in place (from a terminal, pass `--unlink-crew-letters`). Anything said later is saved and can be found again. The harness's own files stay untouched. New messages pass through Attn's event log, so a database backup made soon after a message can hold it until Attn deletes that backup.
-- **Turning the setting off.** Setting `conversation_search_enabled` to `false` stops saving new messages and hides message search in the **Sessions** tab (`attn session search` refuses with `search_off`). Messages already saved stay until their days run out, or until you forget them.
+- **Turning the setting off.** Setting `conversation_search_enabled` to `false` stops saving new messages and hides message search in the palette and the **Sessions** tab (`attn session search` refuses with `search_off`). Messages already saved stay until their days run out, or until you forget them.
 - **Why an older chat is not found.** When you turn `conversation_search_enabled` on, Attn saves what was said so far in every session that is open then. Sessions closed before that are not saved. Saved messages are also gone once `conversation_search_days` days pass after a session closes, or after you forget the conversation.
 </details>
 

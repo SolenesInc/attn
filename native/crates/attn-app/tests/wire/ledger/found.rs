@@ -1,3 +1,5 @@
+mod palette;
+
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -329,24 +331,6 @@ fn the_filters_of_sessions_narrow_the_search_for_messages_too() {
     assert_eq!(sent["directory"], "~/boats");
     assert!(sent["since"].is_string());
     assert!(sent.get("until").is_none());
-}
-
-#[test]
-fn another_part_of_attn_opens_sessions_on_a_query_and_a_chosen_conversation() {
-    let mut world = world();
-    world.gesture(|app| {
-        app.update(|state, tx| {
-            let action = Action::SearchSessions {
-                query: "lantern".into(),
-                conversation: Some(SessionID::new("api")),
-            };
-            attn_app::dispatch(state, action, tx);
-        })
-    });
-    world.advance(PAUSE);
-    assert_eq!(super::query_text(&world), "lantern");
-    assert_eq!(selected(&world).as_deref(), Some("said.api"));
-    assert!(text_in(&world, "ledger.reader").contains("One lantern is left."));
 }
 
 fn kept(seeds: Vec<KeptConversationSeed>) -> KeptConversationRow {

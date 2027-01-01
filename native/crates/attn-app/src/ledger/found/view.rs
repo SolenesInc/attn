@@ -1,9 +1,7 @@
 use attn_protocol::{KeptConversationForgetResult, SessionReopenAction};
 use attn_ui::blocks::inspector::{aside, value};
 use attn_ui::blocks::{Entry, Inline, Inspector, Prose, Stack, entry_row, entry_rows};
-use attn_ui::system::{
-    Button, GroupHead, ListRow, Look, Said, Size, Type, marked, shimmer_words, words,
-};
+use attn_ui::system::{Button, GroupHead, Look, Said, Size, Type, marked, words};
 use attn_ui::{Tokens, keycap};
 use rune::{El, GrowthSpec, ScrollSpec, Tx, col};
 use rune_kit::{Highlight, ScrollBar};
@@ -31,12 +29,11 @@ fn counted(count: i64, one: &str, many: &str) -> String {
     format!("{count} {}", if count == 1 { one } else { many })
 }
 
-fn heading(key: &str, name: &'static str) -> GroupHead {
-    GroupHead::new(key, name).name(name).heading()
-}
-
 pub(in crate::ledger) fn names_head(t: &Tokens) -> El {
-    heading("ledger.names", "Sessions").build(t)
+    GroupHead::new("ledger.names", "Sessions")
+        .name("Sessions")
+        .heading()
+        .build(t)
 }
 
 /// The way to the sessions found by name that the conversations leave no room for.
@@ -57,76 +54,19 @@ pub(in crate::ledger) fn group(state: &State, first: bool, t: &Tokens) -> Vec<El
     if !super::is_searching(state) || state.window.ledger.window.is_none() {
         return Vec::new();
     }
-    let head = heading("ledger.said", "Said in conversations");
+    let key = "ledger.said";
     if super::is_elsewhere(state) {
         let why = "Message search covers only this profile.";
         return vec![
-            said_head(head, first, t),
-            note("ledger.said.elsewhere", why, t),
+            said::heading(key, None, first, t),
+            said::note("ledger.said.elsewhere".into(), why, t),
         ];
     }
-    let slow = state.window.profile.said.is_slow();
-    let found = super::found(state).map(|found| &found.result);
-    let status = match found {
-        _ if slow => Some(shimmer_words(
-            "ledger.said.searching",
-            "Searching…".into(),
-            Type::Small,
-            t.text_secondary,
-            t.bg_panel,
-        )),
-        Some(Ok(result)) if result.total_conversations > 0 => Some(
-            words(
-                format!(
-                    "{}, {}",
-                    counted(result.total_conversations, "conversation", "conversations"),
-                    counted(result.total_messages, "message", "messages")
-                ),
-                Type::Small,
-                t.text_tertiary,
-            )
-            .key("ledger.said.count"),
-        ),
-        _ => None,
-    };
-    let under = match found {
-        Some(Err(why)) => Some(
-            ListRow::wrapped_note(
-                "ledger.said.failed",
-                format!("Search failed: {why}"),
-                Type::Small,
-                t.error,
-                t,
-            )
-            .role("alert"),
-        ),
-        Some(Ok(result)) if result.total_conversations == 0 && !slow => Some(note(
-            "ledger.said.none",
-            "Nobody said that in these conversations.",
-            t,
-        )),
-        Some(Ok(result)) if result.total_conversations > 0 && !result.has_every_word => Some(note(
-            "ledger.said.partial",
-            "No message has every word. These have the most.",
-            t,
-        )),
-        _ => None,
-    };
-    let head = match status {
-        Some(status) => head.aside(status.role("status")),
-        None => head,
-    };
-    std::iter::once(said_head(head, first, t))
-        .chain(under)
+    let search = &state.window.profile.said;
+    let head = said::heading(key, said::status(search, key, t), first, t);
+    std::iter::once(head)
+        .chain(said::told(search, key, t))
         .collect()
-}
-
-fn said_head(head: GroupHead, first: bool, t: &Tokens) -> El {
-    ListRow::group("ledger.said.head", first).child(head.build(t))
-}
-
-fn note(key: &str, said: &str, t: &Tokens) -> El {
-    ListRow::wrapped_note(key, said.to_owned(), Type::Small, t.text_secondary, t)
 }
 
 pub(in crate::ledger) fn more_conversations(state: &State, t: &Tokens) -> Option<El> {

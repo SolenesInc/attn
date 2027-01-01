@@ -1,15 +1,17 @@
 mod agents;
 mod asking;
 pub(crate) mod commands;
+mod said;
 mod view;
 
 pub(crate) use asking::ask;
+pub(crate) use said::poll;
 pub(crate) use view::{Place, row_face};
 
 use attn_protocol::{
     CommandUsage, GetCommandUsageMessage, GetCommandUsageResultMessage, ProfileID,
-    RecordCommandUsageMessage, RecordCommandUsageResultMessage, Session, SessionDelegationRole,
-    SetSessionRoutingMessage,
+    RecordCommandUsageMessage, RecordCommandUsageResultMessage, SaidConversation, Session,
+    SessionDelegationRole, SetSessionRoutingMessage,
 };
 use rune::{Key, KeyEvent, TextEdit, Tx};
 
@@ -54,6 +56,8 @@ pub struct Search {
     moving: Option<Moving>,
     routing: Option<Routing>,
     asking: Option<asking::Asking>,
+    /// Whether the palette was open at the last poll, so that the poll after it closes ends its search.
+    was_open: bool,
 }
 
 #[derive(Default)]
@@ -221,6 +225,9 @@ pub(crate) enum Look {
         detail: String,
         chosen: Option<bool>,
     },
+    Conversation(Box<SaidConversation>),
+    /// The way to Sessions with the same search.
+    AllConversations,
     Divider,
 }
 
@@ -688,7 +695,7 @@ pub(crate) fn listing(state: &State) -> Listing {
     match face(query) {
         Face::Agents => {
             let searched = !query.trim().is_empty();
-            let rows = agents::rows(state, query, searched);
+            let mut rows = agents::rows(state, query, searched);
             let selectable = |rows: &[Row]| rows.iter().filter(|r| r.selectable()).count();
             let shown = selectable(&rows);
             let all = if searched {
@@ -697,6 +704,7 @@ pub(crate) fn listing(state: &State) -> Listing {
                 shown
             };
             let count = format!("{shown} of {all}");
+            rows.extend(said::rows(state));
             Listing {
                 mode: Mode::Agents,
                 rows,
@@ -730,7 +738,7 @@ pub(crate) fn highlighted(search: &Search, rows: &[Row]) -> Option<usize> {
         .highlight
         .as_ref()
         .and_then(|key| rows.iter().position(|r| &r.key == key && r.selectable()))
-        .or_else(|| rows.iter().position(Row::selectable))
+        .or_else(|| said::resting(search.highlight.as_deref(), rows))
 }
 
 pub(crate) fn edited(state: &mut State, tx: &mut Tx) {

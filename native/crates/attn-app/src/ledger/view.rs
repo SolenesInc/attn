@@ -1,4 +1,4 @@
-use attn_protocol::SessionLedgerEntry;
+use attn_protocol::{SaidConversation, SessionLedgerEntry};
 use attn_ui::blocks::inspector::{self, aside, lines, value};
 use attn_ui::blocks::{Block, Facts, Hints, Inline, Inspector, List, Sheet, Stack, key_hint};
 use attn_ui::system::{
@@ -351,13 +351,11 @@ fn said_line(state: &State, r: &Row<'_>) -> String {
 fn list_row(state: &State, r: &Row<'_>, selected: bool, t: &Tokens) -> (ListRow, Vec<Block>) {
     let ledger = &state.window.ledger;
     let entry = r.entry;
-    let closed = is_closed(entry);
     let note = ledger.note(entry);
     let busy = matches!(note, Some(Note::Busy(_)));
     let chosen = r.chosen();
     let key = format!("ledger.row.{}", chosen.key());
     let menu_open = ledger.menu.as_ref() == Some(&chosen);
-    let now_ms = state.window.now_ms;
     let primary = r.verbs.first().filter(|_| r.said.is_none()).map(|verb| {
         let (row, verb) = (chosen.key(), verb.clone());
         let said = match note {
@@ -379,34 +377,9 @@ fn list_row(state: &State, r: &Row<'_>, selected: bool, t: &Tokens) -> (ListRow,
         .expanded(menu_open)
         .on_press(move |state: &mut State, tx: &mut Tx| open_menu(state, &chosen, tx))
     });
-    let row = ListRow::new(key.clone(), r.title.clone())
-        .lead(mark(glyph(entry, r.live, t), DotSize::Regular, t))
-        .title(r.title.clone());
-    let meta_key = format!("{key}.meta");
-    let row = match r.said {
-        Some(of) => {
-            let parts = found::matches(of, now_ms).chain(meta(state, r)).collect();
-            let meta = words(meta_line(parts), Type::Small, t.text_tertiary)
-                .key(meta_key)
-                .single_line()
-                .truncate();
-            let excerpt = found::excerpt(&key, meta, of, t);
-            row.wrap().subtitle_el(match found::is_slow(state) {
-                true => excerpt.opacity(found::OLD),
-                false => excerpt,
-            })
-        }
-        None => {
-            let at_ms = crate::sidebar::queue::epoch_ms(query::instant(entry)).unwrap_or_default();
-            let stamp = (query::relative_stamp(at_ms, now_ms), false);
-            let parts = std::iter::once(stamp).chain(meta(state, r)).collect();
-            row.subtitle_keyed(meta_key, meta_line(parts), t)
-        }
-    };
-    let row = row
+    let row = face(state, &key, r, t)
         .controls(primary, Reveal::Quiet)
         .hover_controls(more)
-        .dimmed(closed || r.said.is_some() && found::is_slow(state))
         .in_view(selected)
         .role("option")
         .unfocusable()
@@ -427,6 +400,43 @@ fn list_row(state: &State, r: &Row<'_>, selected: bool, t: &Tokens) -> (ListRow,
         _ => Vec::new(),
     };
     (row, under)
+}
+
+/// A found conversation as Sessions lists it, for another list, keyed `key`.
+pub(crate) fn said_row(state: &State, key: &str, of: &SaidConversation, t: &Tokens) -> ListRow {
+    face(state, key, &found::row_of(state, of), t)
+}
+
+/// The words of a row and its mark, without what a press does.
+fn face(state: &State, key: &str, r: &Row<'_>, t: &Tokens) -> ListRow {
+    let entry = r.entry;
+    let now_ms = state.window.now_ms;
+    let slow = r.said.is_some() && found::is_slow(state);
+    let row = ListRow::new(key, r.title.clone())
+        .lead(mark(glyph(entry, r.live, t), DotSize::Regular, t))
+        .title(r.title.clone())
+        .dimmed(is_closed(entry) || slow);
+    let meta_key = format!("{key}.meta");
+    match r.said {
+        Some(of) => {
+            let parts = found::matches(of, now_ms).chain(meta(state, r)).collect();
+            let meta = words(meta_line(parts), Type::Small, t.text_tertiary)
+                .key(meta_key)
+                .single_line()
+                .truncate();
+            let excerpt = found::excerpt(key, meta, of, t);
+            row.wrap().subtitle_el(match slow {
+                true => excerpt.opacity(found::OLD),
+                false => excerpt,
+            })
+        }
+        None => {
+            let at_ms = crate::sidebar::queue::epoch_ms(query::instant(entry)).unwrap_or_default();
+            let stamp = (query::relative_stamp(at_ms, now_ms), false);
+            let parts = std::iter::once(stamp).chain(meta(state, r)).collect();
+            row.subtitle_keyed(meta_key, meta_line(parts), t)
+        }
+    }
 }
 
 pub(super) fn row_verb(key: String, said: impl Into<attn_ui::system::Said>, t: &Tokens) -> El {

@@ -11,7 +11,8 @@ use attn_protocol::{
 };
 use rune::Tx;
 
-use super::{Row, Scope, Verb, query};
+use super::query::{self, Filters, Parsed, Window};
+use super::{Row, Scope, Verb};
 use crate::State;
 use crate::requests::{Answer, SlotKey};
 use crate::said::{self, Found, SLOW_S, Speaker, Wanted};
@@ -178,20 +179,31 @@ fn wanted(state: &State) -> Option<Wanted> {
     }
     let ledger = &state.window.ledger;
     let parsed = query::parse(&ledger.query.text, None, &[], "", true);
-    let window = ledger.window.clone()?;
+    let limit = PAGE * (1 + ledger.found.more_pages);
+    wanted_of(parsed, &ledger.filters, ledger.window.clone()?, limit)
+}
+
+fn wanted_of(parsed: Parsed, filters: &Filters, window: Window, limit: i64) -> Option<Wanted> {
     said::is_searchable(&parsed.said).then(|| Wanted {
         query: parsed.said,
-        scope: match ledger.filters.scope {
+        scope: match filters.scope {
             Scope::Live => ConversationScope::Live,
             Scope::Closed => ConversationScope::Closed,
             Scope::All => ConversationScope::All,
         },
-        repository: ledger.filters.repository.clone(),
+        repository: filters.repository.clone(),
         directory: parsed.dir,
         since: window.since,
         until: window.until,
-        limit: PAGE * (1 + ledger.found.more_pages),
+        limit,
     })
+}
+
+/// What Sessions searches for once [`super::open_search`] opens it with `query`.
+pub(crate) fn wanted_for(query: &str, now_ms: i64, limit: i64) -> Option<Wanted> {
+    let parsed = query::parse(query, None, &[], "", true);
+    let filters = parsed.filters.clone();
+    wanted_of(parsed, &filters, filters.window(now_ms).ok()?, limit)
 }
 
 /// Brings the search, the chosen row and the conversation beside it in line with the field and its filters.
@@ -248,12 +260,11 @@ fn found(state: &State) -> Option<&Found> {
 }
 
 pub(super) fn conversations(state: &State) -> Vec<Row<'_>> {
-    let result = found(state).and_then(|found| found.result.as_ref().ok());
-    let conversations = result.map_or(&[][..], |result| &result.conversations);
+    let conversations = state.window.profile.said.conversations();
     conversations.iter().map(|of| row_of(state, of)).collect()
 }
 
-fn row_of<'a>(state: &State, of: &'a SaidConversation) -> Row<'a> {
+pub(super) fn row_of<'a>(state: &State, of: &'a SaidConversation) -> Row<'a> {
     let mut row = super::row(state, &of.session);
     row.verbs.push(Verb::Forget);
     row.said = Some(of);
@@ -261,11 +272,8 @@ fn row_of<'a>(state: &State, of: &'a SaidConversation) -> Row<'a> {
 }
 
 pub(super) fn entries(state: &State) -> impl Iterator<Item = &SessionLedgerEntry> {
-    let result = found(state).and_then(|found| found.result.as_ref().ok());
-    result
-        .into_iter()
-        .flat_map(|result| &result.conversations)
-        .map(|of| &of.session)
+    let conversations = state.window.profile.said.conversations();
+    conversations.iter().map(|of| &of.session)
 }
 
 /// Reads the chosen conversation, unless it is the one that is read already.

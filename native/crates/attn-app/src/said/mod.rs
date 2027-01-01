@@ -1,8 +1,9 @@
 mod message;
+mod view;
 
 use attn_protocol::{
-    ConversationScope, ConversationSearchMessage, ConversationSearchResultMessage, SessionID,
-    SessionSearchResult,
+    ConversationScope, ConversationSearchMessage, ConversationSearchResultMessage,
+    SaidConversation, SessionID, SessionSearchResult,
 };
 use rune::Tx;
 
@@ -10,6 +11,7 @@ use crate::State;
 use crate::requests::{Answer, Scope, SlotKey};
 
 pub(crate) use message::{Speaker, excerpt, mark_ranges, speaker};
+pub(crate) use view::{heading, note, status, told};
 
 const SETTING: &str = "conversation_search_enabled";
 
@@ -76,9 +78,20 @@ impl Search {
         self.found.as_ref()
     }
 
-    pub(crate) fn holds(&self, session: &SessionID) -> bool {
+    /// Whether the newest answer is the one to what is `wanted`.
+    pub(crate) fn has_answered(&self, wanted: &Wanted) -> bool {
+        self.is_settled() && self.wanted.as_ref() == Some(wanted)
+    }
+
+    pub(crate) fn conversations(&self) -> &[SaidConversation] {
         let result = self.found.as_ref().and_then(|f| f.result.as_ref().ok());
-        result.is_some_and(|r| r.conversations.iter().any(|c| &c.session.id == session))
+        result.map_or(&[], |result| &result.conversations)
+    }
+
+    pub(crate) fn holds(&self, session: &SessionID) -> bool {
+        self.conversations()
+            .iter()
+            .any(|c| &c.session.id == session)
     }
 
     fn answered(&mut self) {

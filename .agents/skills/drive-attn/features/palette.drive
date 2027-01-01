@@ -228,3 +228,39 @@ drive "The palette keys do nothing while another dialog is open"
   shows shortcuts-dialog
   key escape
   hides shortcuts-dialog
+
+drive "Words that somebody said find their conversation below the agents, and Enter opens it in Sessions"
+  setting conversation_search_enabled true
+  WORD=marzipan$RANDOM
+  SAID=$(cd "$(folder)" && pwd -P)
+  cat > "$SAID/.attn-mock-agent.json" <<'J'
+{"version": 1, "resumable": true, "turns": [
+  {"includes": "marzipan", "actions": [{"type": "reply", "text": "the lighthouse is done"}]}
+]}
+J
+  C=$(agent pal-said "$SAID")
+  say "$C" "build a $WORD lighthouse"
+  sees "$C" "lighthouse is done"
+  settle "$C"
+  run wsctl rm-session --id "$C"
+  _said() { ./attn session search "$WORD" --closed 2> /dev/null | grep -q pal-said; }
+  WITHIN=20 _until _said || _fail "the search never finds what the closed session said"
+  key ui.actionMenu
+  text "$WORD"
+  marked palette.row.said-all
+  shows "palette.row.said:$C"
+  marked palette.row.said-all
+  key up
+  marked "palette.row.said:$C"
+  key enter
+  hides palette
+  shows "ledger.row.said.$C"
+  named ledger.reader.place "1 of *"
+  key escape
+  hides ledger.panel
+  setting conversation_search_enabled false
+  key ui.actionMenu
+  text "$WORD"
+  hides palette.row.said-all
+  key escape
+  hides palette

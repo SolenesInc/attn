@@ -136,15 +136,15 @@ var (
 		Since:   "2026-12-31",
 		Search:  "queue v2 asks tell turns waiting next settle node track tile",
 	})
-	ConversationSearchEnabled = feature("conversation_search_enabled", "Save what you and your agents say in chats and terminals, on the home and outposts, to search in Sessions and with attn session search: true or false. attn omits tool calls, tool output, and harness summaries, and redacts the secrets that it recognizes. Messages stay in said/said.db in the home's data folder while a session is live and for conversation_search_days days after it closes. Turning this off stops saving and searching. Saved messages stay until their days run out. Experimental; off by default.", Info{
+	ConversationSearchEnabled = feature("conversation_search_enabled", "Save what you and your agents say in chats and terminals, on the home and outposts, to search in the palette, in Sessions, and with attn session search: true or false. attn omits tool calls, tool output, and harness summaries, and redacts the secrets that it recognizes. Messages stay in said/said.db in the home's data folder while a session is live and for conversation_search_days days after it closes. Turning this off stops saving and searching. Saved messages stay until their days run out. Experimental; off by default.", Info{
 		Name:    "Conversation search",
-		Summary: "Save what you and your agents say in chats and terminals, to search in Sessions and with attn session search.",
+		Summary: "Save what you and your agents say in chats and terminals, to search in the palette, in Sessions, and with attn session search.",
 		Note:    "Turning it off stops saving and searching. Saved messages stay until their days run out.",
 		Group:   Data,
 		Applies: Now,
 		Stage:   Experimental,
 		Since:   "2026-12-31",
-		Search:  "conversation search messages transcripts find words said history sessions ledger",
+		Search:  "conversation search messages transcripts find words said history sessions ledger palette",
 	})
 	ArtifactsEnabled = feature("artifacts_enabled", "Let agents publish artifacts, self-contained web pages the user opens from an ask on any machine and on the phone, with attn artifact publish: true or false. On by default.", Info{
 		Name:    "Artifacts",

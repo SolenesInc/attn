@@ -194,7 +194,7 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Option<El> {
         }
     };
     let peek = anchor.peek.key();
-    let rows = rows.iter().map(|r| peek_row(peek, r, t));
+    let rows = rows.iter().map(|r| peek_row(state, peek, r, t));
     let foot = foot.map(|said| {
         ListRow::note(
             format!("{peek}.more"),
@@ -245,9 +245,9 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Option<El> {
     )
 }
 
-fn peek_row(peek: &str, r: &Row, t: &Tokens) -> El {
+fn peek_row(state: &State, peek: &str, r: &Row, t: &Tokens) -> El {
     let key = format!("{peek}.{}", r.key);
-    let face = crate::palette::row_face(r, key, crate::palette::Place::Peek, t);
+    let face = crate::palette::row_face(state, r, key, crate::palette::Place::Peek, t);
     if !r.selectable() {
         return face;
     }

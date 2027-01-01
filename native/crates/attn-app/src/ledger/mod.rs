@@ -22,8 +22,9 @@ use crate::shell::Layer;
 use query::{Filters, ProfileChoice, Scope, Verdict, Window};
 use reopen::Reopened;
 
+pub(crate) use found::wanted_for;
 pub(crate) use supervisor_closes::follow as follow_supervisor_closes;
-pub(crate) use view::{refused, row_menu, view};
+pub(crate) use view::{refused, row_menu, said_row, view};
 
 mod conversations;
 
@@ -205,7 +206,7 @@ pub(crate) fn open(state: &mut State, tab: Tab, tx: &mut Tx) {
             .map(String::as_str),
     );
     state.window.profile.worktrees = worktrees::reset(state, None, None);
-    open_on(state, tab, filters, None, tx);
+    open_on(state, tab, filters, Start::Filters, tx);
 }
 
 /// The Sessions tab with a search for what was said, on one of the conversations it finds.
@@ -216,10 +217,11 @@ pub(crate) fn open_search(
     tx: &mut Tx,
 ) {
     state.window.profile.worktrees = worktrees::reset(state, None, None);
-    open_on(state, Tab::Sessions, Filters::default(), None, tx);
-    let ledger = &mut state.window.ledger;
-    ledger.query = TextEdit::new(query);
-    ledger.selected = conversation.map(Chosen::Said);
+    let start = Start::Search {
+        query: query.to_owned(),
+        conversation,
+    };
+    open_on(state, Tab::Sessions, Filters::default(), start, tx);
     query_edited(state, tx);
 }
 
@@ -238,7 +240,13 @@ pub(crate) fn open_worktrees(
     let mut worktrees = worktrees::reset(state, machine, sought);
     worktrees.query = TextEdit::new(query);
     state.window.profile.worktrees = worktrees;
-    open_on(state, Tab::Worktrees, Filters::default(), None, tx);
+    open_on(
+        state,
+        Tab::Worktrees,
+        Filters::default(),
+        Start::Filters,
+        tx,
+    );
 }
 
 pub(crate) fn open_session(state: &mut State, entry: SessionLedgerEntry, tx: &mut Tx) {
@@ -249,16 +257,21 @@ pub(crate) fn open_session(state: &mut State, entry: SessionLedgerEntry, tx: &mu
         return;
     }
     state.window.profile.worktrees = worktrees::reset(state, None, None);
-    open_on(state, Tab::Sessions, Filters::default(), Some(entry), tx);
+    let start = Start::Session(Box::new(entry));
+    open_on(state, Tab::Sessions, Filters::default(), start, tx);
 }
 
-fn open_on(
-    state: &mut State,
-    tab: Tab,
-    filters: Filters,
-    sought: Option<SessionLedgerEntry>,
-    tx: &mut Tx,
-) {
+/// What the ledger opens on.
+enum Start {
+    Filters,
+    Session(Box<SessionLedgerEntry>),
+    Search {
+        query: String,
+        conversation: Option<SessionID>,
+    },
+}
+
+fn open_on(state: &mut State, tab: Tab, filters: Filters, start: Start, tx: &mut Tx) {
     let named_with = profile_names(state);
     let chosen_profile = (!filters.profile_id.is_empty()).then(|| ProfileChoice {
         profile_id: filters.profile_id.clone(),
@@ -272,16 +285,24 @@ fn open_on(
     let epoch = state.window.ledger.epoch;
     let mut conversations = conversations::Kept::default();
     conversations.epoch = state.window.ledger.conversations.epoch;
-    let query = match &sought {
-        Some(entry) => short(entry.id.as_str()).into_owned(),
-        None => query::format(&filters, &named_with),
+    let (query, selected, sought) = match start {
+        Start::Filters => (query::format(&filters, &named_with), None, None),
+        Start::Session(entry) => (
+            short(entry.id.as_str()).into_owned(),
+            Some(Chosen::Named(entry.id.clone())),
+            Some(*entry),
+        ),
+        Start::Search {
+            query,
+            conversation,
+        } => (query, conversation.map(Chosen::Said), None),
     };
     state.window.ledger = Ledger {
         tab,
         conversations,
         seen_kept: state.facts.kept_conversations,
         query: TextEdit::new(query),
-        selected: sought.as_ref().map(|entry| Chosen::Named(entry.id.clone())),
+        selected,
         sought,
         filters,
         named_with,

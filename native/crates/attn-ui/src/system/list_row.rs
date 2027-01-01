@@ -430,6 +430,11 @@ impl ListRow {
         2.0 * Space::S6.pt() + Self::title_band() + Space::S2.pt() + door::line_height(Type::Small)
     }
 
+    /// The most room a row of two lines takes with `more` lines of small words close under them.
+    pub fn height_with_lines(more: u8) -> f32 {
+        Self::two_line_height() + Space::S4.pt() + f32::from(more) * door::line_height(Type::Small)
+    }
+
     /// How tall a row with a [`Self::picture`] stands: its two lines, as far from its edges as a
     /// sign on the picture's corner reaches below it.
     pub fn pictured_height() -> f32 {

@@ -20,7 +20,11 @@ pub(crate) fn view(state: &State, t: &Tokens) -> El {
     let (label, placeholder) = match &listing.mode {
         Mode::Agents => (
             "Agents".to_owned(),
-            "Jump to an agent or tile · type > for commands".to_owned(),
+            match crate::said::is_on(state) {
+                true => "Agents, tiles, or what was said · type > for commands",
+                false => "Jump to an agent or tile · type > for commands",
+            }
+            .to_owned(),
         ),
         Mode::Commands => (
             "Commands".to_owned(),
@@ -69,23 +73,29 @@ pub(crate) fn view(state: &State, t: &Tokens) -> El {
         };
         finder::empty(t, "palette.empty", message)
     });
-    let list = finder::list(
-        LIST,
-        listing
-            .rows
-            .iter()
-            .enumerate()
-            .map(|(i, r)| option(r, at == Some(i), t))
-            .chain(empty)
-            .collect(),
-    )
-    .label(label.clone());
+    let is_said = |r: &Row| matches!(r.look, Look::Conversation(_) | Look::AllConversations);
+    let opens_sessions = at.is_some_and(|at| is_said(&listing.rows[at]));
+    let named = listing.rows.iter().position(is_said);
+    let mut options: Vec<El> = (listing.rows.iter().enumerate())
+        .map(|(i, r)| option(state, r, at == Some(i), t))
+        .collect();
+    let said = named.map(|named| options.split_off(named));
+    let said = said.map(|said| super::said::group(state, said, options.is_empty(), t));
+    let list = finder::list(LIST, options.into_iter().chain(said).chain(empty).collect())
+        .label(label.clone());
     let hints: Vec<Hint> = match &listing.mode {
         Mode::Agents => {
             let actions = super::row_actions(state, at.map(|i| &listing.rows[i]));
             let mut hints = vec![
                 Hint::keys("", "↑↓", " move"),
-                Hint::keys("", "↵", " jump"),
+                Hint::keys(
+                    "",
+                    "↵",
+                    match opens_sessions {
+                        true => " open in Sessions",
+                        false => " jump",
+                    },
+                ),
                 Hint::keys("type ", ">", " for commands"),
             ];
             if actions.settle {
@@ -159,9 +169,9 @@ fn back_to_commands_or_closes(from_commands: bool) -> Hint {
 
 pub(super) const LIST: &str = "palette.list";
 
-fn option(r: &Row, highlighted: bool, t: &Tokens) -> El {
+fn option(state: &State, r: &Row, highlighted: bool, t: &Tokens) -> El {
     let (pointing, pressing) = (r.key.clone(), r.key.clone());
-    let face = row_face(r, row_key(r), Place::Palette { highlighted }, t);
+    let face = row_face(state, r, row_key(r), Place::Palette { highlighted }, t);
     if let Look::Divider = r.look {
         return face;
     }
@@ -212,7 +222,7 @@ fn age_w() -> f32 {
 /// The kind column of a tile: "NOTE", the longest kind, in `Tag` with its insets.
 const KIND_W: f32 = 56.0;
 
-pub(crate) fn row_face(r: &Row, key: String, place: Place, t: &Tokens) -> El {
+pub(crate) fn row_face(state: &State, r: &Row, key: String, place: Place, t: &Tokens) -> El {
     if let Look::Divider = r.look {
         return Stack::tight()
             .key(key)
@@ -240,7 +250,11 @@ pub(crate) fn row_face(r: &Row, key: String, place: Place, t: &Tokens) -> El {
             .build(t)
             .key(format!("{key}.{part}"))
     };
-    let mut row = ListRow::new(key.clone(), r.label.clone())
+    let row = match &r.look {
+        Look::Conversation(of) => crate::ledger::said_row(state, &key, of, t),
+        _ => ListRow::new(key.clone(), r.label.clone()),
+    };
+    let mut row = row
         .role("option")
         .unfocusable()
         .cursor(highlighted)
@@ -319,12 +333,12 @@ pub(crate) fn row_face(r: &Row, key: String, place: Place, t: &Tokens) -> El {
                 Some(bot) => (
                     bot.signs.calls().map(|calls| calls.mark(t)).or_else(|| {
                         (bot.signs.has_state_mark() && *status != Status::Idle)
-                            .then(|| state(&key, status.word(), status_tone(*status), t))
+                            .then(|| state_tag(&key, status.word(), status_tone(*status), t))
                     }),
                     bot.signs.spoken(),
                 ),
                 None => (
-                    Some(state(&key, status.word(), status_tone(*status), t)),
+                    Some(state_tag(&key, status.word(), status_tone(*status), t)),
                     status.word().to_owned(),
                 ),
             };
@@ -369,10 +383,13 @@ pub(crate) fn row_face(r: &Row, key: String, place: Place, t: &Tokens) -> El {
             if let Some(role) = role {
                 row = row.tag(words(role, Type::Body, t.text_tertiary).key(format!("{key}.crew")));
             }
-            row.aside(column(state_w(), Some(state(&key, word, Tone::Neutral, t))))
-                .aside(age(hint.into(), "age"))
-                .build(t)
-                .a11y_value(word)
+            row.aside(column(
+                state_w(),
+                Some(state_tag(&key, word, Tone::Neutral, t)),
+            ))
+            .aside(age(hint.into(), "age"))
+            .build(t)
+            .a11y_value(word)
         }
         Look::Tile {
             icon,
@@ -445,11 +462,13 @@ pub(crate) fn row_face(r: &Row, key: String, place: Place, t: &Tokens) -> El {
                 )
                 .build(t)
         }
+        Look::Conversation(_) => row.build(t),
+        Look::AllConversations => super::said::all_row(row, &r.label, t).build(t),
         Look::Divider => unreachable!("a divider returned above"),
     }
 }
 
-fn state(row_key: &str, word: &'static str, tone: Tone, t: &Tokens) -> El {
+fn state_tag(row_key: &str, word: &'static str, tone: Tone, t: &Tokens) -> El {
     tag(format!("{row_key}.status"), word, tone, t).into()
 }
 
