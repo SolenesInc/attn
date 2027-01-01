@@ -1809,7 +1809,9 @@ impl Screen {
                     })
                 });
                 let row = match &open_row {
-                    Some(open) => open.attach(row, vec![("key", Data::from(key))]),
+                    Some(open) => {
+                        crate::references::held(open.attach(row, vec![("key", Data::from(key))]))
+                    }
                     None => row,
                 };
                 row.key(memo)

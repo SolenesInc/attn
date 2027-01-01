@@ -1051,6 +1051,47 @@ fn named(view: &mut View) -> Vec<(String, bool)> {
 }
 
 #[test]
+fn a_tap_on_an_id_in_a_list_opens_the_row_that_holds_it() {
+    let mut view = module(
+        "listed",
+        r#"
+local ui = require("@rune/ui")
+local store = require("@attn/store")
+local opened = "none"
+local rows = store.list("rows", {
+	order = function(_, _, key) return { "all", key } end,
+	row = function(item, _, at) return ui.listRow({ key = at.key, title = item.title }) end,
+})
+return {
+	render = function()
+		return ui.col({ grow = 1, minH = 0 }, {
+			ui.text(`opened {opened}`),
+			ui.list({ key = "list", from = rows, onOpen = function(e) opened = e.key end }),
+		})
+	end,
+}
+"#,
+    );
+    let rows = json!([
+        {"path": ["listed", "rows", "first"], "value": {"title": "s-8yn82w"}},
+        {"path": ["listed", "rows", "second"], "value": {"title": "read-only login"}},
+    ]);
+    feed(&mut view, "listed", true, &rows);
+    view.resize(390.0, 700.0, 1.0);
+    view.shown(true);
+    frames(&mut view);
+    for (word, key) in [("s-8yn82w", "first"), ("read-only", "second")] {
+        let links = view.host.runtime().links(&format!("attn-word:{word}"));
+        let [x, y, w, h] = links.last().unwrap_or_else(|| panic!("no {word}")).lines[0];
+        let (x, y) = (x + w / 2.0, y + h / 2.0);
+        view.touch(1, 0, x, y, 0.0);
+        view.touch(1, 2, x, y, 0.05);
+        frames(&mut view);
+        assert!(says(&view, &format!("opened {key}")), "{word}");
+    }
+}
+
+#[test]
 fn a_touch_on_an_id_goes_to_the_phone_app_or_to_the_control_that_holds_it() {
     let written = "See s-8yn82w, [the fix](attn://seed/s-8yn82w) and \
                    [Heron](http://attn.localhost/#session/3f9a2c4e-8b1d-4c6e-9a7f-2d5e8c1b4a6f)";

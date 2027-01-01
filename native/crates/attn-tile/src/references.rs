@@ -104,15 +104,23 @@ pub(crate) fn in_words(mut drawn: El, doors: &SharedDoors) -> El {
     drawn
 }
 
-fn act_in(el: &mut El, references: &dyn References) {
+/// Acts in `el` and says whether an id in it does. A control hides its own words from a screen
+/// reader, which has to hear of the ids there that the keyboard reaches.
+fn act_in(el: &mut El, references: &dyn References) -> bool {
     if el.cold.has_memo() {
-        return;
+        return false;
     }
+    let mut acts = false;
     for child in &mut el.children {
-        act_in(child, references);
+        acts |= act_in(child, references);
     }
     let drawn = std::mem::replace(el, rune::el());
     *el = acted(drawn, references);
+    acts |= (el.cold.data.iter()).any(|data| (**data).is::<Acts>());
+    if acts && el.cold.a11y.hidden {
+        el.cold_mut().a11y.hidden = false;
+    }
+    acts
 }
 
 /// `el` with the ids in its own text acting, unless the text is typed, hidden, live or has links of
@@ -140,7 +148,7 @@ fn acted(el: El, references: &dyn References) -> El {
 
 /// `el` marked where it hears a press. Where it is dragged by, the ids in it are only words: an id
 /// takes the press where it stands, which would leave its letters out of the drag.
-fn held(mut el: El) -> El {
+pub(crate) fn held(mut el: El) -> El {
     if el.handlers.on_drag.is_some() {
         each_acting(&mut el, &|words| {
             let acts = words

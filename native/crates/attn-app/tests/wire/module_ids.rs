@@ -95,6 +95,24 @@ enum In {
     Sidebar,
 }
 
+fn source(drawn: Drawn, version: i64, script: String) -> ModuleSourceEvent {
+    ModuleSourceEvent {
+        module: "ids".into(),
+        title: "Ids".into(),
+        profile_id: ProfileID::new("work"),
+        version,
+        files: BTreeMap::from([("ids.luau".to_owned(), script)]),
+        screens: vec![ModuleScreen {
+            name: "ids".into(),
+            place: ModulePlace::Sidebar,
+            script: (drawn == Drawn::Script).then(|| "ids.luau".into()),
+            surface: (drawn == Drawn::Surface).then(|| "ids".into()),
+            ..ModuleScreen::default()
+        }],
+        ..ModuleSourceEvent::new()
+    }
+}
+
 /// The screen `drawn` in one place of a window that knows of an open agent, a closed one and a
 /// seed.
 fn world(drawn: Drawn, place: In) -> World {
@@ -138,21 +156,7 @@ fn world(drawn: Drawn, place: In) -> World {
     if place == In::Tile {
         world.open_desktop();
     }
-    world.daemon.emit(ModuleSourceEvent {
-        module: "ids".into(),
-        title: "Ids".into(),
-        profile_id: ProfileID::new("work"),
-        version: 1,
-        files: BTreeMap::from([("ids.luau".to_owned(), script())]),
-        screens: vec![ModuleScreen {
-            name: "ids".into(),
-            place: ModulePlace::Sidebar,
-            script: (drawn == Drawn::Script).then(|| "ids.luau".into()),
-            surface: (drawn == Drawn::Surface).then(|| "ids".into()),
-            ..ModuleScreen::default()
-        }],
-        ..ModuleSourceEvent::new()
-    });
+    world.daemon.emit(source(drawn, 1, script()));
     world.daemon.emit(ModuleDataChangedEvent {
         module: "ids".into(),
         profile_id: ProfileID::new("work"),
@@ -255,6 +259,31 @@ fn the_keyboard_copies_and_opens_an_id_a_screen_says() {
         "opening copies nothing"
     );
     assert_eq!(sessions_shown(&world), [BUILDER]);
+    assert_eq!(pressed(&world, Drawn::Script), 0);
+}
+
+#[test]
+fn a_screen_reader_hears_of_the_id_in_a_button_that_the_keyboard_reaches() {
+    let mut world = world(Drawn::Script, In::Tile);
+    let button = r#"
+local ui = require("@rune/ui")
+local presses = 0
+return { render = function()
+	return ui.col({ grow = 1, gap = 12 }, {
+		ui.text(`{presses} presses`, { key = "ids.said" }),
+		ui.button({ key = "ids.button", label = "Review SEED first", onPress = function() presses += 1 end }),
+	})
+end }"#;
+    let button = button.replace("SEED", SEED);
+    world.daemon.emit(source(Drawn::Script, 2, button));
+    world.settle_until("the button draws", |world| {
+        says(world, "ids.said").as_deref() == Some("0 presses")
+    });
+    let said = middle(world.screen().bounds(Target::key("ids.said")).unwrap());
+    click_at(&mut world, said, Mods::default());
+    tab_to(&mut world, SEED);
+    key(&mut world, Key::Enter, Mods::default());
+    assert_eq!(takes_copied(&mut world).as_deref(), Some(SEED));
     assert_eq!(pressed(&world, Drawn::Script), 0);
 }
 
