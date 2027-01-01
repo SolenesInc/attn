@@ -72,9 +72,9 @@ export class MacOSDriver {
     return this.runInputDriverCapture(['frontmost']);
   }
 
-  async mainWindowId() {
+  async mainWindowId({ windowTitle } = {}) {
     try {
-      const value = await this.runInputDriverCapture(['windowid']);
+      const value = await this.runInputDriverCapture(['windowid', ...(windowTitle ? ['--window-title', windowTitle] : [])]);
       const parsed = Number.parseInt(value, 10);
       return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
     } catch {
