@@ -212,6 +212,7 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
                         .focus
                         .scripted_inside()
                         .map(str::to_owned),
+                    state.window.ephemeral.focus.stops_at_ids_in().cloned(),
                 ),),
                 desk.header_pop.mark_anchor(),
                 state.window.ephemeral.hints.shown().cloned(),

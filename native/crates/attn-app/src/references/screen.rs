@@ -1,4 +1,5 @@
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::ops::Range;
 use std::rc::Rc;
 
 use attn_client::TileKey;
@@ -6,6 +7,7 @@ use attn_ui::Tokens;
 use rune::{El, Tx};
 use rune_kit::Markdown;
 
+use super::href::is_found;
 use super::{Hit, Subject, Text, field, subject};
 use crate::State;
 use crate::files::place::From;
@@ -22,6 +24,7 @@ pub(crate) fn of_screen(
     Some(Rc::new(InScreen {
         ids: named,
         from: From::screen(state, at),
+        stops: state.window.ephemeral.focus.stops_at_ids_in() == Some(at),
         t: *t,
     }))
 }
@@ -30,12 +33,37 @@ pub(crate) fn of_screen(
 struct InScreen {
     ids: Ids,
     from: From,
+    stops: bool,
     t: Tokens,
 }
 
 impl InScreen {
     fn known(&self, href: &str) -> Option<Subject> {
         subject(href).filter(|target| self.ids.knows(target))
+    }
+
+    fn linked(&self, words: El, named: Vec<(Range<usize>, Subject)>) -> El {
+        field::Ids::found(named, self.from.clone()).on(words, &self.t)
+    }
+
+    /// `linked`, a text that only ids make a Tab stop, as one while the keyboard is in the screen.
+    fn stop(&self, linked: El) -> El {
+        self.ids.show();
+        match self.stops {
+            true => linked,
+            false => linked.focusable(false),
+        }
+    }
+
+    fn stop_in(&self, mut drawn: El) -> El {
+        let links = drawn.text.as_ref().map_or(&[][..], |text| &text.cold.links);
+        if !links.is_empty() && links.iter().all(|link| is_found(&link.id)) {
+            drawn = self.stop(drawn);
+        }
+        for child in &mut drawn.children {
+            *child = self.stop_in(std::mem::replace(child, rune::el()));
+        }
+        drawn
     }
 
     fn text(&self) -> Text {
@@ -56,7 +84,7 @@ impl InScreen {
 impl attn_tile::References for InScreen {
     fn version(&self) -> u64 {
         let mut h = DefaultHasher::new();
-        (&self.ids, &self.from).hash(&mut h);
+        (&self.ids, &self.from, self.stops && self.ids.are_shown()).hash(&mut h);
         h.finish()
     }
 
@@ -65,7 +93,8 @@ impl attn_tile::References for InScreen {
         let named = shown.map_or_else(Vec::new, |shown| self.ids.in_text(shown));
         match named.is_empty() {
             true => words,
-            false => field::Ids::found(named, self.from.clone()).on(words, &self.t),
+            false if words.cold.focus.enabled => self.linked(words, named),
+            false => self.stop(self.linked(words, named)),
         }
     }
 
@@ -94,6 +123,6 @@ impl attn_tile::References for InScreen {
     }
 
     fn document(&self, drawn: El) -> El {
-        self.text().keys(drawn)
+        self.text().keys(self.stop_in(drawn))
     }
 }

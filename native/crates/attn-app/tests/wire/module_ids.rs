@@ -2,17 +2,21 @@
 //! in the sidebar, where the same screen only says them.
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
+use attn_app::Action;
 use attn_protocol::{
-    ModuleCommandOutcome, ModuleCommandRunResult, ModuleDataChange, ModuleDataChangedEvent,
-    ModulePlace, ModuleScreen, ModuleSourceEvent, ProfileID, RunModuleCommandResultEvent, Seed,
-    TileAction, TilePoint, TileRequestMessage,
+    Desktop, ModuleCommandOutcome, ModuleCommandRunResult, ModuleDataChange,
+    ModuleDataChangedEvent, ModulePlace, ModuleScreen, ModuleSourceEvent,
+    ProfileArrangementChangedMessage, ProfileID, RunModuleCommandResultEvent, Seed, TileAction,
+    TilePoint, TileRequestMessage,
 };
 use attn_testkit::tree::{pane as leaf, row};
 use attn_testkit::{Target, World, message};
 use rune::{Key, Mods};
 use serde_json::{Value, json};
 
+use super::browser::press;
 use super::copy_ids::{
     answer, click, click_at, click_holding, copied, copier, focused, key, letters, menu, middle,
     pick, right_click, right_click_at, tab_to, takes_copied,
@@ -20,11 +24,12 @@ use super::copy_ids::{
 use super::ledger::ledger_daemon;
 use super::markdown_ids::opened_seeds;
 use super::module_screens::says;
-use super::terminal::{pane, showing};
+use super::terminal::{desktop, pane, profile, showing};
 use super::terminal_ids::{
     BUILDER, BUILDER_SHORT, MAPPER_SHORT, SEED, agent, builder, held_accelerator, looks_up, mapped,
     mapper, resolves, sessions_shown,
 };
+use super::terminal_labels::{hold, labels_in};
 
 const SHORT_ID: f32 = 90.0;
 
@@ -113,6 +118,11 @@ fn source(drawn: Drawn, version: i64, script: String) -> ModuleSourceEvent {
     }
 }
 
+fn tile(id: &str, screen: &str) -> Value {
+    let named = json!({"module": "ids", "screen": screen}).to_string();
+    json!({"type": "tile", "tile_id": id, "tile_kind": "module", "tile_params": named})
+}
+
 /// The screen `drawn` in one place of a window that knows of an open agent, a closed one and a
 /// seed.
 fn world(drawn: Drawn, place: In) -> World {
@@ -126,11 +136,8 @@ fn world(drawn: Drawn, place: In) -> World {
             settings.insert("queue_mode_enabled".into(), "true".into());
         }
         In::Tile => {
-            let named = json!({"module": "ids", "screen": "ids"}).to_string();
-            let tile = json!({"type": "tile", "tile_id": "ids-tile", "tile_kind": "module",
-                "tile_params": named});
             let desktop = &mut state.desktops.as_mut().expect("desktops")[0];
-            desktop.tree_json = row([leaf("p0"), tile]).to_string();
+            desktop.tree_json = row([leaf("p0"), tile("ids-tile", "ids")]).to_string();
         }
     }
     let daemon = ledger_daemon(state, vec![]);
@@ -285,6 +292,127 @@ end }"#;
     key(&mut world, Key::Enter, Mods::default());
     assert_eq!(takes_copied(&mut world).as_deref(), Some(SEED));
     assert_eq!(pressed(&world, Drawn::Script), 0);
+}
+
+#[test]
+fn a_tile_without_the_keyboard_still_gives_its_ids_to_letters_and_to_a_screen_reader() {
+    for drawn in [Drawn::Script, Drawn::Surface] {
+        let mut world = world(drawn, In::Tile);
+        world.listen_as_screen_reader();
+        assert!(copiers(&world).contains(&format!("Copy {SEED}")));
+        for (role, name) in [
+            ("button", format!("Copy {SEED}")),
+            ("link", SEED.to_owned()),
+        ] {
+            world.gesture(|app| {
+                let click = rune::a11y::Action::Click;
+                let took = app
+                    .runtime
+                    .accessibility_action_by_role(role, &name, click, None);
+                assert_eq!(took, Ok(true), "{name}");
+            });
+            assert_eq!(takes_copied(&mut world).as_deref(), Some(SEED), "{name}");
+        }
+        assert_eq!(pressed(&world, drawn), 0);
+        hold(&mut world);
+        world.settle();
+        let on_ids = world.screen().descendants(Target::key("words.1.hints"));
+        let seed = "S Map the uploader, harvested";
+        assert_eq!(labels_in(on_ids), [seed, seed], "the id and the named link");
+    }
+}
+
+#[test]
+fn moving_the_keyboard_to_a_tile_passes_over_its_ids_to_the_first_control() {
+    let entered = |over: &str, control: &str| {
+        let mut world = world(Drawn::Script, In::Tile);
+        let script = ENTERED.replace("OVER", over).replace("CONTROL", control);
+        let script = script.replace("WRITTEN", &format!("Mapped in {SEED}"));
+        let script = script.replace("SEED", SEED);
+        world.daemon.emit(source(Drawn::Script, 2, script));
+        world.settle_until("the ids act", |world| {
+            copiers(world).len() + links(world) > 0
+        });
+        press(&mut world, Action::TerminalFocusRight);
+        world.settle();
+        let first = focused(&world);
+        for _ in 0..6 {
+            if focused(&world).is_some_and(|name| name.contains(SEED)) {
+                return first;
+            }
+            let back = Mods {
+                shift: first.is_some(),
+                ..Mods::default()
+            };
+            key(&mut world, Key::Tab, back);
+            world.settle();
+        }
+        panic!(
+            "Tab never reaches the id, over {over}: {:?}",
+            focused(&world)
+        );
+    };
+    let (text, markdown) = (
+        r#"ui.text("Mapped in SEED")"#,
+        r#"ui.editor({ key = "ids.md", readOnly = true, text = "WRITTEN" })"#,
+    );
+    let button = r#"ui.button({ label = "Review", onPress = function() end })"#;
+    for over in [text, markdown] {
+        assert_eq!(entered(over, button).as_deref(), Some("Review"), "{over}");
+        assert_eq!(entered(over, r#"ui.text("Nothing here")"#), None, "{over}");
+    }
+}
+
+#[test]
+fn a_tile_that_comes_into_view_for_the_keyboard_of_another_has_it_at_its_first_control() {
+    let mut world = world(Drawn::Script, In::Tile);
+    let script = ENTERED
+        .replace("OVER", r#"ui.text("Mapped in SEED")"#)
+        .replace(
+            "CONTROL",
+            r#"ui.button({ label = "Review", onPress = function() end })"#,
+        )
+        .replace("SEED", SEED);
+    let mut two = source(Drawn::Script, 2, script);
+    two.screens.push(ModuleScreen {
+        name: "other".into(),
+        ..two.screens[0].clone()
+    });
+    world.daemon.emit(two);
+    world.settle_until("the ids act", |world| !copiers(world).is_empty());
+    for entered in ["ids-tile", "other-tile"] {
+        let row_of = Target::key(format!("sidebar.tile.d1.{entered}"));
+        let at = middle(world.screen().bounds(row_of).expect("the tile has a row"));
+        click_at(&mut world, at, Mods::default());
+        world.settle();
+        world.daemon.emit(ProfileArrangementChangedMessage {
+            profile: profile(),
+            desktops: vec![Desktop {
+                active_pane_id: entered.into(),
+                tree_json: row([
+                    leaf("p0"),
+                    tile("ids-tile", "ids"),
+                    tile("other-tile", "other"),
+                ])
+                .to_string(),
+                ..desktop(vec![pane("p0", "r-p0")])
+            }],
+            ..ProfileArrangementChangedMessage::new()
+        });
+        world.settle();
+        world.advance(Duration::from_secs(2));
+        assert_eq!(focused(&world).as_deref(), Some("Review"), "{entered}");
+    }
+}
+
+const ENTERED: &str = r#"
+local ui = require("@rune/ui")
+return { render = function()
+	return ui.col({ grow = 1, gap = 12 }, { OVER, CONTROL })
+end }"#;
+
+fn links(world: &World) -> usize {
+    world.screen().all(Target::role("link")).len()
 }
 
 #[test]

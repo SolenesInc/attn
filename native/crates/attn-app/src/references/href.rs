@@ -16,6 +16,11 @@ pub(crate) fn href(target: &Subject) -> String {
     }
 }
 
+/// Whether `href` is how attn itself links an id it found, which no text is written with.
+pub(super) fn is_found(href: &str) -> bool {
+    href.starts_with(SEED) || href.starts_with(SESSION)
+}
+
 pub(crate) fn subject(href: &str) -> Option<Subject> {
     let id = |prefix: &str| id_after(prefix, href);
     let seed = id(SEED).or_else(|| id(WRITTEN_SEED)).map(Subject::Seed);

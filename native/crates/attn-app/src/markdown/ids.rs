@@ -88,6 +88,7 @@ struct Named {
     words: RefCell<HashMap<String, Option<Subject>>>,
     marks: RefCell<HashMap<Mention, Option<MentionMark>>>,
     awaits: Cell<bool>,
+    shown: Cell<bool>,
 }
 
 impl Default for Named {
@@ -98,6 +99,7 @@ impl Default for Named {
             words: RefCell::default(),
             marks: RefCell::default(),
             awaits: Cell::default(),
+            shown: Cell::default(),
         }
     }
 }
@@ -258,6 +260,15 @@ impl Ids {
             words.insert(word.to_owned(), named.clone());
             named
         })
+    }
+
+    pub(crate) fn show(&self) {
+        self.named.shown.set(true);
+    }
+
+    /// Whether a screen has drawn one of them in its words.
+    pub(crate) fn are_shown(&self) -> bool {
+        self.named.shown.get()
     }
 
     /// Whether the thing that an address names by its whole id is here.

@@ -1,5 +1,5 @@
 use attn_client::TileKey;
-use rune::Tx;
+use rune::{Key, KeyEvent, Tx};
 
 use crate::State;
 use crate::browser::PageId;
@@ -11,6 +11,7 @@ pub(crate) enum ScriptedMode {
     PendingFocus { force: bool },
     AwaitingFocus,
     Active,
+    SteppingIn,
     LostAt(u64),
     Unfocused,
     SteppedOut,
@@ -182,6 +183,7 @@ struct Entry {
 #[derive(Default)]
 pub struct FocusStack {
     entries: Vec<Entry>,
+    stops_at_ids_in: Option<TileKey>,
 }
 
 impl FocusStack {
@@ -487,6 +489,13 @@ impl FocusStack {
         self.scripted_entry()
             .filter(|(_, mode)| !matches!(mode, ScriptedMode::SteppedOut))
             .map(|(place, _)| place.tile.as_str())
+    }
+
+    /// The tile with the screen where Tab stops at the ids in its words: the one whose parts the
+    /// keyboard has been at since it got it. Nowhere else, so that moving to a screen finds its own
+    /// first control.
+    pub(crate) fn stops_at_ids_in(&self) -> Option<&TileKey> {
+        self.stops_at_ids_in.as_ref()
     }
 
     pub(crate) fn scripted_holder(&self) -> Option<&str> {
@@ -831,14 +840,56 @@ pub(crate) fn sync_tile_keyboard(state: &mut State, tx: &mut Tx) {
     crate::browser::sync_focus(state, tx);
 }
 
+/// Tab in a screen that has the keyboard at none of its parts, which may have only ids to stop at.
+pub(crate) fn tab_to_ids(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    let plain = !(ev.mods.cmd || ev.mods.ctrl || ev.mods.alt);
+    if ev.key != Key::Tab || !plain || tx.focused().is_some() {
+        return false;
+    }
+    let entry = state.window.ephemeral.focus.scripted_entry();
+    let Some((place, ScriptedMode::AwaitingFocus | ScriptedMode::Unfocused)) = entry else {
+        return false;
+    };
+    if !crate::markdown::ids::of_screen(state, place).are_shown() {
+        return false;
+    }
+    let screen = crate::scripts::key(&place.tile);
+    let focus = &mut state.window.ephemeral.focus;
+    focus.set_scripted_mode(ScriptedMode::SteppingIn);
+    match ev.mods.shift {
+        true => tx.focus_previous_in(screen, true),
+        false => tx.focus_next_in(screen, true),
+    }
+    true
+}
+
 pub(crate) fn return_tile_keyboard(state: &mut State, tx: &mut Tx) -> bool {
+    let lost = return_lost_keyboard(state, tx);
+    let focus = &mut state.window.ephemeral.focus;
+    let inside = focus.scripted_entry().filter(|(place, mode)| {
+        let stays = *mode == ScriptedMode::Active && focus.stops_at_ids_in() == Some(*place);
+        stays
+            || *mode == ScriptedMode::SteppingIn
+            || tx.focus_within(&crate::scripts::key(&place.tile))
+    });
+    let stops = inside.map(|(place, _)| place.clone());
+    let moved = focus.stops_at_ids_in != stops;
+    focus.stops_at_ids_in = stops;
+    lost || moved
+}
+
+fn return_lost_keyboard(state: &mut State, tx: &mut Tx) -> bool {
     let Some((place, mode)) = state.window.ephemeral.focus.scripted_entry() else {
         return false;
     };
     let commit = rune::commit_generation();
     let focused = tx.focused().is_some();
     let next = match mode {
-        ScriptedMode::AwaitingFocus | ScriptedMode::LostAt(_) if focused => ScriptedMode::Active,
+        ScriptedMode::AwaitingFocus | ScriptedMode::SteppingIn | ScriptedMode::LostAt(_)
+            if focused =>
+        {
+            ScriptedMode::Active
+        }
         ScriptedMode::Active | ScriptedMode::LostAt(_)
             if !focused && !tile_keys_free(state, place, tx) =>
         {

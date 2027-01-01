@@ -1041,7 +1041,9 @@ fn build_app(init: fn() -> State) -> rune::App<State> {
     )
     .keyboard_dispatch(rune::KeyboardDispatch::Immediate)
     .on_ime(keys::on_ime)
-    .on_key_capture(|state, ev, tx| tx.text_focused() && keys::on_field_key(state, ev, tx))
+    .on_key_capture(|state, ev, tx| {
+        focus::tab_to_ids(state, ev, tx) || tx.text_focused() && keys::on_field_key(state, ev, tx)
+    })
     .on_open_url(open_link)
     .on_popup_menu(context_menu::asked)
     .on_modifiers(keys::on_modifiers)
@@ -1074,7 +1076,9 @@ pub fn tile_window_app(size: (f32, f32)) -> rune::App<State> {
     .compositor(screen::Screens::default())
     .keyboard_dispatch(rune::KeyboardDispatch::Immediate)
     .on_ime(keys::on_ime)
-    .on_key_capture(|state, ev, tx| tx.text_focused() && keys::on_field_key(state, ev, tx))
+    .on_key_capture(|state, ev, tx| {
+        focus::tab_to_ids(state, ev, tx) || tx.text_focused() && keys::on_field_key(state, ev, tx)
+    })
     .on_open_url(open_link)
     .on_popup_menu(context_menu::asked)
     .on_modifiers(keys::on_modifiers)
