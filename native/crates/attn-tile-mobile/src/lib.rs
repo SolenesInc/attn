@@ -435,6 +435,22 @@ fn ask_id() -> String {
 
 #[expect(
     clippy::disallowed_methods,
+    reason = "the phone's library does not link attn-app, whose reads give an answer this clock"
+)]
+fn topmost_under(
+    tx: &mut Tx,
+    at: [f32; 2],
+    answer: impl FnOnce(&mut Phone, Option<rune::Picked>, &mut Tx) + 'static,
+) {
+    let asked = tx.clock;
+    tx.element_at(at[0], at[1], move |phone: &mut Phone, touched, tx| {
+        tx.clock = asked;
+        answer(phone, touched, tx);
+    });
+}
+
+#[expect(
+    clippy::disallowed_methods,
     reason = "the phone's library reads the wall clock itself: it does not link attn-client"
 )]
 fn now_ms() -> i64 {

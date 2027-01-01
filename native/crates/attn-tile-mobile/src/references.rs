@@ -6,7 +6,7 @@ use rune::{Color, El, Link, LinkPaint, Span, Tx};
 use rune_kit::markdown::{Markdown, TextLink};
 use serde_json::json;
 
-use crate::{PAGE, Phone, ask_id};
+use crate::{PAGE, Phone, ask_id, topmost_under};
 
 /// Leads the address of a word that may name a seed or a session. The phone app asks the home what
 /// it names once a person presses it, so a screen at rest asks nothing.
@@ -54,7 +54,8 @@ impl References for OnPhone {
                 .collect()
         })
         .code_link(self.ink, |code| {
-            (words_in(code) == [0..code.len()]).then(|| address(code))
+            matches!(words_in(code).as_slice(), [at] if *at == (0..code.len()))
+                .then(|| address(code))
         })
         .link_style(|href| {
             href.starts_with(WORD)
@@ -117,15 +118,12 @@ fn tapped(href: &str, tx: &mut Tx) {
     };
     let point = point.window();
     let (at, href) = ([point.x, point.y], href.to_owned());
-    tx.element_at(
-        at[0],
-        at[1],
-        move |phone: &mut Phone, touched, tx| match touched.is_some_and(|touched| presses(&touched))
-        {
+    topmost_under(tx, at, move |phone, touched, tx| {
+        match touched.is_some_and(|touched| presses(&touched)) {
             true => tx.press_in(PAGE, at),
             false => ask(phone, &href, at, false),
-        },
-    );
+        }
+    });
 }
 
 /// Asks the phone app what `href` names, `{"id", "named", "held", "at": [x, y]}`: to copy its id,
