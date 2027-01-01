@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use attn_client::{Chat, Row};
+use attn_client::Chat;
 use attn_protocol::{ChatBackgroundMessage, ChatCallAct, ChatStopMessage, SessionID};
 use attn_ui::system::{IconSize, Size, icon_button};
 use attn_ui::{Tokens, icon};
@@ -14,9 +14,9 @@ use crate::requests::Failure;
 /// What the person asked of calls, by call, until the call no longer offers it.
 pub(super) type Asked = HashMap<String, ChatCallAct>;
 
-/// What home says the person can do with the call now.
-pub(super) fn offered(row: &Row) -> Vec<ChatCallAct> {
-    let can = row.value().get("can").and_then(Value::as_array);
+/// What home says the person can do now with the call of a row or of a task in the background.
+pub(super) fn offered(work: &Value) -> Vec<ChatCallAct> {
+    let can = work.get("can").and_then(Value::as_array);
     let can = can.into_iter().flatten().filter_map(Value::as_str);
     let can: Vec<&str> = can.collect();
     [ChatCallAct::Background, ChatCallAct::Stop]
@@ -26,10 +26,15 @@ pub(super) fn offered(row: &Row) -> Vec<ChatCallAct> {
 }
 
 pub(super) fn forget_done(asked: &mut Asked, chat: &Chat) {
+    let tasks = super::state_line::background_tasks(chat);
     asked.retain(|call, act| {
-        chat.shown()
-            .chain(chat.rows())
-            .any(|row| row.id() == call && offered(row).contains(act))
+        let task = (tasks.iter())
+            .find(|task| task.get("id").and_then(Value::as_str) == Some(call.as_str()));
+        match task {
+            Some(task) => offered(task).contains(act),
+            None => (chat.shown().chain(chat.rows()))
+                .any(|row| row.id() == call && offered(row.value()).contains(act)),
+        }
     });
 }
 

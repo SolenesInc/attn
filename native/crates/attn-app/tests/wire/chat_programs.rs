@@ -115,8 +115,11 @@ fn a_program_in_the_background_keeps_its_stop_after_its_call_answered() {
     let daemon = Daemon::scripted();
     daemon.answer_in_turn("chat_stop", [Answer::Reply(talked())]);
     let mut world = start_as(daemon, chat_session(None));
-    let rows = json!([user(), program("done", &json!(["stop"]))]);
-    emit(&mut world, 1, true, timeline(rows, idle()));
+    let stop = json!(["stop"]);
+    let mut state = idle();
+    state["background"] = json!([in_background("p1", "Watch the build", &stop)]);
+    let rows = json!([user(), program("done", &stop)]);
+    emit(&mut world, 1, true, timeline(rows, state));
 
     assert!(!has(&world, MOVE), "{}", world.screen());
     assert!(
@@ -231,4 +234,91 @@ fn tab_reaches_both_buttons_which_say_their_call_and_typing_then_goes_to_the_com
     world.settle();
     let composer = world.screen().get(Target::key(COMPOSER));
     assert_eq!(composer.value.as_deref(), Some("next"));
+}
+
+fn in_background(id: &str, said: &str, can: &Value) -> Value {
+    let mut task = json!({"id": id, "call": id, "kind": "command", "description": said,
+                          "since": attn_testkit::WALL_START_MS});
+    if !can.is_null() {
+        task["can"] = can.clone();
+    }
+    task
+}
+
+#[test]
+fn the_list_of_work_in_the_background_stops_a_program_whose_row_is_not_loaded() {
+    const LISTED: &str = "tile.c.chat.background.stop.p1";
+    let daemon = Daemon::scripted();
+    daemon.answer_in_turn(
+        "chat_stop",
+        [Answer::Reply(refused(OVER)), Answer::Reply(talked())],
+    );
+    let mut world = start_as(daemon, chat_session(None));
+    let watch = in_background("p1", "Watch the build", &json!(["stop"]));
+    let mut state = idle();
+    state["background"] = json!([watch, in_background("c2", "Run the tests", &json!(null))]);
+    emit(&mut world, 1, true, timeline(json!([user()]), state));
+    click(&mut world, "tile.c.chat.background");
+
+    assert!(!has(&world, "tile.c.chat.background.stop.c2"));
+    let stop = world.screen().get(Target::key(LISTED));
+    assert_eq!(stop.name.as_deref(), Some("Stop: Watch the build"));
+    click(&mut world, LISTED);
+    assert!(says(&world, OVER), "{}", world.screen());
+    click(&mut world, LISTED);
+    let stop = json!({"cmd": "chat_stop", "session_id": SESSION, "call": "p1"});
+    assert_eq!(asked(&world, "chat_stop"), [stop.clone(), stop]);
+
+    change(
+        &mut world,
+        2,
+        json!([["s", ["state", "background"], [watch]]]),
+    );
+    assert!(
+        world.screen().get(Target::key(LISTED)).is("disabled"),
+        "the one task left keeps its button, which waits for the program to end"
+    );
+}
+
+#[test]
+fn a_stop_asked_in_the_list_holds_the_button_of_the_row_too() {
+    let daemon = Daemon::scripted();
+    daemon.answer_in_turn("chat_stop", [Answer::Hold]);
+    let mut world = start_as(daemon, chat_session(None));
+    let stop = json!(["stop"]);
+    let mut state = idle();
+    state["background"] = json!([in_background("p1", "Watch the build", &stop)]);
+    let rows = json!([user(), program("done", &stop)]);
+    emit(&mut world, 1, true, timeline(rows, state));
+
+    click(&mut world, "tile.c.chat.background.stop.p1");
+    click(&mut world, STOP);
+    assert_eq!(asked(&world, "chat_stop").len(), 1);
+    assert!(world.screen().get(Target::key(STOP)).is("disabled"));
+}
+
+#[test]
+fn a_program_moved_from_a_row_that_home_no_longer_sends_can_be_stopped_in_the_list() {
+    let daemon = Daemon::scripted();
+    daemon.answer_in_turn("chat_background", [Answer::Reply(talked())]);
+    let mut world = watching(daemon);
+    let said = json!({"_tag": "assistant", "id": "a1", "entry": 3, "text": "Still building."});
+    change(
+        &mut world,
+        2,
+        json!([["p", ["rows"], 0, 2, [said]], ["s", ["before"], 3]]),
+    );
+
+    click(&mut world, MOVE);
+    assert_eq!(asked(&world, "chat_background").len(), 1);
+    let watch = in_background("p1", "Watch the build", &json!(["stop"]));
+    change(
+        &mut world,
+        3,
+        json!([["s", ["state", "background"], [watch]]]),
+    );
+    let stop = world
+        .screen()
+        .get(Target::key("tile.c.chat.background.stop.p1"));
+    assert!(!stop.is("disabled"), "{}", world.screen());
 }

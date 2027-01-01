@@ -1145,7 +1145,7 @@ fn call(
     let acts = super::call_acts::buttons(
         (ctx.pane, ctx.session, ctx.row.id()),
         "call",
-        &super::call_acts::offered(ctx.row),
+        &super::call_acts::offered(value),
         named,
         ctx.asked,
         t,

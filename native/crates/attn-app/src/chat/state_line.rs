@@ -40,7 +40,7 @@ fn background(
 ) -> Option<El> {
     let running = background_tasks(chat);
     let open = tile.open.contains(&super::background_key(session));
-    let task = |value: &Value| background_task(pane, value, now_ms);
+    let task = |value: &Value| background_task((pane, session), tile, value, now_ms, t);
     let count = running.len();
     let key = format!("tile.{pane}.chat.background.said");
     let title = ("Running in the background".to_owned(), t.state_working);
@@ -62,6 +62,7 @@ fn background(
         [.., newest] => {
             let newest = (!open).then(|| BackgroundTask {
                 since: None,
+                acts: Vec::new(),
                 ..task(newest)
             });
             let count = format!("{count} {}", background_noun(running));
@@ -88,24 +89,37 @@ fn background(
     )
 }
 
-fn background_task(pane: &str, value: &Value, now_ms: i64) -> BackgroundTask {
+fn background_task(
+    (pane, session): (&str, &str),
+    tile: &Tile,
+    value: &Value,
+    now_ms: i64,
+    t: &Tokens,
+) -> BackgroundTask {
     let field = |name: &str| value.get(name).and_then(Value::as_str);
     let (kind, unnamed) = match field("kind") {
         Some("command") => (&attn_ui::icon::TERMINAL, "A command"),
         Some("agent") => (&attn_ui::icon::AGENT, "A subagent"),
         _ => (&attn_ui::icon::WORKING, "A task"),
     };
+    let id = field("id").unwrap_or_default();
+    let said = field("description").unwrap_or(unnamed);
     BackgroundTask {
-        key: format!(
-            "tile.{pane}.chat.background.{}",
-            field("id").unwrap_or_default()
-        ),
+        key: format!("tile.{pane}.chat.background.{id}"),
         kind,
-        said: field("description").unwrap_or(unnamed).to_owned(),
+        said: said.to_owned(),
         since: value.get("since").and_then(Value::as_f64).map(|since| {
             let since = crate::calendar::clock_or_day(since as i64, now_ms);
             format!("since {since}")
         }),
+        acts: super::call_acts::buttons(
+            (pane, session, id),
+            "background",
+            &super::call_acts::offered(value),
+            said,
+            tile.asked.contains_key(id),
+            t,
+        ),
     }
 }
 

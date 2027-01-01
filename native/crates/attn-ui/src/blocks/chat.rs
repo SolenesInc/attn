@@ -503,6 +503,8 @@ pub struct BackgroundTask {
     pub kind: &'static rune::Icon,
     pub said: String,
     pub since: Option<String>,
+    /// The buttons that act on the task while it runs.
+    pub acts: Vec<El>,
 }
 
 impl BackgroundTask {
@@ -522,6 +524,7 @@ impl BackgroundTask {
                 self.since
                     .map(|since| words(since, Type::Small, activity_ink(t)).single_line()),
             )
+            .children(self.acts)
     }
 }
 

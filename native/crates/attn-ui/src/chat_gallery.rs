@@ -694,6 +694,7 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
             kind: &crate::icon::TERMINAL,
             said: subject("Run the parser's tests on unmodified main"),
             since: None,
+            acts: Vec::new(),
         }),
         Some(false),
         &t,

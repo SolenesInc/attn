@@ -346,7 +346,7 @@ fn folds_into_live_line(chat: &Chat, row: &Row) -> bool {
             !in_background(chat, row)
                 && !row.waits()
                 && !row.holds_rows()
-                && call_acts::offered(row).is_empty()
+                && call_acts::offered(row.value()).is_empty()
                 && !approval::made_rules(row.value())
                 && approval::held_back(row.value()).is_none()
         }

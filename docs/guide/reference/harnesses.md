@@ -84,6 +84,16 @@ another payer applies. A choice in a chat changes only that chat. While
 chats?** above your message. Press **Yes** to set it, and **Undo** to take
 it back. The line disappears once you send a message.
 
+### When an Attnx agent runs a program
+
+An Attnx agent can run a program, a script that makes many tool calls.
+While the agent waits on a program, two icon buttons appear at the end of
+the program's line in the chat. **Move to background** lets the agent keep
+working while the program runs. **Stop** ends only that program, not the
+agent's turn. A program in the background keeps its **Stop** button in the
+chat and in the card above the composer until it finishes. Tab moves to the
+buttons, and Space presses them.
+
 ### When an Attnx run fails
 
 A card in the chat says what went wrong. Its buttons fix the problem:

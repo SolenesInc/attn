@@ -13851,7 +13851,7 @@ fn chat_program(dark: bool) {
 
     state["background"] = json!([{"id": "p1", "call": "p1", "kind": "command",
         "description": "Watch the build and its tests",
-        "since": attn_testkit::WALL_START_MS - 30_000}]);
+        "since": attn_testkit::WALL_START_MS - 30_000, "can": ["stop"]}]);
     let mut read = chat_call("c7", "read", "read", "CHANGELOG.md", "running");
     read["entry"] = json!(7);
     let rows = json!([user, said, program("done", json!(["stop"]), None), read]);
