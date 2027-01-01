@@ -185,6 +185,7 @@ mod wire {
     mod presence;
     mod profile;
     mod queue;
+    mod queue_v2;
     mod quick_capture;
     mod reach;
     mod remote_agents;

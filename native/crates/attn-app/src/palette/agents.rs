@@ -2,13 +2,14 @@ use std::collections::{HashMap, HashSet};
 
 use attn_client::TileKey;
 use attn_protocol::go_values::SESSION_SHORT_ID_PREFIX;
-use attn_protocol::{Session, session_id};
+use attn_protocol::{Ask, Session, session_id};
 
 use super::{Look, Pick, Row, Status};
 use crate::browser::Tab;
 use crate::sidebar::AgentState;
 use crate::sidebar::model::{self, AgentRow, Line, TileRow};
-use crate::sidebar::queue::{self, Bands};
+use crate::sidebar::queue::{self, Bands, Entry, Place};
+use crate::sidebar::queue_view::QueueAsk;
 use crate::sidebar::tab_folds::TabFolds;
 use crate::{Action, State};
 
@@ -22,10 +23,7 @@ pub(crate) fn rows(state: &State, query: &str, each_tab: bool) -> Vec<Row> {
         .map(str::to_owned)
         .collect();
     let bands = queue::bands(facts, now_ms);
-    let head = terms
-        .is_empty()
-        .then(|| bands.head().map(|s| s.id.clone()))
-        .flatten();
+    let head = terms.is_empty().then(|| bands.first()).flatten();
     let lines = model::desktop_lines(
         facts,
         Some(&state.window.profile.garden),
@@ -75,8 +73,11 @@ pub(crate) fn rows(state: &State, query: &str, each_tab: bool) -> Vec<Row> {
         .iter()
         .filter(|r| r.desktop.is_none())
         .map(|r| r.session);
-    for session in bands.turns.iter().map(|r| r.session) {
-        list.agent(session);
+    for place in bands.places() {
+        match place {
+            Place::Agent(row) => list.agent(row.session),
+            Place::Ask(ask) => list.ask(ask),
+        }
     }
     for session in on_desktops.into_iter().chain(automation_runs).chain(hidden) {
         list.agent(session);
@@ -206,7 +207,7 @@ struct List<'a> {
     state: &'a State,
     terms: &'a [String],
     each_tab: bool,
-    head: Option<&'a attn_protocol::SessionID>,
+    head: Option<&'a Entry>,
     seen: HashSet<attn_protocol::SessionID>,
     rows: Vec<Row>,
 }
@@ -245,15 +246,15 @@ impl List<'_> {
         let state = self.state;
         let now_ms = state.window.now_ms;
         let snoozed = queue::is_snoozed(session.turn_snoozed_until.as_deref(), now_ms);
-        let owed = session.turn_owed == Some(true) && !snoozed;
+        let waits = !snoozed
+            && (session.turn_owed == Some(true)
+                || queue::asks_since(&state.facts, session).is_some());
         let desktop = state
             .facts
             .desktops
             .iter()
             .find(|d| d.panes.iter().any(|p| p.session_id == session.id.as_str()));
-        let tag = (self.head == Some(&session.id))
-            .then(|| super::label_of(state, &Action::SessionJumpToWaiting))
-            .flatten();
+        let tag = self.head_tag(&Entry::Agent(session.id.clone()));
         self.rows.push(Row {
             key: format!("agent:{}", session.id),
             label: name,
@@ -269,8 +270,8 @@ impl List<'_> {
                 ),
                 bot: crate::sidebar::bots::face(&state.facts, session),
                 slot: desktop.map_or_else(|| "—".to_owned(), |d| slot(state, d.shortcut_slot)),
-                age: if owed {
-                    queue::turn_age(session.turn_opened_at.as_deref(), now_ms)
+                age: if waits {
+                    queue::turn_age(queue::needs_since(&state.facts, session), now_ms)
                 } else {
                     String::new()
                 },
@@ -279,6 +280,29 @@ impl List<'_> {
             pick: Some(Pick::Open(Action::OpenAgent {
                 session: session.id.clone(),
             })),
+        });
+    }
+
+    fn head_tag(&self, entry: &Entry) -> Option<String> {
+        (self.head == Some(entry))
+            .then(|| super::label_of(self.state, &Action::SessionJumpToWaiting))
+            .flatten()
+    }
+
+    fn ask(&mut self, ask: &Ask) {
+        let row = QueueAsk::of(ask, self.state.window.now_ms);
+        if !self.matches(&[&row.subject, &row.left]) {
+            return;
+        }
+        self.rows.push(Row {
+            key: format!("ask:{}", row.id),
+            label: row.subject,
+            look: Look::Ask {
+                left: row.left,
+                age: row.age,
+                tag: self.head_tag(&Entry::Ask(row.id.clone())),
+            },
+            pick: Some(Pick::Open(Action::ShowAsks { ask: Some(row.id) })),
         });
     }
 

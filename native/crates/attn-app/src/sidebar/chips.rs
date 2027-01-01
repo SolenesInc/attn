@@ -13,7 +13,7 @@ use rune_kit::ScrollBar;
 use super::bar_peek::{Anchor, Peek};
 use super::model::{desktop_number, desktop_title, ordered_desktops};
 use super::open_desktop;
-use super::queue::Bands;
+use super::queue::{Bands, Place};
 use crate::State;
 
 use super::crowding::{DesktopWidths, Middle};
@@ -381,13 +381,14 @@ pub(super) fn queue_bar(
     t: &Tokens,
 ) -> (El, Middle) {
     let owed = bands.owed();
-    let crumbs: Vec<String> = bands
-        .turns
-        .iter()
-        .take(3)
-        .map(|r| super::model::display_name(r.session, &state.facts.harnesses))
+    let places = bands.places();
+    let crumbs: Vec<String> = (places.iter().take(3))
+        .map(|place| match place {
+            Place::Agent(row) => super::model::display_name(row.session, &state.facts.harnesses),
+            Place::Ask(ask) => crate::asks::inline::Line::plain(&ask.subject),
+        })
         .collect();
-    let more = bands.turns.len().saturating_sub(crumbs.len());
+    let more = places.len().saturating_sub(crumbs.len());
     let user_chips = visible_user_chips(state, turns_on(bands));
     let (full_chips, full_extras) = slotted(&user_chips, false);
     let (gathered_chips, gathered_extras) = slotted(&user_chips, true);

@@ -129,7 +129,10 @@ fn sessions(board: Board, state: &State, t: &Tokens) -> Board {
     };
     let reads = (sessions_reads(state, &home), *t);
     board.card(memo("home.sessions", reads, || {
-        let asks = crate::asks::Lists::of(facts, window.now_ms).live;
+        let mut asks = crate::asks::Lists::of(facts, window.now_ms).live;
+        if crate::sidebar::queue::holds_asks(facts) {
+            asks.retain(|item| item.holder.is_none());
+        }
         sessions_card(&home, &asks, window.home_snoozed_open, t)
     }))
 }

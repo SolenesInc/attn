@@ -1110,6 +1110,14 @@ fn from(
     }
 }
 
+/// What the queue says under the subject of `ask`, which no agent is left to hold.
+pub(crate) fn left_line(ask: &Ask) -> String {
+    match ask.seed_title.as_deref().filter(|title| !title.is_empty()) {
+        Some(seed) => format!("no agent · {seed}"),
+        None => "no agent".to_owned(),
+    }
+}
+
 fn next_tender_of(seed: &str, ask: &Ask) -> String {
     let title = ask.seed_title.as_deref().filter(|t| !t.is_empty());
     format!("the next tender of {}", title.unwrap_or(seed))

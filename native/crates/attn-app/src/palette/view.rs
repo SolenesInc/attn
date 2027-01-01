@@ -407,6 +407,24 @@ pub(crate) fn row_face(r: &Row, key: String, place: Place, t: &Tokens) -> El {
                 None => built,
             }
         }
+        Look::Ask {
+            left,
+            age: waited,
+            tag,
+        } => row
+            .title(r.label.clone())
+            .lead(glyph("?", IconSize::Small, t.accent))
+            .tag(
+                words(left.clone(), Type::Small, t.text_tertiary)
+                    .key(format!("{key}.left"))
+                    .single_line()
+                    .truncate()
+                    .shrink(),
+            )
+            .aside(Inline::tight().children(tag.clone().map(|keys| chip(keys, "tag"))))
+            .aside(age(waited.clone(), "age"))
+            .build(t)
+            .description(left.clone()),
         Look::Choice { detail, chosen } => {
             let row = match chosen {
                 Some(true) => row.checked(true).lead(

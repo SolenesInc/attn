@@ -2887,7 +2887,11 @@ pub(crate) fn title_button(state: &State, t: &Tokens) -> Option<El> {
     if !super::available(&state.facts) {
         return None;
     }
-    let count = super::open_count(&state.facts, state.window.now_ms);
+    let in_queue = crate::sidebar::queue::holds_asks(&state.facts);
+    let count = match in_queue {
+        true => 0,
+        false => super::open_count(&state.facts, state.window.now_ms),
+    };
     let keys = state
         .keymap
         .binding(&crate::Action::DockAsks)
@@ -2915,7 +2919,11 @@ pub(crate) fn title_button(state: &State, t: &Tokens) -> Option<El> {
             .on_press(|state: &mut State, tx: &mut Tx| super::toggle(state, tx))
             .build(t),
     );
-    let button = crate::title_bar::opens(button, open).a11y_value(count.to_string());
+    let button = crate::title_bar::opens(button, open);
+    let button = match in_queue {
+        true => button,
+        false => button.a11y_value(count.to_string()),
+    };
     let pulse = match state.window.asks.motion.pulse {
         Some(pulse) if count > 0 && !open => Some((pulse.kind, pulse.played)),
         _ => None,

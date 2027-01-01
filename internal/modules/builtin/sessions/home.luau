@@ -20,6 +20,7 @@ local WAKES: { [string]: string } = { open_session = "rings its open session", m
 local agents = from_attn.list("sessions", { order = bands.agent })
 local followable = from_attn.list("sessions", { order = bands.follows })
 local asks = from_attn.list("asks", { order = bands.ask })
+local queue = from_attn.list("queue", { order = bands.entry })
 local waits = from_attn.list("waits", { order = bands.wait })
 
 type Control = { name: string, label: string, letter: string, command: string, id: string, face: string?, settles: boolean? }
@@ -226,22 +227,40 @@ return {
 			table.insert(stops, stop)
 			table.insert(rows, { stop = stop, shown = shown, into = into })
 		end
+		local function place_agent(into: { any }, s, at: string?, unsnoozes: boolean?)
+			local controls: { Control } = {}
+			if unsnoozes and not rules.offline(s, read) then
+				controls = { { name = "unsnooze", label = "Unsnooze", letter = "Z", command = "session.unsnooze", id = s.id, face = UNDO, settles = true } }
+			end
+			local state = rules.shown_state(s, read)
+			place(into, { key = "agent." .. s.id, open = opener("agent.open", s.id), controls = controls }, {
+				lead = dot(INK[state] or "unknown", state), title = rules.name_of(s, read),
+				under = if unsnoozes then nil else s.activity, aside = ago(at),
+			})
+		end
 		local function place_agents(into: { any }, band: string, aside: string?, unsnoozes: boolean?)
 			for _, s in agents:items(band) do
-				local controls: { Control } = {}
-				if unsnoozes and not rules.offline(s, read) then
-					controls = { { name = "unsnooze", label = "Unsnooze", letter = "Z", command = "session.unsnooze", id = s.id, face = UNDO, settles = true } }
+				place_agent(into, s, aside and s[aside] or nil, unsnoozes)
+			end
+		end
+		local function place_queue(into: { any })
+			local ids = queue:keys()
+			for at, entry in queue:items() do
+				local s = entry.session and read.value("sessions", entry.session)
+				if s then
+					place_agent(into, s, entry.since)
+				else
+					place(into, { key = "ask." .. ids[at], open = opener("asks.show", ids[at]), controls = {} }, {
+						lead = ui.text("?", { size = 12, color = "text-3" }), title = entry.title, under = entry.subtitle, aside = ago(entry.since),
+					})
 				end
-				local state = rules.shown_state(s, read)
-				place(into, { key = "agent." .. s.id, open = opener("agent.open", s.id), controls = controls }, {
-					lead = dot(INK[state] or "unknown", state), title = rules.name_of(s, read),
-					under = if unsnoozes then nil else s.activity, aside = aside and ago(s[aside]) or nil,
-				})
 			end
 		end
 
 		local following = read.value("window", "following") == true
-		local settled = agents:count(bands.TURN) == 0 and followable:len() > 0
+		local keeps_queue = rules.keeps_queue(read)
+		local turns = if keeps_queue then queue:len() else agents:count(bands.TURN)
+		local settled = turns == 0 and followable:len() > 0
 		local top: { any } = { word_button("new-session", { name = "new", label = "New session", letter = "N", command = "session.new", id = "" }, true, new_session) }
 		if settled then
 			table.insert(top, ui.switch({ key = "follow", name = "sessions.follow", label = FOLLOW, on = following, onToggle = function(e)
@@ -257,7 +276,7 @@ return {
 		end
 
 		local ask_ids = asks:keys()
-		if #ask_ids > 0 then
+		if #ask_ids > 0 and not keeps_queue then
 			local into = section(head("asks.head", "Asks", #ask_ids))
 			for at, ask in asks:items() do
 				place(into, { key = "ask." .. ask_ids[at], open = opener("asks.show", ask_ids[at]), controls = {} }, {
@@ -265,8 +284,13 @@ return {
 				})
 			end
 		end
-		if agents:count(bands.TURN) > 0 then
-			place_agents(section(head("turns.head", "Your turn", agents:count(bands.TURN))), bands.TURN, "turn_opened_at")
+		if turns > 0 then
+			local into = section(head("turns.head", "Your turn", turns))
+			if keeps_queue then
+				place_queue(into)
+			else
+				place_agents(into, bands.TURN, "turn_opened_at")
+			end
 		end
 		local first_group = true
 		for _, group in bands.GROUPS do

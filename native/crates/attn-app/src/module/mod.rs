@@ -1005,6 +1005,8 @@ pub(crate) struct Feed {
     drag: Option<Option<(String, Option<String>)>>,
     following: Option<bool>,
     asks_from: [usize; 5],
+    queue_from: ([usize; 8], bool),
+    queue_wakes_at: Option<i64>,
 }
 
 /// What the app alone knows, fed beside the home's data.
@@ -1017,6 +1019,7 @@ pub(crate) struct Seen<'a> {
     chats: Option<BTreeMap<String, Data>>,
     chief: Option<crate::chief::View>,
     home_open: bool,
+    now_ms: i64,
     bots: &'a crate::sidebar::bots::ProfileState,
 }
 
@@ -1195,6 +1198,25 @@ impl Feed {
             self.slice("asks", app_data::asks(facts), &mut changes);
             self.slice("waits", app_data::waits(facts), &mut changes);
             self.slice("chains", app_data::chains(facts, &mine), &mut changes);
+        }
+        let queue_from = (
+            [
+                at(&facts.sessions),
+                at(&facts.asks),
+                at(&facts.garden),
+                at(&facts.settings),
+                at(&facts.desktops),
+                at(&facts.outposts),
+                at(&facts.bots),
+                at(&facts.automations),
+            ],
+            facts.machine.connected,
+        );
+        let woke = (self.queue_wakes_at).is_some_and(|at| at <= seen.now_ms);
+        if queue_from != self.queue_from || woke {
+            self.queue_from = queue_from;
+            self.queue_wakes_at = crate::sidebar::queue::next_wake(facts, seen.now_ms);
+            self.slice("queue", app_data::queue(facts, seen.now_ms), &mut changes);
         }
         if at(&facts.crew) != self.crew_at || self.chief != seen.chief {
             self.crew_at = at(&facts.crew);
@@ -1590,6 +1612,7 @@ pub(crate) fn feed(
             })
             .unwrap_or_default(),
         keymap: &state.keymap,
+        now_ms: state.window.now_ms,
         drag: (state.window.desk.drag.as_ref()).and_then(|d| d.desktop_marks()),
         following: state.window.follow_next_turn,
         home_open: crate::home::shown(state),

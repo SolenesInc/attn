@@ -2,7 +2,7 @@ use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
 use attn_client::Facts;
-use attn_protocol::Session;
+use attn_protocol::{Ask, Session, SessionID};
 
 use super::model::{AgentState, desktop_title, ordered_desktops};
 use crate::setting;
@@ -10,6 +10,21 @@ use crate::setting;
 pub const QUEUE_MODE: &str = "queue_mode_enabled";
 pub const QUEUE_CREW: &str = "queue_crew_enabled";
 pub const QUEUE_SHOW_HIDDEN: &str = "queue_show_hidden_sessions";
+pub const QUEUE_V2: &str = "queue_v2_enabled";
+
+/// What a place in the queue opens: an agent, or an ask that no agent is left to hold.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Entry {
+    Agent(SessionID),
+    Ask(String),
+}
+
+/// A place in the queue as the window last saw it, and whether the agent there owed a turn.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Turn {
+    pub entry: Entry,
+    pub owed: bool,
+}
 
 #[derive(Clone, Debug)]
 pub struct QueueRow<'a> {
@@ -17,12 +32,63 @@ pub struct QueueRow<'a> {
     pub desktop: Option<&'a str>,
     pub desktop_title: String,
     pub offline: bool,
+    pub since: Option<&'a str>,
+}
+
+impl<'a> QueueRow<'a> {
+    fn order(&self) -> Order<'a> {
+        Order {
+            offline: self.offline,
+            ..Order::of(self.session, self.since)
+        }
+    }
+
+    fn entry(&self) -> Entry {
+        Entry::Agent(self.session.id.clone())
+    }
+}
+
+/// Where a place stands in the queue.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+struct Order<'a> {
+    offline: bool,
+    no_priority: bool,
+    since: &'a str,
+    id: &'a str,
+}
+
+impl<'a> Order<'a> {
+    fn of(session: &'a Session, since: Option<&'a str>) -> Order<'a> {
+        Order {
+            offline: false,
+            no_priority: session.priority != Some(true),
+            since: since.unwrap_or(""),
+            id: session.id.as_str(),
+        }
+    }
+
+    fn of_ask(ask: &'a Ask) -> Order<'a> {
+        Order {
+            offline: false,
+            no_priority: true,
+            since: &ask.created_at,
+            id: &ask.id,
+        }
+    }
+}
+
+/// A place in the queue.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Place<'b, 'a> {
+    Agent(&'b QueueRow<'a>),
+    Ask(&'a Ask),
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct Bands<'a> {
     pub chief: Option<QueueRow<'a>>,
     pub turns: Vec<QueueRow<'a>>,
+    pub(crate) asks: Vec<&'a Ask>,
     pub settled: Vec<QueueRow<'a>>,
     pub crew: Vec<QueueRow<'a>>,
     pub snoozed: Vec<QueueRow<'a>>,
@@ -98,19 +164,6 @@ pub fn next_age_change(opened_at: Option<&str>, now_ms: i64) -> Option<i64> {
     Some(differs)
 }
 
-fn compare_turn_order(a: &Session, b: &Session) -> Ordering {
-    let priority = |s: &Session| s.priority != Some(true);
-    priority(a)
-        .cmp(&priority(b))
-        .then_with(|| {
-            a.turn_opened_at
-                .as_deref()
-                .unwrap_or("")
-                .cmp(b.turn_opened_at.as_deref().unwrap_or(""))
-        })
-        .then_with(|| a.id.cmp(&b.id))
-}
-
 pub fn compare_wake_order(a: &Session, b: &Session) -> Ordering {
     a.turn_snoozed_until
         .as_deref()
@@ -121,6 +174,67 @@ pub fn compare_wake_order(a: &Session, b: &Session) -> Ordering {
 
 pub fn in_automations_queue(session: &Session) -> bool {
     session.automations_queue == Some(true)
+}
+
+/// Whether the queue holds open asks too: Queue v2, in queue flow.
+pub(crate) fn holds_asks(facts: &Facts) -> bool {
+    setting::on(&facts.settings, QUEUE_V2) && setting::on(&facts.settings, QUEUE_MODE)
+}
+
+/// When the next snooze runs out, where the queue holds asks.
+pub(crate) fn next_wake(facts: &Facts, now_ms: i64) -> Option<i64> {
+    if !holds_asks(facts) {
+        return None;
+    }
+    (facts.sessions.iter())
+        .filter_map(|s| epoch_ms(s.turn_snoozed_until.as_deref()?))
+        .filter(|at| *at > now_ms)
+        .min()
+}
+
+/// Since when an open ask of `session` has waited for the user, where the queue holds asks. A
+/// bot's chat stands for the asks of its workers and its routines too.
+pub(crate) fn asks_since<'a>(facts: &'a Facts, session: &'a Session) -> Option<&'a str> {
+    if !holds_asks(facts) {
+        return None;
+    }
+    if let Some(bot) = super::bots::bot_for_session(facts, session) {
+        let oldest = super::bots::asks_brought(facts, bot).into_iter().next()?;
+        return Some(&oldest.created_at);
+    }
+    let needs = session.needs_you.as_ref()?;
+    (needs.asks.as_ref())
+        .is_some_and(|asks| !asks.is_empty())
+        .then_some(needs.since.as_str())
+}
+
+/// Since when `session` needs the user, for an open ask or for its turn.
+pub(crate) fn needs_since<'a>(facts: &'a Facts, session: &'a Session) -> Option<&'a str> {
+    asks_since(facts, session).or(session.turn_opened_at.as_deref())
+}
+
+/// A run of an automation that the Automations section lists. One with an open ask that needs the
+/// user is in the queue instead.
+pub(crate) fn runs_apart(facts: &Facts, session: &Session) -> bool {
+    in_automations_queue(session) && asks_since(facts, session).is_none()
+}
+
+/// The open asks that no agent is left to hold, where the queue holds asks.
+fn asks_without_agent(facts: &Facts) -> Vec<&Ask> {
+    if !holds_asks(facts) {
+        return Vec::new();
+    }
+    let held: HashSet<&str> = (facts.sessions.iter())
+        .filter_map(|s| s.needs_you.as_ref()?.asks.as_ref())
+        .flatten()
+        .map(String::as_str)
+        .collect();
+    let left =
+        (facts.asks.iter()).filter(|ask| ask.reply.is_none() && !held.contains(ask.id.as_str()));
+    (crate::asks::items(left, facts).into_iter())
+        .filter(|item| item.holder.is_none())
+        .map(|item| item.ask)
+        .collect()
 }
 
 pub fn participates(session: &Session, crew_in_queue: bool, bots_enabled: bool) -> bool {
@@ -136,9 +250,11 @@ pub fn wanting(facts: &Facts) -> Vec<&Session> {
     let bots_enabled = super::bots::enabled(facts);
     Places::of(facts)
         .agents()
-        .filter(|s| !crate::outpost::offline(s, facts) && !in_automations_queue(s))
+        .filter(|s| !crate::outpost::offline(s, facts) && !runs_apart(facts, s))
         .filter(|s| {
-            if queue_flow {
+            if asks_since(facts, s).is_some() {
+                true
+            } else if queue_flow {
                 participates(s, crew_in_queue, bots_enabled) && s.turn_owed == Some(true)
             } else {
                 matches!(
@@ -153,11 +269,20 @@ pub fn wanting(facts: &Facts) -> Vec<&Session> {
         .collect()
 }
 
-pub fn oldest_wanted<'a>(facts: &'a Facts, except: Option<&str>) -> Option<&'a Session> {
-    wanting(facts)
-        .into_iter()
+pub(crate) fn oldest_wanted(facts: &Facts, except: Option<&str>) -> Option<Entry> {
+    let agents = (wanting(facts).into_iter())
         .filter(|s| Some(s.id.as_str()) != except)
-        .min_by(|a, b| compare_turn_order(a, b))
+        .map(|s| {
+            (
+                Order::of(s, needs_since(facts, s)),
+                Entry::Agent(s.id.clone()),
+            )
+        });
+    let asks = (asks_without_agent(facts).into_iter())
+        .map(|ask| (Order::of_ask(ask), Entry::Ask(ask.id.clone())));
+    (agents.chain(asks))
+        .min_by(|(a, _), (b, _)| a.cmp(b))
+        .map(|(_, entry)| entry)
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -228,15 +353,15 @@ impl<'a> Places<'a> {
         let hidden_place = places.len();
         let shows_hidden =
             setting::on(settings, QUEUE_MODE) && setting::on(settings, QUEUE_SHOW_HIDDEN);
-        if shows_hidden {
-            places.push((None, String::new(), Vec::new()));
-        }
+        places.push((None, String::new(), Vec::new()));
         for session in facts.sessions.iter() {
-            let hidden = session.hidden == Some(true)
-                && session.profile_id.as_str() == facts.profiles.selected;
+            let in_profile = session.profile_id.as_str() == facts.profiles.selected;
+            let hidden = shows_hidden && session.hidden == Some(true);
             let place = match desktop_of.get(session.id.as_str()) {
                 Some(desktop) => place_of[desktop],
-                None if shows_hidden && hidden => hidden_place,
+                None if in_profile && (hidden || asks_since(facts, session).is_some()) => {
+                    hidden_place
+                }
                 None => continue,
             };
             if !super::bots::unlisted(facts, session) {
@@ -268,9 +393,10 @@ fn bands_of(facts: &Facts, now_ms: i64, automations_queue: bool) -> Bands<'_> {
     let mut bands = Bands::default();
     for (desktop, title, sessions) in &places {
         for &session in sessions {
+            let asks = asks_since(facts, session).is_some();
             if session.command_terminal == Some(true)
-                || super::bots::runs_as_a_bot(facts, session)
-                || in_automations_queue(session) != automations_queue
+                || super::bots::runs_as_a_bot(facts, session) && !asks
+                || runs_apart(facts, session) != automations_queue
             {
                 continue;
             }
@@ -279,35 +405,37 @@ fn bands_of(facts: &Facts, now_ms: i64, automations_queue: bool) -> Bands<'_> {
                 desktop: *desktop,
                 desktop_title: title.clone(),
                 offline: crate::outpost::offline(session, facts),
+                since: needs_since(facts, session),
             };
             if session.chief_of_staff == Some(true) && bands.chief.is_none() {
                 bands.chief = Some(row.clone());
             }
             if !session.crew_member.as_deref().unwrap_or("").is_empty() {
                 bands.crew.push(row.clone());
-                if !crew_in_queue {
+                if !crew_in_queue && !asks {
                     continue;
                 }
             }
-            if session.parent_session_id.as_ref().is_some_and(|parent| {
+            let under_its_parent = session.parent_session_id.as_ref().is_some_and(|parent| {
                 desktop_of.get(parent.as_str()).copied() == *desktop && desktop.is_some()
-            }) {
+            });
+            if under_its_parent && !asks {
                 continue;
             }
             if is_snoozed(session.turn_snoozed_until.as_deref(), now_ms) {
                 bands.snoozed.push(row);
-            } else if session.turn_owed == Some(true) {
+            } else if asks || session.turn_owed == Some(true) {
                 bands.turns.push(row);
             } else {
                 bands.settled.push(row);
             }
         }
     }
-    bands.turns.sort_by(|a, b| {
-        a.offline
-            .cmp(&b.offline)
-            .then_with(|| compare_turn_order(a.session, b.session))
-    });
+    bands.turns.sort_by(|a, b| a.order().cmp(&b.order()));
+    if !automations_queue {
+        bands.asks = asks_without_agent(facts);
+        (bands.asks).sort_by(|a, b| Order::of_ask(a).cmp(&Order::of_ask(b)));
+    }
     bands
         .snoozed
         .sort_by(|a, b| compare_wake_order(a.session, b.session));
@@ -321,6 +449,7 @@ fn bands_of(facts: &Facts, now_ms: i64, automations_queue: bool) -> Bands<'_> {
 }
 
 impl<'a> Bands<'a> {
+    /// The oldest agent that needs the user.
     pub fn head(&self) -> Option<&'a Session> {
         self.turns
             .iter()
@@ -328,9 +457,41 @@ impl<'a> Bands<'a> {
             .map(|row| row.session)
     }
 
+    /// Every place in the queue, the oldest first and the unreachable last.
+    pub(crate) fn places(&self) -> Vec<Place<'_, 'a>> {
+        let agents = (self.turns.iter()).map(|row| (row.order(), Place::Agent(row)));
+        let asks = (self.asks.iter()).map(|ask| (Order::of_ask(ask), Place::Ask(ask)));
+        let mut places: Vec<_> = agents.chain(asks).collect();
+        places.sort_by(|(a, _), (b, _)| a.cmp(b));
+        places.into_iter().map(|(_, place)| place).collect()
+    }
+
+    /// Since when each place in the queue needs the user.
+    pub(crate) fn since(&self) -> impl Iterator<Item = &'a str> + '_ {
+        let agents = self.turns.iter().filter_map(|row| row.since);
+        agents.chain(self.asks.iter().map(|ask| ask.created_at.as_str()))
+    }
+
+    /// What the oldest place in the queue opens.
+    pub(crate) fn first(&self) -> Option<Entry> {
+        self.reachable().into_iter().next()
+    }
+
+    fn reachable(&self) -> Vec<Entry> {
+        (self.places().into_iter())
+            .filter_map(|place| match place {
+                Place::Agent(row) => (!row.offline).then(|| row.entry()),
+                Place::Ask(ask) => Some(Entry::Ask(ask.id.clone())),
+            })
+            .collect()
+    }
+
     pub fn owed(&self) -> (usize, usize) {
         let unreachable = self.turns.iter().filter(|row| row.offline).count();
-        (self.turns.len() - unreachable, unreachable)
+        (
+            self.turns.len() - unreachable + self.asks.len(),
+            unreachable,
+        )
     }
 
     pub fn step(&self, from: Option<&attn_protocol::SessionID>, step: isize) -> Option<&Session> {
@@ -354,13 +515,14 @@ impl<'a> Bands<'a> {
         Some(order[next as usize])
     }
 
-    pub fn advance_after_turn_closed(
+    pub(crate) fn advance_after_turn_closed(
         &self,
-        previous_turns: &[attn_protocol::SessionID],
-        on_screen: Option<&attn_protocol::SessionID>,
-    ) -> Option<Option<attn_protocol::SessionID>> {
+        previous: &[Turn],
+        on_screen: Option<&SessionID>,
+    ) -> Option<Option<Entry>> {
         let id = on_screen?;
-        if !previous_turns.iter().any(|t| t == id) {
+        let on_screen = Entry::Agent(id.clone());
+        if !(previous.iter()).any(|turn| turn.owed && turn.entry == on_screen) {
             return None;
         }
         let closed = self
@@ -371,40 +533,42 @@ impl<'a> Bands<'a> {
         if closed.offline || closed.session.turn_by_agent == Some(true) {
             return None;
         }
-        Some(self.next_turn_after(previous_turns, id))
+        Some(self.next_after(previous, &on_screen))
     }
 
-    pub fn next_turn_after(
-        &self,
-        previous_turns: &[attn_protocol::SessionID],
-        id: &attn_protocol::SessionID,
-    ) -> Option<attn_protocol::SessionID> {
-        if let Some(head) = self
-            .head()
-            .filter(|h| h.priority == Some(true) && &h.id != id)
+    pub(crate) fn next_after(&self, previous: &[Turn], left: &Entry) -> Option<Entry> {
+        let reachable = self.reachable();
+        let first = || reachable.first().filter(|entry| *entry != left).cloned();
+        if self.head().is_some_and(|head| head.priority == Some(true))
+            && let Some(first) = first()
         {
-            return Some(head.id.clone());
+            return Some(first);
         }
-        let still: HashSet<&attn_protocol::SessionID> = self
-            .turns
+        let at = previous
             .iter()
-            .filter(|r| !r.offline)
-            .map(|r| &r.session.id)
-            .collect();
-        let at = previous_turns
-            .iter()
-            .position(|t| t == id)
+            .position(|turn| turn.entry == *left)
             .map_or(0, |at| at + 1);
-        let n = previous_turns.len();
+        let n = previous.len();
         (0..n)
-            .map(|offset| &previous_turns[(at + offset) % n])
-            .find(|t| *t != id && still.contains(t))
+            .map(|offset| &previous[(at + offset) % n].entry)
+            .find(|entry| *entry != left && reachable.contains(entry))
             .cloned()
-            .or_else(|| self.head().filter(|h| &h.id != id).map(|h| h.id.clone()))
+            .or_else(first)
     }
 
-    pub fn turn_ids(&self) -> Vec<attn_protocol::SessionID> {
-        self.turns.iter().map(|r| r.session.id.clone()).collect()
+    pub(crate) fn seen(&self) -> Vec<Turn> {
+        (self.places().into_iter())
+            .map(|place| match place {
+                Place::Agent(row) => Turn {
+                    entry: row.entry(),
+                    owed: row.session.turn_owed == Some(true),
+                },
+                Place::Ask(ask) => Turn {
+                    entry: Entry::Ask(ask.id.clone()),
+                    owed: false,
+                },
+            })
+            .collect()
     }
 }
 

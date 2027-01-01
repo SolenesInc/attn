@@ -4,6 +4,8 @@ use attn_client::{Facts, Notifications};
 use attn_protocol::{PR, Seed, SeedWaitView, Session};
 use attn_tile::Data;
 
+use crate::sidebar::queue::{self, Place};
+use crate::sidebar::queue_view::QueueAsk;
 use crate::{Action, Keymap, State};
 
 fn map<const N: usize>(fields: [(&str, Data); N]) -> Data {
@@ -189,6 +191,36 @@ pub(super) fn chains(facts: &Facts, sessions: &[&Session]) -> BTreeMap<String, D
                 ("mark".to_owned(), Data::Map(mark)),
             ]);
             (session.id.as_str().to_owned(), Data::Map(fields))
+        })
+        .collect()
+}
+
+/// Each agent and each ask with no agent left in the queue, by its id, where the queue holds asks.
+pub(super) fn queue(facts: &Facts, now_ms: i64) -> BTreeMap<String, Data> {
+    if !queue::holds_asks(facts) {
+        return BTreeMap::new();
+    }
+    let bands = queue::bands(facts, now_ms);
+    (bands.places().into_iter().enumerate())
+        .map(|(at, place)| {
+            let (id, mut fields, since) = match place {
+                Place::Agent(row) => {
+                    let id = row.session.id.as_str();
+                    let fields = BTreeMap::from([("session".to_owned(), Data::from(id))]);
+                    (id, fields, row.since)
+                }
+                Place::Ask(ask) => {
+                    let line = QueueAsk::of(ask, now_ms);
+                    let fields = BTreeMap::from([
+                        ("title".to_owned(), Data::from(line.subject.as_str())),
+                        ("subtitle".to_owned(), Data::from(line.left.as_str())),
+                    ]);
+                    (ask.id.as_str(), fields, Some(ask.created_at.as_str()))
+                }
+            };
+            fields.insert("place".to_owned(), Data::Integer(at as i64 + 1));
+            fields.extend(since.map(|since| ("since".to_owned(), Data::from(since))));
+            (id.to_owned(), Data::Map(fields))
         })
         .collect()
 }

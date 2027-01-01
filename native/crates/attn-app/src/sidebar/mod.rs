@@ -54,7 +54,7 @@ thread_local! {
     static ROWS_BUILT: Cell<usize> = const { Cell::new(0) };
 }
 
-pub(crate) use queue_view::AgentLine;
+pub(crate) use queue_view::QueueLine;
 
 pub(crate) fn view(state: &State, t: &Tokens) -> Option<El> {
     if crate::desktop::shows_an_agent_alone(state) {
@@ -168,7 +168,7 @@ pub(crate) fn dispatch(state: &mut State, action: &crate::Action, tx: &mut Tx) -
 }
 
 pub(crate) use actions::{advance, queue_flow, settle, step, toggle_priority, wake};
-pub(crate) use queue_view::{agent_rows as queue_rows, automations as queue_automations};
+pub(crate) use queue_view::{automations as queue_automations, rows as queue_rows};
 pub(crate) const DESKTOP_LIST: &str = "sidebar.desktops";
 pub(crate) const AUTOMATIONS_LIST: &str = "sidebar.automations";
 
@@ -189,11 +189,11 @@ pub(crate) fn next_change(state: &State, now_ms: i64) -> Option<i64> {
         return sooner;
     }
     let age = queue::bands(&state.facts, now_ms)
-        .turns
-        .iter()
-        .filter_map(|row| queue::next_age_change(row.session.turn_opened_at.as_deref(), now_ms))
+        .since()
+        .filter_map(|since| queue::next_age_change(Some(since), now_ms))
         .min();
-    [age, sooner].into_iter().flatten().min()
+    let wake = queue::next_wake(&state.facts, now_ms);
+    [age, sooner, wake].into_iter().flatten().min()
 }
 
 pub fn rows_built() -> usize {
@@ -242,7 +242,7 @@ pub(crate) fn draws_row(state: &State, key: &str) -> bool {
         return false;
     }
     if actions::queue_flow(state) {
-        queue_view::agent_rows(state).iter().any(|r| r.key == key)
+        queue_view::rows(state).iter().any(|r| r.key == key)
     } else {
         if lines(state).iter().any(|l| l.key() == key) {
             return true;

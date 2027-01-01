@@ -125,6 +125,7 @@ pub fn home(facts: &Facts, now_ms: i64) -> Home {
         .as_ref()
         .filter(|b| {
             b.turns.is_empty()
+                && b.asks.is_empty()
                 && (b.chief.is_some() || !b.settled.is_empty() || !b.snoozed.is_empty())
         })
         .map(|_| {
@@ -153,7 +154,7 @@ pub fn home(facts: &Facts, now_ms: i64) -> Home {
             .map(|s| {
                 row(
                     s,
-                    queue::turn_age(s.turn_opened_at.as_deref(), now_ms),
+                    queue::turn_age(queue::needs_since(facts, s), now_ms),
                     String::new(),
                 )
             })

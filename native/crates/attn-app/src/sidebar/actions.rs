@@ -4,7 +4,7 @@ use attn_protocol::{
 };
 use rune::Tx;
 
-use super::queue::{self, QUEUE_MODE};
+use super::queue::{self, Entry, QUEUE_MODE, Turn};
 use super::{keyboard_to_screen, open_agent, show_agent};
 use crate::State;
 use crate::setting;
@@ -27,9 +27,15 @@ pub(crate) fn jump_to_waiting(state: &mut State, tx: &mut Tx) {
     if crate::desktop::show_unseen(state, tx) {
         return;
     }
-    let head = queue::oldest_wanted(&state.facts, None).map(|s| s.id.clone());
-    if let Some(id) = head {
-        open_agent(state, &id, tx);
+    if let Some(entry) = queue::oldest_wanted(&state.facts, None) {
+        open_entry(state, entry, tx);
+    }
+}
+
+pub(crate) fn open_entry(state: &mut State, entry: Entry, tx: &mut Tx) {
+    match entry {
+        Entry::Agent(id) => open_agent(state, &id, tx),
+        Entry::Ask(ask) => crate::asks::show(state, Some(&ask), tx),
     }
 }
 
@@ -72,7 +78,7 @@ pub(crate) fn list_key(state: &mut State, ev: &rune::KeyEvent, tx: &mut Tx) -> b
         rune::Key::Down | rune::Key::Up => walk(state, ev.key == rune::Key::Down, tx),
         rune::Key::Enter => match cursor_row(state) {
             Some(row) => {
-                open_agent(state, &row.session, tx);
+                open_entry(state, row.entry, tx);
                 true
             }
             None => false,
@@ -112,15 +118,15 @@ fn step_back(state: &mut State, tx: &mut Tx) -> bool {
     true
 }
 
-fn cursor_row(state: &State) -> Option<super::queue_view::AgentLine> {
+fn cursor_row(state: &State) -> Option<super::queue_view::QueueLine> {
     let cursor = state.window.queue_cursor.as_ref()?;
-    let mut rows = super::queue_view::agent_rows(state);
+    let mut rows = super::queue_view::rows(state);
     let at = super::queue_view::reached(&rows, cursor)?;
     Some(rows.swap_remove(at))
 }
 
 fn walk(state: &mut State, down: bool, tx: &mut Tx) -> bool {
-    let rows = super::queue_view::agent_rows(state);
+    let rows = super::queue_view::rows(state);
     if rows.is_empty() {
         return false;
     }
@@ -156,10 +162,13 @@ fn target(state: &State, tx: &Tx) -> Option<Target> {
         .then(|| cursor_row(state))
         .flatten();
     match row {
-        Some(row) => Some(Target {
-            session: row.session,
-            row: Some(row.key),
-        }),
+        Some(row) => match row.entry {
+            Entry::Agent(session) => Some(Target {
+                session,
+                row: Some(row.key),
+            }),
+            Entry::Ask(_) => None,
+        },
         None => state
             .window
             .on_screen(&state.facts)
@@ -222,24 +231,23 @@ pub(crate) fn settle_key(state: &mut State, tx: &mut Tx) {
     let bands = queue::bands(&state.facts, now_ms);
     let runs = queue::automation_bands(&state.facts, now_ms);
     let settled = |b: &queue::Bands<'_>| b.settled.iter().any(|row| row.session.id == id);
-    let head = |b: &queue::Bands<'_>| b.head().map(|head| head.id.clone());
     let to = if settled(&bands) {
-        head(&bands)
+        bands.first()
     } else if settled(&runs) {
-        back_to_the_queue(head(&runs), &bands)
+        back_to_the_queue(runs.first(), &bands)
     } else {
         return;
     };
     open_or_go_home(state, to, tx);
 }
 
-fn back_to_the_queue(next_run: Option<SessionID>, bands: &queue::Bands<'_>) -> Option<SessionID> {
-    next_run.or_else(|| bands.head().map(|head| head.id.clone()))
+fn back_to_the_queue(next_run: Option<Entry>, bands: &queue::Bands<'_>) -> Option<Entry> {
+    next_run.or_else(|| bands.first())
 }
 
-fn open_or_go_home(state: &mut State, to: Option<SessionID>, tx: &mut Tx) {
+fn open_or_go_home(state: &mut State, to: Option<Entry>, tx: &mut Tx) {
     match to {
-        Some(id) => open_agent(state, &id, tx),
+        Some(entry) => open_entry(state, entry, tx),
         None => crate::home::go(state, true, tx),
     }
 }
@@ -324,7 +332,7 @@ pub(crate) fn closing(state: &mut State, session: &SessionID, tx: &mut Tx) {
 
 pub(crate) struct CloseAdvance {
     session: SessionID,
-    automation_turns: Option<Vec<SessionID>>,
+    automation_turns: Option<Vec<Turn>>,
 }
 
 impl CloseAdvance {
@@ -333,8 +341,8 @@ impl CloseAdvance {
             return None;
         }
         let agent = session(state, leaving).filter(|agent| agent.agent != "shell")?;
-        let automation_turns = queue::in_automations_queue(agent)
-            .then(|| queue::automation_bands(&state.facts, state.window.now_ms).turn_ids());
+        let automation_turns = queue::runs_apart(&state.facts, agent)
+            .then(|| queue::automation_bands(&state.facts, state.window.now_ms).seen());
         Some(Self {
             session: leaving.clone(),
             automation_turns,
@@ -352,24 +360,23 @@ impl CloseAdvance {
         }
         if let Some(to) = self.destination(state) {
             match to {
-                Some(id) if tx.focused().is_some() => show_agent(state, &id, tx),
+                Some(Entry::Agent(id)) if tx.focused().is_some() => show_agent(state, &id, tx),
                 to => open_or_go_home(state, to, tx),
             }
         }
     }
 
-    fn destination(self, state: &State) -> Option<Option<SessionID>> {
+    fn destination(self, state: &State) -> Option<Option<Entry>> {
         if let Some(previous_turns) = self.automation_turns {
             let now_ms = state.window.now_ms;
             let runs = queue::automation_bands(&state.facts, now_ms);
-            let next_run = runs.next_turn_after(&previous_turns, &self.session);
+            let next_run = runs.next_after(&previous_turns, &Entry::Agent(self.session.clone()));
             return Some(back_to_the_queue(
                 next_run,
                 &queue::bands(&state.facts, now_ms),
             ));
         }
-        queue::oldest_wanted(&state.facts, Some(self.session.as_str()))
-            .map(|agent| Some(agent.id.clone()))
+        queue::oldest_wanted(&state.facts, Some(self.session.as_str())).map(Some)
     }
 }
 
@@ -383,16 +390,19 @@ pub(crate) fn advance(state: &mut State, tx: &mut Tx) {
     let on_screen = state.window.on_screen(&state.facts);
     let bands = queue::bands(&state.facts, state.window.now_ms);
     let runs = queue::automation_bands(&state.facts, state.window.now_ms);
-    let previous = std::mem::replace(&mut state.window.queue_turns, bands.turn_ids());
-    let previous_runs = std::mem::replace(&mut state.window.automation_turns, runs.turn_ids());
+    let previous = std::mem::replace(&mut state.window.queue_turns, bands.seen());
+    let previous_runs = std::mem::replace(&mut state.window.automation_turns, runs.seen());
     let following = state.window.follow_next_turn
         && (state.window.view == View::Home
             || crate::home::shows_sessions(state.facts.current_desktop()));
-    let head = || bands.head().map(|h| h.id.clone());
+    let head = || bands.head().map(|h| Entry::Agent(h.id.clone()));
     let unseen = &mut state.window.turns_ended_unseen;
     let stays = on_screen.as_ref().is_some_and(|id| unseen.contains(id));
     unseen.retain(|id| {
-        let owed = |turns: &[SessionID]| turns.contains(id);
+        let owed = |turns: &[Turn]| {
+            let agent = Entry::Agent(id.clone());
+            turns.iter().any(|turn| turn.entry == agent)
+        };
         owed(&state.window.queue_turns) || owed(&state.window.automation_turns)
     });
     let (reason, to) = match state.window.view {
@@ -412,26 +422,30 @@ pub(crate) fn advance(state: &mut State, tx: &mut Tx) {
         record_advance(state, reason, to.as_ref(), state.wall_ms());
     }
     match to {
-        Some(Some(id)) if tx.focused().is_none() => open_agent(state, &id, tx),
-        Some(Some(id)) => show_agent(state, &id, tx),
+        Some(Some(Entry::Agent(id))) if tx.focused().is_some() => show_agent(state, &id, tx),
+        Some(Some(entry)) => open_entry(state, entry, tx),
         Some(None) => crate::home::go(state, true, tx),
         None => {}
     }
 }
 
-fn record_advance(state: &State, reason: &str, to: Option<&SessionID>, now_ms: i64) {
-    let Some(id) = to else {
-        let props = [("reason", reason.into()), ("to", "dashboard".into())];
-        return crate::app_actions::record(state, "queue_advance", &props);
+fn record_advance(state: &State, reason: &str, to: Option<&Entry>, now_ms: i64) {
+    let facts = &state.facts;
+    let (to, since) = match to {
+        None => ("dashboard", None),
+        Some(Entry::Agent(id)) => (
+            "session",
+            session(state, id).and_then(|s| queue::needs_since(facts, s)),
+        ),
+        Some(Entry::Ask(id)) => (
+            "ask",
+            (facts.asks.iter())
+                .find(|ask| &ask.id == id)
+                .map(|ask| ask.created_at.as_str()),
+        ),
     };
-    let opened_at = state
-        .facts
-        .sessions
-        .iter()
-        .find(|s| &s.id == id)
-        .and_then(|s| s.turn_opened_at.as_deref())
-        .and_then(queue::epoch_ms);
-    let mut props = vec![("reason", reason.into()), ("to", "session".into())];
+    let opened_at = since.and_then(queue::epoch_ms);
+    let mut props = vec![("reason", reason.into()), ("to", to.into())];
     if let Some(opened_at) = opened_at {
         props.push(("wait_ms", (now_ms - opened_at).max(0).into()));
     }

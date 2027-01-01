@@ -182,9 +182,39 @@ local agents = from_attn.list("sessions", {
 	end,
 })
 
+local ASK = "ask"
+local queued = from_attn.list("queue", {
+	order = function(entry, read)
+		local section = if chosen_roles() then UNMATCHED .. groups.TURN else groups.TURN
+		if entry.session then
+			local s = read.value("sessions", entry.session)
+			section = s and section_for(s, read, groups.TURN)
+		end
+		return if section then { section, entry.place } else nil
+	end,
+	row = function(entry, read, at)
+		local s = entry.session and read.value("sessions", entry.session)
+		return if s then row.agent(s, read, at, does) else row.ask(at.key, entry, read, at)
+	end,
+	head = function(section)
+		return head(section)
+	end,
+})
+
+local function turns()
+	return if rules.keeps_queue(from_attn.read) then queued else agents
+end
+
 local function none()
 	return ui.box({})
 end
+
+local asks_left = from_attn.list("queue", {
+	order = function(entry)
+		return if entry.session then nil else { ASK, entry.place }
+	end,
+	row = none,
+})
 
 local tally = from_attn.list("sessions", {
 	order = function(s, read)
@@ -208,7 +238,7 @@ local crew_sessions = from_attn.list("sessions", {
 
 local function role_state()
 	local raw = chosen_roles()
-	local by_role, present, total, matched = {}, {}, 0, 0
+	local by_role, present, total, matched = {}, {}, asks_left:count(ASK), 0
 	for _, role in rules.ROLES do
 		local turn = tally:count("turn " .. role.key) + tally:count("away " .. role.key)
 		local work, rest = tally:count("working " .. role.key), tally:count("snoozed " .. role.key)
@@ -262,10 +292,14 @@ local desktop_list = from_attn.list("desktops", { order = desktops.order, row = 
 local function waiting_head()
 	local _, _, _, roles, prefix = role_state()
 	local first = nil
-	for _, s in if roles then agents:items(prefix .. groups.TURN) else {} do
+	local listed = if roles then turns():items(prefix .. groups.TURN) else {}
+	if rules.keeps_queue(from_attn.read) then
+		listed = rules.entries(listed, from_attn.read)
+	end
+	for _, s in listed do
 		first = first or (not rules.offline(s, from_attn.read) and s or nil)
 	end
-	local waiting, unreachable = 0, 0
+	local waiting, unreachable = if roles then 0 else asks_left:count(ASK), 0
 	for _, role in rules.ROLES do
 		if not roles or roles[role.key] then
 			waiting += tally:count("turn " .. role.key)
@@ -346,6 +380,10 @@ function head(section: string)
 end
 
 local function open_key(event)
+	local entry = from_attn.read.value("queue", event.key)
+	if entry and not entry.session then
+		return run("asks.show", { id = event.key })
+	end
 	open_agent(event.key)
 end
 
@@ -594,7 +632,7 @@ end
 local function queue_key(turn_section: string)
 	return function(event)
 		if event.name ~= "Escape" then
-			return attn.focus(if agents:count(turn_section) > 0 then "queue.turns" else "queue.groups")
+			return attn.focus(if turns():count(turn_section) > 0 then "queue.turns" else "queue.groups")
 		end
 		step_back()
 	end
@@ -861,8 +899,8 @@ local function held_agent_sections(prefix: string): ({ string }, { string })
 	return prefixed, base_held
 end
 
-local function list(key: string, sections: { string }, folded: { string }?)
-	return ui.list({ key = key, from = agents, sections = sections, folded = folded, scrollY = false, rowHeight = 32, onOpen = open_key })
+local function list(key: string, sections: { string }, folded: { string }?, from: any?)
+	return ui.list({ key = key, from = from or agents, sections = sections, folded = folded, scrollY = false, rowHeight = 32, onOpen = open_key })
 end
 
 return {
@@ -909,8 +947,8 @@ return {
 			table.insert(queue, chips)
 			table.insert(queue, ui.gap("section"))
 		end
-		if agents:count(turn_section) > 0 then
-			table.insert(queue, ui.well({ key = "queue.waiting-well" }, { list("queue.turns", { turn_section }) }))
+		if turns():count(turn_section) > 0 then
+			table.insert(queue, ui.well({ key = "queue.waiting-well" }, { list("queue.turns", { turn_section }, nil, turns()) }))
 		else
 			table.insert(queue, waiting_head())
 		end

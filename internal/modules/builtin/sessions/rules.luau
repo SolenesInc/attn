@@ -70,7 +70,15 @@ local function replaced(s): boolean
 	return s.automation ~= nil and s.automation.superseded == true
 end
 
+-- With Queue v2, attn keeps the queue: each agent and each ask with no agent left that needs the person.
+local function keeps_queue(read): boolean
+	return setting(read, "queue_v2_enabled") and setting(read, "queue_mode_enabled") and read.value("app", "name") ~= nil
+end
+
 local function placed(s, read): string?
+	if read.value("queue", s.id) then
+		return "turn"
+	end
 	local here = read.value("placements", s.id)
 	if s.command_terminal or runs_as_a_bot(s, read) or not (here or (s.hidden and setting(read, "queue_mode_enabled") and setting(read, "queue_show_hidden_sessions"))) then
 		return nil
@@ -106,6 +114,10 @@ end
 
 local function sort(s, read, is: string?): { any }
 	if is == "turn" then
+		local entry = read.value("queue", s.id)
+		if entry then
+			return { 0, entry.place }
+		end
 		return { 0, if offline(s, read) then 1 else 0, if s.priority then 0 else 1, s.turn_opened_at or "", s.id }
 	elseif is == "snoozed" then
 		return { 2, s.turn_snoozed_until or "", s.id }
@@ -195,10 +207,24 @@ local function bell(s, read)
 	return if set and not (set["until"] and read.passed(set["until"])) then set else nil
 end
 
+-- The agents of the queue's entries, and for an ask with no agent left its words as a name.
+local function entries(queue: { any }, read): { any }
+	local named = {}
+	for _, entry in queue do
+		table.insert(named, entry.session and read.value("sessions", entry.session) or { label = entry.title })
+	end
+	return named
+end
+
+local function since(s, read): string?
+	local entry = read.value("queue", s.id)
+	return if entry then entry.since else s.turn_opened_at
+end
+
 local function owed(turns: { any }, read): (number, number)
 	local waiting, unreachable = 0, 0
 	for _, s in turns do
-		if offline(s, read) then
+		if s.id and offline(s, read) then
 			unreachable += 1
 		else
 			waiting += 1
@@ -211,5 +237,5 @@ return {
 	ROLES = ROLES, setting = setting, bots_on = bots_on, unlisted = unlisted, runs_as_a_bot = runs_as_a_bot, offline = offline, snoozed = snoozed, active = active, asks = asks, shown_state = shown_state,
 	state = state, needs_you = needs_you, replaced = replaced, placed = placed, band = band, sort = sort, finished = finished, run_needs_you = run_needs_you, role = role,
 	harness = harness, name_of = name_of, age = age, controls = controls, settling = settling, chief = chief,
-	member_of = member_of, bell = bell, owed = owed,
+	member_of = member_of, bell = bell, owed = owed, keeps_queue = keeps_queue, entries = entries, since = since,
 }

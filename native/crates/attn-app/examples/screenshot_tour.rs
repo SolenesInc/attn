@@ -12467,6 +12467,68 @@ fn queue_bar_peek(dark: bool) {
     snap(&mut world, "queue-bar-peek", dark);
 }
 
+/// A stopped agent, a working one with an open ask, and an ask whose agent closed.
+fn queue_v2(dark: bool, module: bool) {
+    let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
+    let settings = state.settings.get_or_insert_default();
+    settings.insert("queue_mode_enabled".into(), "true".into());
+    settings.insert("queue_v2_enabled".into(), "true".into());
+    if module {
+        settings.insert("modules_enabled".into(), "true".into());
+        settings.insert("sidebar.screen".into(), "sessions/sessions".into());
+    }
+    let asked = |id: &str, session: &str, subject: &str, at: &str| Ask {
+        id: id.into(),
+        session_id: attn_protocol::SessionID::new(session),
+        subject: subject.into(),
+        base_dir: "/repo".into(),
+        created_at: at.into(),
+        ..Ask::default()
+    };
+    let (ask_at, left_at) = ("2026-11-12T07:30:00Z", "2026-11-12T08:55:00Z");
+    state.asks = Some(vec![
+        asked("a-release", "s0", "Ship the release?", ask_at),
+        Ask {
+            seed_id: Some("s-builds".into()),
+            seed_title: Some("Faster builds".into()),
+            ..asked("a-cache", "gone", "Move the build cache?", left_at)
+        },
+    ]);
+    let sessions = state.sessions.get_or_insert_default();
+    sessions[0].state = attn_protocol::SessionState::Working;
+    sessions[0].needs_you = Some(attn_protocol::NeedsYou {
+        since: ask_at.into(),
+        asks: Some(vec!["a-release".into()]),
+    });
+    sessions[1].state = attn_protocol::SessionState::WaitingInput;
+    sessions[1].turn_owed = Some(true);
+    sessions[1].turn_opened_at = Some("2026-11-12T07:00:00Z".into());
+    let mut world = World::start_sized(scripted().state(state), window());
+    if module {
+        let mut sessions = built_in_screen(
+            "sessions",
+            "sessions",
+            built_in_files!("sessions": "sessions.luau", "rules.luau", "desktops.luau", "groups.luau", "row.luau"),
+        );
+        sessions.screens[0].place = attn_protocol::ModulePlace::Sidebar;
+        world.daemon.emit(sessions);
+        world.settle_until("the module lists the ask", |world| {
+            (world.screen())
+                .find(Target::role("list-item").name("Open Move the build cache?"))
+                .is_some()
+        });
+        return snap(&mut world, "queue-v2-module", dark);
+    }
+    press(&mut world, Action::SessionGoToDashboard);
+    snap(&mut world, "queue-v2", dark);
+    click(&mut world, Target::key("titlebar.sidebar"));
+    world.gesture(|app| {
+        let pill = (app.runtime.find("queue-bar.pill")).expect("the bar shows its pill");
+        app.move_to(pill);
+    });
+    snap(&mut world, "queue-v2-peek", dark);
+}
+
 fn title_bar_critical(dark: bool, sidebar_hidden: bool) {
     let feed = vec![
         Notification {
@@ -16253,6 +16315,8 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("queue_bar_runs_peek", || queue_bar_runs_peek(dark));
         scene("queue_bar_crowded", || queue_bar_crowded(dark));
         scene("queue_bar_peek", || queue_bar_peek(dark));
+        scene("queue_v2", || queue_v2(dark, false));
+        scene("queue_v2_module", || queue_v2(dark, true));
         scene("title_bar_critical_bar", || title_bar_critical(dark, true));
         scene("title_bar_critical_sidebar", || {
             title_bar_critical(dark, false)

@@ -8,6 +8,8 @@
 --   machines      key: host id         Machine: "local" for this machine; a session's host names another
 --   open_asks     key: session id      Asks: absent while the agent has no open ask
 --   asks          key: ask id          Ask: each open ask of the profile
+--   queue         key: session or ask id  Queued: each agent, and each open ask with no agent left, that needs the
+--                                      person, while queue_v2_enabled and queue_mode_enabled are on
 --   seeds         key: seed id         Seed: each seed an agent's seed_id names (the seed the agent was dispatched on,
 --                                      not every seed it tends); and the seed that a shown screen's subject names as
 --                                      seed, with every seed below it (including closed ones). To list or search all
@@ -58,6 +60,14 @@ export type Desktop = {
 	empty: boolean, -- true while it holds no tile
 	order_key: string, -- sorts desktops in the order attn's sidebar uses
 	slot: number, -- the desktop's number key, 0 when it has none
+}
+
+export type Queued = {
+	session: string?, -- the agent's session; absent for an ask with no agent left, whose id is the key
+	title: string?, -- with no session: the ask's subject as plain text
+	subtitle: string?, -- with no session: the line under it, such as "no agent · Faster builds"
+	place: number, -- its place in the queue, from 1
+	since: string?, -- since when it needs the person, such as 2026-12-28T19:09:00Z
 }
 
 export type Shown = {

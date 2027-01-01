@@ -98,10 +98,10 @@ pub struct Window {
     pub agent_list_open: bool,
     pub(crate) automations_finished_open: bool,
     pub(crate) agent_filter: rune::TextEdit,
-    pub(crate) queue_cursor: Option<crate::sidebar::AgentLine>,
+    pub(crate) queue_cursor: Option<crate::sidebar::QueueLine>,
     pub now_ms: i64,
-    pub(crate) queue_turns: Vec<attn_protocol::SessionID>,
-    pub(crate) automation_turns: Vec<attn_protocol::SessionID>,
+    pub(crate) queue_turns: Vec<crate::sidebar::queue::Turn>,
+    pub(crate) automation_turns: Vec<crate::sidebar::queue::Turn>,
     /// The agents whose turn is ending by a press the person did not see, or by the retry of a failed
     /// launch: the window stays on them.
     pub(crate) turns_ended_unseen: Vec<attn_protocol::SessionID>,

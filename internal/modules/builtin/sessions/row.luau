@@ -36,7 +36,8 @@ end
 
 local function trailing(s, read, band: string?): string?
 	if band == "turn" then
-		return s.turn_opened_at and rules.age(read.since(s.turn_opened_at))
+		local since = rules.since(s, read)
+		return since and rules.age(read.since(since))
 	end
 	return if band == "snoozed" and s.turn_snoozed_until then read.timeLabel(s.turn_snoozed_until) else nil
 end
@@ -74,4 +75,11 @@ local function agent(s, read, at, does)
 	})
 end
 
-return { says = says, agent = agent }
+local function ask(id: string, entry, read, at)
+	return ui.listRow({
+		key = "queue-ask." .. id, title = entry.title, subtitle = entry.subtitle, label = "Open " .. entry.title,
+		lead = { icon = "asks" }, on = "well", atCursor = at.selected,
+	}, { ui.words(rules.age(read.since(entry.since)), { type = "mono", color = "dimmed" }) })
+end
+
+return { says = says, agent = agent, ask = ask }

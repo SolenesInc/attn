@@ -31,6 +31,13 @@ local turns = from_attn.list("sessions", {
 	row = none,
 })
 
+local queued = from_attn.list("queue", {
+	order = function(entry)
+		return { "owed", entry.place }
+	end,
+	row = none,
+})
+
 local runs = from_attn.list("sessions", {
 	order = function(s, read)
 		if rules.placed(s, read) ~= "run" then
@@ -45,11 +52,12 @@ local turns_on = from_attn.list("sessions", { order = desktops.waiting_on, row =
 local desktop_list = from_attn.list("desktops", { order = desktops.order, row = none })
 
 local function pill()
-	local owed = turns:items("owed")
-	local waiting, unreachable = rules.owed(owed, from_attn.read)
+	local read = from_attn.read
+	local owed = if rules.keeps_queue(read) then rules.entries(queued:items("owed"), read) else turns:items("owed")
+	local waiting, unreachable = rules.owed(owed, read)
 	local names = {}
 	for i = 1, math.min(NAMED, #owed) do
-		table.insert(names, rules.name_of(owed[i], from_attn.read))
+		table.insert(names, rules.name_of(owed[i], read))
 	end
 	return ui.waitingPill({ key = "sessions-bar.pill", waiting = waiting, unreachable = unreachable, names = names, more = #owed - #names })
 end

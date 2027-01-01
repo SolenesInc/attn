@@ -211,6 +211,12 @@ pub(crate) enum Look {
         unconfigured: bool,
         desk: Option<String>,
     },
+    /// An open ask with no agent left, and what the queue says under it.
+    Ask {
+        left: String,
+        age: String,
+        tag: Option<String>,
+    },
     Choice {
         detail: String,
         chosen: Option<bool>,
@@ -1017,15 +1023,14 @@ fn record(state: &mut State, command: String, tx: &mut Tx) {
 const PEEK_ROWS: usize = 16;
 
 pub(crate) fn peek_rows(state: &State) -> (Vec<Row>, usize) {
-    let run = |row: &Row| {
-        row.key.strip_prefix("agent:").is_some_and(|id| {
-            state
-                .facts
-                .sessions
-                .iter()
-                .any(|s| s.id.as_str() == id && crate::sidebar::queue::in_automations_queue(s))
-        })
-    };
+    let run =
+        |row: &Row| {
+            row.key.strip_prefix("agent:").is_some_and(|id| {
+                state.facts.sessions.iter().any(|s| {
+                    s.id.as_str() == id && crate::sidebar::queue::runs_apart(&state.facts, s)
+                })
+            })
+        };
     let rows: Vec<Row> = agents::rows(state, "", false)
         .into_iter()
         .filter(|row| !run(row))
@@ -1115,12 +1120,16 @@ pub(crate) fn next_change(state: &State, now_ms: i64) -> Option<i64> {
             let until = s.turn_snoozed_until.as_deref();
             if queue::is_snoozed(until, now_ms) {
                 until.and_then(queue::epoch_ms)
-            } else if s.turn_owed == Some(true) {
-                queue::next_age_change(s.turn_opened_at.as_deref(), now_ms)
+            } else if s.turn_owed == Some(true) || queue::asks_since(&state.facts, s).is_some() {
+                queue::next_age_change(queue::needs_since(&state.facts, s), now_ms)
             } else {
                 None
             }
         })
+        .chain((state.facts.asks.iter()).filter_map(|ask| {
+            (ask.reply.is_none() && queue::holds_asks(&state.facts))
+                .then(|| queue::next_age_change(Some(&ask.created_at), now_ms))?
+        }))
         .min()
 }
 

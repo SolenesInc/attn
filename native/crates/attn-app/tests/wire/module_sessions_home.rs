@@ -96,7 +96,7 @@ fn opened(sessions: Vec<Session>, seeds: Vec<Seed>) -> World {
     opened_with(queue(one_desktop(sessions)), seeds)
 }
 
-fn opened_with(mut state: InitialStateMessage, seeds: Vec<Seed>) -> World {
+pub(super) fn opened_with(mut state: InitialStateMessage, seeds: Vec<Seed>) -> World {
     let settings = state.settings.get_or_insert_with(BTreeMap::new);
     for key in ["modules_enabled", "asks_enabled"] {
         settings.insert(key.into(), "true".into());
@@ -129,7 +129,7 @@ fn words(world: &World) -> String {
 }
 
 /// Asserts that the tile says each of `expected`, one after the other.
-fn says_in_order(world: &World, expected: &[&str]) {
+pub(super) fn says_in_order(world: &World, expected: &[&str]) {
     let words = words(world);
     let mut rest = words.as_str();
     for part in expected {

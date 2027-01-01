@@ -42,7 +42,9 @@ local function queues(s, read): boolean
 end
 
 local function section(s, read): string?
-	if not placed(s, read) then
+	if read.value("queue", s.id) then
+		return TURN
+	elseif not placed(s, read) then
 		return nil
 	end
 	local queued = queues(s, read)
@@ -88,4 +90,8 @@ local function wait(it, _read, id: string): { any }
 	return { it.deadline, id }
 end
 
-return { TURN = TURN, SNOOZED = SNOOZED, GROUPS = GROUPS, STILL_RUNNING = STILL_RUNNING, agent = agent, follows = follows, ask = ask, wait = wait }
+local function entry(it): { any }
+	return { it.place }
+end
+
+return { entry = entry, TURN = TURN, SNOOZED = SNOOZED, GROUPS = GROUPS, STILL_RUNNING = STILL_RUNNING, agent = agent, follows = follows, ask = ask, wait = wait }

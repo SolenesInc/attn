@@ -3,13 +3,13 @@ use std::collections::HashSet;
 use attn_ui::Tokens;
 use attn_ui::blocks::{self, AgentLead, Inline};
 use attn_ui::system::{
-    self, GroupHead, ListRow, PillFace, PillLook, PillWears, TextInput, Type, words,
+    self, GroupHead, IconSize, ListRow, PillFace, PillLook, PillWears, TextInput, Type, words,
 };
 use rune::{El, ScrollSpec, Tx, col, memo, row};
 use rune_kit::ScrollBar;
 
 use super::model::{AgentRow, AgentState, display_name, ordered_desktops};
-use super::queue::{self, Bands, QueueRow};
+use super::queue::{self, Bands, Entry, Place, QueueRow};
 use super::roles::{self, Section, Sections};
 use super::{ROWS_BUILT, home_row, lead, open_agent};
 use crate::State;
@@ -61,10 +61,59 @@ impl QueueAgent {
     }
 }
 
+/// An ask with no agent left, in the queue's list.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct AgentLine {
+pub(crate) struct QueueAsk {
+    pub id: String,
+    pub subject: String,
+    pub left: String,
+    pub age: String,
+}
+
+impl QueueAsk {
+    pub(crate) fn of(ask: &attn_protocol::Ask, now_ms: i64) -> QueueAsk {
+        QueueAsk {
+            id: ask.id.clone(),
+            subject: crate::asks::inline::Line::plain(&ask.subject),
+            left: crate::asks::left_line(ask),
+            age: queue::turn_age(Some(&ask.created_at), now_ms),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+enum QueueTurn {
+    Agent(Box<QueueAgent>),
+    Ask(QueueAsk),
+}
+
+impl QueueTurn {
+    fn key(&self) -> String {
+        match self {
+            QueueTurn::Agent(agent) => agent.key(),
+            QueueTurn::Ask(ask) => format!("queue-ask.{}", ask.id),
+        }
+    }
+
+    fn entry(&self) -> Entry {
+        match self {
+            QueueTurn::Agent(agent) => Entry::Agent(agent.agent.id.clone()),
+            QueueTurn::Ask(ask) => Entry::Ask(ask.id.clone()),
+        }
+    }
+
+    fn reachable(&self) -> bool {
+        match self {
+            QueueTurn::Agent(agent) => !agent.agent.offline,
+            QueueTurn::Ask(_) => true,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct QueueLine {
     pub key: String,
-    pub session: attn_protocol::SessionID,
+    pub entry: Entry,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
@@ -113,6 +162,7 @@ fn queue_automations(
                 desktop,
                 desktop_title: String::new(),
                 offline: crate::outpost::offline(run, &state.facts),
+                since: run.turn_opened_at.as_deref(),
             };
             let qa = *agent(
                 state,
@@ -180,7 +230,11 @@ struct RoleChips {
 }
 
 impl RoleChips {
-    fn of<'r>(profile: &str, rows: impl Iterator<Item = &'r QueueRow<'r>>) -> RoleChips {
+    fn of<'r>(
+        profile: &str,
+        rows: impl Iterator<Item = &'r QueueRow<'r>>,
+        asks: usize,
+    ) -> RoleChips {
         let held: Vec<Section> = rows.map(|row| Section::of(row.session)).collect();
         let roles: Vec<(Section, usize)> = Section::ALL
             .into_iter()
@@ -190,7 +244,7 @@ impl RoleChips {
         let present = Sections::from_iter(roles.iter().map(|(s, _)| *s));
         let chosen = roles::chosen(profile).normalized(present);
         RoleChips {
-            total: held.len(),
+            total: held.len() + asks,
             roles,
             chosen,
         }
@@ -213,7 +267,7 @@ struct QueueSections {
     chips: RoleChips,
     waiting: usize,
     unreachable: usize,
-    turns: Vec<QueueAgent>,
+    turns: Vec<QueueTurn>,
     more: usize,
     counts_summary: String,
     groups: Vec<RoleGroup>,
@@ -245,17 +299,20 @@ fn sections(state: &State, bands: &Bands<'_>) -> QueueSections {
             .iter()
             .chain(all_working.iter().copied())
             .chain(all_snoozed.iter().copied()),
+        bands.asks.len(),
     );
     let in_role = |r: &&QueueRow<'_>| chips.keeps(r);
-    let shown_turns: Vec<&QueueRow<'_>> = bands.turns.iter().filter(in_role).collect();
-    let unreachable = shown_turns.iter().filter(|row| row.offline).count();
-    let waiting = shown_turns.len() - unreachable;
+    let mut shown_turns = bands.places();
+    shown_turns.retain(|place| match place {
+        Place::Agent(row) => in_role(row),
+        Place::Ask(_) => chips.chosen.is_empty(),
+    });
     let open_asks = OpenAsks::of(&state.facts);
     let dispatchers = Dispatchers::of(&state.facts);
-    let turns = shown_turns
-        .iter()
-        .map(|row| {
-            *agent(
+    let turns: Vec<QueueTurn> = shown_turns
+        .into_iter()
+        .map(|place| match place {
+            Place::Agent(row) => QueueTurn::Agent(agent(
                 state,
                 &open_asks,
                 &dispatchers,
@@ -263,9 +320,12 @@ fn sections(state: &State, bands: &Bands<'_>) -> QueueSections {
                 Band::Turn,
                 row,
                 now_ms,
-            )
+            )),
+            Place::Ask(ask) => QueueTurn::Ask(QueueAsk::of(ask, now_ms)),
         })
         .collect();
+    let waiting = turns.iter().filter(|turn| turn.reachable()).count();
+    let unreachable = turns.len() - waiting;
     let all_working: Vec<&QueueRow<'_>> = all_working.into_iter().filter(in_role).collect();
     let all_snoozed: Vec<&QueueRow<'_>> = all_snoozed.into_iter().filter(in_role).collect();
     let more = all_working.len() + all_snoozed.len();
@@ -343,36 +403,36 @@ fn sections(state: &State, bands: &Bands<'_>) -> QueueSections {
     }
 }
 
-fn section_agent_lines(sections: &QueueSections, finished_open: bool) -> Vec<AgentLine> {
-    let to_line = |a: &QueueAgent| AgentLine {
+fn section_lines(sections: &QueueSections, finished_open: bool) -> Vec<QueueLine> {
+    let to_line = |a: &QueueAgent| QueueLine {
         key: a.key(),
-        session: a.agent.id.clone(),
+        entry: Entry::Agent(a.agent.id.clone()),
     };
-    sections
-        .turns
-        .iter()
-        .chain(sections.groups.iter().flat_map(RoleGroup::shown))
+    let turns = sections.turns.iter().map(|turn| QueueLine {
+        key: turn.key(),
+        entry: turn.entry(),
+    });
+    let agents = (sections.groups.iter().flat_map(RoleGroup::shown))
         .chain(&sections.automations.active)
         .chain(
             finished_open
                 .then_some(sections.automations.finished.iter())
                 .into_iter()
                 .flatten(),
-        )
-        .map(to_line)
-        .collect()
+        );
+    turns.chain(agents.map(to_line)).collect()
 }
 
-pub(crate) fn agent_rows(state: &State) -> Vec<AgentLine> {
+pub(crate) fn rows(state: &State) -> Vec<QueueLine> {
     let bands = queue::bands(&state.facts, state.window.now_ms);
     let data = sections(state, &bands);
-    section_agent_lines(&data, state.window.automations_finished_open)
+    section_lines(&data, state.window.automations_finished_open)
 }
 
-pub(crate) fn reached(rows: &[AgentLine], cursor: &AgentLine) -> Option<usize> {
+pub(crate) fn reached(rows: &[QueueLine], cursor: &QueueLine) -> Option<usize> {
     rows.iter()
         .position(|row| row == cursor)
-        .or_else(|| rows.iter().position(|row| row.session == cursor.session))
+        .or_else(|| rows.iter().position(|row| row.entry == cursor.entry))
 }
 
 fn slot_of(state: &State, desktop: Option<&str>) -> String {
@@ -416,7 +476,7 @@ fn agent(
         slot: slot_of(state, row.desktop),
         desktop_title: row.desktop_title.clone(),
         age: if band == Band::Turn {
-            queue::turn_age(session.turn_opened_at.as_deref(), now_ms)
+            queue::turn_age(row.since, now_ms)
         } else {
             String::new()
         },
@@ -496,7 +556,7 @@ pub(crate) fn view(state: &State, t: &Tokens) -> El {
         let has_crew = !crew_entries.is_empty();
         let bands = queue::bands(facts, window.now_ms);
         let data = sections(state, &bands);
-        let rows = section_agent_lines(&data, window.automations_finished_open);
+        let rows = section_lines(&data, window.automations_finished_open);
         let cursor: Option<String> = window
             .queue_cursor
             .as_ref()
@@ -522,9 +582,9 @@ pub(crate) fn view(state: &State, t: &Tokens) -> El {
         };
 
         let head_of_role = (!data.chips.chosen.is_empty())
-            .then(|| data.turns.iter().find(|qa| !qa.agent.offline))
+            .then(|| data.turns.iter().find(|turn| turn.reachable()))
             .flatten()
-            .map(|qa| qa.agent.id.clone());
+            .map(QueueTurn::entry);
         let has_owed = data.waiting > 0 || data.unreachable > 0;
         let waiting_block = if has_owed {
             ListRow::well("queue.waiting-well", true, &t)
@@ -536,7 +596,13 @@ pub(crate) fn view(state: &State, t: &Tokens) -> El {
                     true,
                     &t,
                 ))
-                .children(data.turns.iter().map(|qa| row_el(qa, true)))
+                .children(data.turns.iter().map(|turn| match turn {
+                    QueueTurn::Agent(qa) => row_el(qa, true),
+                    QueueTurn::Ask(ask) => {
+                        let key = turn.key();
+                        ask_row(&key, ask, cursor.as_ref() == Some(&key), &t)
+                    }
+                }))
         } else {
             waiting_head(
                 "queue.waiting-head".into(),
@@ -812,7 +878,7 @@ fn waiting_head(
     key: String,
     (waiting, unreachable): (usize, usize),
     keys: Option<String>,
-    head_of_role: Option<attn_protocol::SessionID>,
+    head_of_role: Option<Entry>,
     in_well: bool,
     t: &Tokens,
 ) -> El {
@@ -836,7 +902,7 @@ fn waiting_head(
         .build(t)
         .description(description)
         .on_press(move |state: &mut State, tx: &mut Tx| match &head_of_role {
-            Some(id) => open_agent(state, id, tx),
+            Some(entry) => super::actions::open_entry(state, entry.clone(), tx),
             None => super::actions::jump_to_waiting(state, tx),
         })
 }
@@ -937,6 +1003,21 @@ fn filter(state: &State, key: String, t: &Tokens) -> El {
         .h(ListRow::height())
         .items_center()
         .child(El::from(system::search_field(input, t)))
+}
+
+fn ask_row(key: &str, ask: &QueueAsk, cursor: bool, t: &Tokens) -> El {
+    let id = ask.id.clone();
+    ListRow::new(key, format!("Open {}", ask.subject))
+        .role("listitem")
+        .unfocusable()
+        .on(ListRow::well_surface(t))
+        .cursor(cursor)
+        .lead(system::glyph("?", IconSize::Regular, t.accent))
+        .title(ask.subject.clone())
+        .subtitle(ask.left.clone(), t)
+        .aside(words(ask.age.clone(), Type::Mono, t.text_dimmed).key(format!("{key}.age")))
+        .build(t)
+        .on_press(move |state: &mut State, tx: &mut Tx| crate::asks::show(state, Some(&id), tx))
 }
 
 fn queue_row(
