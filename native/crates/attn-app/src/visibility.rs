@@ -81,6 +81,8 @@ pub(crate) struct SurfaceVisibility {
     pub(crate) body_leaves: Vec<String>,
     pub(crate) drawn_tiles: Vec<String>,
     pub(crate) unseen_leaves: Vec<String>,
+    /// The tile that shows an ask of its agent instead of the agent.
+    pub(crate) ask_leaf: Option<String>,
 }
 
 impl SurfaceVisibility {
@@ -106,6 +108,10 @@ impl SurfaceVisibility {
         let obscured = tiles_obscured(state);
         let (desktop_id, has_area, screen_leaves, mut body_leaves, mut drawn_tiles) =
             visible_leaves(state, window_visible, held, obscured);
+        let ask_leaf = leaf_of_the_ask(state, desktop_id.as_deref(), &drawn_tiles);
+        for shown in [&mut body_leaves, &mut drawn_tiles] {
+            shown.retain(|leaf| Some(leaf) != ask_leaf.as_ref());
+        }
         let unseen_leaves = if window_visible && !obscured {
             asked_for_out_of_view(state, desktop_id.as_deref(), &body_leaves)
         } else {
@@ -123,6 +129,7 @@ impl SurfaceVisibility {
             body_leaves,
             drawn_tiles,
             unseen_leaves,
+            ask_leaf,
         }
     }
 
@@ -292,6 +299,7 @@ pub(crate) fn drawn_terminals<'f>(
     let keyboard = (!vis.window_held && vis.desktop_id.is_some())
         .then(|| window.keyboard_pane(facts))
         .flatten()
+        .filter(|pane| crate::asks::tile::ask_of(state, &pane.session_id).is_none())
         .filter(|pane| {
             let popped = window.tile.is_none()
                 && window
@@ -339,9 +347,11 @@ fn covered_with(state: &State, window_visible: bool) -> Covered {
         || pointer_visual_over_tiles(state)
         || module_popover;
     let over_asks = asks_covered_by_attn(state) || module_popover;
+    let tiles = over_tiles || garden_full || asks_open || layer == LayerCover::Desktop;
+    let in_a_tile = !asks_open && crate::asks::tile::session(state).is_some();
     Covered {
-        tiles: over_tiles || garden_full || asks_open || layer == LayerCover::Desktop,
-        asks: over_asks,
+        tiles,
+        asks: over_asks || (in_a_tile && tiles),
     }
 }
 
@@ -423,6 +433,20 @@ fn asked_for_out_of_view(state: &State, desktop: Option<&str>, in_view: &[String
         }
     }
     asked
+}
+
+fn leaf_of_the_ask(state: &State, desktop: Option<&str>, drawn: &[String]) -> Option<String> {
+    let session = crate::asks::tile::session(state)?;
+    let desktop = state
+        .facts
+        .desktops
+        .iter()
+        .find(|d| Some(d.id.as_str()) == desktop)?;
+    let pane = desktop
+        .panes
+        .iter()
+        .find(|p| p.session_id == session.as_str())?;
+    drawn.contains(&pane.pane_id).then(|| pane.pane_id.clone())
 }
 
 fn visible_leaves(

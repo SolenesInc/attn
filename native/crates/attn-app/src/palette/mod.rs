@@ -827,7 +827,7 @@ fn act_on(state: &mut State, action: Action, agent: &attn_protocol::SessionID, t
         return;
     };
     match action {
-        Action::SessionSettle if allowed.settle => crate::sidebar::settle(state, agent),
+        Action::SessionSettle if allowed.settle => crate::sidebar::settle(state, agent, tx),
         Action::SessionPriority => crate::sidebar::toggle_priority(state, agent),
         Action::SessionSnooze if allowed.snooze => {
             let opened_ms = state.window.now_ms;

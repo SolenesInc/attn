@@ -10,6 +10,7 @@ pub(super) enum Piece {
     Settling,
     Verdict,
     Ask,
+    Settle,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -39,10 +40,12 @@ impl Widths {
 }
 
 /// The order a headline gives up room in: the settling chip turns to its mark, then the
-/// supervisor's chip, then the ask chip cuts its subject and turns to its mark. None hides.
+/// supervisor's chip, then Settle, then the ask chip cuts its subject and turns to its mark, or
+/// the track of the agent's asks closes up. None hides.
 pub(super) const HEADLINE_RANK: &[(Piece, Level)] = &[
     (Piece::Settling, Level::Icon),
     (Piece::Verdict, Level::Icon),
+    (Piece::Settle, Level::Icon),
     (Piece::Ask, Level::Short),
     (Piece::Ask, Level::Icon),
 ];

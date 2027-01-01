@@ -148,6 +148,8 @@ pub(crate) fn dispatch(state: &mut State, action: &crate::Action, tx: &mut Tx) -
         }
         Action::SidebarAgentList => crate::palette::open(state, crate::palette::Face::Agents, tx),
         Action::SessionSettle => actions::settle_key(state, tx),
+        Action::NextAgentItem => crate::asks::tile::step_on_screen(state, 1, tx),
+        Action::PreviousAgentItem => crate::asks::tile::step_on_screen(state, -1, tx),
         Action::RenameSession { session } => {
             let under = rename::Opener::Tile(tile_header_of(state, session));
             rename::session(state, session, under, tx)
@@ -167,7 +169,7 @@ pub(crate) fn dispatch(state: &mut State, action: &crate::Action, tx: &mut Tx) -
     true
 }
 
-pub(crate) use actions::{advance, queue_flow, settle, step, toggle_priority, wake};
+pub(crate) use actions::{advance, go_on_from, queue_flow, settle, step, toggle_priority, wake};
 pub(crate) use queue_view::{automations as queue_automations, rows as queue_rows};
 pub(crate) const DESKTOP_LIST: &str = "sidebar.desktops";
 pub(crate) const AUTOMATIONS_LIST: &str = "sidebar.automations";
@@ -1145,7 +1147,7 @@ fn settle_button(row_key: &str, agent: &AgentRow) -> system::IconButton {
         "settle",
         format!("Settle {}", agent.name),
         "✓",
-        move |state, _| actions::settle(state, &id),
+        move |state, tx| actions::settle(state, &id, tx),
     )
 }
 
@@ -1541,6 +1543,17 @@ pub(crate) fn open_agent_beside(
     beside: Option<&attn_protocol::SessionID>,
     tx: &mut Tx,
 ) {
+    crate::asks::tile::land(state, session);
+    reach_agent(state, session, beside, tx);
+}
+
+/// Goes to the tile of `session` and leaves what it shows as it is.
+pub(crate) fn reach_agent(
+    state: &mut State,
+    session: &attn_protocol::SessionID,
+    beside: Option<&attn_protocol::SessionID>,
+    tx: &mut Tx,
+) {
     let tiled = pane_of(state, session);
     if let Some((desktop, leaf)) = &tiled
         && !crate::desktop::is_popped(state, desktop, leaf)
@@ -1554,6 +1567,7 @@ pub(crate) fn open_agent_beside(
 }
 
 pub(crate) fn show_agent(state: &mut State, session: &attn_protocol::SessionID, tx: &mut Tx) {
+    crate::asks::tile::land(state, session);
     show_agent_beside(state, session, None, tx);
 }
 

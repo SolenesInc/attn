@@ -125,8 +125,12 @@ fn shell(id: &str, directory: &str) -> Session {
 }
 
 fn held(session: &str, terminal: &str) -> TerminalBinding {
+    held_by(ASK, session, terminal)
+}
+
+fn held_by(ask: &str, session: &str, terminal: &str) -> TerminalBinding {
     TerminalBinding {
-        ask_id: Some(ASK.into()),
+        ask_id: Some(ask.into()),
         move_check: None,
         chat_sign_in: None,
         session_id: attn_protocol::SessionID::new(session),
@@ -136,12 +140,17 @@ fn held(session: &str, terminal: &str) -> TerminalBinding {
 
 /// The home answers a spawn into the ask: the shell's session, then the ask's binding to it.
 fn bound(world: &mut World, session: &str, directory: &str, terminal: &str) {
+    bound_to(world, ASK, shell(session, directory), terminal);
+}
+
+pub(super) fn bound_to(world: &mut World, ask: &str, shell: Session, terminal: &str) {
+    let held = held_by(ask, shell.id.as_str(), terminal);
     world.daemon.emit(SessionRegisteredMessage {
-        session: shell(session, directory),
+        session: shell,
         ..SessionRegisteredMessage::new()
     });
     world.daemon.emit(TerminalBindingsUpdatedMessage {
-        terminal_bindings: vec![held(session, terminal)],
+        terminal_bindings: vec![held],
         ..TerminalBindingsUpdatedMessage::new()
     });
     world.settle();
@@ -158,7 +167,7 @@ fn slots(world: &World, terminal: &str) -> usize {
         .len()
 }
 
-fn typed(world: &World, terminal: &str) -> String {
+pub(super) fn typed(world: &World, terminal: &str) -> String {
     (world.daemon.sent_of("pty_input").iter())
         .filter(|r| r["id"] == terminal)
         .map(|r| r["data"].as_str().unwrap_or_default().to_owned())

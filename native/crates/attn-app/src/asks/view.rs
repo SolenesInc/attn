@@ -172,48 +172,15 @@ pub(crate) fn sheet(state: &State, t: &Tokens, scale: f32) -> El {
     let question_w = QUESTION_W
         .max((wide - RAIL_W) / 2.0)
         .min((wide - PANEL_LEAST).max(wide / 2.0));
-    let panel = col()
-        .key(super::SHEET)
-        .role("group")
-        .label("Asks")
-        .focusable(true)
-        .tab_index(-1)
-        .no_focus_ring()
-        .on_key(sheet_key)
-        .on_selection_change(|state: &mut State, change, _: &mut Tx| {
-            state.window.asks.quotable = change
-                .selection()
-                .filter(|_| !change.dragging())
-                .and_then(|s| s.texts().iter().find(|t| t.is_selected()))
-                .map(|t| keyed_path(t.path()));
-        })
-        .on_drop_files(
-            |state: &mut State, paths: &[std::path::PathBuf], _: &mut Tx| {
-                state.window.asks.dropping = false;
-                super::drop_on_sheet(state, paths);
-            },
-        )
-        .on_drop_hover(|state: &mut State, over: bool, _: &mut Tx| {
-            state.window.asks.dropping = over && matches!(state.shown_ask(), Some((_, false)));
-        })
-        .w_full();
+    let panel = column();
     let frame = col()
         .key("asks.frame")
         .role("dialog")
         .label("Asks")
         .modal_tx(true, leave)
-        .on_press_within(|state: &mut State, tx: &mut Tx| {
-            crate::browser::asks_page_lets_go(state, tx)
-        })
-        .on_key_preview(|state: &mut State, ev: &KeyEvent, tx: &mut Tx| {
-            if ev.key == Key::Tab && state.window.ephemeral.focus.asks_webview() {
-                crate::browser::asks_page_lets_go(state, tx);
-            }
-            false
-        })
-        .on_paste_content(super::paste_on_sheet)
         .w_full()
         .h_full();
+    let frame = around_column(frame);
     let now_ms = state.window.now_ms;
     let (frame, panel) = match shown.and_then(|id| items.iter().position(|i| i.ask.id == id)) {
         None => {
@@ -234,16 +201,14 @@ pub(crate) fn sheet(state: &State, t: &Tokens, scale: f32) -> El {
                 .w(RAIL_W)
                 .min_w(RAIL_W)
                 .border_sides([0.0, 1.0, 0.0, 0.0], t.border_subtle);
-            let (blocks, has_commands) =
-                article(state, item, &At::panel(&item.ask.id), Some(MEASURE), t);
-            let reading = Sheet::new("asks.reading", Line::plain(&item.ask.subject))
-                .head(header(state, item, t))
-                .article(ASK_VIEW, Line::plain(&item.ask.subject))
-                .watched(|ask| crate::places::keeps_place(ask, ASK_VIEW).scroll_anchor())
-                .measure(MEASURE)
-                .push_all(blocks)
-                .footer(footer(state, item, items.len() > 1, has_commands, t))
-                .build(t);
+            let reading = reading(
+                state,
+                item,
+                Stands::Dialog {
+                    several: items.len() > 1,
+                },
+                t,
+            );
             let panes = row().w_full().h_full();
             let panes = match beside_panel {
                 Some(beside) if artifact_wide => {
@@ -276,7 +241,15 @@ pub(crate) fn sheet(state: &State, t: &Tokens, scale: f32) -> El {
                 .watched(|ask| crate::places::keeps_place(ask, ASK_VIEW).scroll_anchor())
                 .push(Block::custom("asks.header.block", header(state, item, t)))
                 .push_all(blocks)
-                .footer(footer(state, item, items.len() > 1, has_commands, t))
+                .footer(footer(
+                    state,
+                    item,
+                    Stands::Dialog {
+                        several: items.len() > 1,
+                    },
+                    has_commands,
+                    t,
+                ))
                 .build(t);
             let shown = match beside_panel {
                 Some(beside) if artifact_wide => row()
@@ -293,20 +266,116 @@ pub(crate) fn sheet(state: &State, t: &Tokens, scale: f32) -> El {
             (frame, panel.h_full().child(shown))
         }
     };
-    let panel = match asks.quotable.as_deref().filter(|_| quoting) {
-        Some(text) => panel.children(quote_button(text, t)),
-        None => panel,
-    };
-    let panel = Frame::dialog(t).draw_clipped(
-        panel.children(
-            asks.dropping
-                .then(|| drop_overlay("asks.drop", drop_said(state), t)),
-        ),
-    );
+    let panel = Frame::dialog(t).draw_clipped(over_column(state, panel, quoting, t));
     let frame = frame
         .child(ids::pointed(panel, ids::Cards::Sessions))
         .children(header_pop::in_sheet(state, t));
     crate::shell::under_title_bar("asks.layer", frame, t)
+}
+
+/// Where an ask shows: in the dialog, beside or under the list, or in its agent's tile.
+#[derive(Clone, Copy)]
+enum Stands {
+    Dialog { several: bool },
+    Tile { more: usize },
+}
+
+/// What holds an ask and its panel, in the dialog and in a tile, and hears their keys.
+fn column() -> El {
+    col()
+        .key(super::SHEET)
+        .role("group")
+        .label("Asks")
+        .focusable(true)
+        .tab_index(-1)
+        .no_focus_ring()
+        .on_key(sheet_key)
+        .on_selection_change(|state: &mut State, change, _: &mut Tx| {
+            state.window.asks.quotable = change
+                .selection()
+                .filter(|_| !change.dragging())
+                .and_then(|s| s.texts().iter().find(|t| t.is_selected()))
+                .map(|t| keyed_path(t.path()));
+        })
+        .on_drop_files(
+            |state: &mut State, paths: &[std::path::PathBuf], _: &mut Tx| {
+                state.window.asks.dropping = false;
+                super::drop_on_sheet(state, paths);
+            },
+        )
+        .on_drop_hover(|state: &mut State, over: bool, _: &mut Tx| {
+            state.window.asks.dropping = over && matches!(state.shown_ask(), Some((_, false)));
+        })
+        .w_full()
+}
+
+fn around_column(frame: El) -> El {
+    frame
+        .on_press_within(|state: &mut State, tx: &mut Tx| {
+            crate::browser::asks_page_lets_go(state, tx)
+        })
+        .on_key_preview(|state: &mut State, ev: &KeyEvent, tx: &mut Tx| {
+            if ev.key == Key::Tab && state.window.ephemeral.focus.asks_webview() {
+                crate::browser::asks_page_lets_go(state, tx);
+            }
+            false
+        })
+        .on_paste_content(super::paste_on_sheet)
+}
+
+/// Quote beside a selection in the ask, and where a dragged file lands.
+fn over_column(state: &State, column: El, quoting: bool, t: &Tokens) -> El {
+    let asks = &state.window.asks;
+    let quote =
+        (asks.quotable.as_deref().filter(|_| quoting)).and_then(|text| quote_button(text, t));
+    let drop = (asks.dropping).then(|| drop_overlay("asks.drop", drop_said(state), t));
+    column.children(quote).children(drop)
+}
+
+fn reading(state: &State, item: &Item<'_>, stands: Stands, t: &Tokens) -> El {
+    let (blocks, has_commands) = article(state, item, &At::panel(&item.ask.id), Some(MEASURE), t);
+    let sheet = Sheet::new("asks.reading", Line::plain(&item.ask.subject));
+    let sheet = match stands {
+        Stands::Dialog { .. } => sheet.head(header(state, item, t)),
+        Stands::Tile { .. } => sheet.headless(),
+    };
+    sheet
+        .article(ASK_VIEW, Line::plain(&item.ask.subject))
+        .watched(|ask| crate::places::keeps_place(ask, ASK_VIEW).scroll_anchor())
+        .measure(MEASURE)
+        .push_all(blocks)
+        .footer(footer(state, item, stands, has_commands, t))
+        .build(t)
+}
+
+/// The ask that the tile of its agent shows instead of the agent, `width` points wide.
+pub(crate) fn in_tile(state: &State, width: f32, scale: f32, t: &Tokens) -> Option<El> {
+    let (ask, _) = super::tile::on_screen(state)?;
+    let item = Item::of(ask, &state.facts);
+    let more = super::tile::waiting_besides(state, &ask.id);
+    let reading = reading(state, &item, Stands::Tile { more }, t);
+    let panel = super::panel::view(state, &ask.id, scale, t);
+    let fills = |pane: El| pane.grow(1.0).flex_basis(0.0).min_w(0.0).min_h(0.0);
+    let panes = match panel {
+        Some(panel) if super::panel::wide(state) => row().child(fills(panel)),
+        Some(panel) if width >= QUESTION_W + PANEL_LEAST => {
+            let question_w = QUESTION_W.max(width / 2.0).min(width - PANEL_LEAST);
+            row()
+                .child(reading.grow(0.0).w(question_w).min_w(question_w))
+                .child(fills(panel))
+        }
+        Some(panel) => col()
+            .child(fills(reading))
+            .child(fills(panel).border_sides([1.0, 0.0, 0.0, 0.0], t.border_subtle)),
+        None => row().child(fills(reading)),
+    };
+    let held = column()
+        .grow(1.0)
+        .min_h(0.0)
+        .child(panes.w_full().grow(1.0).min_h(0.0));
+    let held = over_column(state, held, ask.reply.is_none(), t);
+    let frame = col().key("asks.frame").w_full().grow(1.0).min_h(0.0);
+    Some(around_column(frame).child(ids::pointed(held, ids::Cards::Sessions)))
 }
 
 fn replied_toggle(replied: usize, on: bool, t: &Tokens) -> El {
@@ -950,11 +1019,6 @@ fn follow_pressed_link(
 
 fn header(state: &State, item: &Item<'_>, t: &Tokens) -> El {
     let ask = item.ask;
-    let snoozable = item
-        .holder
-        .filter(|s| !crate::outpost::offline(s, &state.facts));
-    let snoozed = snoozable
-        .is_some_and(|s| queue::is_snoozed(s.turn_snoozed_until.as_deref(), state.window.now_ms));
     let seed = ask.seed_id.as_ref().map(|seed| {
         let title = ask
             .seed_title
@@ -975,19 +1039,6 @@ fn header(state: &State, item: &Item<'_>, t: &Tokens) -> El {
                     .shrink()
                     .truncate()
             }))
-    });
-    let from = From::Ask(ask.id.clone());
-    let open_seed = ask.seed_id.clone().map(|id| {
-        ask_button(
-            OPEN_SEED,
-            "Show seed",
-            "Show the seed beside the ask (g)",
-            &attn_ui::icon::GARDEN,
-            t,
-            move |state: &mut State, tx: &mut Tx| {
-                place::show(state, Thing::Seed(id.clone()), from.clone(), tx)
-            },
-        )
     });
     Inline::loose()
         .key("asks.header")
@@ -1024,17 +1075,44 @@ fn header(state: &State, item: &Item<'_>, t: &Tokens) -> El {
         }))
         .children(seed)
         .child(rune::el().grow(1.0))
-        .child(ask_button(
-            "asks.copy",
-            "Copy ask",
-            "Copy the ask as markdown (c)",
-            glyph::COPY,
-            t,
-            super::copy,
-        ))
+        .child(copy_ask(t))
         .children(item.holder.map(|s| open_agent(s, &item.from, t)))
-        .children(snoozable.map(|_| snooze_button(snoozed, &item.from, t)))
-        .children(open_seed)
+        .children(snooze_asker(state, item, t))
+        .children(show_seed(item.ask, t))
+}
+
+fn copy_ask(t: &Tokens) -> El {
+    ask_button(
+        "asks.copy",
+        "Copy ask",
+        "Copy the ask as markdown (c)",
+        glyph::COPY,
+        t,
+        super::copy,
+    )
+}
+
+fn snooze_asker(state: &State, item: &Item<'_>, t: &Tokens) -> Option<El> {
+    let asker = item
+        .holder
+        .filter(|s| !crate::outpost::offline(s, &state.facts))?;
+    let until = asker.turn_snoozed_until.as_deref();
+    let snoozed = queue::is_snoozed(until, state.window.now_ms);
+    Some(snooze_button(snoozed, &item.from, t))
+}
+
+fn show_seed(ask: &Ask, t: &Tokens) -> Option<El> {
+    let (id, from) = (ask.seed_id.clone()?, From::Ask(ask.id.clone()));
+    Some(ask_button(
+        OPEN_SEED,
+        "Show seed",
+        "Show the seed beside the ask (g)",
+        &attn_ui::icon::GARDEN,
+        t,
+        move |state: &mut State, tx: &mut Tx| {
+            place::show(state, Thing::Seed(id.clone()), from.clone(), tx)
+        },
+    ))
 }
 
 fn asker_state(state: &State, item: &Item<'_>) -> Option<String> {
@@ -2208,7 +2286,8 @@ pub(super) fn field_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let m = ev.mods;
     match ev.key {
         Key::Enter if m.cmd || m.ctrl => super::send(state, tx),
-        Key::Escape => super::close(state, tx),
+        Key::Escape if super::is_open(state) => super::close(state, tx),
+        Key::Escape => tx.focus_and_reveal(super::SHEET, false),
         Key::Tab if !(m.cmd || m.ctrl || m.alt) => {
             return super::tab(state, if m.shift { -1 } else { 1 }, tx);
         }
@@ -2217,7 +2296,7 @@ pub(super) fn field_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-fn footer(state: &State, item: &Item<'_>, several: bool, has_commands: bool, t: &Tokens) -> Block {
+fn footer(state: &State, item: &Item<'_>, stands: Stands, has_commands: bool, t: &Tokens) -> Block {
     let ask = item.ask;
     let snoozable = item
         .holder
@@ -2225,11 +2304,19 @@ fn footer(state: &State, item: &Item<'_>, several: bool, has_commands: bool, t: 
     let snoozed = snoozable
         .is_some_and(|s| queue::is_snoozed(s.turn_snoozed_until.as_deref(), state.window.now_ms));
     let mut hints: Vec<(&[&str], &str)> = Vec::new();
-    if several {
-        hints.push((&["j", "k"], "next · previous"));
-    }
-    if item.holder.is_some() {
-        hints.push((&["o"], "open agent"));
+    match stands {
+        Stands::Dialog { several } => {
+            if several {
+                hints.push((&["j", "k"], "next · previous"));
+            }
+            if item.holder.is_some() {
+                hints.push((&["o"], "open agent"));
+            }
+        }
+        Stands::Tile { .. } => {
+            hints.push((&["]", "["], "next · previous"));
+            hints.push((&["esc"], "open agent"));
+        }
     }
     let draft = state.window.asks.drafts.get(&ask.id);
     let picks: Option<[String; 1]> = match (ask.reply.is_none(), super::active(state, ask)) {
@@ -2275,8 +2362,21 @@ fn footer(state: &State, item: &Item<'_>, several: bool, has_commands: bool, t: 
         hints.push((&close_key, "close tab"));
     }
     hints.push((&["c"], "copy"));
-    hints.push((&["r"], "replied"));
-    hints.push((&["esc"], "close"));
+    if let Stands::Dialog { .. } = stands {
+        hints.push((&["r"], "replied"));
+        hints.push((&["esc"], "close"));
+    }
+    let more = match stands {
+        Stands::Tile { more } if more > 0 => Some(more_waiting(more, t)),
+        _ => None,
+    };
+    let on_the_ask: Vec<El> = match stands {
+        Stands::Dialog { .. } => vec![],
+        Stands::Tile { .. } => (std::iter::once(copy_ask(t)))
+            .chain(snooze_asker(state, item, t))
+            .chain(show_seed(ask, t))
+            .collect(),
+    };
     let accept = (ask.reply.is_none()
         && super::recommended_plan(ask, draft).len() > 1
         && state.window.asks.sending.is_none())
@@ -2359,11 +2459,23 @@ fn footer(state: &State, item: &Item<'_>, several: bool, has_commands: bool, t: 
                     .grow(1.0)
                     .min_w(0.0)
                     .child(keys)
+                    .children(on_the_ask)
                     .children(hints),
             )
+            .children(more)
             .children(accept)
             .child(action),
     )
+}
+
+fn more_waiting(more: usize, t: &Tokens) -> El {
+    let said = format!("{more} more waiting on this agent");
+    Inline::tight()
+        .key("asks.more")
+        .role("note")
+        .label(said.clone())
+        .child(dot(t.accent, DotShape::Filled, DotSize::Small))
+        .child(words(said, Type::Small, t.text_secondary).single_line())
 }
 
 /// What sends the answer to an open ask, or dismisses one that asks nothing.
@@ -2525,8 +2637,10 @@ fn toggle_replied(state: &mut State, tx: &mut Tx) {
 fn leave(state: &mut State, tx: &mut Tx) {
     if tx.by_keys() && super::panel::view_holds_keys(tx) {
         super::focus_active(state, tx);
-    } else {
+    } else if super::is_open(state) {
         super::close(state, tx);
+    } else {
+        super::tile::leave(state, tx);
     }
 }
 
@@ -2571,7 +2685,9 @@ fn sheet_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     match typed.as_str() {
         "j" => super::step(state, 1, tx),
         "k" => super::step(state, -1, tx),
-        "r" => toggle_replied(state, tx),
+        "]" if !super::is_open(state) => super::step(state, 1, tx),
+        "[" if !super::is_open(state) => super::step(state, -1, tx),
+        "r" if super::is_open(state) => toggle_replied(state, tx),
         "c" if ask.is_some() => super::copy(state, tx),
         "q" => return super::quote(state, tx),
         "n" => return super::open_note(state, tx),

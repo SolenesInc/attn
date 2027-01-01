@@ -1058,7 +1058,7 @@ fn queue_row(
         .on_actions(super::opens_actions(key, agent, None));
     if a.settle {
         let id = agent.id.clone();
-        row = row.on_settle(move |state: &mut State, _| super::actions::settle(state, &id));
+        row = row.on_settle(move |state: &mut State, tx| super::actions::settle(state, &id, tx));
     }
     if a.unsnooze {
         let id = agent.id.clone();

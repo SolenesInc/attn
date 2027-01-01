@@ -6,7 +6,8 @@ use rune::{Cx, El, KeyEvent, Playground, Story, TextEdit, Tx, col, el};
 use crate::Tokens;
 use crate::blocks::inspector::{aside, lines, value};
 use crate::blocks::{
-    Actions, Block, Facts, Field, Inline, Inspector, List, Notice, Prose, Refusal, Sheet,
+    Actions, AskTrack, Block, Facts, Field, Inline, Inspector, List, Notice, Prose, Refusal,
+    SettleButton, Sheet, TrackMark, TrackNode,
 };
 use crate::colors::scheme_for;
 use crate::system::{
@@ -147,6 +148,14 @@ pub fn stories<S: 'static>(playground: Playground<S>) -> Playground<S> {
                 "Panels/Ask chip",
                 Panels::default,
                 ask_chip_story,
+            ))
+            .variant("Several", |s| s.several = true),
+        )
+        .story(
+            common(Story::new(
+                "Panels/Ask track",
+                Panels::default,
+                ask_track_story,
             ))
             .variant("Several", |s| s.several = true),
         )
@@ -634,6 +643,64 @@ pub fn ask_chip(s: &Panels) -> AskChip {
         Drawer::Narrow => chip.subject(subject, Some(ASK_SUBJECT_CUT)).more(more),
         Drawer::Smallest => chip,
     }
+}
+
+/// The track in a tile header's line on an ask and on the agent, and the button that settles the
+/// agent.
+fn ask_track_story(s: &Panels, cx: &mut Cx<Panels>) -> El {
+    let t = tokens(cx);
+    if s.rings {
+        cx.force_focus_rings();
+    }
+    let tight = matches!(s.size, Drawer::Narrow | Drawer::Smallest);
+    let subject = if s.long {
+        LONG_ASK_SUBJECT
+    } else {
+        ASK_SUBJECT
+    };
+    let track = |key: &str, on_agent: bool| {
+        let node = |at: usize, label: &str, mark: TrackMark, current: bool| {
+            TrackNode::new(format!("{key}.{at}"), label, mark)
+                .current(current)
+                .build(&t, noop)
+        };
+        let mut nodes = vec![node(0, subject, TrackMark::Question, !on_agent)];
+        if s.several {
+            nodes.push(node(1, subject, TrackMark::Question, false));
+            nodes.push(node(2, subject, TrackMark::Notice, false));
+            nodes.push(node(3, subject, TrackMark::Closed, false));
+        }
+        nodes.push(match on_agent {
+            true => node(4, "Terminal", TrackMark::Terminal { approval: false }, true),
+            false => node(
+                4,
+                "Chat, approval waiting",
+                TrackMark::Chat { approval: true },
+                false,
+            ),
+        });
+        AskTrack::view(key, nodes, tight, &t)
+    };
+    let stage = Inline::loose()
+        .key("asktrack.stage")
+        .child(track("asktrack.ask", false))
+        .child(track("asktrack.agent", true))
+        .child(SettleButton::view(
+            "asktrack.settle",
+            Some("⌘⇧E"),
+            tight,
+            &t,
+            noop,
+        ));
+    el().w_full().h_full().fill(t.bg_app).child(
+        col()
+            .w(s.size.size().0)
+            .h_full()
+            .justify_center()
+            .items_center()
+            .fill(t.bg_panel)
+            .child(stage),
+    )
 }
 
 /// The chip in a tile header's line, and the mark an agent's row carries for one ask and for

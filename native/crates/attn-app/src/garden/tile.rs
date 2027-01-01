@@ -126,7 +126,7 @@ fn page(
         let id = id.to_owned();
         super::view::plain("Reveal in Garden")
             .on_press(move |state: &mut State, tx: &mut Tx| {
-                if in_panel {
+                if in_panel && crate::asks::is_open(state) {
                     crate::asks::close(state, tx);
                 }
                 super::open_seed(state, &id, tx)

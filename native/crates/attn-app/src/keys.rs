@@ -242,8 +242,20 @@ fn ask_terminal_key(
         return true;
     }
     crate::asks::panel_surface_key(state, ev, tx)
+        || (!crate::asks::is_open(state) && app_chord(state, ev, &ctx, tx))
         || terminal.is_none()
         || send_to_terminal(state, terminal, ev, trace, tx)
+}
+
+/// Runs the shortcut that `ev` is outside a terminal too.
+fn app_chord(state: &mut State, ev: &KeyEvent, ctx: &KeyContext, tx: &mut Tx) -> bool {
+    if types_text(ev) || is_shell_ctrl_letter(ev) {
+        return false;
+    }
+    match state.keymap.resolve(ev, tx, ctx) {
+        Press::Action(action) => run_chord(state, action, tx),
+        _ => false,
+    }
 }
 
 fn route(state: &mut State, ev: &KeyEvent, ctx: &KeyContext, trace: &TraceId, tx: &mut Tx) -> bool {
@@ -776,7 +788,9 @@ pub(crate) fn on_field_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> boo
     if ctx.modal {
         return false;
     }
-    if ctx.layer == Some(Layer::Asks) && crate::asks::panel_surface_key(state, ev, tx) {
+    if (ctx.layer == Some(Layer::Asks) || crate::asks::tile::hears_keys(state))
+        && crate::asks::panel_surface_key(state, ev, tx)
+    {
         return true;
     }
     let press = match state.keymap.resolve(ev, tx, &ctx) {

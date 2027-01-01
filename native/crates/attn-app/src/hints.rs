@@ -291,7 +291,7 @@ pub(crate) fn words_drawn(state: &mut State, drawn: &Drawn) -> bool {
 }
 
 fn asked(state: &State) -> Option<&Ask> {
-    if !crate::asks::is_open(state) {
+    if !crate::asks::on_screen(state) {
         return None;
     }
     let (id, _) = state.shown_ask()?;

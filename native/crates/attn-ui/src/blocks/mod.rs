@@ -2,6 +2,7 @@ mod actions;
 mod agent;
 mod agent_row;
 mod arming;
+mod ask_track;
 mod banner;
 mod bar;
 mod bar_parts;
@@ -90,6 +91,7 @@ pub use agent_row::{
     bot_asks_marker, chain_mark, priority_flag, row_control, run_mark,
 };
 pub use arming::{Armed, Arming};
+pub use ask_track::{AskTrack, SettleButton, TrackMark, TrackNode};
 pub use banner::{Banner, BannerTone};
 pub use bar::Bar;
 pub use bar_parts::{CriticalNotice, RunsChip, WaitingPill, owed_words};

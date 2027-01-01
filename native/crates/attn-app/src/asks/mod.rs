@@ -6,6 +6,7 @@ pub(crate) mod panel;
 mod place;
 pub(crate) mod proposals;
 mod saving;
+pub(crate) mod tile;
 pub(crate) mod view;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -23,7 +24,7 @@ use rune_kit::markdown::{Block, Style, parse_cached};
 
 use crate::State;
 use crate::shell::Layer;
-use crate::sidebar::queue;
+use crate::sidebar::queue::{self, Entry, Turn};
 use crate::uploads::File;
 
 use place::{answer_with, brief, routine_asking, subject_adds, taken};
@@ -48,6 +49,10 @@ pub(crate) struct Waiting<'a> {
 #[derive(Default)]
 pub struct Asks {
     pub(crate) selected: Option<String>,
+    /// The ask that an agent's tile shows.
+    in_tile: Option<tile::Shown>,
+    /// The ask with no agent left that the queue opened the dialog for.
+    from_queue: Option<String>,
     pub(crate) show_replied: bool,
     pub(crate) keys_shown: bool,
     pub(crate) follows_open: Option<String>,
@@ -1210,6 +1215,17 @@ pub(crate) fn chip_of(facts: &Facts, session: &Session) -> Option<Chip> {
     })
 }
 
+/// The oldest ask that the bot whose chat is `session` brings into the queue, which shows on its
+/// card in the chat.
+pub(crate) fn card_of_a_bot(state: &State, session: &attn_protocol::SessionID) -> Option<String> {
+    let facts = &state.facts;
+    let chat = facts.sessions.iter().find(|s| &s.id == session)?;
+    queue::asks_since(facts, chat)?;
+    let bot = crate::sidebar::bots::bot_for_session(facts, chat)?;
+    let asks = crate::sidebar::bots::asks_brought(facts, bot);
+    asks.first().map(|ask| ask.id.clone())
+}
+
 /// Shows the oldest open ask of the agent `session`, or the asks screen when it has none.
 pub(crate) fn show_oldest(state: &mut State, session: &attn_protocol::SessionID, tx: &mut Tx) {
     let oldest = (state.facts.sessions.iter())
@@ -1397,7 +1413,12 @@ pub(crate) fn next_change(state: &State, now_ms: i64) -> Option<i64> {
         .iter()
         .filter_map(|item| item.snoozed_until.and_then(queue::epoch_ms))
         .collect();
-    let ages: Vec<i64> = if is_open(state) {
+    let ages: Vec<i64> = if let Some((ask, _)) = tile::on_screen(state) {
+        std::iter::once(age_from(ask))
+            .chain(amended_ats(ask))
+            .filter_map(|at| queue::next_age_change(Some(at), now_ms))
+            .collect()
+    } else if is_open(state) {
         lists
             .shown(state.window.asks.show_replied)
             .iter()
@@ -1431,6 +1452,9 @@ impl State {
     }
 
     pub(crate) fn shown_ask(&self) -> Option<(String, bool)> {
+        if let Some((ask, _)) = tile::on_screen(self) {
+            return Some((ask.id.clone(), ask.reply.is_some()));
+        }
         let items = self.asks_items();
         let picked = self.window.asks.selected.as_deref();
         items
@@ -1460,6 +1484,17 @@ pub(crate) fn is_open(state: &State) -> bool {
     state.window.layer() == Some(Layer::Asks)
 }
 
+/// Whether the dialog or a tile shows an ask.
+pub(crate) fn on_screen(state: &State) -> bool {
+    is_open(state) || tile::on_screen(state).is_some()
+}
+
+/// Whether the dialog, or a tile with the same ask, has the fields of `ask` that a module screen
+/// draws too.
+fn stands_over_part(state: &State, ask: &str) -> bool {
+    is_open(state) || tile::on_screen(state).is_some_and(|(shown, _)| shown.id == ask)
+}
+
 pub(crate) fn toggle(state: &mut State, tx: &mut Tx) {
     if is_open(state) {
         close(state, tx);
@@ -1480,16 +1515,30 @@ fn on_screen_ask(state: &State) -> Option<String> {
 }
 
 /// Shows `ask`, or without one the Asks panel. An open question that a bot brought shows on its
-/// card in the bot's chat, any other ask in the panel.
+/// card in the bot's chat, one of an agent in its tile where the queue holds asks, and any other
+/// ask in the panel.
 pub(crate) fn show(state: &mut State, ask: Option<&str>, tx: &mut Tx) {
-    let brought = ask.and_then(|ask| {
-        let chat = crate::sidebar::bots::chat_that_brought(&state.facts, ask)?;
-        Some((chat.to_owned(), ask))
-    });
-    match brought {
-        Some((chat, ask)) => crate::chat::question::open(state, &chat, ask, tx),
-        None => show_in_panel(state, ask, tx),
+    if let Some(ask) = ask {
+        let chat = crate::sidebar::bots::chat_that_brought(&state.facts, ask).map(str::to_owned);
+        if let Some(chat) = chat {
+            return crate::chat::question::open(state, &chat, ask, tx);
+        }
+        if let Some(session) = tile::host(state, ask) {
+            return tile::show(state, &session, ask, tx);
+        }
     }
+    show_in_panel(state, ask, tx);
+    state.window.asks.from_queue = ask
+        .filter(|ask| is_a_place(&state.facts, ask))
+        .map(str::to_owned);
+}
+
+/// Whether `ask` has a place of its own in the queue, with no agent left to hold it.
+fn is_a_place(facts: &Facts, ask: &str) -> bool {
+    queue::holds_asks(facts)
+        && (facts.asks.iter())
+            .find(|a| a.id == ask && a.reply.is_none())
+            .is_some_and(|ask| Item::of(ask, facts).holder.is_none())
 }
 
 pub(crate) fn show_in_panel(state: &mut State, ask: Option<&str>, tx: &mut Tx) {
@@ -1504,6 +1553,8 @@ pub(crate) fn show_in_panel(state: &mut State, ask: Option<&str>, tx: &mut Tx) {
         .open_layer_with(Layer::Asks, crate::focus::FocusReturn::Blur);
     state.tick(tx);
     if let Some(ask) = ask {
+        let closed = (state.facts.asks.iter()).any(|a| a.id == ask && a.reply.is_some());
+        state.window.asks.show_replied |= closed && queue::holds_asks(&state.facts);
         state.window.asks.selected = Some(ask);
     }
     sync_store(state, tx);
@@ -1513,6 +1564,7 @@ pub(crate) fn show_in_panel(state: &mut State, ask: Option<&str>, tx: &mut Tx) {
 pub(crate) fn close(state: &mut State, tx: &mut Tx) {
     panel::let_keys_go(state);
     state.window.asks.focused_on = None;
+    state.window.asks.from_queue = None;
     let closed = crate::focus::close_layer(state, Layer::Asks, tx);
     if !closed {
         tx.blur();
@@ -1523,7 +1575,8 @@ pub(crate) fn close(state: &mut State, tx: &mut Tx) {
 }
 
 pub(crate) fn focus_active(state: &mut State, tx: &mut Tx) {
-    if !is_open(state) {
+    let in_dialog = is_open(state);
+    if !in_dialog && !tile::has_keyboard(state) {
         return;
     }
     let shown = state.shown_ask();
@@ -1534,12 +1587,18 @@ pub(crate) fn focus_active(state: &mut State, tx: &mut Tx) {
     }
     let ring = tx.by_keys() || tx.focus_visible();
     let target = match shown_open(state) {
-        Some(ask) => input_of(state, &ask, &active(state, &ask)),
-        None => SHEET.to_owned(),
+        Some(ask) if in_dialog || questions(&ask).next().is_some() => {
+            input_of(state, &ask, &active(state, &ask))
+        }
+        _ => SHEET.to_owned(),
     };
-    state
-        .window
-        .focus_layer_target(Layer::Asks, target, ring, tx);
+    if in_dialog {
+        state
+            .window
+            .focus_layer_target(Layer::Asks, target, ring, tx);
+    } else {
+        tx.focus_when_shown_and_reveal(target, ring);
+    }
 }
 
 fn sync_store(state: &mut State, tx: &mut Tx) -> bool {
@@ -1551,7 +1610,7 @@ fn sync_store(state: &mut State, tx: &mut Tx) -> bool {
         .follow_ups
         .retain(|id, _| listed.contains(id));
     let held = state.facts.held_terminals.clone();
-    let shown_before = is_open(state)
+    let shown_before = on_screen(state)
         .then(|| state.shown_ask().map(|(id, _)| id))
         .flatten();
     let panel_has_keys = state.window.ephemeral.focus.asks_terminal()
@@ -1571,7 +1630,11 @@ fn sync_store(state: &mut State, tx: &mut Tx) -> bool {
     motion::sync(state, tx);
     panel::follow_drawn(state, tx);
     if !is_open(state) {
-        return false;
+        tile::follow(state, tx);
+        if on_screen(state) {
+            crate::garden::follow(state, tx);
+        }
+        return kept.left_terminal;
     }
     if let Some((was, false)) = &state.window.asks.focused_on
         && state.window.asks.selected.as_ref() == Some(was)
@@ -1592,6 +1655,9 @@ fn sync_store(state: &mut State, tx: &mut Tx) -> bool {
 pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     let left_terminal = sync_store(state, tx);
     if !is_open(state) {
+        if left_terminal {
+            focus_active(state, tx);
+        }
         return;
     }
     let shown = state.shown_ask();
@@ -1607,6 +1673,11 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
 }
 
 pub(crate) fn step(state: &mut State, by: isize, tx: &mut Tx) {
+    if !is_open(state)
+        && let Some(session) = tile::session(state).cloned()
+    {
+        return tile::step(state, &session, by, tx);
+    }
     let items = state.asks_items();
     let at = state
         .shown_ask()
@@ -1724,7 +1795,7 @@ fn run_command(state: &mut State, ask: &str, n: usize, tx: &mut Tx) {
             run_command(state, &ask, n, tx)
         });
     }
-    if !is_open(state) || state.shown_ask().is_none_or(|(shown, _)| shown != ask) {
+    if !on_screen(state) || state.shown_ask().is_none_or(|(shown, _)| shown != ask) {
         show_in_panel(state, Some(ask), tx);
     }
     panel::open_command(state, ask, n, tx);
@@ -1734,7 +1805,7 @@ fn dismiss_ask(state: &mut State, id: String, tx: &mut Tx) {
     if state.window.asks.sending.is_some() || tx.key_repeat() {
         return;
     }
-    let after = next_open(state, &id);
+    let after = After::of(state, &id);
     let request = start_sending(state, &id);
     let message = AskDismissMessage {
         request_id: request.clone(),
@@ -1755,6 +1826,21 @@ fn dismiss_ask(state: &mut State, id: String, tx: &mut Tx) {
     );
 }
 
+/// Where the user goes once an answer lands, as it stood when the answer went out.
+struct After {
+    in_dialog: Option<String>,
+    turns: Vec<Turn>,
+}
+
+impl After {
+    fn of(state: &State, id: &str) -> After {
+        After {
+            in_dialog: next_open(state, id),
+            turns: state.window.queue_turns.clone(),
+        }
+    }
+}
+
 fn next_open(state: &State, id: &str) -> Option<String> {
     let lists = Lists::of(&state.facts, state.window.now_ms);
     let section = if lists.snoozed.iter().any(|i| i.ask.id == id) {
@@ -1769,10 +1855,21 @@ fn next_open(state: &State, id: &str) -> Option<String> {
         .map(|i| i.ask.id.clone())
 }
 
-fn leave_closed(state: &mut State, id: &str, after: Option<String>, tx: &mut Tx) {
+fn leave_closed(state: &mut State, id: &str, after: After, tx: &mut Tx) {
     took(state, id);
-    if state.shown_ask().is_some_and(|(shown, _)| shown == id) {
-        state.window.asks.selected = after;
+    if is_open(state) && state.window.asks.from_queue.as_deref() == Some(id) {
+        close(state, tx);
+        return crate::sidebar::go_on_from(state, &Entry::Ask(id.to_owned()), &after.turns, tx);
+    }
+    if state.shown_ask().is_none_or(|(shown, _)| shown != id) {
+        return;
+    }
+    if tile::on_screen(state).is_some()
+        && let Some(session) = tile::session(state).cloned()
+    {
+        tile::go_on(state, &session, id, &after.turns, tx);
+    } else {
+        state.window.asks.selected = after.in_dialog;
         follow(state, tx);
     }
 }
@@ -1819,7 +1916,7 @@ fn send_ask(state: &mut State, id: String, ToChief(chief): ToChief, tx: &mut Tx)
             }
         }
     };
-    let after = next_open(state, &id);
+    let after = After::of(state, &id);
     let request = start_sending(state, &id);
     let message = AskAnswerMessage {
         request_id: request.clone(),
@@ -1957,7 +2054,7 @@ fn send_follow_up(state: &mut State, id: String, tx: &mut Tx) {
                     let notice = follow_up_notice(&ask, chief, holder, &state.facts);
                     if close {
                         state.window.asks.follow_ups.remove(&id);
-                        if is_open(state) {
+                        if on_screen(state) {
                             tx.focus_and_reveal(SHEET, tx.by_keys() || tx.focus_visible());
                         }
                     }
@@ -1971,8 +2068,10 @@ fn send_follow_up(state: &mut State, id: String, tx: &mut Tx) {
 }
 
 pub(crate) fn open_agent(state: &mut State, session: &attn_protocol::SessionID, tx: &mut Tx) {
-    close(state, tx);
-    crate::sidebar::open_agent(state, session, tx);
+    if is_open(state) {
+        close(state, tx);
+    }
+    tile::show_agent(state, session, tx);
 }
 
 pub(crate) fn toggle_snooze(state: &mut State, tx: &mut Tx) {
@@ -2000,11 +2099,11 @@ pub(crate) fn copy(state: &mut State, tx: &mut Tx) {
     let Some((id, _)) = state.shown_ask() else {
         return;
     };
-    let items = state.asks_items();
-    let Some(item) = items.iter().find(|i| i.ask.id == id) else {
+    let Some(ask) = state.facts.asks.iter().find(|a| a.id == id) else {
         return;
     };
-    tx.copy(markdown(state, item.ask, &item.from));
+    let from = Item::of(ask, &state.facts).from;
+    tx.copy(markdown(state, ask, &from));
 }
 
 struct Opening<'a> {

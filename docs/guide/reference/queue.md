@@ -120,6 +120,30 @@ order they opened. The flag stays until you clear it, across restarts, /clear,
 handovers and crew harness switches. A snoozed agent stays snoozed when you
 mark it.
 
+## Queue v2
+
+Experimental. In queue flow, an agent's asks and its turn are two things that
+wait for you in two places. Queue v2 puts both in the queue. Turn it on in
+**Settings → Experimental → Queue v2**.
+
+- Each agent is in the queue once, as long as it owes a turn or has an open ask.
+  Its place counts from the first of them.
+- An ask whose agent is gone has its own place, marked "no agent", and opens in
+  Asks.
+- An agent opens on its oldest open ask, inside its tile. The tile's header has
+  a track with each ask and, last, the agent's terminal or chat. Click a thing on
+  the track to see it, or step with `]` and `[`. While you type in an answer,
+  press Esc first. A second Esc shows the agent.
+- Sending an answer, or dismissing an ask, brings the agent's next open ask, then
+  the agent if it owes a turn or waits for an approval, then the next agent in
+  the queue.
+- An answer never settles an agent. **Settle** in the tile's header does, once
+  the agent's open questions have answers. An answered ask stays on the track,
+  checked, while the agent still waits for you.
+
+The asks button in the title bar still opens the list of all asks. It has no
+number, because the queue counts them.
+
 ## Details
 
 <details>

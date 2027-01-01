@@ -522,12 +522,8 @@ impl<'a> Bands<'a> {
     ) -> Option<Option<Entry>> {
         let id = on_screen?;
         let on_screen = Entry::Agent(id.clone());
-        if !(previous.iter()).any(|turn| turn.owed && turn.entry == on_screen) {
-            return None;
-        }
-        let closed = self
-            .settled
-            .iter()
+        let left = previous.iter().find(|turn| turn.entry == on_screen)?;
+        let closed = (self.settled.iter().filter(|_| left.owed))
             .chain(&self.snoozed)
             .find(|row| &row.session.id == id)?;
         if closed.offline || closed.session.turn_by_agent == Some(true) {

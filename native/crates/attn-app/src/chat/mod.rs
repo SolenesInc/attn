@@ -1431,7 +1431,7 @@ pub(crate) fn held(state: &State) -> Option<(String, String)> {
         .iter()
         .find(|d| d.id == holder.desktop)?;
     let pane = desktop.panes.iter().find(|p| p.pane_id == holder.pane)?;
-    pane.is_chat()
+    (pane.is_chat() && !state.window.asks.stands_over(&pane.session_id))
         .then(|| (pane.session_id.clone(), pane.pane_id.clone()))
 }
 

@@ -134,6 +134,15 @@ var (
 		Since:   "2026-12-29",
 		Search:  "board draw drawing whiteboard canvas diagram sketch boxes arrows pen excalidraw",
 	})
+	QueueV2Enabled = feature("queue_v2_enabled", "Queue v2: each agent is once in your queue, with its open asks, and an answer to an ask settles no agent: true or false. Needs queue flow. Experimental and in progress; off by default.", Info{
+		Name:    "Queue v2",
+		Summary: "Show each agent once in your queue, with its asks inside its tile.",
+		Group:   Interface,
+		Applies: Now,
+		Stage:   Experimental,
+		Since:   "2026-12-31",
+		Search:  "queue v2 asks tell turns waiting next settle node track tile",
+	})
 	ConversationSearchEnabled = feature("conversation_search_enabled", "Collect what you and your agents say, for conversation search: true or false. Search itself is not built yet, so this only copies each new message, with its text, into the home's event log. Experimental and in progress; off by default.", Info{
 		Name:    "Conversation search",
 		Summary: "Collects messages for a search that is not built yet.",
@@ -207,7 +216,6 @@ var (
 	OutpostLastError             = add(&Setting{Key: "outpost_last_error", Class: Machine, Kind: Computed, Description: "Last outpost bridge error, kept until the next successful connection."})
 	CaptureShortcut              = add(&Setting{Key: "capture.shortcut", Class: Machine, Kind: Free, Description: "Global shortcut for Quick Capture. Empty turns the shortcut off."})
 	QueueShowHiddenSessions      = add(&Setting{Key: "queue_show_hidden_sessions", Class: Home, Kind: Bool, Default: On, Description: "Include hidden sessions in the queue: true or false. On by default."})
-	QueueV2Enabled               = add(&Setting{Key: "queue_v2_enabled", Class: Home, Kind: Bool, Description: "Queue v2, unfinished: in queue flow, an agent with an open ask and an ask with no agent left are in the queue too, and an answer settles no agent: true or false. Off by default."})
 	QueueQuietNotifications      = add(&Setting{Key: "queue_quiet_notifications", Class: Home, Kind: Bool, Default: On, Description: "Keep agents a notification woke out of the queue unless they open their turn: true or false. On by default; needs queue flow."})
 	PhoneHoldAtComputer          = add(&Setting{Key: "phone_hold_at_computer", Class: Home, Kind: Bool, Default: On, Description: "Hold phone notifications while you are at a computer running attn, and send those that still need you once you are away: true or false. On by default."})
 	AnalyticsSharingEnabled      = add(&Setting{Key: "analytics.sharing_enabled", Class: Home, Kind: Bool, Description: "Upload the recorded usage analytics to attn's maintainers: true or false. Needs analytics.enabled; off by default."})

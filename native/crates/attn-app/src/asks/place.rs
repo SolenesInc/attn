@@ -84,9 +84,9 @@ impl At {
         &self,
         text: impl for<'a> Fn(&'a mut State) -> &'a mut LongText + 'static,
     ) -> impl for<'a> Fn(&'a mut State) -> &'a mut LongText + 'static {
-        let in_panel = self.in_panel();
+        let (in_panel, ask) = (self.in_panel(), self.ask.clone());
         move |state| {
-            if in_panel || !super::is_open(state) {
+            if in_panel || !super::stands_over_part(state, &ask) {
                 return text(state);
             }
             let copy = unfocused(text(state));
@@ -145,7 +145,7 @@ pub(crate) fn part(state: &State, part: &AskPart<TileKey>) -> Option<El> {
         ask: part.ask.into(),
         place: Place::Part {
             key: format!("{}/{}", part.key, part.ask).into(),
-            under_panel: super::is_open(state),
+            under_panel: super::stands_over_part(state, part.ask),
             from: From::screen(state, part.screen),
         },
     };
@@ -174,7 +174,10 @@ pub(crate) fn reads(state: &State) -> u64 {
         state.readings.revision,
         state.pictures.revision,
         state.window.now_ms / 60_000,
-        super::is_open(state),
+        (
+            super::is_open(state),
+            super::tile::on_screen(state).map(|(ask, _)| &ask.id),
+        ),
         asks.sending.is_some(),
         &asks.error,
         &asks.dropping_on,
@@ -183,7 +186,8 @@ pub(crate) fn reads(state: &State) -> u64 {
         .hash(&mut h);
     named.hash(&mut h);
     if !super::is_open(state) {
-        for draft in named.iter().filter_map(|ask| asks.drafts.get(ask)) {
+        let parts = (named.iter()).filter(|ask| !super::stands_over_part(state, ask));
+        for draft in parts.filter_map(|ask| asks.drafts.get(ask)) {
             draft.hash_drawn(&mut h);
         }
     }

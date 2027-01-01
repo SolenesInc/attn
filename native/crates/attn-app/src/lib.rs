@@ -797,8 +797,9 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let covered_chats = chat::follow_cover(state, tx);
 
     let asks_open = asks::is_open(state);
+    let ask_shown = asks_open || asks::tile::on_screen(state).is_some();
     let recounted = held_shell::follow(state, tx)
-        | ((asks_open || state.window.asks.panels.has_drawn())
+        | ((ask_shown || state.window.asks.panels.has_drawn())
             && asks::panel::follow_drawn(state, tx))
         | recounted;
     let followed = draft_keeping::poll(state, now, tx);
@@ -818,7 +819,7 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let drafts_active = !state.drafts.is_idle()
         || state.window.layer() == Some(shell::Layer::Notebook)
         || garden::mode(state) != garden::Mode::Closed
-        || (asks_open && asks::panel::shown_markdown(state).is_some())
+        || (ask_shown && asks::panel::shown_markdown(state).is_some())
         || vis.has_any_drawn_tile_kind(&state.facts, &["markdown", "notebook", "seed"]);
     let drafted = (drafts_active && markdown::drafts::follow(state, now, tx))
         | markdown::annotating::expire(state, now)
@@ -862,7 +863,7 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let expired = shell::expire(state, now, tx) || expired;
     desktop::header_pop::preview_marks(state);
     let asks_has_artifacts = state.window.asks.panels.has_artifacts();
-    let artifacts_active = (asks_open && asks_has_artifacts)
+    let artifacts_active = (ask_shown && asks_has_artifacts)
         || state.shared.artifacts_needs_poll(
             &state.facts,
             state.daemon.daemon(),
@@ -908,7 +909,9 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     presence::follow(state, vis.window_visible);
     let browsed_pages = browser::follow(state, &vis, tx);
     let launch_tiles = launch_tile::poll(state, now, &vis, tx);
-    let lost_keyboard = focus::return_tile_keyboard(state, tx) | chat::write_when_held(state, tx);
+    let lost_keyboard = focus::return_tile_keyboard(state, tx)
+        | chat::write_when_held(state, tx)
+        | asks::tile::take_keyboard(state, tx);
     let scripted = scripts::follow(state, now, &vis, tx);
     let acted = tile_agent::follow(state, now, tx);
     state.terminals.ask_for_frame(tx);

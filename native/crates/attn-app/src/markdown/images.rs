@@ -409,6 +409,8 @@ pub(crate) fn follow(
     let mut shown_asks = state.scripts.asks_named();
     if crate::asks::is_open(state) {
         shown_asks.extend(state.window.asks.selected.clone());
+    } else if let Some((ask, _)) = crate::asks::tile::on_screen(state) {
+        shown_asks.insert(ask.id.clone());
     }
     let notebook = crate::notebook::images(state);
     let tile_notebook_key = crate::notebook::tile_images_key(state);

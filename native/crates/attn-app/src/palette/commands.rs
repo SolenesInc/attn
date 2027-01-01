@@ -143,6 +143,24 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
             .pin(),
         );
     }
+    if on_screen.is_some_and(|s| crate::asks::tile::Track::of(facts, s).is_some()) {
+        commands.extend([
+            Command::new(
+                "next-agent-item",
+                "Next item on this agent",
+                &["ask", "question", "terminal", "chat", "track"],
+                Action::NextAgentItem,
+            )
+            .pin(),
+            Command::new(
+                "previous-agent-item",
+                "Previous item on this agent",
+                &["ask", "question", "terminal", "chat", "track"],
+                Action::PreviousAgentItem,
+            )
+            .pin(),
+        ]);
+    }
     if let Some(session) = on_screen {
         commands.push(
             Command::new(

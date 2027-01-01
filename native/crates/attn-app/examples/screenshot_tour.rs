@@ -12529,6 +12529,90 @@ fn queue_v2(dark: bool, module: bool) {
     snap(&mut world, "queue-v2-peek", dark);
 }
 
+/// An agent's asks inside its tile: a question, a notice, then the agent, which waits too.
+fn queue_v2_tile(dark: bool, beside: bool) {
+    let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
+    if !beside && let Some(desktops) = &mut state.desktops {
+        desktops[0] = desktop(
+            DESKTOP,
+            "1",
+            pane("a"),
+            vec![agent_pane(DESKTOP, "a", "s0")],
+        );
+    }
+    let settings = state.settings.get_or_insert_default();
+    settings.insert("queue_mode_enabled".into(), "true".into());
+    settings.insert("queue_v2_enabled".into(), "true".into());
+    let choices = ["Canary first", "All at once"].map(|label| attn_protocol::AskChoice {
+        label: label.into(),
+        ..Default::default()
+    });
+    let part = |markdown: &str| AskPart {
+        markdown: Some(markdown.into()),
+        ..AskPart::default()
+    };
+    let asked = |key: &str, prompt: &str| AskPart {
+        question: Some(AskQuestion {
+            key: key.into(),
+            kind: attn_protocol::AskQuestionKind::One,
+            prompt: prompt.into(),
+            choices: choices.to_vec(),
+            recommended: Some("Canary first".into()),
+            ..AskQuestion::default()
+        }),
+        ..AskPart::default()
+    };
+    let ask = |id: &str, subject: &str, at: &str, parts: Vec<AskPart>| Ask {
+        id: id.into(),
+        session_id: attn_protocol::SessionID::new("s0"),
+        subject: subject.into(),
+        base_dir: "/repo".into(),
+        created_at: at.into(),
+        parts,
+        ..Ask::default()
+    };
+    state.asks = Some(vec![
+        ask(
+            "a-rollout",
+            "How should the release roll out?",
+            "2026-11-12T07:30:00Z",
+            vec![
+                part(
+                    "The release is built and its checks pass. A canary takes an hour longer and shows a bad build to one machine in twenty.",
+                ),
+                asked("q1", "How should it reach the machines?"),
+                asked("q2", "And the next one?"),
+            ],
+        ),
+        ask(
+            "a-flaky",
+            "The flaky test is fixed",
+            "2026-11-12T07:40:00Z",
+            vec![part("It waited on a clock. Now it waits on the reply.")],
+        ),
+    ]);
+    let agent = &mut state.sessions.get_or_insert_default()[0];
+    agent.state = attn_protocol::SessionState::PendingApproval;
+    agent.turn_owed = Some(true);
+    agent.turn_opened_at = Some("2026-11-12T07:45:00Z".into());
+    agent.needs_you = Some(attn_protocol::NeedsYou {
+        since: "2026-11-12T07:30:00Z".into(),
+        asks: Some(vec!["a-rollout".into(), "a-flaky".into()]),
+    });
+    let mut world = World::start_sized(scripted().state(state), window());
+    press(&mut world, Action::SessionJumpToWaiting);
+    print_colors(&mut world);
+    let name = |what: &str| match beside {
+        true => format!("queue-v2-{what}-beside"),
+        false => format!("queue-v2-{what}"),
+    };
+    snap(&mut world, &name("ask"), dark);
+    click(&mut world, Target::key("tile.a.track.a-flaky"));
+    snap(&mut world, &name("notice"), dark);
+    click(&mut world, Target::key("tile.a.track.agent"));
+    snap(&mut world, &name("agent"), dark);
+}
+
 fn title_bar_critical(dark: bool, sidebar_hidden: bool) {
     let feed = vec![
         Notification {
@@ -16317,6 +16401,8 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("queue_bar_peek", || queue_bar_peek(dark));
         scene("queue_v2", || queue_v2(dark, false));
         scene("queue_v2_module", || queue_v2(dark, true));
+        scene("queue_v2_tile", || queue_v2_tile(dark, false));
+        scene("queue_v2_tile", || queue_v2_tile(dark, true));
         scene("title_bar_critical_bar", || title_bar_critical(dark, true));
         scene("title_bar_critical_sidebar", || {
             title_bar_critical(dark, false)

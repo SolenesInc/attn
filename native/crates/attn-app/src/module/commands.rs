@@ -1276,6 +1276,10 @@ fn on_agent(
             Ok(Ran::Here)
         }
         "session.settle" if !can.settle => Err(format!("{name} owes no turn to settle")),
+        "session.settle" if let Some((ask, true)) = crate::asks::tile::first_open(state, &id) => {
+            crate::asks::show(state, Some(&ask), tx);
+            Err(crate::sidebar::actions::ANSWER_FIRST.to_owned())
+        }
         "session.settle" => at_home(
             request_id,
             SettleTurnMessage {

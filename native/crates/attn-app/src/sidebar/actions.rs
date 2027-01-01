@@ -34,7 +34,10 @@ pub(crate) fn jump_to_waiting(state: &mut State, tx: &mut Tx) {
 
 pub(crate) fn open_entry(state: &mut State, entry: Entry, tx: &mut Tx) {
     match entry {
-        Entry::Agent(id) => open_agent(state, &id, tx),
+        Entry::Agent(id) => match crate::asks::card_of_a_bot(state, &id) {
+            Some(ask) => crate::asks::show(state, Some(&ask), tx),
+            None => open_agent(state, &id, tx),
+        },
         Entry::Ask(ask) => crate::asks::show(state, Some(&ask), tx),
     }
 }
@@ -198,7 +201,27 @@ pub(crate) fn turn_ends(state: &mut State, session: &SessionID, seen: bool) {
     }
 }
 
-pub(crate) fn settle(state: &mut State, session: &SessionID) {
+/// Settles the turn of `session`. Where the queue holds asks, a question still open comes first,
+/// and a notice still open keeps the agent in the queue and shows next on screen.
+pub(crate) fn settle(state: &mut State, session: &SessionID, tx: &mut Tx) {
+    let open = crate::asks::tile::first_open(state, session);
+    if let Some((ask, true)) = &open {
+        crate::asks::show(state, Some(ask), tx);
+        state.window.notify(ANSWER_FIRST.to_owned(), tx);
+        return;
+    }
+    send_settle(state, session);
+    let on_screen = state.window.on_screen(&state.facts);
+    if let Some((ask, false)) = &open
+        && on_screen.as_ref() == Some(session)
+    {
+        crate::asks::show(state, Some(ask), tx);
+    }
+}
+
+pub(crate) const ANSWER_FIRST: &str = "Answer open questions before settling";
+
+fn send_settle(state: &mut State, session: &SessionID) {
     turn_ends(state, session, true);
     let _ = state.daemon.send(&SettleTurnMessage {
         session_id: session.clone(),
@@ -223,7 +246,7 @@ pub(crate) fn settle_key(state: &mut State, tx: &mut Tx) {
         return;
     };
     if queue::actions(&state.facts, agent, now_ms).settle {
-        return settle(state, &id);
+        return settle(state, &id, tx);
     }
     if !queue_flow(state) {
         return;
@@ -239,6 +262,13 @@ pub(crate) fn settle_key(state: &mut State, tx: &mut Tx) {
         return;
     };
     open_or_go_home(state, to, tx);
+}
+
+/// Goes to the place after `left` in the queue, which held `turns` while it was there, or Home
+/// when nothing waits.
+pub(crate) fn go_on_from(state: &mut State, left: &Entry, turns: &[Turn], tx: &mut Tx) {
+    let next = queue::bands(&state.facts, state.window.now_ms).next_after(turns, left);
+    open_or_go_home(state, next, tx);
 }
 
 fn back_to_the_queue(next_run: Option<Entry>, bands: &queue::Bands<'_>) -> Option<Entry> {

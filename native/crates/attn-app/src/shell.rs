@@ -393,7 +393,9 @@ impl Window {
     }
 
     pub(crate) fn typing_terminal(&self, facts: &Facts) -> Option<String> {
-        let pane = self.tiles_in_front().then(|| self.keyboard_pane(facts))??;
+        let pane = self
+            .tiles_in_front()
+            .then(|| self.agent_with_keyboard(facts))??;
         crate::desktop::kept_terminal(facts, pane).map(str::to_owned)
     }
 
@@ -609,7 +611,12 @@ impl Window {
     }
 
     pub(crate) fn keyboard_terminal(&self, facts: &Facts) -> Option<String> {
-        crate::desktop::started_terminal(facts, self.keyboard_pane(facts)?).map(str::to_owned)
+        crate::desktop::started_terminal(facts, self.agent_with_keyboard(facts)?).map(str::to_owned)
+    }
+
+    /// The pane with the keyboard while it shows its agent, and not one of the agent's asks.
+    fn agent_with_keyboard<'f>(&self, facts: &'f Facts) -> Option<&'f attn_client::Pane> {
+        (self.keyboard_pane(facts)).filter(|pane| !self.asks.stands_over(&pane.session_id))
     }
 
     pub(crate) fn keyboard_pane<'f>(&self, facts: &'f Facts) -> Option<&'f attn_client::Pane> {

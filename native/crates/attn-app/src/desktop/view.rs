@@ -3,7 +3,9 @@ use attn_protocol::Session;
 use attn_protocol::session_id::short;
 use attn_term::mouse;
 use attn_ui::Tokens;
-use attn_ui::blocks::{HeaderPiece, Settling, SettlingChip, Shelf, Tab, Tabs, TileHeader};
+use attn_ui::blocks::{
+    HeaderPiece, SettleButton, Settling, SettlingChip, Shelf, Tab, Tabs, TileHeader,
+};
 use attn_ui::colors::TerminalColors;
 use attn_ui::system::{Button as SystemButton, IconSize, Look, Size, icon_button};
 use rune::{Drag, El, Mods, PointerButton, Tx, col, el, memo};
@@ -77,8 +79,8 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
         .as_ref()
         .and_then(|d| d.dragging())
         .map(str::to_owned);
-    let keep = header_keys(state).keep;
-    let sublines = desktop.map_or_else(Vec::new, |d| sublines(d, facts, desk, keep.as_deref()));
+    let keys = header_keys(state);
+    let sublines = desktop.map_or_else(Vec::new, |d| sublines(d, state, &keys));
     let focus_style = super::FocusStyle::chosen();
     let tile_look = super::TileLook::chosen();
     let arranging = super::arrange::open(state);
@@ -116,7 +118,6 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
         ),
     );
     let settles = desktop.map_or_else(Vec::new, |d| settles(d, facts));
-    let keys = header_keys(state);
     let names: Vec<crate::sidebar::AgentRow> = desktop
         .map(|d| {
             d.panes
@@ -245,35 +246,39 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
     let launcher = desktop
         .filter(|d| super::holds_nothing(d))
         .and_then(|_| crate::picker::inline(state, t));
-    let content = launcher.unwrap_or_else(|| {
-        memo("tiles.area", reads, || {
-            col().w_full().h_full().min_w(0.0).min_h(0.0).child(screen(
-                state,
-                desktop,
-                (&settles, &keys, &sublines),
-                holder.as_ref(),
+    let drawn = || {
+        col().w_full().h_full().min_w(0.0).min_h(0.0).child(screen(
+            state,
+            desktop,
+            (&settles, &keys, &sublines),
+            holder.as_ref(),
+            (
+                &state.terminals,
+                &state.pictures,
+                &state.notebook,
+                &crate::garden::TileReads::of(state),
+                (&state.drafts, &state.readings),
                 (
-                    &state.terminals,
-                    &state.pictures,
-                    &state.notebook,
-                    &crate::garden::TileReads::of(state),
-                    (&state.drafts, &state.readings),
-                    (
-                        state.window.ephemeral.hints.shown(),
-                        &state.window.machines,
-                        &crate::chat::chips(state),
-                    ),
+                    state.window.ephemeral.hints.shown(),
+                    &state.window.machines,
+                    &crate::chat::chips(state),
                 ),
-                (
-                    t,
-                    scale,
-                    state.window.now_ms,
-                    (focus_style, arranging, nudged.as_ref()),
-                    still,
-                ),
-            ))
-        })
-    });
+            ),
+            (
+                t,
+                scale,
+                state.window.now_ms,
+                (focus_style, arranging, nudged.as_ref()),
+                still,
+            ),
+        ))
+    };
+    let shows_an_ask = crate::asks::tile::on_screen(state).is_some();
+    let content = match launcher {
+        Some(launcher) => launcher,
+        None if shows_an_ask => drawn(),
+        None => memo("tiles.area", reads, drawn),
+    };
     let tabs = desktop.and_then(|d| review_tabs(d, desk.row(&d.id).view.clone(), t));
     let islands = desktop.is_some_and(|d| super::lays_out_islands(d, &facts.settings));
     let tiles = col()
@@ -359,8 +364,17 @@ struct Subline {
     provenance: Option<super::provenance::Line>,
     levels: Vec<(Piece, Level)>,
     ask: Option<crate::asks::Chip>,
+    track: Option<OnTrack>,
+    settle: bool,
     verdict: Option<super::verdict::Chip>,
     headline: Vec<(Piece, Level)>,
+}
+
+/// The track of an agent's asks in its headline, and the ask its tile shows.
+#[derive(Clone, Debug, PartialEq, Hash)]
+struct OnTrack {
+    track: crate::asks::tile::Track,
+    shows: Option<String>,
 }
 
 impl Subline {
@@ -390,6 +404,38 @@ impl Subline {
             Level::Full => crate::asks::ChipLevel::Full,
         };
         Some(crate::asks::chip(leaf, session, chip, level, t))
+    }
+
+    fn ask_track(&self, leaf: &str, session: &str, t: &Tokens) -> Option<El> {
+        let OnTrack { track, shows } = self.track.as_ref()?;
+        let tight = self.headline_level(Piece::Ask) != Level::Full;
+        let shows = shows.as_deref();
+        Some(crate::asks::tile::track(
+            leaf,
+            session,
+            (track, shows),
+            tight,
+            t,
+        ))
+    }
+
+    fn settle_button(
+        &self,
+        leaf: &str,
+        session: &str,
+        keys: &HeaderKeys,
+        t: &Tokens,
+    ) -> Option<El> {
+        let id = attn_protocol::SessionID::new(session);
+        self.settle.then(|| {
+            SettleButton::view(
+                format!("tile.{leaf}.settle"),
+                keys.settle.as_deref(),
+                self.headline_level(Piece::Settle) != Level::Full,
+                t,
+                move |state: &mut State, tx: &mut Tx| crate::sidebar::settle(state, &id, tx),
+            )
+        })
     }
 }
 
@@ -421,12 +467,8 @@ impl Room {
     }
 }
 
-fn sublines(
-    desktop: &Desktop,
-    facts: &attn_client::Facts,
-    desk: &super::Desk,
-    keep_key: Option<&str>,
-) -> Vec<(String, Subline)> {
+fn sublines(desktop: &Desktop, state: &State, keys: &HeaderKeys) -> Vec<(String, Subline)> {
+    let (facts, desk) = (&state.facts, &state.window.desk);
     let settles = settles(desktop, facts);
     let seeds = facts.garden.of(&facts.profiles.selected);
     let dispatchers = super::chain::Dispatchers::of(facts);
@@ -438,6 +480,13 @@ fn sublines(
                 .sessions
                 .iter()
                 .find(|s| s.id.as_str() == p.session_id)?;
+            let of_a_bot = crate::sidebar::bots::bot_for_session(facts, s).is_some();
+            let track = crate::asks::tile::Track::of(facts, s);
+            let shows = crate::asks::tile::ask_of(state, s.id.as_str()).map(str::to_owned);
+            let settle = queue::holds_asks(facts)
+                && !of_a_bot
+                && shows.is_none()
+                && queue::actions(facts, s, state.window.now_ms).settle;
             let mut sub = Subline {
                 seed: super::seed_chip::of(
                     s,
@@ -456,7 +505,11 @@ fn sublines(
                 }),
                 provenance: super::provenance::line(s),
                 levels: Vec::new(),
-                ask: crate::asks::chip_of(facts, s),
+                ask: (of_a_bot || !queue::holds_asks(facts))
+                    .then(|| crate::asks::chip_of(facts, s))
+                    .flatten(),
+                track: track.map(|track| OnTrack { track, shows }),
+                settle,
                 verdict: super::verdict::of(s),
                 headline: Vec::new(),
             };
@@ -472,18 +525,32 @@ fn sublines(
                 .map(|(_, s)| s);
             if let Some(tile_w) = tile_w {
                 let pieces: Vec<(Piece, Widths)> = [
-                    settle.map(|settle| (Piece::Settling, settling_widths(settle, keep_key))),
+                    settle.map(|settle| {
+                        (
+                            Piece::Settling,
+                            settling_widths(settle, keys.keep.as_deref()),
+                        )
+                    }),
                     sub.verdict
                         .as_ref()
                         .map(|chip| (Piece::Verdict, super::verdict::widths(chip))),
                     sub.ask
                         .as_ref()
                         .map(|chip| (Piece::Ask, crate::asks::chip_widths(chip))),
+                    sub.track.as_ref().map(|on| (Piece::Ask, on.track.widths())),
+                    sub.settle.then(|| {
+                        let (full, icon) = SettleButton::widths(keys.settle.as_deref());
+                        let widths = Widths {
+                            full,
+                            short: None,
+                            icon: Some(icon),
+                        };
+                        (Piece::Settle, widths)
+                    }),
                 ]
                 .into_iter()
                 .flatten()
                 .collect();
-                let of_a_bot = crate::sidebar::bots::bot_for_session(facts, s).is_some();
                 let fixed: &[f32] = &match of_a_bot {
                     true => vec![
                         super::fit::TITLE_MINIMUM,
@@ -599,6 +666,7 @@ fn settles(desktop: &Desktop, facts: &attn_client::Facts) -> Vec<(String, Settle
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 struct HeaderKeys {
     keep: Option<String>,
+    settle: Option<String>,
     pop_out: Option<String>,
     new_tab: Option<String>,
     back: Option<String>,
@@ -619,6 +687,7 @@ fn header_keys(state: &State) -> HeaderKeys {
     };
     HeaderKeys {
         keep: key_of(&crate::action::Action::SessionCancelCountdown),
+        settle: key_of(&crate::action::Action::SessionSettle),
         pop_out: key_of(&crate::action::Action::TilePopOut),
         new_tab: key_of(&crate::action::Action::BrowserNewTab),
         back: key_of(&crate::action::Action::SessionHistoryBack),
@@ -652,12 +721,7 @@ pub(super) fn lone(
     let settles = settles(desktop, &state.facts);
     let keys = header_keys(state);
     let unsent = state.window.desk.peeks.unsent();
-    let sublines = sublines(
-        desktop,
-        &state.facts,
-        &state.window.desk,
-        keys.keep.as_deref(),
-    );
+    let sublines = sublines(desktop, state, &keys);
     let seeds = crate::garden::TileReads::of(state);
     let terminal_colors = crate::color_scheme(&state.facts.settings)
         .colors(t.dark)
@@ -672,6 +736,7 @@ pub(super) fn lone(
         settles: &settles,
         keys: &keys,
         focused: None,
+        ask_leaf: None,
         drains: &state.window.desk.settling,
         dividers: false,
         dragging: None,
@@ -780,6 +845,7 @@ fn screen(
                 );
                 let terminal_colors = crate::color_scheme(&facts.settings).colors(t.dark).terminal;
                 let acting = desk.acting_leaf(desktop);
+                let ask_leaf = crate::asks::tile::on_screen(state).map(|(_, leaf)| leaf);
                 let folded = desk.folded(&desktop.id, &rendered);
                 let cx = TileCx {
                     state,
@@ -794,6 +860,7 @@ fn screen(
                         super::layout::View::Focused(leaf) => Some(leaf.as_str()),
                         _ => None,
                     },
+                    ask_leaf: ask_leaf.as_deref(),
                     drains: &desk.settling,
                     dividers: view == super::layout::View::Normal,
                     dragging,
@@ -909,6 +976,7 @@ struct TileCx<'a> {
     settles: &'a [(String, Settle)],
     keys: &'a HeaderKeys,
     focused: Option<&'a str>,
+    ask_leaf: Option<&'a str>,
     drains: &'a std::collections::HashMap<attn_protocol::SessionID, attn_ui::blocks::Countdown>,
     dividers: bool,
     dragging: Option<&'a str>,
@@ -1175,7 +1243,14 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
     };
     let folded = cx.folded.contains(&leaf.id);
     let is_away = is_away(leaf, cx);
+    let width = (cx.state.window.desk.rects)
+        .get(&format!("tile.{}", leaf.id))
+        .map_or(0.0, |[_, _, width, _]| *width);
+    let ask = (cx.ask_leaf == Some(leaf.id.as_str()) && !cx.unseen)
+        .then(|| crate::asks::view::in_tile(cx.state, width, cx.scale, t))
+        .flatten();
     let body = (!folded).then(|| match (&leaf.kind, pane_of(desktop, &leaf.id)) {
+        _ if let Some(ask) = ask => ask,
         (LeafKind::Pane, Some(pane))
             if let Some(session) = cx
                 .sessions
@@ -1812,6 +1887,15 @@ fn header(leaf: &Leaf, title: &str, look: &super::tile_look::Look, cx: &TileCx) 
         sub.zip(pane)
             .and_then(|(sub, pane)| sub.ask_chip(&leaf.id, &pane.session_id, t)),
     );
+    let header = header.push_all(sub.zip(pane).into_iter().flat_map(|(sub, pane)| {
+        let session = pane.session_id.as_str();
+        [
+            sub.ask_track(&leaf.id, session, t),
+            sub.settle_button(&leaf.id, session, cx.keys, t),
+        ]
+        .into_iter()
+        .flatten()
+    }));
     let header = header.end(
         pane.and_then(|pane| crate::chat::tree_button(cx.state, (&leaf.id, &pane.session_id), t)),
     );

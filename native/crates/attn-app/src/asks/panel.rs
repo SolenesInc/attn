@@ -315,7 +315,7 @@ impl Panel {
 }
 
 pub(crate) fn shown_ask(state: &State) -> Option<String> {
-    super::is_open(state)
+    super::on_screen(state)
         .then(|| state.shown_ask().map(|(id, _)| id))
         .flatten()
 }
