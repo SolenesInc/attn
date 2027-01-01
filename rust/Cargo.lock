@@ -458,6 +458,7 @@ dependencies = [
  "attn-test-programs",
  "bytes",
  "flate2",
+ "futures-util",
  "http-body-util",
  "hyper",
  "hyper-util",
@@ -469,6 +470,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-util",
+ "zbus",
 ]
 
 [[package]]

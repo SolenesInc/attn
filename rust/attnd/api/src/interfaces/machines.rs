@@ -94,6 +94,7 @@ pub trait MachinesInterface {
         args: &str,
     ) -> Result<Then, Refusal>;
     async fn run_machine_load_loop(&self);
+    async fn run_agent_limits_loop(&self);
     async fn retry_outpost_command(
         self: &Arc<Self>,
         message: SpawnSessionMessage,

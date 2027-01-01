@@ -197,8 +197,8 @@ points there, and `notebook.root.effective` points to this machine's copy.
 
 Machine settings describe one computer: harness executables, the projects
 folder `projects_directory` (`~/projects` unless set), the terminal backend,
-worktree sweep, the editor command, whether the editor runs in a terminal, and
-the Quick Capture shortcut. A switch that turns an attn feature on or off is
+worktree sweep, the memory limit of each agent (`agent_memory_limit`), the editor
+command, whether the editor runs in a terminal, and the Quick Capture shortcut. A switch that turns an attn feature on or off is
 never a machine setting: the home decides it. Changing a machine setting on an
 outpost changes only that outpost. On a machine that dials its home, the app
 reads and saves the editor command, **Run editor in a terminal**, and the

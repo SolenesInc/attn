@@ -25,6 +25,8 @@ pub mod modeltiers;
 pub mod pathutil;
 pub mod protocol;
 pub mod rankkey;
+#[cfg(target_os = "linux")]
+pub mod session_bus;
 pub mod sessionref;
 pub mod setting;
 pub mod shortid;

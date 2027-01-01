@@ -11,6 +11,7 @@ pub(crate) use attnd_api::interfaces::{
 pub(crate) use attnd_api::prelude::*;
 
 pub(crate) use crate::DaemonMethods as _;
+pub(crate) use crate::agent_limits::DaemonMethods as _;
 pub(crate) use crate::app_relay::DaemonMethods as _;
 pub(crate) use crate::awaited::DaemonMethods as _;
 pub(crate) use crate::bridge_session::BridgeSessionMethods as _;

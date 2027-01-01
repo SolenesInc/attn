@@ -378,6 +378,7 @@ HEAD.
 - [Bots](bots.md) (both): Permanent agents you can message at any time, behind an experimental setting.
 - [Modules](modules.md) (both): Luau screens over attn's data in the sidebar or a tile, written and installed by agents.
 - [Machine health](machines.md) (both): Check each machine's load and health word in a tile, a title-bar button, Settings, and `attn machine ls`.
+- [Memory limits](memory-limits.md) (both): Keep a runaway build or test from taking down the machine, with a limit for each agent and one for all of them.
 - [Phones](phones.md) (people): Pair a phone to see one profile's agents through the Home Gateway.
 
 ### Agent toolkit and operations

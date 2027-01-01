@@ -122,6 +122,7 @@ fn some_avg10(fs: &Fs, resource: &str) -> Option<f64> {
 
 struct ProcStat {
     name: String,
+    has_ended: bool,
     parent: i32,
     flags: u64,
     cpu: Duration,
@@ -157,6 +158,7 @@ fn stat(fs: &Fs, pid: i32) -> Result<ProcStat, String> {
     let number = |at: usize| fields[at].parse::<u64>().unwrap_or_default();
     Ok(ProcStat {
         name: golang::tolerant_text(&raw[open + 1..end]).into_owned(),
+        has_ended: fields[0] == "Z",
         parent: fields[1].parse().unwrap_or_default(),
         flags: number(6),
         cpu: ticks(number(11) + number(12)),
@@ -228,6 +230,21 @@ pub fn processes(fs: &Fs, users: &mut UserNames) -> Result<Vec<Sample>, String> 
         });
     }
     Ok(out)
+}
+
+/// Each running process, with its parent.
+pub fn parents(fs: &Fs) -> Result<Vec<(i32, i32)>, String> {
+    let parent = |pid| {
+        stat(fs, pid)
+            .ok()
+            .filter(|stat| !stat.has_ended)
+            .map(|stat| (pid, stat.parent))
+    };
+    Ok(pids(fs)?.into_iter().filter_map(parent).collect())
+}
+
+pub fn is_running(fs: &Fs, pid: i32) -> bool {
+    stat(fs, pid).is_ok_and(|stat| !stat.has_ended)
 }
 
 pub fn process_command(fs: &Fs, pid: i32) -> Result<Vec<String>, String> {

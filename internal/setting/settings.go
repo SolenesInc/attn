@@ -176,6 +176,16 @@ var (
 		Since:   "2026-12-17",
 		Search:  "chromium chrome cef browser engine webkit extensions 1password",
 	})
+	AgentMemoryLimitsEnabled = feature("agent_memory_limits_enabled", "Limit the memory each agent can use with everything it runs, and the memory all agents on a machine use together: true or false. Linux only; needs a systemd user manager. agent_memory_limit sets the limit of each machine. Experimental; off by default.", Info{
+		Name:    "Memory limits for agents",
+		Summary: "End a build or test that grows without end before it takes down the machine. Linux only.",
+		Note:    "Turning it off lifts the limits of running agents at once.",
+		Group:   Agents,
+		Applies: Now,
+		Stage:   Experimental,
+		Since:   "2027-01-01",
+		Search:  "memory limit ram oom out of memory runaway build kill systemd scope swap",
+	})
 	BrowserRestartEnabled = feature("browser_restart_enabled", "Offer Restart browser in the command palette, and above a page when the browser stops loading pages. It restarts one profile's Chromium browser without restarting attn: true or false. Needs browser_chromium_enabled. Experimental; off by default.", Info{
 		Name:    "Restart browser",
 		Summary: "Offer Restart browser in the command palette while browser tiles run on Chromium, and above a page when the browser stops loading pages. It restarts this profile's browser and opens its tabs again.",
@@ -222,6 +232,7 @@ var (
 	DelegationRouting            = add(&Setting{Key: "delegation.routing", Class: Home, Kind: Checked, Default: "here", Description: "Where delegations go when neither --host nor the chain sets a routing: here (the caller's machine), auto (the least busy machine), a machine, or a group. The launcher also follows a machine or group set here. Here by default."})
 	UIScale                      = add(&Setting{Key: "uiScale", Class: Home, Kind: Checked, Default: "1", Description: "App interface scale, from 0.5 to 2.0. 1 by default."})
 	GardenScale                  = add(&Setting{Key: "gardenScale", Class: Home, Kind: Checked, Description: "Garden text scale, from 0.5 to 2.0. Empty uses the app scale."})
+	AgentMemoryLimit             = add(&Setting{Key: "agent_memory_limit", Class: Machine, Kind: Checked, Description: "The most memory one agent on this machine can use with everything it runs, while agent_memory_limits_enabled is on: a percentage such as 75%, a size such as 12GB, or off for no limit on this machine. Empty uses 75%. Changes apply to running agents at once."})
 	EditorExecutable             = add(&Setting{Key: "editor_executable", Class: Machine, Kind: Checked, Description: "Command to open files in your editor. Empty uses the default editor."})
 	EditorInTerminalEnabled      = add(&Setting{Key: "editor_in_terminal_enabled", Class: Machine, Kind: Bool, Description: "Run your editor in a new attn terminal, for Open in editor and for text files opened from a terminal, Markdown excepted: true or false. Off by default."})
 	NewSessionAgent              = add(&Setting{Key: "new_session_agent", Class: Home, Kind: Checked, Description: "Harness selected for new sessions. Empty uses the default harness."})

@@ -184,6 +184,7 @@ pub const SETTINGS: &[Setting] = &[
     Setting { key: "artifacts_enabled", machine: false, secret: false, default: "true" },
     Setting { key: "desktop_audio_enabled", machine: false, secret: false, default: "" },
     Setting { key: "browser_chromium_enabled", machine: false, secret: false, default: "" },
+    Setting { key: "agent_memory_limits_enabled", machine: false, secret: false, default: "" },
     Setting { key: "browser_restart_enabled", machine: false, secret: false, default: "" },
     Setting { key: "notebook_sync_state", machine: true, secret: false, default: "" },
     Setting { key: "notebook_sync_last_error", machine: true, secret: false, default: "" },
@@ -212,6 +213,7 @@ pub const SETTINGS: &[Setting] = &[
     Setting { key: "delegation.routing", machine: false, secret: false, default: "here" },
     Setting { key: "uiScale", machine: false, secret: false, default: "1" },
     Setting { key: "gardenScale", machine: false, secret: false, default: "" },
+    Setting { key: "agent_memory_limit", machine: true, secret: false, default: "" },
     Setting { key: "editor_executable", machine: true, secret: false, default: "" },
     Setting { key: "editor_in_terminal_enabled", machine: true, secret: false, default: "" },
     Setting { key: "new_session_agent", machine: false, secret: false, default: "" },
@@ -317,6 +319,7 @@ pub const FEATURES: &[Feature] = &[
     Feature { key: "artifacts_enabled", name: "Artifacts", summary: "Let agents publish web pages that asks link to.", note: "", group: "Interface", timing: "", stage: "on by default", applies: "Now", search: "artifacts pages html publish web prototype mockup" },
     Feature { key: "desktop_audio_enabled", name: "Desktop audio", summary: "Play sounds when an agent needs you.", note: "", group: "Interface", timing: "", stage: "off by default", applies: "Now", search: "sound sounds audio chime cue alert focus blurred volume pack subtle crisp system" },
     Feature { key: "browser_chromium_enabled", name: "Chromium browser tiles", summary: "Run browser tiles on Chromium instead of WebKit. Browser tiles move to it when attn next starts.", note: "", group: "Interface", timing: "", stage: "off by default", applies: "Now", search: "chromium chrome cef browser engine webkit extensions 1password" },
+    Feature { key: "agent_memory_limits_enabled", name: "Memory limits for agents", summary: "End a build or test that grows without end before it takes down the machine. Linux only.", note: "Turning it off lifts the limits of running agents at once.", group: "Agents", timing: "", stage: "experimental", applies: "Now", search: "memory limit ram oom out of memory runaway build kill systemd scope swap" },
     Feature { key: "browser_restart_enabled", name: "Restart browser", summary: "Offer Restart browser in the command palette while browser tiles run on Chromium, and above a page when the browser stops loading pages. It restarts this profile's browser and opens its tabs again.", note: "", group: "Interface", timing: "", stage: "experimental", applies: "Now", search: "chromium browser restart stuck pages tabs loading" },
 ];
 

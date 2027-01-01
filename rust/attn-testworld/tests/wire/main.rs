@@ -1,5 +1,6 @@
 #![expect(clippy::unwrap_used, reason = "integration test helpers")]
 
+mod agent_memory_limits;
 mod agent_tools_hints;
 mod analytics_mirror;
 mod arranged_desktops;

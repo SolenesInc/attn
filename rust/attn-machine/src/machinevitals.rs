@@ -24,6 +24,8 @@ use parking_lot::Mutex;
 use serde::{Deserialize, Deserializer};
 use tokio::sync::{Semaphore, oneshot};
 
+#[cfg(target_os = "linux")]
+pub(crate) use linux::{is_running, parents};
 pub use paths::{ProcessPaths, read_process_command, read_process_paths};
 pub use processes::{PROCESS_WINDOW_TIMER, Process, ProcessTable, Processes, signal, user_name};
 
@@ -249,6 +251,10 @@ impl Sampler {
             last: Mutex::default(),
             disk_slot: Arc::new(Semaphore::new(1)),
         }
+    }
+
+    pub async fn memory(&self) -> Result<u64, String> {
+        Ok(self.machine.system().await?.capacity.memory)
     }
 
     /// Asked for at once, the busy cores cover only the time since the last request.

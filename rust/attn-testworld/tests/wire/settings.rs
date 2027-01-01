@@ -29,6 +29,7 @@ fn a_setting_is_acknowledged_only_once_it_persists_and_refusals_leave_it_unchang
         ("worktree_cleanup_idle_days", "0"),
         ("worktree_cleanup_idle_days", "366"),
         ("worktree_cleanup_idle_days", "a week"),
+        ("agent_memory_limit", "12"),
         ("outpost_state", "elsewhere"),
         ("default_terminal_context_window_cap_codex", "1"),
     ] {
@@ -97,7 +98,7 @@ fn set(app: &App, key: &str, value: &str) -> SettingsUpdatedMessage {
     )
 }
 
-fn accepted(app: &App, key: &str, value: &str) {
+pub fn accepted(app: &App, key: &str, value: &str) {
     let ack = set(app, key, value);
     assert_eq!(ack.success, Some(true), "set {key} = {value:?}: {ack:?}");
     assert_eq!(ack.changed_key.as_deref(), Some(key));

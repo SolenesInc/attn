@@ -34,13 +34,13 @@ fn rests(session: &Session) -> bool {
     session.state == attn_protocol::SessionState::Idle
 }
 
-fn make_fifo(path: &Path) {
+pub fn make_fifo(path: &Path) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     let named = CString::new(path.as_os_str().as_bytes()).unwrap();
     assert_eq!(unsafe { libc::mkfifo(named.as_ptr(), 0o600) }, 0);
 }
 
-fn read_pid(fifo: PathBuf) -> thread::JoinHandle<i64> {
+pub fn read_pid(fifo: PathBuf) -> thread::JoinHandle<i64> {
     thread::spawn(move || {
         let (tx, rx) = channel();
         thread::spawn(move || {
@@ -54,7 +54,7 @@ fn read_pid(fifo: PathBuf) -> thread::JoinHandle<i64> {
     })
 }
 
-fn release_fifo(fifo: &Path) {
+pub fn release_fifo(fifo: &Path) {
     let path = fifo.to_path_buf();
     let (tx, rx) = channel();
     thread::spawn(move || {

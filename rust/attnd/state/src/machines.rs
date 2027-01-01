@@ -1,3 +1,4 @@
+pub mod agent_limits;
 pub mod app_relay;
 pub mod bridge_session;
 pub mod bridge_socket;
@@ -17,4 +18,5 @@ pub struct Machines {
     pub vitals: Sampler,
     pub processes: Processes,
     pub load: machine_load::Load,
+    pub agent_limits: agent_limits::AgentLimits,
 }

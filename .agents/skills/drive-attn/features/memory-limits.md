@@ -1,0 +1,22 @@
+# Memory limits
+
+attn limits the memory that each agent can use with everything it runs, and the memory that all agents on a machine use together. A build or test that grows without end is then ended alone, and its agent and the rest of the machine go on.
+
+- **People:** in **Settings → Experimental**, or with `attn settings set`, people turn on `agent_memory_limits_enabled` for the home and its outposts, and set `agent_memory_limit` for one machine.
+- **Agents:** agents reach the same settings with `attn settings set`.
+- **Triggers:** attn limits an agent right after it starts, and when a daemon starts, the agents that already run.
+
+## Differs
+
+- **Linux only:** the limits need a systemd user manager and cgroup v2. On other machines nothing is limited. On every Linux machine, while the feature is on, the kernel ends programs of agents before the user's when the whole machine runs out of memory.
+- **Shells:** a shell terminal has no limit, whether the user or an agent opened it.
+- **Shared servers:** the agents of a profile that run on one Codex, OpenCode or Attnx server share that server's limit.
+- **Instances:** the agents of a named instance are in a slice of their own inside the production instance's slice, so the limit for all production agents covers them too.
+- **Memory from before:** memory that an agent held before attn limited it does not count until the agent frees it and takes it again.
+
+## Traps
+
+- Set `agent_memory_limit` to at most 500MB before a check makes a program grow. With the default, the program takes three quarters of the machine first.
+- The checks need a daemon only, not the app.
+- A process that an agent started and that outlived its parent before the limits were turned on stays outside them, because nothing says whose it is.
+- Files in `/dev/shm` count against the agent that wrote them until they are deleted.

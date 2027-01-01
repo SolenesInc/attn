@@ -7,7 +7,6 @@ rust/attn-claude-sdk/src/claudesdk/query/process.rs	sync_fs	Drop cleans up the t
 rust/attn-foundation/src/config.rs	sync_fs	startup config is read once synchronously
 rust/attn-foundation/src/faultpoint.rs	spawn_thread	test fault injection hook uses a dedicated thread
 rust/attn-foundation/src/keychain.rs	spawn_thread	keychain operations run on a dedicated OS thread
-rust/attn-foundation/src/keychain/secret_service.rs	sync_fs	secret service client runs on a dedicated blocking thread
 rust/attn-foundation/src/logging.rs	spawn_thread	Logger::open spawns a dedicated OS thread for daemon.log writes
 rust/attn-harness/src/chatlog/kernel.rs	db_open	it stays on the thread that asks for it
 rust/attn-harness/src/chatlog/kernel.rs	spawn_thread	a session cannot leave its thread, and aborts what drives it as it closes

@@ -1,0 +1,76 @@
+[ "$(uname -s)" = Linux ] || _fail "only Linux has these limits" "$(uname -s)"
+W=$(folder)
+cat > "$W/grow" <<'J'
+#!/usr/bin/env python3
+import sys
+held = []
+for _ in range(int(sys.argv[1])):
+    held.append(bytearray(b"x") * 1_000_000)
+J
+cat > "$W/.attn-mock-agent.json" <<J
+{"version": 1, "turns": [
+  {"includes": "grow-past-it", "actions": [{"type": "exec", "cmd": "bash", "args": ["-c", "python3 $W/grow 1500; echo \$? > $W/ended"]}, {"type": "reply", "text": "the build ended"}]},
+  {"includes": "are-you-there", "actions": [{"type": "reply", "text": "still here"}]}
+]}
+J
+SLICE=attnagents-${ATTN_INSTANCE//-/\\x2d}.slice
+root_of() { ./attn machine ps home --json --limit 100000 2> /dev/null | jq -r --arg id "$1" '[.groups[] | select(.owner.id == $id) | .processes[]] | min_by(.started_at) | .pid'; }
+cgroup_of() { cut -d: -f3 "/proc/$1/cgroup"; }
+limit_of() { cat "/sys/fs/cgroup$(cgroup_of "$1")/memory.max"; }
+shared() { cat "/sys/fs/cgroup$(dirname "$(cgroup_of "$1")")/memory.max"; }
+ends() { cat "/proc/$1/oom_score_adj"; }
+ends_like() { [ "$(ends "$1")" = "$(ends "$2")" ]; }
+
+drive "Turning the limits on reaches every agent that runs, and no terminal of the user's"
+  A=$(agent mem-before "$W")
+  B=$(agent mem-beside "$W")
+  S=$(shell mem-shell "$W")
+  P=$(root_of "$A")
+  Q=$(root_of "$B")
+  U=$(root_of "$S")
+  BEFORE=$(cgroup_of "$U")
+  setting agent_memory_limit 400MB
+  setting agent_memory_limits_enabled true
+  becomes 399998976 limit_of "$P"
+  becomes 399998976 limit_of "$Q"
+  becomes 300 ends "$P"
+  [[ $(cgroup_of "$P") = */"$SLICE/attn-$A-$P.scope" ]] || _fail "it is elsewhere" "$(cgroup_of "$P")"
+  [ "$(cgroup_of "$U")" = "$BEFORE" ] || _fail "the shell moved" "$(cgroup_of "$U")"
+
+drive "A new value, off and turning the limits off reach agents that run"
+  setting agent_memory_limit 400MB
+  setting agent_memory_limits_enabled true
+  A=$(agent mem-changes "$W")
+  P=$(root_of "$A")
+  becomes 399998976 limit_of "$P"
+  setting agent_memory_limit 350MB
+  becomes 349999104 limit_of "$P"
+  setting agent_memory_limit off
+  becomes max limit_of "$P"
+  becomes max shared "$P"
+  becomes 300 ends "$P"
+  setting agent_memory_limit 400MB
+  becomes 399998976 limit_of "$P"
+  setting agent_memory_limits_enabled false
+  becomes max limit_of "$P"
+  becomes max shared "$P"
+  _until ends_like "$P" $$ || _fail "the kernel still ends it before the user's programs" "$(ends "$P")"
+
+drive "A command that grows without end is ended, and its agent and another one live, also after attn restarted"
+  setting agent_memory_limit 400MB
+  setting agent_memory_limits_enabled true
+  A=$(agent mem-grows "$W")
+  B=$(agent mem-other "$W")
+  P=$(root_of "$A")
+  becomes 399998976 limit_of "$P"
+  run ./attn daemon stop
+  run ./attn daemon ensure
+  becomes 399998976 limit_of "$P"
+  say "$A" grow-past-it
+  sees "$A" "the build ended"
+  becomes 137 cat "$W/ended"
+  say "$A" are-you-there
+  sees "$A" "still here"
+  say "$B" are-you-there
+  sees "$B" "still here"
+  [ "$(root_of "$A")" = "$P" ] || _fail "the agent was started again" "$(root_of "$A")"

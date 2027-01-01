@@ -68,6 +68,7 @@ impl Daemon {
             reason = "this is the start that takes a Ready"
         )]
         let started = self.backend.spawn(ctx, options).await;
+        self.machines.agent_limits.changed.notify_one();
         self.with_shared_host_remedy(started)
     }
 

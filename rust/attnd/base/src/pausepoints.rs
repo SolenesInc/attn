@@ -422,6 +422,8 @@ pub const DATABASE_BACKUP_STARTING: &str = "database-backup-starting";
 
 pub const DATABASE_BACKUP_COPIED: &str = "database-backup-copied";
 
+pub const AGENT_LIMITS_APPLIED: &str = "agent-limits-applied";
+
 pub const AUTOMATION_RUN_RESERVED: &str = "automation-run-reserved";
 
 pub const ROUTINE_PROMPT_PLACED: &str = "routine-prompt-placed";

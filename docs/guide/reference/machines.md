@@ -181,6 +181,44 @@ machine keeps its page cache full. Pressure decides `strained` instead of load,
 because a load of 24 on 24 cores can be a machine working at capacity with
 nothing waiting.
 
+## Limit the memory of agents
+
+A build or test that grows without end can fill a machine's memory, and Linux
+may then end other programs first, such as your editor or ssh. With **Memory
+limits for agents** in **Settings → Experimental**, or
+`agent_memory_limits_enabled`, attn limits the memory of each agent and of all
+agents together. When an agent reaches its own limit, Linux ends the largest
+program inside that agent, and the agent goes on. When all agents together reach
+their limit, Linux ends the largest program among all of them, which can belong to
+an agent within its own limit.
+
+The feature is experimental and off by default. The limits need Linux with cgroup
+v2 and a systemd user manager. On other machines, no agent has a limit.
+
+| Limit | Default | Setting |
+| --- | --- | --- |
+| One agent, with everything it runs | 75% of the machine's memory, and never more than all agents together | `agent_memory_limit`, one value for each machine |
+| All agents on the machine together | The machine's memory less a reserve for the system: 10%, and at least 2 GB. On a machine with less than 4 GB, half of its memory | none |
+
+`agent_memory_limit` takes a percentage such as `75%`, a size such as `12GB`, or
+`off`, which leaves that machine without either limit. To set it for an outpost,
+run the command on that outpost:
+
+```sh
+attn settings set agent_memory_limit 12GB
+```
+
+A change applies to running agents at once, and so does turning the feature off.
+
+- A shell terminal has no limit, whether you or an agent opened it.
+- The agents of a profile that run on one shared server, such as the Codex
+  app-server, share one limit.
+- An agent can also use up to 1 GB of swap.
+- Files in a memory disk such as `/dev/shm` count until they are deleted.
+- Memory that an agent held before it got its limit does not count.
+- While the feature is on, Linux also ends agents' programs before yours when the
+  whole machine runs out of memory. This works on every Linux machine.
+
 ## Costs and limits
 
 - The app asks every 2 seconds while a Machines tile is on screen, in its

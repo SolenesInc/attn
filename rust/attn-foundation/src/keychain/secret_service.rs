@@ -7,10 +7,10 @@ use futures_util::StreamExt;
 use serde::de::DeserializeOwned;
 use zbus::message::Body;
 use zbus::zvariant::{DynamicType, ObjectPath, OwnedObjectPath, OwnedValue, Type, Value};
-use zbus::{Connection, MatchRule, MessageStream, connection};
+use zbus::{Connection, MatchRule, MessageStream};
 
 use super::Fault;
-use crate::config;
+use crate::session_bus::{connect, told};
 
 const NAME: &str = "org.freedesktop.secrets";
 const ROOT: &str = "/org/freedesktop/secrets";
@@ -27,59 +27,6 @@ const PROBE_LIMIT: Duration = Duration::from_secs(5);
 
 /// The session, the parameters of its encryption, the value and its content type.
 type Secret = (OwnedObjectPath, Vec<u8>, Vec<u8>, String);
-
-fn told(err: zbus::Error) -> String {
-    match err {
-        zbus::Error::MethodError(_, Some(why), _) => why,
-        zbus::Error::MethodError(name, None, _) => name.to_string(),
-        err => err.to_string(),
-    }
-}
-
-/// Called on the call's own thread. Only a local unix socket, so the secrets are never sent over a network. It never starts a bus.
-fn bus_address() -> Result<String, String> {
-    let mut address = config::env("DBUS_SESSION_BUS_ADDRESS");
-    if address.is_empty() || address == "autolaunch:" {
-        let mut dir = config::env("XDG_RUNTIME_DIR");
-        if dir.is_empty() {
-            dir = format!("/run/user/{}", unsafe { libc::getuid() });
-        }
-        let bus = attn_rt::golang::filepath::join(&[&dir, "bus"]);
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "secret service client runs on a dedicated blocking thread"
-        )]
-        let exists = attn_rt::files::here(|fs| fs.metadata(&bus).is_ok());
-        if !exists {
-            return Err("no session bus: DBUS_SESSION_BUS_ADDRESS is unset and $XDG_RUNTIME_DIR/bus does not exist".into());
-        }
-        let escape = |b: u8| match b {
-            b if b.is_ascii_alphanumeric() || b"-_/.\\*".contains(&b) => char::from(b).to_string(),
-            b => format!("%{b:02x}"),
-        };
-        address = format!("unix:path={}", bus.bytes().map(escape).collect::<String>());
-    }
-    if !address.split(';').all(|entry| entry.starts_with("unix:")) {
-        let address = attn_rt::golang::quote(&address);
-        return Err(format!(
-            "session bus address {address} is not a local unix socket"
-        ));
-    }
-    Ok(address)
-}
-
-async fn connect() -> Result<Connection, String> {
-    let address = bus_address()?;
-    let mut last = String::new();
-    for entry in address.split(';') {
-        let connecting = async { connection::Builder::address(entry)?.build().await };
-        match connecting.await {
-            Ok(conn) => return Ok(conn),
-            Err(err) => last = told(err),
-        }
-    }
-    Err(last)
-}
 
 /// A runtime of the call's own thread. The connection's tasks run on it and end with it.
 fn block_on<T>(work: impl Future<Output = Result<T, Fault>>) -> Result<T, Fault> {

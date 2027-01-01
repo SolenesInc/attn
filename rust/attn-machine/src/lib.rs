@@ -1,5 +1,6 @@
 //! The job queue, and what watches and controls processes and the machine.
 
+pub mod agent_limits;
 pub mod analytics;
 pub mod courier;
 pub mod daemonctl;

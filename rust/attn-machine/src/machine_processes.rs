@@ -39,7 +39,7 @@ pub fn arrange(
     roots: &HashMap<i32, Owner>,
     msg: &MachineProcessesMessage,
 ) -> MachineProcesses {
-    let owners = owners(&table.processes, roots);
+    let owners = owners(table.processes.iter().map(|p| (p.pid, p.parent)), roots);
     let rank = |p: &Process| match (p.unreadable, &msg.sort) {
         (true, _) => -1.0,
         (false, MachineProcessSort::Memory) => p.memory as f64,
@@ -104,12 +104,15 @@ pub fn arrange(
 }
 
 /// What each process runs for: the nearest of itself and its parents that is a root.
-fn owners(processes: &[Process], roots: &HashMap<i32, Owner>) -> HashMap<i32, Owner> {
-    let parents: HashMap<i32, i32> = processes.iter().map(|p| (p.pid, p.parent)).collect();
-    let mut found: HashMap<i32, Option<Owner>> = HashMap::new();
-    for p in processes {
+pub fn owners<O: Clone>(
+    parents: impl Iterator<Item = (i32, i32)>,
+    roots: &HashMap<i32, O>,
+) -> HashMap<i32, O> {
+    let parents: HashMap<i32, i32> = parents.collect();
+    let mut found: HashMap<i32, Option<O>> = HashMap::new();
+    for pid in parents.keys().copied() {
         let mut climbed = Vec::new();
-        let mut at = p.pid;
+        let mut at = pid;
         let owner = loop {
             if let Some(owner) = roots.get(&at) {
                 break Some(owner.clone());
@@ -128,8 +131,8 @@ fn owners(processes: &[Process], roots: &HashMap<i32, Owner>) -> HashMap<i32, Ow
             }
         };
         found.extend(climbed.into_iter().map(|pid| (pid, owner.clone())));
-        if let Some(owner) = roots.get(&p.pid) {
-            found.insert(p.pid, Some(owner.clone()));
+        if let Some(owner) = roots.get(&pid) {
+            found.insert(pid, Some(owner.clone()));
         }
     }
     found

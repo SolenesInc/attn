@@ -55,6 +55,7 @@ impl ProcessTracker for DaemonChatProcesses {
                     host_pid,
                 },
             );
+            d.machines.agent_limits.changed.notify_one();
         }
     }
 

@@ -1,5 +1,6 @@
 //! What runs on which machine, and the machines themselves.
 
+mod agent_limits;
 mod app_relay;
 mod awaited;
 mod bridge_session;
@@ -58,6 +59,7 @@ impl Machines {
             vitals: Sampler::new(clock.clone()),
             processes: Processes::new(clock.clone()),
             load: attnd_state::machines::machine_load::Load::new(clock),
+            agent_limits: Default::default(),
         }
     }
 }
@@ -74,6 +76,7 @@ pub fn register(f: &mut Features) {
         },
     );
     f.catalog_legacy("machine ls", Daemon::run_machine_ls);
+    agent_limits::register(f);
     app_relay::register(f);
     bridge_socket::register(f);
     forward::register(f);
