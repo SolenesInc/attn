@@ -680,6 +680,8 @@ pub struct CallLine {
     pub repeat: Option<usize>,
     pub took: Option<String>,
     pub mark: CallMark,
+    /// The buttons that act on the call while it runs.
+    pub acts: Vec<El>,
     pub opens: Option<bool>,
 }
 
@@ -734,6 +736,7 @@ impl CallLine {
         if let Some((mark, mark_ink)) = status_icon {
             line = line.child(icon(mark, IconSize::Small, mark_ink));
         }
+        line = line.children(self.acts);
         match self.opens {
             Some(open) => line.child(
                 icon(&crate::icon::CHEVRON_DOWN, IconSize::Small, t.text_muted).rotate(if open {

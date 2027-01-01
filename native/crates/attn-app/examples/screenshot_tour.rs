@@ -13806,10 +13806,11 @@ fn chat_background(dark: bool) {
     snap(&mut world, "chat-background-working-open", dark);
 }
 
-/// A chat whose program makes calls of its own: one of them waits for an answer, then the program
-/// goes on in the background while the chat works.
+/// A chat whose program makes calls of its own: it runs, one of its calls waits for an answer, then
+/// it goes on in the background while the chat works, a stop comes too late for it, and a stop ends it
+/// while a call that offers neither act runs.
 fn chat_program(dark: bool) {
-    let program = |status: &str, waiting: Option<i64>| {
+    let program = |status: &str, can: Value, waiting: Option<i64>| {
         let mut call = chat_call(
             "p1",
             "execute",
@@ -13821,6 +13822,7 @@ fn chat_program(dark: bool) {
         call["summary"] = json!("Watch the build and its tests");
         call["calls"] = json!({"execute": 2, "read": 1});
         call["to"] = json!(6);
+        call["can"] = can;
         if let Some(waiting) = waiting {
             call["waiting"] = json!(waiting);
         }
@@ -13838,7 +13840,12 @@ fn chat_program(dark: bool) {
     state["since"] = json!(attn_testkit::WALL_START_MS - 42_000);
     state["stopTarget"] = json!({"conversation": "c1", "entry": 1});
     state["model"] = json!({"harness": "attnx", "model": "openai/gpt-6.3-astra", "effort": "high"});
-    let rows = json!([user, said, program("running", Some(1))]);
+    let both = json!(["stop", "background"]);
+    let rows = json!([user, said, program("running", both.clone(), None)]);
+    let mut world = chat_beside(dark, chat_timeline(rows, state.clone()), json!([]));
+    snap(&mut world, "chat-program-runs", dark);
+
+    let rows = json!([user, said, program("running", both, Some(1))]);
     let mut world = chat_beside(dark, chat_timeline(rows, state.clone()), held);
     snap(&mut world, "chat-program-asks", dark);
 
@@ -13847,9 +13854,27 @@ fn chat_program(dark: bool) {
         "since": attn_testkit::WALL_START_MS - 30_000}]);
     let mut read = chat_call("c7", "read", "read", "CHANGELOG.md", "running");
     read["entry"] = json!(7);
-    let rows = json!([user, said, program("done", None), read]);
-    let mut world = chat_beside(dark, chat_timeline(rows, state), json!([]));
+    let rows = json!([user, said, program("done", json!(["stop"]), None), read]);
+    let too_late = |daemon: &Daemon| {
+        let why = "This call is no longer running.";
+        let refused = json!({"event": "chat_result", "success": false, "failure": {
+            "kind": "unknown", "text": "Something went wrong.", "details": why,
+            "steps": ["retry", "details"]}});
+        daemon.answer_in_turn("chat_stop", [attn_testkit::Answer::Reply(refused)]);
+    };
+    let load = chat_timeline(rows, state.clone());
+    let mut world = chat_beside_answering(dark, load, json!([]), too_late);
     snap(&mut world, "chat-program-moved", dark);
+    click(&mut world, Target::key("tile.c.chat.call.stop.p1"));
+    snap(&mut world, "chat-program-refused", dark);
+
+    state["background"] = json!([]);
+    let plain = json!({"_tag": "call", "id": "c8", "entry": 8, "kind": "execute", "name": "bash",
+        "subject": "make release-notes", "summary": "Write the release notes", "status": "running"});
+    let rows = json!([user, said, program("interrupted", Value::Null, None), plain]);
+    let mut world = chat_beside(dark, chat_timeline(rows, state), json!([]));
+    click(&mut world, Target::key("tile.c.chat.live_calls"));
+    snap(&mut world, "chat-program-stopped", dark);
 }
 
 fn compaction_line(event: &str, text: &str, ago_ms: i64) -> Value {

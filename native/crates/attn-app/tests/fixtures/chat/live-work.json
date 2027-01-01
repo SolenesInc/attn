@@ -438,6 +438,47 @@
     }
   },
   {
+    "id": "a call the person can act on stays and counts",
+    "rows": [
+      {
+        "_tag": "user",
+        "id": "u1",
+        "entry": 1,
+        "text": "Fix the parser"
+      },
+      {
+        "_tag": "call",
+        "id": "c1",
+        "entry": 2,
+        "kind": "execute",
+        "name": "Bash",
+        "subject": "make c1",
+        "summary": "List the sources",
+        "status": "done",
+        "ms": 40
+      },
+      {
+        "_tag": "call",
+        "id": "c2",
+        "entry": 3,
+        "kind": "execute",
+        "name": "codemode",
+        "subject": "return await tools.bash({command: 'make'});",
+        "summary": "Watch the build",
+        "status": "running",
+        "can": ["stop", "background"]
+      }
+    ],
+    "state": {
+      "status": "working"
+    },
+    "live": {
+      "count": "2 calls",
+      "current": "Watch the build",
+      "folded": ["c1"]
+    }
+  },
+  {
     "id": "calls in the background stay and do not count",
     "rows": [
       {

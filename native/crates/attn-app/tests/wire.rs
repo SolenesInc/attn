@@ -96,6 +96,7 @@ mod wire {
     mod chat_keyboard;
     mod chat_permission;
     mod chat_pictures;
+    mod chat_programs;
     mod chat_sign_in;
     mod chat_tile;
     mod chat_tree;

@@ -17,6 +17,7 @@ use crate::settings::route::{ChipSaid, ChipWords};
 use crate::shell::Holder;
 
 mod approval;
+mod call_acts;
 mod cards;
 mod composer_md;
 mod drafts;
@@ -181,6 +182,7 @@ struct Tile {
     selected: Option<String>,
     reason: Option<(String, TextEdit)>,
     picks: HashMap<String, usize>,
+    asked: call_acts::Asked,
     holds_answers_that_made_rules: bool,
     read_rules: bool,
     seen: std::ops::Range<usize>,
@@ -344,6 +346,7 @@ fn folds_into_live_line(chat: &Chat, row: &Row) -> bool {
             !in_background(chat, row)
                 && !row.waits()
                 && !row.holds_rows()
+                && call_acts::offered(row).is_empty()
                 && !approval::made_rules(row.value())
                 && approval::held_back(row.value()).is_none()
         }
@@ -679,6 +682,7 @@ impl Tile {
             (raw.iter()).any(|item| approval::made_rules(item.row.value()));
         self.items = raw;
         self.live = live;
+        call_acts::forget_done(&mut self.asked, chat);
     }
 
     /// Adds `item` to the rows and, while it is open, what it holds.

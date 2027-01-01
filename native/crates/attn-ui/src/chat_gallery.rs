@@ -296,6 +296,7 @@ fn live_thought_card(s: &Chats, cx: &mut Cx<Chats>) -> El {
                     repeat: None,
                     took: Some("190ms".to_owned()),
                     mark: CallMark::Done,
+                    acts: Vec::new(),
                     opens: None,
                 }
                 .build(&t),
@@ -352,6 +353,7 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
             repeat,
             took: (mark == CallMark::Done).then(|| "1.4s".to_owned()),
             mark,
+            acts: Vec::new(),
             opens,
         }
         .build(&t)
@@ -674,6 +676,7 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
                     repeat: None,
                     took: None,
                     mark: CallMark::Done,
+                    acts: Vec::new(),
                     opens: None,
                 }
                 .build(&t),

@@ -111,6 +111,7 @@ pub(super) fn build(
     let reason = (tile.reason.as_ref())
         .filter(|(key, _)| *key == item.key)
         .map(|(_, edit)| edit.clone());
+    let asked = tile.asked.contains_key(item.row.id());
     let is_assistant = item.row.kind() == Some(RowKind::Assistant);
     let viewport_w = tile
         .viewport
@@ -150,7 +151,7 @@ pub(super) fn build(
         (open, selected, reading, streaming_thought),
         (tall, shown_whole, item.within.is_some()),
         standing.clone(),
-        (card_selected, pick, can_go_yolo),
+        (card_selected, pick, can_go_yolo, asked),
         (
             made.clone(),
             failed.clone(),
@@ -204,6 +205,7 @@ pub(super) fn build(
             bare_compaction_failed,
             standing: standing.as_ref(),
             reason: reason.as_ref(),
+            asked,
             sent,
             pictures: &state.pictures,
         };
@@ -327,6 +329,7 @@ struct RowCtx<'a> {
     bare_compaction_failed: bool,
     standing: Option<&'a Standing>,
     reason: Option<&'a rune::TextEdit>,
+    asked: bool,
     sent: Vec<attn_protocol::ChatPicture>,
     pictures: &'a crate::markdown::images::Pictures,
 }
@@ -1082,6 +1085,7 @@ fn call_line(
             .flatten()
             .map(took),
         mark,
+        acts: Vec::new(),
         opens,
     }
 }
@@ -1133,8 +1137,20 @@ fn call(
             _ => CallMark::Done,
         },
         opens,
-    )
-    .build(t);
+    );
+    let named = match &line.what {
+        Some(CallWhat::Said(named) | CallWhat::Subject(named)) => named.as_str(),
+        None => name,
+    };
+    let acts = super::call_acts::buttons(
+        (ctx.pane, ctx.session, ctx.row.id()),
+        "call",
+        &super::call_acts::offered(ctx.row),
+        named,
+        ctx.asked,
+        t,
+    );
+    let line = CallLine { acts, ..line }.build(t);
     let refused = super::approval::refused_with(value)
         .map(|words| chat_notice(format!("You wrote: “{words}”"), t.text_tertiary));
     let line = match (refused, rules_made) {
