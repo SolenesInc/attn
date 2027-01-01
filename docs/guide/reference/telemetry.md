@@ -4,7 +4,7 @@ Attn can record how it is used on your home and its outposts and, if you choose,
 share that record with Attn's maintainers. Both are off by default. **Settings → Analytics**
 shows every record the home holds, exactly as it is stored and sent. A record
 made on an outpost shows there once it reaches the home: within 5 minutes while
-the outpost is connected, and after it reconnects otherwise. The page names each
+the outpost is connected, and after it reconnects otherwise. The page lists each
 outpost it can't reach.
 
 ## Settings
@@ -38,13 +38,13 @@ Every record is one line of JSON:
 | `app` | Shortcuts and palette commands used, Settings sections opened, queue advances, the kind of a UI error |
 | `cli` | One record per `attn` command, named by its command path as typed (`seed check report`, or `_hook-state` for a harness hook): whether it succeeded, its exit code, what kind of error ended it (`refused`, `failed`, `usage`, `unknown_command`, `unknown_flag`, `missing_value`, `invalid_value`), why the daemon refused it (`invalid_input`, `limit`, `not_found`, `wrong_state`, `not_tender`, `conflict`, `unclassified`), whether an agent or a person ran it, and the agent's harness. A command that an agent runs, including a hook that the agent's harness runs, has the agent's hashed session as its subject, so the record matches that session's facts. A command from a person's shell has no subject. |
 | `sample` | One `daemon_start` record each time the daemon starts, a `process` sample every 20 minutes, and records of what bots remember. [Process samples](#process-samples) lists what a `process` sample holds. The `daemon_start` and `process` records of one daemon run have that run's hashed run id as their subject, a random id the daemon makes at start. `daemon_start` says how the previous run ended (`previous_end`): `stopped` on purpose, with who stopped it in `stop_reason` (`stop` for `attn daemon stop`, why `attn daemon ensure` replaced it, such as `source_fingerprint_mismatch`, or `app_recovery` when the app stopped it because `attn daemon ensure` failed), `machine_restarted`, `exited_unexpectedly`, or `unknown` when there was no previous run on this data folder. `previous_run` is the previous run's subject. attn writes one `bot_memory_change` record for each change of what a bot remembers (`what`: `made`, `changed`, `doubted`, `settled`, `removed` or `restored`; `by`: `bot`, `user` or `agent`; the fact's `version` and its length in `chars`), and one `bot_memory_read` record each time an agent gets facts (`what`: `all` at the start of a conversation and after a compaction, or `newest` when attn gave only those that changed last, `changes` for what somebody else changed since, `asked` when the agent listed them, `searched` when it searched them; how many `facts`, and their length in `chars`). The similar facts that a save answers with leave no record. The subject of both is the hash of the chat, `in_bot_chat` tells the bot's own chat from a routine's, and neither holds a fact or your words. |
-| `run` | One record per agent run, from the moment the agent goes working to its stop or to the session's close, when `analytics.enabled` was on for the whole run. An approval wait does not end a run. The record says what started the run (`user`: your words; `supervisor`: a ring that delivered only attention supervisor notices; `ring`: Attn's other input, including a ring that delivered a notice with anything else; `launch`: the launch's initial prompt; `agent`: anything else, such as the agent resuming on its own; words you add while a run works do not change it), its length (`duration_ms`), the state it stopped in, or `closed` when the session closed while the run worked (`ended`), whether the stop opened a turn for you (`opened_turn`), how many approvals it waited on (`approvals`) and the session's harness, model and launch. `usage` is `known` when Attn read the transcript after the run, and the record then carries the run's `tokens` (`input`, `output`, `cache_read`, `cache_write`) and, when the models are priced, `usd`. `usage` is `unavailable` or `incomplete` when Attn could not measure the run. `quiet_stop` is true when a notification started the run and `queue_quiet_notifications` kept its stop out of your queue unless the agent asked, and `turn_requested` says whether the agent ran `attn turn open` during the run and did not withdraw it. `turn_after_stop` says what the queue holds once the run stops: `owed` when it shows the agent, including a turn that was already open, `snoozed` when your snooze will show the agent when it ends, and `none` when it does not show the agent. `user_input_ms` is how long into the run you first typed, and it is absent when you did not. A run of a bot's own chat carries `bot_chat`: how many texts the bot wrote (`texts`), how many of them did not show as messages (`hidden`), and how many it sent with the tool `say` (`sent`). The record's subject is the session's hash, and `at` is the run's end, so the `cli` records of `_hook-tool-use` between `at` minus `duration_ms` and `at` are the run's tool calls. A `supervisor` run names the verdict that sent its notice, the newest when the ring delivered several: `notice_kind` is `wait_check`, `finished_check` or `delegate_check`, `notice_checkpoint` is the verdict's checkpoint, `notice_verdict_at` is the `at` of the verdict's `attention_verdict` record, and `notice_about` is the hash of the session the verdict was about, which is the run's own session except for a dispatcher's notice about its delegate. The stream also holds one `attention_verdict` record for each verdict of the attention supervisor, with the session's hash as its subject and the verdict's time as its `at` (see [Attention verdicts](#attention-verdicts)), one `model_call` record for each model call Attn makes (see [Model calls](#model-calls)), and one `agent_model_call` record for each request an Attnx chat sends to its model (see [Agent model calls](#agent-model-calls)) |
+| `run` | One record per agent run, from the moment the agent goes working to its stop or to the session's close, when `analytics.enabled` was on for the whole run. An approval wait does not end a run. The record says what started the run (`user`: your words; `supervisor`: a ring that delivered only attention supervisor notices; `ring`: Attn's other input, including a ring that delivered a notice with anything else; `launch`: the launch's initial prompt; `agent`: anything else, such as the agent resuming on its own; words you add while a run works do not change it), its length (`duration_ms`), the state it stopped in, or `closed` when the session closed while the run worked (`ended`), whether the stop opened a turn for you (`opened_turn`), how many approvals it waited on (`approvals`) and the session's harness, model and launch. `usage` is `known` when Attn read the transcript after the run, and the record then carries the run's `tokens` (`input`, `output`, `cache_read`, `cache_write`) and, when the models are priced, `usd`. `usage` is `unavailable` or `incomplete` when Attn could not measure the run. `quiet_stop` is true when a notification started the run and `queue_quiet_notifications` kept its stop out of your queue unless the agent asked, and `turn_requested` says whether the agent ran `attn turn open` during the run and did not withdraw it. `turn_after_stop` says what the queue holds once the run stops: `owed` when it shows the agent, including a turn that was already open, `snoozed` when your snooze will show the agent when it ends, and `none` when it does not show the agent. `user_input_ms` is how long into the run you first typed, and it is absent when you did not. A run of a bot's own chat carries `bot_chat`: how many texts the bot wrote (`texts`), how many of them did not show as messages (`hidden`), and how many it sent with the tool `say` (`sent`). The record's subject is the session's hash, and `at` is the run's end, so the `cli` records of `_hook-tool-use` between `at` minus `duration_ms` and `at` are the run's tool calls. A `supervisor` run says which verdict sent its notice, the newest when the ring delivered several: `notice_kind` is `wait_check`, `finished_check` or `delegate_check`, `notice_checkpoint` is the verdict's checkpoint, `notice_verdict_at` is the `at` of the verdict's `attention_verdict` record, and `notice_about` is the hash of the session the verdict was about, which is the run's own session except for a dispatcher's notice about its delegate. The stream also holds one `attention_verdict` record for each verdict of the attention supervisor, with the session's hash as its subject and the verdict's time as its `at` (see [Attention verdicts](#attention-verdicts)), one `model_call` record for each model call Attn makes (see [Model calls](#model-calls)), and one `agent_model_call` record for each request an Attnx chat sends to its model (see [Agent model calls](#agent-model-calls)) |
 | `vent` | An Attn vent you chose to send |
 
 `seq` counts records within a stream. The server uses it to store each record once.
 
 An outpost records its own usage and sends it to the home, and only the home
-uploads. A record from an outpost names that outpost in its stream, as a hash:
+uploads. A record from an outpost has that outpost in its stream, as a hash:
 `bus_m9c1e04b7aa21`. Records wait on the outpost while the home is unreachable,
 and reach the home when it reconnects, unless you turned analytics off, cleared
 the record or forgot the install in the meantime. Turning analytics off also
@@ -56,7 +56,7 @@ A `process` sample holds the daemon's memory, goroutines, open files and CPU
 time, the database size, the bus size and the connected clients, and these
 fields, so that memory, and the app's CPU time and frames, can be
 compared across builds at a similar workload. The build that took a sample is
-the build stored with its record, which an upload batch names.
+the build stored with its record, which an upload batch gives.
 
 ```json
 {"workload":{"sessions":9,"agents":7,"terminals":9,"panes_drawn":4,"desktops":3,"seeds":812},
@@ -114,17 +114,17 @@ it stores them:
   come from a fixed set, such as a status or a kind, is kept as it is. A field
   that holds an id, such as the session that planted a seed
   (`caused_by_session_id`), becomes the same keyed hash as that id's subject,
-  so a record can be joined to the records about the thing it names. A field
-  that names who acted, such as who closed a session (`closed_by`), keeps
+  so a record can be joined to the records about the thing it points to. A field
+  that says who acted, such as who closed a session (`closed_by`), keeps
   `user`, `attn` and `supervisor` as they are and hashes any other actor the
   same way.
 - A failed git operation says why it failed without its error text: `failure`
-  names the reason from a fixed set, such as `missing_directory`, `timeout` or
+  gives the reason from a fixed set, such as `missing_directory`, `timeout` or
   `exited`, and `exit_code` gives git's exit code when git itself exited
   non-zero. The error text becomes its length.
 - A session that leaves (`session.unregistered`) says how it ended:
-  `state_reason` names why it was in its last state, such as `process_exited`
-  or `stuck`, and `terminal_exit.signal` names the signal that ended its
+  `state_reason` says why it was in its last state, such as `process_exited`
+  or `stuck`, and `terminal_exit.signal` gives the signal that ended its
   terminal, such as `killed`.
 - A state fact that settles a session's turn (`session.state.changed`) says
   who settled it in `settled_by`. It is `user` when you settled or snoozed
@@ -133,9 +133,9 @@ it stores them:
   `attn turn open`. It is `attn` when a notification started a run while you
   owed the agent a turn, and `queue_quiet_notifications` handed the turn back
   to the agent. Other state facts carry no `settled_by`.
-- `setting.changed` names the setting in plain text, because setting names come
+- `setting.changed` gives the setting in plain text, because setting names come
   from a fixed set. A setting whose name carries a value, such as
-  `new_session_destination_<repository>`, is named by that pattern, never by
+  `new_session_destination_<repository>`, is recorded as that pattern, never by
   its concrete name.
 - Session facts carry the harness, how the session was launched (user,
   delegation, automation, crew, chief), its state and two model fields.
@@ -211,7 +211,7 @@ the verdict:
 - `fallback` says why no routing model gave an answer, when Attn asked them
   and then fell back to the headless call: `unavailable` when a model could
   not be reached, refused the key or did not answer within the 5 seconds,
-  `rejected` when it refused the request, and `unusable_answer` when its answer named no
+  `rejected` when it refused the request, and `unusable_answer` when its answer gave no
   verdict Attn offered.
 - `latency_ms` is how long the models took to answer, including a routing
   model's call that fell back, and 0 when no model was asked.
@@ -238,7 +238,7 @@ home, and the home records each once.
 - `task` says who made the call: `classifier`, `session-title`,
   `session-activity`, `attention-supervisor`, `session-instructions`,
   `editor-refine` or `paired-sender`.
-- `harness` and `model` name what answered: a harness such as `claude` or
+- `harness` and `model` say what answered: a harness such as `claude` or
   `codex`, or `brout` for a model brout routes to.
 - `tokens_in` and `tokens_out` are the tokens the harness reported, 0 when it
   reported none.
@@ -291,7 +291,7 @@ While sharing is on, Attn uploads to `https://attn-telemetry.caketroll.cloud`
 every 5 minutes, and once right away when you turn sharing on. Only the default
 instance on the default data folder uploads there. Any other instance uploads
 to `http://127.0.0.1:1`, where nothing listens, unless its daemon starts with
-`ATTN_ANALYTICS_INGEST_URL` naming another service. The Share row in
+`ATTN_ANALYTICS_INGEST_URL` set to another service. The Share row in
 **Settings → Analytics** shows where uploads go. Each upload is one batch of at
 most 5,000 unsent records, oldest first, all recorded by the same build. The
 batch starts with the details of that build and of the app connected when the
@@ -312,7 +312,7 @@ another build, such as after an upgrade or once the app connects, go in the next
 upload. One batch is half the service's limit of 10,000 records a minute, so scheduled uploads never reach it,
 even while catching up after time offline. When you turn sharing on, Attn uploads right
 away, outside the schedule. If you turn sharing on several times within a minute
-while a backlog waits, the uploads can reach the limit, and Attn then waits for the retry delay that the refusal names.
+while a backlog waits, the uploads can reach the limit, and Attn then waits for the retry delay that the refusal gives.
 
 The first upload registers the install and keeps the install's token in
 `<data-dir>/analytics-token`. The token identifies the install, not you. The
@@ -321,7 +321,7 @@ address.
 
 When the service refuses a batch, the records stay and **Settings → Analytics**
 shows the refusal with the limit, the limit's value and the value the batch
-would have reached. Attn waits for the retry delay that the refusal names before it tries again.
+would have reached. Attn waits for the retry delay that the refusal gives before it tries again.
 
 ## Keeping and deleting
 

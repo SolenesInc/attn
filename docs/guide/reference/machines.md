@@ -24,7 +24,7 @@ left to right and ends now.
   Five groups have one, first those that used the most, and each keeps its color
   while it stays busy. Every other agent is gray. The names over the river say
   which color is whose; click one to show only that work.
-- The heading of each machine says what it uses now and what is free, and names
+- The heading of each machine says what it uses now and what is free, and shows
   its health when that is not `ok`. An unreachable machine keeps its river as
   last read, with why. Click the heading to show only that machine, with its
   memory, its fullest disk, its agents and its system. **Show all**, or **Esc**,
@@ -37,7 +37,7 @@ left to right and ends now.
 Below the river, or beside it in a wide tile, one list shows what runs on every
 machine, the busiest first.
 
-- Each agent leads with its color and names its machine, then its three busiest
+- Each agent leads with its color and shows its machine, then its three busiest
   processes. `+ N more` lists the rest, up to 50. attn itself, each terminal,
   and the programs attn did not start have groups too.
 - Click a row, or choose it with **↑** **↓**, to unfold it. A process unfolds
@@ -71,7 +71,7 @@ Hover over a process to show a stop icon at the row's end: clicking it chooses
 the process and sends TERM. **Stop** in a chosen process does the same and then
 turns to **Force kill**, which sends KILL. The row says which signal went out.
 
-The process is named by its pid and its start time, so a pid the machine has
+Attn finds the process by its pid and its start time, so a pid the machine has
 since given to another process is never signalled. When the machine refuses
 the signal, such as for a process of another user, the row shows its words.
 attn signals only what the daemon's own user can, and no CLI command sends a
@@ -81,7 +81,7 @@ The title bar's Machines button, beside the garden, draws one bar for each
 machine, in the tile's order. A machine that is `ok` is a dim bar; a machine
 that is `busy`, `strained` or `unreachable` fills its bar with that health's
 color. With more than five machines it draws the five in the worst health. Hover
-over the button, or move the keyboard focus to it, to see a card that names each
+over the button, or move the keyboard focus to it, to see a card that lists each
 machine that is not `ok`, worst first. Click it to open the tile.
 
 **Settings → Machines** shows each machine's health and why beside its
@@ -153,7 +153,7 @@ default) that use the most CPU, or memory with `--sort memory`.
 
 `--filter` keeps a process whose name, command line or owner's name holds the
 text, ignoring case, so `--filter fix-wire` lists everything that session
-started. CPU is busy cores averaged over the window the last line names.
+started. CPU is busy cores averaged over the window shown on the last line.
 MEMORY is resident memory.
 
 On macOS, a process of another user, such as root, shows its short name as

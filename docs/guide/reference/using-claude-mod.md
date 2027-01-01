@@ -103,11 +103,11 @@ turn past 5 minutes too. A ring waits for the mod's first connection and goes
 through it. That covers Attn's own messages, a Quick Capture and an answer to
 an ask. `attn agent msg` tells its sender that the message waits for the mod.
 Words that Attn sends at once, such as an annotation or a prompt from your
-phone, stay unsent with a reason that names the Claude Code mod, so you can
+phone, stay unsent with a reason that mentions the Claude Code mod, so you can
 send them again. You can still type into the terminal yourself.
 
 A session whose mod has not connected 30 seconds after it launched gets a
-warning in the daemon log that names its Claude Code version, including when
+warning in the daemon log that gives its Claude Code version, including when
 you take longer than that to answer the trust question. There is no setting
 that turns the mod off: if a Claude Code update breaks it, Attn says which
 version in that warning and needs a fix for it. Until that fix, the session

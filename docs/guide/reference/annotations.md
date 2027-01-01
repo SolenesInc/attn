@@ -20,7 +20,7 @@ toolbar: 👍 I agree, ❌ This is wrong and ❓ Clarify this. ⚡ opens the res
 Four labels also tell the agent what to do:
 
 - 🔍 Verify this: check the claim against the actual code before going on.
-- 🧾 Show the receipt: name the file and line, measurement or command output
+- 🧾 Show the receipt: give the file and line, measurement or command output
   behind it, or say it is an assumption.
 - 🔬 Give me an example: show a before and after, a sample, or a scenario.
 - 🔄 Consider alternatives: propose two or three approaches with trade-offs.

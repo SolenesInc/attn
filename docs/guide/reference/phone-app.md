@@ -72,8 +72,8 @@ is for while it has said nothing, and the time of that message.
 
 Tap the row to open the bot's chat. While a question waits, its **?** also shows
 at the top of the chat: tap it to go to the oldest question, whose border lights
-up. Answer it right there. The small words above a question name the work or the
-routine that it is about. A bot's question in the **Asks** section, and its
+up. Answer it right there. The small words above a question say which work or
+routine it is about. A bot's question in the **Asks** section, and its
 notification, open the chat at the question too. Opening the chat clears the
 number, on your computer too.
 
@@ -94,7 +94,7 @@ an attn on the computer that is at least as new as the phone's.
 The **Crew** section comes after your bots in the **Queue** tab, above your asks
 and every other agent, with the Chief first. A member keeps its row whatever it is doing:
 the row shows its state, and a member that is waiting for you still counts in the
-waiting number at the top. With several profiles paired, each row names its home
+waiting number at the top. With several profiles paired, each row shows its home
 and profile.
 
 A member with a session opens like any other agent, and its session screen is
@@ -161,7 +161,7 @@ Under its title, a Claude Code chat says how much of your plan's weekly limit is
 used and how long until it resets, such as `7d 4% · 6d 17h`, as
 [on the computer](sessions.md#the-weekly-limit).
 
-The message box names the chat's model and effort, beside **Attach**. Tap the
+The message box shows the chat's model and effort, beside **Attach**. Tap the
 name to change them. The sheet has a tab for each agent on the chat's machine.
 Pick an agent, a model and an effort, then tap **Use …**. When the chat moves to
 another agent, that agent gets the messages and tool calls so far. If a reply is
@@ -253,7 +253,7 @@ step failed and why.
 
 ## Agents waiting on their work
 
-An agent that runs `attn seed wait` sleeps until something it named happens
+An agent that runs `attn seed wait` sleeps until something it is waiting for happens
 or its deadline comes. The **Waiting** section of the **Queue** tab lists these
 waits, soonest deadline first, as the computer's Waiting section does. Each row
 shows the seed, the agent, the note it left itself, what else ends the wait
@@ -387,13 +387,13 @@ the tab says that attn on it needs an update.
 
 ## Comment on a note
 
-An open note has a comment field at the bottom. The line above it names who gets
+An open note has a comment field at the bottom. The line above it says who gets
 the comment: the profile's Chief, and any agent that you invited to the note with
 Collab.
 
 - To comment on the whole note, type and send.
 - To comment on one part, first tap its paragraph, heading, list item, table or
-  code. The field names the part, and **×** goes back to the whole note. Links
+  code. The field shows the part, and **×** goes back to the whole note. Links
   and diagrams still open when you tap them.
 - To read the comments and the replies, tap the number of comments above the
   field. You can reply to them on your computer.
@@ -411,7 +411,7 @@ whole note and quotes the part, and the phone says so.
 A comment that you send while the computer is away stays on the phone, also when
 you close the app. The phone sends it once when the computer is back. When the
 computer refuses a comment, the note says why, and you can send it again or
-discard it. The Notebook tab names each note with a comment that waits.
+discard it. The Notebook tab lists each note with a comment that waits.
 
 Commenting needs a recent attn on the computer too. The phone says when the
 computer needs an update.
@@ -427,7 +427,7 @@ On a seed, or on a note in the Notebook, tap **Review** to read it as a plan and
 
 Nothing leaves the phone before you tap **Send**. Your marks stay there when you close the app. If the computer is away when you send, the phone keeps the marks and sends them once when it is back.
 
-The line beside **Send** names who gets the marks: the agent that tends the seed, or your Chief when no agent tends it. The marks on a note go to your Chief.
+The line beside **Send** says who gets the marks: the agent that tends the seed, or your Chief when no agent tends it. The marks on a note go to your Chief.
 
 The agent then revises the plan and answers each mark. Open the review again to see:
 
@@ -505,7 +505,7 @@ slugs stay plain text, and full ids still link.
 
 Tap **Files** at the top of an agent's terminal, or the folder at the top of a
 chat, to list the files that the agent edited, opened or sent with attn, and
-those that its chat or its terminal named. For a terminal, that is every path in
+those that its chat or its terminal mentioned. For a terminal, that is every path in
 the last 1000 rows, also one that you typed or a command printed. The latest come
 first, and a path in a terminal counts from when the phone first found it. Tap a
 file to open it.
@@ -520,7 +520,7 @@ with these differences:
 - In attn on your computer, only a Markdown file on that computer shows the
   comment. For any other file, also one of an agent on another machine, the agent
   gets the comment as a message, and the phone says that only the agent has it.
-- **Queue** names each file with a comment that waits.
+- **Queue** lists each file with a comment that waits.
 - An agent that you closed takes no more comments, and its files no longer open.
 
 The list holds only files on the agent's own machine that are still there.

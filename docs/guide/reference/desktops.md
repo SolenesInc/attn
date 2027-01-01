@@ -243,8 +243,8 @@ keys whether or not this is on; see [Code review](code-review.md).
 
 With the same setting on, h, j, k and l move like ←, ↓, ↑ and → in lists that
 take no typing: a pinned delegation chain, pull requests or seeds card, the
-overview, Arrange mode and the profile switcher. A list whose hint names its
-arrows names the letters too. On a
+overview, Arrange mode and the profile switcher. A list whose hint shows its
+arrows shows the letters too. On a
 closed agent in the delegation chain, l moves instead of opening its ledger row.
 
 The garden splits these keys between its list and the seed it shows. In the
@@ -286,7 +286,7 @@ Configure how Attn opens files in **Settings → Files and locations**:
 - **Run editor in a terminal** (`editor_in_terminal_enabled`, off by default):
   for terminal editors such as `nvim`. When on, Cmd-clicking (Ctrl-clicking on
   Linux) a text file in a terminal opens your editor in a new terminal beside
-  yours, at the line the path names. **Open in editor** starts your editor on
+  yours, at the line the path gives. **Open in editor** starts your editor on
   the agent's folder. Markdown still opens in Attn.
 - **Open files agents send you** (`open_sent_files_enabled`, on by default):
   when an agent hands you a Markdown file with its send-file tool, Attn opens it
@@ -308,7 +308,7 @@ Configure how Attn opens files in **Settings → Files and locations**:
 
   The system app is the one your computer uses for that kind of file. A file type
   that one of your own modules opens has a row of its own. If the module you
-  chose is gone, the row says so and names what opens those files instead.
+  chose is gone, the row says so and shows what opens those files instead.
 
   `attn open` uses a module or Attn's player where one opens the file, and Attn's
   editor where you chose it in place of something else. It shows any other file,
@@ -425,7 +425,7 @@ of the agent that started it, unless you ask for another desktop ("put it on des
 
 A desktop is one row of columns, left to right. A column is one tile, or a stack of tiles one above the other. The window shows as many neighbouring columns as fit at a width you can read. The others wait off screen.
 
-The shelf, in the window's title bar, names every column in row order. It shows on every desktop with more than one tile, and not on Home or while a tile is focused with its agent.
+The shelf, in the window's title bar, lists every column in row order. It shows on every desktop with more than one tile, and not on Home or while a tile is focused with its agent.
 
 - **Entry.** One column. The frame runs around the entries of the columns on screen, and the column you are in is filled.
 - **Needs you.** An agent that waits for you or needs approval, or a document that arrived off screen, has a filled mark behind its icon. A working agent's mark is fainter.
@@ -495,7 +495,7 @@ The open sidebar has one width, in desktop flow and queue flow and on every prof
 
 On a Mac, Option shortcuts go by key position, so a keyboard that isn't US English keeps every one of them. On a Swedish keyboard, Option+8 types `[`, yet Cmd+Option+8 moves a tile to desktop 8. Cmd+Option+[ is the key to the right of P, Å.
 
-The width runs from 200 to 600 pixels, and tiles always keep at least 480 pixels, so an 800-pixel window shows at most 320. A wider saved width comes back when the window grows. A label shows the width during a drag and after a step, and Attn names the limit when a step can't go further. A wider sidebar leaves less room, so fewer tiles may fit.
+The width runs from 200 to 600 pixels, and tiles always keep at least 480 pixels, so an 800-pixel window shows at most 320. A wider saved width comes back when the window grows. A label shows the width during a drag and after a step, and Attn shows the limit when a step can't go further. A wider sidebar leaves less room, so fewer tiles may fit.
 
 To go back to the default of 240 pixels, double-click the edge, run "Reset sidebar width", click **Use default** in Settings, or run `attn settings set sidebar_width ""`. The width survives a restart. Whether the sidebar is collapsed does not.
 
@@ -597,7 +597,7 @@ An empty desktop closes on its own 30 seconds after you leave it. Attn never clo
 <details>
 <summary>What happens to my agents when I close a desktop?</summary>
 
-Closing a desktop closes every agent and shell on it, and their sessions wait in the ledger for you to resume. A bot's worker is the exception: it keeps running, as it also does when you close only its tile. A worker is an agent that a bot, or another worker of that bot, started. Attn asks first unless the desktop is empty, and it won't close your only desktop. Cmd+W (Ctrl+Shift+W on Linux) on an empty desktop closes it too. Attn refuses to close a desktop that holds the Chief or a crew member in session, and names them so you can move them to another desktop first. [The Chief](chief.md) says how to close the Chief. A crew member's session closes only when that member files its letter. When you close the desktop you're on, you land on the one above it in the sidebar, or the one below when it was at the top.
+Closing a desktop closes every agent and shell on it, and their sessions wait in the ledger for you to resume. A bot's worker is the exception: it keeps running, as it also does when you close only its tile. A worker is an agent that a bot, or another worker of that bot, started. Attn asks first unless the desktop is empty, and it won't close your only desktop. Cmd+W (Ctrl+Shift+W on Linux) on an empty desktop closes it too. Attn refuses to close a desktop that holds the Chief or a crew member in session, and lists them so you can move them to another desktop first. [The Chief](chief.md) says how to close the Chief. A crew member's session closes only when that member files its letter. When you close the desktop you're on, you land on the one above it in the sidebar, or the one below when it was at the top.
 </details>
 
 <details>

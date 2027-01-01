@@ -92,7 +92,7 @@ it**. That's encouraged, not rude.
 - Include the tail of `~/.attn/daemon.log` from right after you reproduced the
   issue.
 - If the app closed by itself, include the newest `crash-` file from the folder
-  that `attn debug ls` names. Read it first: the error message can quote text
+  that `attn debug ls` shows. Read it first: the error message can quote text
   attn was handling. attn never sends these files anywhere.
 - For visual bugs, attach a screenshot.
 

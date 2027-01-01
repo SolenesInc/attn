@@ -81,7 +81,7 @@ the ones you changed:
   run starts a new agent on the same seed. The new agent continues from the
   seed's state. Attn leaves the old agent running, and you can still open it.
   After a run on the new agent succeeds, the new agent is the seed's tender. If
-  the old agent tends the seed again, later runs fail and name the old agent as
+  the old agent tends the seed again, later runs fail and say the old agent is
   the tender instead of taking the seed back.
 - **Missed runs**, for a schedule. What Attn does with a scheduled time that
   passed while Attn was off. **Run latest**, the default, starts one run for the
@@ -158,8 +158,8 @@ The automation's row shows the exact command and who changed it last.
 ## Message a crew member
 
 An automation can message a [crew member](crew.md) instead of starting an
-agent, such as a member you want to check in every morning. Name the member in
-`member`, by name or as `member:<key>`, and leave out `launch` and `location`:
+agent, such as a member you want to check in every morning. Set `member` to
+the member's name or `member:<key>`, and leave out `launch` and `location`:
 the member works on their own harness, in their own folder and on their own
 launch desktop. Attn saves the member as `member:<key>`, which
 `attn automation show` prints, so the automation keeps reaching a renamed
@@ -182,13 +182,13 @@ Such an automation takes a **Manual** or **Scheduled** trigger, without
 **Only run if** or **Agent**. **Run now** and `attn automation run <id>` work
 as for any automation.
 
-Each run puts one message in the member's mailbox. The message names the
-automation and carries your prompt and the path to the occurrence's data. The
-mailbox handles it like any mail: a member in session gets it when its turn
+Each run puts one message in the member's mailbox. The message says which
+automation it is from and carries your prompt and the path to the occurrence's
+data. The mailbox handles it like any mail: a member in session gets it when its turn
 ends, and a member between sessions starts a session for it, which counts
 against the [limit on sessions started for mail](crew.md#starting-a-session).
 The run is delivered once the message is in the mailbox. It has no seed and no
-agent of its own, so `attn automation runs` names the member instead, and the
+agent of its own, so `attn automation runs` shows the member instead, and the
 run never appears in the sidebar's **Automations** section. A run for a retired
 member fails.
 
@@ -290,7 +290,7 @@ current profile.
 |---|---|
 | `attn automation list` | Lists the automations as JSON. An enabled schedule includes `next_run_at`. |
 | `attn automation show <id>` | Prints the definition, its profile, launch desktop, last run and guard check. |
-| `attn automation apply --file <yaml>` | Creates an automation, or updates the one whose `id` the file names. `--launch-desktop` sets where runs start. |
+| `attn automation apply --file <yaml>` | Creates an automation, or updates the one whose `id` the file gives. `--launch-desktop` sets where runs start. |
 | `attn automation validate --file <yaml>` | Checks a definition without saving it. |
 | `attn automation run <id>` | Runs an automation now. An automation that works on a pull request takes `--pr-url <url>`. |
 | `attn automation runs <id>` | Lists its runs as JSON. |
@@ -331,7 +331,7 @@ says. An automation with `member` starts no agent, so it refuses `join_queue`.
 
 `launch.driver` accepts any offered harness that supports auto-approve: `claude` or `codex`.
 
-`launch.advisor` names the **Advisor**, by the exact model ID, such as `claude-opus-5-6`. Only `claude` takes one:
+`launch.advisor` sets the **Advisor**, by the exact model ID, such as `claude-opus-5-6`. Only `claude` takes one:
 
 ```yaml
 launch:

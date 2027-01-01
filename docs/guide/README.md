@@ -43,5 +43,5 @@ the app still shows an older word, the page tells you which label to look for.
 | [writing-harness-plugins](reference/writing-harness-plugins.md) | Add your own harness with a plugin: install it, what attn asks of it, and the wire for any language |
 
 Keyboard shortcuts live in the app: Cmd+/ (Ctrl+Shift+/ on Linux) shows the
-current list and lets you remap any of them. Each page names the keys for its
+current list and lets you remap any of them. Each page lists the keys for its
 topic.

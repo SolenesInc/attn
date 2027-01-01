@@ -33,7 +33,7 @@ document on the page:
   again.
 - Under **Routing** (shown once you add a provider or model), move each model
   up or down, remove it, or add one in **Add model** as `<provider>/<model>`.
-  Removing a provider also removes the routing entries that name it, after you
+  Removing a provider also removes the routing entries that use it, after you
   confirm.
 - After each change, and when you press **Test all**, each routing entry
   shows whether its model answered and how long it took.
@@ -64,7 +64,7 @@ attn brout apply config.toml
 
 `attn brout apply -` reads the document from stdin. The next decision uses
 it, with no restart. Attn checks the whole document first and refuses it with
-the field at fault, such as a routing entry that names no provider, and then
+the field at fault, such as a routing entry that points to no provider, and then
 keeps the one it had. Applying sends no request to any model:
 
 ```sh
@@ -112,7 +112,7 @@ is gone.
 The supervisor gives the routing list 5 seconds in all, and each model at most
 4 seconds of it. `attn debug attention --since 1d` prints each verdict with
 the decider that gave it, how long it took and, when no routing model gave an
-answer, the fallback and why. A verdict from a routing model names the decider
+answer, the fallback and why. A verdict from a routing model shows the decider as
 `brout/`, the provider and the model, such as `brout/typesafe/jev-1.14.0`.
 `attn state explain <agent>` shows the latest verdict on one agent.
 
@@ -124,7 +124,7 @@ and `GET /v1/models`. It is the same API a brout you run serves, and it
 answers with your home's document, so your programs need no key of their own.
 On an outpost, Attn sends each request to the home over the outpost's bridge,
 and the keys stay on the home. While an outpost can't reach its home, it
-answers `503` with brout's `unavailable` error, which names the home. The
+answers `503` with brout's `unavailable` error, which mentions the home. The
 TypeSafe SDKs reach it with:
 
 ```sh

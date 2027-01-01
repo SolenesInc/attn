@@ -58,7 +58,7 @@ applies as it does for any agent. To return the Chief to its home, run
 The [crew guide](crew.md) covers starting and closing sessions, letters and launch settings.
 The Chief follows it, with these differences:
 
-- `chief` always names the Chief in `attn agent msg`, `attn crew` and the other
+- `chief` always means the Chief in `attn agent msg`, `attn crew` and the other
   commands that take a member, even after you rename the Chief.
 - You can ask the Chief to file its letter and close its session, but you can't
   close its session without a letter or retire it. Deleting a profile needs its

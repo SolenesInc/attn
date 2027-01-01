@@ -35,7 +35,7 @@ attn plugin install .
 The plugin's name and the harness's ID are two things: the name is the
 installed folder and what `attn plugin remove` takes, and the ID is what the
 launcher shows. Install runs `bun install` in a copy, so `package.json` has to
-name a version of `@victorarias/attn-plugin` that exists. `attn plugin install`
+give a version of `@victorarias/attn-plugin` that exists. `attn plugin install`
 also takes a `.tgz` archive or a Git URL. Use `attn plugin link .` while you
 develop, so Attn runs your directory in place, and `attn plugin reload
 my-harness` to pick up a change. [Replace, reload and update](#replace-reload-and-update)
@@ -86,7 +86,7 @@ await client.connect();
 | `attributedInput: true` | `attributed_input` | tells `deliver` who is speaking and which conversation it is for |
 | `safeDuringQuestion: true` | `safe_during_question` | delivers text while a permission question that came during a turn is open, because your `deliver` cannot answer it |
 | `yolo`, `initialPrompt`, `modelPin`, `effortPin`, `launchInstructions` | the same names, in snake case | passes `yolo`, `initial_prompt` (needed to delegate to the harness), `model`, `effort` and `instructions` to `spawn` and `resume` |
-| `modelEfforts` | `model_efforts` | with `effortPin`, sends no `effort` when a launch names no model, and sends its default `medium` only to a model whose `effort_levels` list it. Declare it when each model has its own efforts |
+| `modelEfforts` | `model_efforts` | with `effortPin`, sends no `effort` when a launch sets no model, and sends its default `medium` only to a model whose `effort_levels` list it. Declare it when each model has its own efforts |
 | `stateReporting` | `state_reporting` | takes the launch's state only from `run.state` and stops inferring it from the terminal, so report every start and end of a turn |
 | `pullRequestReporting` | `pull_request_reporting` | with `launchInstructions`, leaves out the instruction that tells the agent to report its own pull requests |
 | `agentTools: true` | `agent_tools` | passes `agent_tools`, attn's MCP server, to `spawn` and `resume`, as [Give the harness attn's tools](#give-the-harness-attns-tools) describes |
@@ -176,7 +176,7 @@ your agent the server's `instructions`, or it learns those families from
 neither.
 
 A daemon built before `agent_tools` refuses the registration, and the SDK
-names the build to upgrade to.
+says which build to upgrade to.
 
 ## What happens at launch
 
@@ -417,7 +417,7 @@ its own `id`, such as `openrouter/deepseek-v4` and `fireworks/deepseek-v4`.
 tiers recognize, such as `claude-opus-5` for `anthropic/claude-opus-5`. Without
 it, the tiers look at the `id`. Attn reads the older name `family` too. Set `default: true` on the model your harness runs when Attn sends
 no `model`, and `default_effort` on each model to the effort it runs at when
-Attn sends no `effort`: the pickers select them for a route that names none.
+Attn sends no `effort`: the pickers select them for a route that sets none.
 List only exact versions. Leave out a name such as `auto` or `latest` that runs
 a different model over time, because Attn saves and shows the `id` as the model
 that runs.

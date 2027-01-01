@@ -43,20 +43,20 @@ changes on either machine until every check passes.
 | build | The target runs the home's build. |
 | notebook | The target's Notebook is in sync, or the last changes are on their way to it. |
 | ssh `<destination>` | The target reaches each ssh outpost of the home with its own ssh. |
-| reach back | The new home has a way to reach the old one: the old home dials it, or `--via` names the old home's ssh destination. |
+| reach back | The new home has a way to reach the old one: the old home dials it, or `--via` gives the old home's ssh destination. |
 | gh | `gh auth status` succeeds on the target. |
 | linger | On Linux, linger is on for the target's user (`loginctl enable-linger <user>`), so the home keeps running after you log out. |
 | systemd | On Linux, the target has a systemd user session. |
 | notebook copy | The target holds a copy of every Notebook folder the home's profiles use. |
 
-The checks also list every path the home's records name on the target, grouped
+The checks also list every path the home's records point to on the target, grouped
 by what the move does with it:
 
 - **follow**: inside a Notebook folder, so the path points at the same place in
   the target's copy.
 - **work as they are**: outside the Notebook, and the target has it.
 - **won't work until you fix them**: outside the Notebook, and the target
-  doesn't have it. Each one names its record and field, such as
+  doesn't have it. Each one shows its record and field, such as
   **Writer · launch folder**, what breaks while it is missing, and the
   repository the folder is a clone of, when it is one.
 
@@ -88,7 +88,7 @@ before its first step:
 - It waits for each working automation run to finish. To stop a run, click
   **Stop run** in the app, or run `attn agent close <session> -m "<why>"`. A
   run whose session ends while the move waits is a stopped run. A run that has
-  not started yet is cancelled, because it names the old home's folders, and
+  not started yet is cancelled, because it points to the old home's folders, and
   counts as a stopped run too.
 - Until the move ends, no automation starts a run and no crew member starts:
   `attn crew start` and `attn automation run` refuse. A scheduled automation
@@ -151,13 +151,13 @@ attn home move --via victor@laptop oma
 - The machine is the outpost's name, which ignores case, or its id.
 - `--check` only runs the checks.
 - On Linux the old home becomes an outpost that the new home reaches over ssh.
-  `--via` names the ssh destination by which the new home reaches it.
+  `--via` gives the ssh destination by which the new home reaches it.
 - `--json` prints the answer as JSON.
 
 The command prints each step to stderr as it begins, and how much of the home
 the copy has sent. On a terminal the copy's line updates in place. The checks
 end with the paths in the three groups above, and each path that won't work
-names its record, what breaks and the command that fixes it.
+shows its record, what breaks and the command that fixes it.
 
 While the move wraps up the home's agents, the command prints each agent and
 how it stands, with the command that stops a working run. Run from a crew
@@ -177,7 +177,7 @@ describes.
 
 ## Paths that don't work on the home
 
-Crew members and automations name folders on the home's machine. After a
+Crew members and automations point to folders on the home's machine. After a
 move, a path that doesn't exist on the new home stays as it was, and the home
 lists it until it works. The projects folder is not one of them: each machine
 keeps its own.
@@ -187,7 +187,7 @@ which **Fix paths** on the move's band opens. It lists your profile's crew
 members and automations. Each row says what breaks while the path is missing.
 **Choose folder…** picks a folder on the home's machine and saves it in the
 record, and the row clears. An automation's agent program is a file, so the
-row only names the command that fixes it. The list follows every change to a
+row only gives the command that fixes it. The list follows every change to a
 crew member or an automation, whoever made it, and switching profiles shows the
 other profile's list. **Check again** reads it again after you change a folder
 outside attn, such as cloning a repository.
@@ -217,7 +217,7 @@ folder. It never creates an empty folder to clear a row. When it can't tell
 which folder holds the same thing, it asks you. While it works, the list shows
 who is on it, the seed, and the one-line status the agent keeps on the seed,
 with **Open** to go to the agent.
-An ask that names a path shows on that path's row with **Answer**. Each row
+An ask that mentions a path shows on that path's row with **Answer**. Each row
 clears as its path works, and the agent harvests the seed once the list is
 empty.
 
@@ -228,8 +228,8 @@ attn home fix
 attn home fix --crew scout
 ```
 
-While the seed is open and someone tends it, `attn home fix` names it instead of
-planting another, and `attn home paths` names it under the list.
+While the seed is open and someone tends it, `attn home fix` points to it instead of
+planting another, and `attn home paths` shows it under the list.
 
 ## What happens during a move
 
@@ -302,7 +302,7 @@ refuses. To bring the home back, move it again.
 
 ## Move the home back
 
-Run the move on the machine that is the home now, and name the old home:
+Run the move on the machine that is the home now, and pass it the old home:
 
 ```sh
 attn home move laptop

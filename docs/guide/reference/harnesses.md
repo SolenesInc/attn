@@ -110,7 +110,7 @@ answer, Attn shows the cost after the answer.
 **Settings → Chat** (shown while `chat_agents_enabled` is on) configures how chats launch and run on each machine:
 
 - **Launcher starts** (`launcher_lists`): controls whether the launcher shows **CLIs first** (`clis_first`, default), **Chats first** (`chats_first`), **CLIs only** (`clis`), or **Chats only** (`chats`).
-- **Your name** (`your_name`): names you in a chat's status lines (such as switching the model) and in notices an agent reads when you refuse or stop its call. Changes apply to new lines only. Leave it empty to use your login name on the chat's machine.
+- **Your name** (`your_name`): what to call you in a chat's status lines (such as switching the model) and in notices an agent reads when you refuse or stop its call. Changes apply to new lines only. Leave it empty to use your login name on the chat's machine.
 - **Advanced** (`<harness>_chat_executable`, per machine): overrides the executable a harness runs in a chat on that machine. Leave it empty to find the default executable on `PATH`, or fall back to the copy Attn downloaded.
 
 **Settings → Approvals** (shown while `chat_agents_enabled` is on) lists the approval rules created when you answer a chat's approval card with **This session** (for that chat) or **Always** (for every chat). Each rule lets the chat's agent run matching calls without asking. Select **Revoke** to make matching calls ask again, except in a chat on YOLO.

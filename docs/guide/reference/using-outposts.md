@@ -43,7 +43,7 @@ To add an outpost:
 
 Attn starts the daemon over ssh and keeps it running when ssh disconnects.
 The machine must have logind's `KillUserProcesses` off, or Attn refuses and
-names the setting. No systemd service or root access is needed.
+tells you which setting. No systemd service or root access is needed.
 
 Adding an outpost finishes when the two daemons pair for the first time. After ssh authentication succeeds, Attn finishes the installation on the next connection attempt. If a home restart interrupts the Add, the Add continues when the home starts again. If the installation fails, the row shows the reason, and Attn waits for you to choose **Update** or **Re-pair** on the outpost's row before it tries another install.
 
@@ -78,7 +78,7 @@ removed the machine, and when the machine's name is `home` or one another of
 its machines has, ignoring case. A machine on the same computer as the home has
 the home's host name, so join it with `--name`.
 
-A machine that is its own home and has open sessions refuses to join, and names
+A machine that is its own home and has open sessions refuses to join, and lists
 them. Close them first. While it is enrolled, its own outposts wait. After
 `attn enrollment leave`, its sessions, Garden and settings read as they did
 before it joined, and it connects to its own outposts again.
@@ -88,14 +88,14 @@ home. The app shows the home's desktops, queue and Garden, and you use the
 home's terminals and its other outposts from it. `attn` on the machine still
 talks to its own daemon.
 
-That app names the home's machine where it would name This Mac: on tiles, in the
-launcher and in the palette (Cmd+P), and `home:` names it. Links and Cmd-clicked
+That app shows the home's machine where it would show This Mac: on tiles, in the
+launcher and in the palette (Cmd+P), and `home:` means it. Links and Cmd-clicked
 paths to files on the home open here too: markdown, pictures and text open in
 Attn, and Attn first copies a file that opens in another app to this machine.
 This machine's copy of the Notebook holds the seed's files, so **Open in default
 app** and **Reveal** use that copy, and copy the file from the home while it
-hasn't synced. **Open in editor** in a home shell names the home and opens
-nothing here. **Move out** on a seed's file, and
+hasn't synced. **Open in editor** in a home shell says which machine the folder
+is on and opens nothing here. **Move out** on a seed's file, and
 **Move into seed** or **Copy into seed** with a file you choose, move the file
 between the seed and this machine's disk. **Browse** beside a folder the home
 reads, such as the projects folder, the Notebook folder, a plugin's source, an
@@ -103,7 +103,7 @@ automation's folder or the editor tile's root, lists the home's folders in place
 of this machine's dialog: **Enter** chooses the highlighted folder, **Tab** opens
 it, and the first row is the folder typed.
 
-Terminals start on the machine as on any outpost: name it in the launcher, or
+Terminals start on the machine as on any outpost: pick it in the launcher, or
 pass `--host` to `attn terminal open` or `attn delegate`. An `attn://spawn`
 link opened on the machine starts its agent there. The app reaches the
 machine's own terminals through the machine's daemon, not through the home, so
@@ -157,17 +157,17 @@ A machine built from source builds the binaries itself, so it needs the same
 Zig and Rust targets as a home built from source. While the home is away, it
 builds the platforms the home last reported. When the home later updates an
 outpost on a platform it has no build for and the machine that holds the
-source is away, the update of that outpost fails, names that machine and
+source is away, the update of that outpost fails, says which machine that is and
 installs nothing.
 
 The app shows the run in the banner and **Settings → Updates** from the start
 of staging, and the banner also shows the build that **Update attn** starts
 with. The run has a row for the home, one for the machine and one for each
 outpost, each with its own action. While the home refuses the machine's build,
-the app names both builds and offers the machine's update of the home with its
+the app shows both builds and offers the machine's update of the home with its
 action, in one band over the desk, or on **Can't reach** when the app has no
 desk to show. `attn update status` on the machine prints the same rows.
-A failed row names one reason with its cause:
+A failed row gives one reason with its cause:
 
 | Reason | Meaning |
 | --- | --- |
@@ -193,7 +193,7 @@ setting at the home. The copy updates when the bridge delivers the change.
 `attn settings list` marks the outpost's home settings `set at the home`.
 Profile settings, such as a profile's Notebook folder `notebook.root`, live
 only at the home. On an outpost, `attn settings get notebook.root` refuses and
-points there, and `notebook.root.effective` names this machine's copy.
+points there, and `notebook.root.effective` points to this machine's copy.
 
 Machine settings describe one computer: harness executables, the projects
 folder `projects_directory` (`~/projects` unless set), the terminal backend,
@@ -233,7 +233,7 @@ Add or Update, the home builds them unless `make install` already did
 ([Update the outposts with make](#update-the-outposts-with-make)). The first build takes about a minute. Later builds reuse Go's build cache and
 rebuild the host, which takes about 30 seconds. If either binary can't be
 downloaded or built, the update fails with the reason and installs nothing. A
-failed build shows the compiler's error in the banner, and **Details** names the
+failed build shows the compiler's error in the banner, and **Details** gives the
 file under the home's data directory that holds the build's whole output.
 Running shells keep their processes. Each old binary
 stays beside the new one as `attn.previous` and `attn-pty-host.previous`. Attn
@@ -285,9 +285,9 @@ outpost's row as it changes, the same rows **Settings → Updates** shows, and
 ends when the run does.
 
 If staging an outpost fails, the run stops before the home restarts. `make`
-fails and names the outpost, and the home keeps its build. To update without
-that outpost, run `make install WITHOUT=<name>`, naming the outpost as the app
-does, and update it later with **Update**. `make install` reopens the app only
+fails and tells you which outpost, and the home keeps its build. To update without
+that outpost, run `make install WITHOUT=<name>`, with the outpost's name as the app
+shows it, and update it later with **Update**. `make install` reopens the app only
 when it was running.
 
 `make install` installs the build itself, as it did before, when the home runs
@@ -307,7 +307,7 @@ attn terminal open --host ai-sandbox --cwd /home/user/project
 
 The first command starts in the outpost's home directory. An outpost agent's
 `attn terminal open` defaults to its own machine and directory. Use `--host home`
-to open a shell at the home. `--cwd` names a directory on the target machine.
+to open a shell at the home. `--cwd` takes a directory on the target machine.
 The shell opens at the end of the row, and focus stays
 where it was. Read it and type into it with `attn terminal read`, `run`, and `send`,
 using the terminal id printed by `open`.
@@ -323,7 +323,7 @@ in its place.
 An `attn` command in an outpost shell or a plain SSH shell reaches the home
 through the outpost. [Garden](delegation.md) commands and document
 subscriptions use the home's records. Hooks run on the outpost, and the command reads and changes machine settings there. If the home is unreachable, the command fails
-immediately and names the home. If the bridge is lost during a command, the
+immediately and tells you which home. If the bridge is lost during a command, the
 error reports that the command may have run.
 
 `attn open notes.md` from an outpost agent, and a markdown file the agent sends,
@@ -338,7 +338,7 @@ file with the same path.
 
 Markdown files an outpost agent sends or edits show in the palette (Cmd+P),
 also those from while the outpost was away, and open on the outpost. Each row
-names its machine, This Mac included. **Tab** lists one machine's files at a
+shows its machine, This Mac included. **Tab** lists one machine's files at a
 time, This Mac first and then each outpost, its name in the field, and
 **Shift+Tab** goes back. **Backspace** in the empty field lists every machine
 again. While one machine is listed, a path that starts with `/` or `~` browses
@@ -348,7 +348,7 @@ listed, marked offline, and don't open.
 
 Other files on an outpost open from a link or a Cmd-clicked path too. A picture
 opens in Attn's gallery. Text and code open in an editor tile, at the line the
-link names, such as `main.go:42`. The tile's header names the machine and the
+link gives, such as `main.go:42`. The tile's header shows the machine and the
 folder, and your edits save to the file on that machine. If the file changed
 there since you opened it, Attn doesn't save over it: choose **Reload from
 disk** or **Overwrite anyway**. On the Mac, an MP4, MOV, or M4V [recording](desktops.md#recordings) plays in
@@ -357,7 +357,7 @@ an outpost the same way, running its program there next to the file. Attn copies
 any other file to your computer first, read-only: a PDF, a `.webm` video, or a
 video on Linux opens in the system app, and a file Attn knows no app for is
 shown in its folder. **Open in editor** on an outpost's folder still fails and
-names the outpost. With an outpost shell in front, the editor tile and the
+tells you which outpost. With an outpost shell in front, the editor tile and the
 palette (Cmd+P) start at your notebook root.
 
 Attn keeps a copy at the home of each file that an ask links, and of each file
@@ -373,12 +373,12 @@ copies used longest ago first, and those of open asks last.
 Install and log in to Claude Code or Codex on the outpost. Each machine uses its own harness executable and credentials, because harness executables are machine settings. See [Read and change settings](#read-and-change-settings).
 
 Attn starts a harness on an outpost when that outpost offers it, and refuses
-the start, naming the outpost, when it doesn't. An outpost offers the harnesses
+the start, saying which outpost, when it doesn't. An outpost offers the harnesses
 it finds, the same way the home does. A plugin harness also needs its plugin at
 the home, because the home builds every launch.
 
 An agent starts on an outpost once the first sync of its profile's Notebook
-folder finishes. Attn refuses an earlier start and names the folder and the
+folder finishes. Attn refuses an earlier start and tells you the folder and the
 remaining work. From a home agent,
 delegate onto an outpost with:
 
@@ -392,7 +392,7 @@ creates the worktree. An outpost agent uses `--host home` to delegate at the
 home. Attn refuses an unknown or unreachable host before it accepts the
 delegation. After a home restart, Attn resumes an accepted delegation on the
 same machine and path. If that outpost is offline, the accepted operation waits
-until the outpost returns. `attn delegate status <request-id>` names the host
+until the outpost returns. `attn delegate status <request-id>` shows the host
 the operation is waiting for. Removing that outpost fails the waiting operation.
 
 Use `--repo acme/shop` in place of `--cwd`: the outpost finds its clone of the
@@ -421,20 +421,20 @@ The app shows these routing controls once the home has an outpost.
   the global choice.
 - An agent's header reads `delegates → <routing>` when its routing is neither
   `here` nor the machine the agent runs on and the tile has room. Its
-  delegation chain names the routing and says whether it was set on that agent,
+  delegation chain shows the routing and says whether it was set on that agent,
   inherited from one above it, or is the global choice.
 - **Settings → Machines** puts a machine in groups. Press **G** on its row, or
   click **Change** beside **Groups** in its details, type the groups separated
   by commas, and press **Return**. An empty list clears them. A group's name
   cannot be `here`, `auto`, `home`, or a machine's name.
 
-Unless `--host` names a machine, routing moves only a delegation that names a
+Unless `--host` gives a machine, routing moves only a delegation that gives a
 repository: `--repo`, or `--cwd` with `--new-worktree --from` a remote-tracking
 ref such as `origin/main`. Any other delegation stays on the delegating agent's
 machine. `--host here` and `--host <machine>` ignore a repository's pin.
 Otherwise, a repository pinned to a machine runs there for `--repo`, and for
 `--cwd` with `--new-worktree --from` a remote-tracking ref when routing is not
-`here`. The delegation's result names the routing, where it came from, the
+`here`. The delegation's result shows the routing, where it came from, the
 machine, and why:
 
 ```text
@@ -442,14 +442,14 @@ delegation.routing auto: 0 agents on 4 cores. oma has 1 agent on 4 cores. south 
 ```
 
 When you start on a repository from the launcher without choosing a machine,
-the launcher follows `delegation.routing` if it names a machine or a group.
+the launcher follows `delegation.routing` if it is set to a machine or a group.
 With `here` or `auto`, the launcher picks among all machines. A repository's
 pin wins over `delegation.routing`.
 
 When you remove a machine, or remove the last machine from a group, Attn clears
 any routing to that machine or group. Attn updates both `delegation.routing` and
 individual agents, so you don't need to change any agent yourself. If
-`delegation.routing` named that machine or group, `delegation.routing` returns
+`delegation.routing` was set to that machine or group, `delegation.routing` returns
 to `here`. Each affected agent then follows the nearest routing up its
 delegation chain, or else `delegation.routing`. In **Settings → Machines**, Attn
 shows what will change and asks you to confirm before it removes the machine or
@@ -466,11 +466,11 @@ ledger, or `attn session reopen <id>`, resumes the session's conversation on
 that same outpost with its cost continuing. If the session's worktree was
 deleted, the ledger can offer to recreate the worktree on that outpost, fetching
 the branch first when needed. Attn refuses to resume a session whose outpost is
-unreachable or removed, and names the host.
+unreachable or removed, and tells you which host.
 
 A seed whose closed session ran on an outpost offers **Resume** on the seed's
-page, and the button names the outpost.
-`attn seed show` prints a `resume` line that names the outpost. If the session's
+page, and the button shows the outpost.
+`attn seed show` prints a `resume` line that shows the outpost. If the session's
 directory or conversation is gone, Resume says which and where, and leaves the
 seed as it was. While the outpost is unreachable, the seed page dims the button,
 which says why when you hover over it or Tab to it, and offers it again when the
@@ -478,7 +478,7 @@ outpost returns. **Handover**
 asks where the new agent should work and starts it on the home.
 
 The Chief and the rest of the crew run only at the home. Attn refuses to start
-or hand off a crew member on an outpost, and the refusal names that limit.
+or hand off a crew member on an outpost, and the refusal says why.
 
 Outpost conversations have no kept copy at the home. If the harness deleted the conversation, Attn says the conversation is no longer in storage when you resume it. Transcript
 reads go to the outpost, so they need its connection.
@@ -489,7 +489,7 @@ With an outpost added, [the launcher](sessions.md#opening-an-agent) starts
 agents and shells on any machine.
 
 Each repository appears once, without a machine name. Folders outside a
-repository name no machine either. When two machines have the same path, the
+repository show no machine either. When two machines have the same path, the
 list shows one row and **Enter** starts on the machine where it was used last.
 Press **Enter** on a repository to let Attn pick a machine, or press **→** or
 **Tab** to pick one yourself. In that list, **Cmd+P** (**Ctrl+Shift+P** on
@@ -497,7 +497,7 @@ Linux) pins or unpins the repository to the selected machine. See
 [Opening an agent](sessions.md#opening-an-agent) for how Attn picks a machine
 and why pinning matters.
 
-A machine path names a machine and a place on it, as ssh writes it:
+A machine path gives a machine and a place on it, as ssh writes it:
 `<machine>:<rest>`. A path starting with `~` or `/` without a machine means the
 home's machine. A search without a machine covers every machine, while `home:`
 targets the home's machine (This Mac, unless the home runs on another machine).
@@ -552,7 +552,7 @@ and edit with native tools. Append journal entries with
 writer and date.
 
 Before a folder's first sync, Attn moves a non-empty outpost copy it has no
-index for to `<copy>.before-sync-<date>`. The outpost row names that saved
+index for to `<copy>.before-sync-<date>`. The outpost row shows that saved
 folder. The home supplies the initial contents. Later connections resume from
 the existing index.
 
@@ -565,7 +565,7 @@ Each folder syncs on its own, so one can't hold another. Attn refuses to set a
 profile's folder inside or around another profile's folder, or inside or around
 the default folder, even when no profile uses the default folder now, because a
 new profile starts there. It refuses whether or not an outpost is paired. The
-refusal names both folders and the profile involved, and the folder stays as it
+refusal lists both folders and the profile involved, and the folder stays as it
 was.
 
 In **Settings → Machines**, an outpost's **Details** show its Notebook state:
@@ -576,7 +576,7 @@ the home. The item count appears
 once the remaining work is known. The details also show a count of conflict copies.
 Sync keeps both versions of concurrent edits, as the original and a
 `*.sync-conflict-*` copy. For each new conflict copy, attn sends a notification
-at the home to every profile that uses the folder. The notification names the
+at the home to every profile that uses the folder. The notification shows the
 original and the copy, and other profiles never see it. Compare the files, merge
 the content you need, and remove the copy to clear the count. Attn moves a file that a sync deletes or
 replaces on the receiving machine to `<data-dir>/notebook-trash/` and keeps it
@@ -594,13 +594,13 @@ From an outpost shell, `attn seed attach <seed> --path <file> --move` or
 name, if the seed has one.
 `attn seed detach <seed> --path <filename> --to <destination>` writes the file
 to the destination on that outpost. Each command waits for the matching change
-at the home before returning, so a following check report can name the seed file
+at the home before returning, so a following check report can give the seed file
 as evidence. `attn seed check report <seed> <C#> --evidence <file>` from an
 outpost shell copies that outpost's file onto the seed before it records the
 report. The copy replaces a file on the seed only when an earlier report on that
 check copied that file there and the seed's file is still that copy. A report
 whose copy would change any other file is refused. If the sync fails, the error
-names what is left to sync. After you fix the failure, retry the same command.
+says what is left to sync. After you fix the failure, retry the same command.
 `attn seed show <seed>` prints the seed's folder on the machine you called
 from.
 
@@ -638,17 +638,17 @@ offline terminal stays in place. In the sidebar, its state dot becomes
 hollow and crossed, and its row has a faint red tint.
 A strip over the terminal shows "<name> unreachable · typing is not sent" without
 changing the terminal's size. Attn does not send typing or resizes, and refuses
-immediately to close, split, kill or reload a live terminal, naming the outpost.
+immediately to close, split, kill or reload a live terminal, saying which outpost.
 A stopped, recoverable agent still allows record-only close, rename and
 priority changes.
 
-Offline agents keep their queue rows, marked, below the agents you can reach, but Next, automatic advance and Cmd+J skip them. The waiting counts leave them out and name them apart, as in "2 waiting · 1 unreachable". Attn hides the actions Settle, snooze, unsnooze,
+Offline agents keep their queue rows, marked, below the agents you can reach, but Next, automatic advance and Cmd+J skip them. The waiting counts leave them out and count them apart, as in "2 waiting · 1 unreachable". Attn hides the actions Settle, snooze, unsnooze,
 cancel countdown and submit annotation. A running auto-settle countdown shows
-frozen, and the assistant window names the unreachable outpost. Rename and
+frozen, and the assistant window shows the unreachable outpost. Rename and
 priority remain available.
 
 Messages and rings to an offline agent queue durably at the home. The sender
-gets a receipt naming the outpost. When the outpost reconnects, delivery resumes
+gets a receipt that shows the outpost. When the outpost reconnects, delivery resumes
 at a safe prompt, with the usual protection for a recently typed draft.
 
 While the home is connecting to an outpost, each tile shows
@@ -709,7 +709,7 @@ binaries, their `.previous` copies, the data folder, and the Notebook folder on
 the outpost.
 
 With terminals, the row offers **Remove and close N terminals** or **Cancel**.
-If any routing names the outpost or a group that ends with it, Attn clears that
+If any routing points to the outpost or a group that ends with it, Attn clears that
 routing itself, including on individual agents. The row says so and asks you to
 confirm, with **Remove anyway** or **Cancel** when there are no terminals.
 Otherwise, with no terminals, Attn removes the outpost immediately. While the

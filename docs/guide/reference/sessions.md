@@ -26,7 +26,7 @@ want.
   change its permission mode in the chat. The switch is locked where the harness
   gives you no choice.
 - Each repository appears once across all your machines, with its `owner/name`
-  and no machine name. Folders outside a repository name no machine either. When
+  and no machine name. Folders outside a repository show no machine either. When
   two machines have the same folder path, the list shows one row and **Enter**
   starts on the machine where it was used last.
 - Type to search your repositories and recent folders, type `owner/name` (or
@@ -35,7 +35,7 @@ want.
 - **Enter** starts on the selected row. On a repository, a one-machine home
   starts there, cloning the repository first if it is not on disk. With an
   outpost added, **Enter** starts on the repository's pinned machine, or follows
-  `delegation.routing` when it names a machine or a group. For a group, or when
+  `delegation.routing` when it is set to a machine or a group. For a group, or when
   `delegation.routing` is `here` or `auto`, **Enter** picks the least busy
   reachable machine that offers the harness. If the chosen machine has no clone,
   Attn clones the repository there first, so **Enter** can start in a fresh
@@ -163,7 +163,7 @@ one forever from there.
   text, `ag-` included. Markdown tiles, seeds, crew letters, chats and asks link
   the same ids and slugs — in prose, and in chats, seeds, reviews and asks when
   an inline code span holds nothing else. Everywhere, a slug links only when it
-  has two words or more, and a slug two seeds share names the newest one.
+  has two words or more, and a slug two seeds share points to the newest one.
 - Point at an id to see its card. Cmd-click (Ctrl-click on Linux) an id in a
   terminal, or click one in markdown, to open a live agent, or a seed in a tile.
   For a closed agent, the click moves the keyboard into its card, where you can
@@ -179,7 +179,7 @@ one forever from there.
   (Ctrl+Shift on Linux), and the letters copy the ids instead. Press it once more
   to switch back. Let go to hide the letters.
   Settings → Appearance → Id Labels picks how they look: each id lit up with a
-  list of what the ids name, or each name in place of its id. In Asks, an ask's
+  list of what the ids stand for, or each name in place of its id. In Asks, an ask's
   files, links and commands get letters too.
 - If your shell marks commands (fish does by default), click a command's output
   to select the whole block. Cmd+C (Ctrl+Shift+C on Linux) copies the command
@@ -351,7 +351,7 @@ Search with `attn session search <words>`:
 - Filter with `--live`, `--closed`, `--repository <path>`, `--profile <name|id>`,
   and `--limit <n>` (10 conversations by default), or pass `--json`. Search
   covers one profile at a time: an agent's own profile inside a session, or the
-  profile you used last outside one unless `--profile` names another.
+  profile you used last outside one unless you give another with `--profile`.
 - Each result lists one conversation: its session, how many messages match, and
   the best message with its cursor. Run
   `attn session transcript <id> --before <cursor>` to read that message and what
@@ -375,7 +375,7 @@ Agents can do the same with `attn agent reload <session-or-member>...`. An
 agent may reload itself and the agents it delegated to, including delegates
 of delegates, and the Chief may reload any agent in its profile, or
 every agent there, chats included, with `--all`. A crew member's name resolves
-to the member's current session, and naming a member between sessions starts
+to the member's current session, and asking for a member between sessions starts
 nothing. Attn never reloads shells. Run `attn agent reload --help` for the
 details.
 
@@ -457,7 +457,7 @@ request after it:
 ```
 
 The command prints one JSON line with `text`, `harness`, `model` and
-`model_ms`, the model's own time, and exits 0. A request can name a `harness`
+`model_ms`, the model's own time, and exits 0. A request can set a `harness`
 (`claude` or `codex`) and a `tier` (`light`, `standard` or `deep`) or a
 `model`. What it leaves out comes from two settings: `model_calls.agent`, the
 harness (empty uses the harness for new sessions; plugin harnesses do not
@@ -598,7 +598,7 @@ Not in a folder Attn knows you trust. Claude Code and Codex ask whether to trust
 
 The rule holds for every way Attn starts an agent: a session you open, a delegation, an automation run, and a crew member. For Claude Code, Attn saves the trust in `.claude.json` on the main repository, or on the folder itself outside a repository, and notes it in the daemon log. Remove that entry to take the trust back. For Codex, Attn answers the question for the session and writes nothing to `config.toml`, as [shared Codex](using-shared-codex.md#folder-trust) describes. A folder you marked untrusted in Codex stays untrusted.
 
-In any other folder the harness asks, and the session waits for you at the question. `attn state explain` names it. An automation run never waits at the question. It fails and says why, as [Automations](automations.md) describes.
+In any other folder the harness asks, and the session waits for you at the question. `attn state explain` says so. An automation run never waits at the question. It fails and says why, as [Automations](automations.md) describes.
 
 OpenCode, agy and Pi chats start without a folder-trust question. Pi skips a folder's own `.pi` settings and extensions until you trust the folder in Pi. A Pi chat connects to attn as an MCP server named `attn`, so do not name another server `attn` in Pi's `mcp.json`.
 </details>
@@ -625,7 +625,7 @@ While Attn is removing a checkout or putting it back, it doesn't reopen or resum
 
 The worktree's row in the Worktrees tab, and `attn worktree list`, say what keeps the worktree, and selecting the row shows the full reason. Cleanup keeps a worktree for any of these reasons:
 
-- **You kept it, or something is using it:** you chose **Keep** on the worktree, a live session or another process (such as a shell or an editor) is working inside it, an Attn checkout operation is running on it, a Git operation (such as a rebase or merge) is under way, or a Git lock file is present. When no process is running inside the worktree, the reason names the stale lock file so you can delete it to let the worktree go.
+- **You kept it, or something is using it:** you chose **Keep** on the worktree, a live session or another process (such as a shell or an editor) is working inside it, an Attn checkout operation is running on it, a Git operation (such as a rebase or merge) is under way, or a Git lock file is present. When no process is running inside the worktree, the reason says which lock file is stale so you can delete it to let the worktree go.
 - **It has not been idle long enough:** the worktree was used within the idle window (7 days by default), or within 3 days while free disk space on its volume is under 12 GB.
 - **It has unfinished changes or state Attn cannot save** (checked once the worktree is old enough to go): uncommitted or untracked files when **Remove worktrees with unfinished changes** is off (or when Attn cannot confirm that saving them leaves at least 10 GB free on the volume), worktree-local Git state that saving would lose, a plugin setup that the plugin cannot save, ignored files that no build or plugin recreates, or another worktree nested inside it.
 - **Git or Attn cannot track or restore it:** the worktree is on no branch (a detached `HEAD`), Git reports it locked, its directory is gone, restoring an earlier save stopped partway, or you added it with Git yourself and no Attn session or seed has ever worked in it.
@@ -633,7 +633,7 @@ The worktree's row in the Worktrees tab, and `attn worktree list`, say what keep
 
 To let worktrees go whose build leaves other ignored files, such as a binary at the root, commit a `.attn/rebuildable` file to the branch the repository merges into. It holds one path pattern per line, from the repository's root: `*` matches within one folder name, a pattern covers everything below it, and `#` starts a comment. Attn reads the file from that branch, so it also covers worktrees made before it. Removing a worktree deletes what the file declares without saving it, so list only what a build or tool makes again.
 
-The Worktrees tab shows whether a branch is merged once Attn checks it, and lets you filter by `merged` or `deleting`. Merged worktrees go without the 3-day warning wait and stay off the warning list. If a branch merges during those 3 days, its worktree can go before the wait ends. Attn first checks a branch once its worktree has been idle for the idle window (7 days by default), or when low disk space makes the worktree eligible for removal before that wait ends. Until then, the worktree shows no merged state. After that first check, Attn checks the branch once a day, even if someone uses the worktree again. If you choose **Keep** on a worktree, Attn does not check its branch. Any merged state the worktree shows is from before you kept it and can be out of date. A branch counts as merged when GitHub shows its pull request merged, or when its work is already in the branch the repository merges into (named next to the repository), including squash merges and rebases, even when that branch moved on in between. Attn compares the changes, so a branch whose changes were edited while landing does not count. For a GitHub repository, Attn learns that branch from where its pull requests merge. For a repository on any other host, Attn uses `origin/HEAD`. If Attn cannot read whether a branch is merged, that branch counts as not merged during the 3-day warning wait, and an unknown merged state never keeps a worktree by itself after that.
+The Worktrees tab shows whether a branch is merged once Attn checks it, and lets you filter by `merged` or `deleting`. Merged worktrees go without the 3-day warning wait and stay off the warning list. If a branch merges during those 3 days, its worktree can go before the wait ends. Attn first checks a branch once its worktree has been idle for the idle window (7 days by default), or when low disk space makes the worktree eligible for removal before that wait ends. Until then, the worktree shows no merged state. After that first check, Attn checks the branch once a day, even if someone uses the worktree again. If you choose **Keep** on a worktree, Attn does not check its branch. Any merged state the worktree shows is from before you kept it and can be out of date. A branch counts as merged when GitHub shows its pull request merged, or when its work is already in the branch the repository merges into (shown next to the repository), including squash merges and rebases, even when that branch moved on in between. Attn compares the changes, so a branch whose changes were edited while landing does not count. For a GitHub repository, Attn learns that branch from where its pull requests merge. For a repository on any other host, Attn uses `origin/HEAD`. If Attn cannot read whether a branch is merged, that branch counts as not merged during the 3-day warning wait, and an unknown merged state never keeps a worktree by itself after that.
 
 Idle time starts at the newest session activity, Git activity (commit, index, or `HEAD` change), or worktree creation. Because Attn inspects a worktree's files only once the worktree is old enough to go, a recent worktree shows its last use and a "removing in" countdown instead of its unfinished changes or ignored files. The countdown means only that Attn checks the worktree when the countdown ends, so any contents check can still keep the worktree. Once cleanup keeps a worktree for its contents, it checks those files again after a day or once someone uses the worktree. If cleanup kept a worktree for unfinished changes and **Remove worktrees with unfinished changes** is on, cleanup checks the worktree every hour instead. Before removing any worktree, cleanup checks it once more and keeps it if anything changed, someone used it, or its volume has enough free space again.
 </details>
@@ -653,9 +653,9 @@ Only Claude Code's, since Claude Code prunes its conversations after 30 days and
 - A crew member's letter points at the conversation's session. A letter filed before Attn kept crew transcripts stores no session.
 - You keep the conversation with Keep conversation on its row in the Sessions tab, Keep forever in the Conversations tab, or `attn conversation keep <session-id>`.
 
-Attn waits until a live conversation has been idle for a day before it copies the conversation. It stores the copies compressed in `~/.attn/conversations/`. When you resume a conversation that Claude Code no longer has, Attn restores the copy first. When no seed, crew letter or keep needs a copy any longer, Attn deletes the copy 14 days later. The Conversations tab shows the date. Forget deletes any saved search messages of that conversation across your profile first, then deletes Attn's copy right away, leaving Claude Code's files alone. While an open seed needs the copy, or when crew letters point at it, Attn still deletes the saved search messages and refuses to delete the copy, naming those seeds or letters. `attn conversation forget <id> --unlink-crew-letters` removes the letters' session records and deletes the copy while leaving the letters in place.
+Attn waits until a live conversation has been idle for a day before it copies the conversation. It stores the copies compressed in `~/.attn/conversations/`. When you resume a conversation that Claude Code no longer has, Attn restores the copy first. When no seed, crew letter or keep needs a copy any longer, Attn deletes the copy 14 days later. The Conversations tab shows the date. Forget deletes any saved search messages of that conversation across your profile first, then deletes Attn's copy right away, leaving Claude Code's files alone. While an open seed needs the copy, or when crew letters point at it, Attn still deletes the saved search messages and refuses to delete the copy, and lists those seeds or letters. `attn conversation forget <id> --unlink-crew-letters` removes the letters' session records and deletes the copy while leaving the letters in place.
 
-If a crew member's home or letters cannot be read, Attn keeps copying and listing other conversations, pauses expiry, and refuses to delete a copy until Attn can read the home and letters again. A warning names the unavailable paths. Expiry resumes once they are readable again.
+If a crew member's home or letters cannot be read, Attn keeps copying and listing other conversations, pauses expiry, and refuses to delete a copy until Attn can read the home and letters again. A warning lists the unavailable paths. Expiry resumes once they are readable again.
 </details>
 
 <details>
@@ -696,15 +696,15 @@ Keys in the ledger:
 <details>
 <summary>What happens when I delete a worktree myself, and how do I get it back?</summary>
 
-Delete on its row in the Worktrees tab, Cmd+Backspace (Ctrl+Backspace on Linux) on it in the launcher's worktree choices, or `attn worktree delete <path>`, saves the checkout in its repository's local Git under `refs/attn/worktrees/` and removes it. While a session works in it, Attn keeps it and names your profile's sessions: choose Close sessions and delete on its row, or run `attn worktree delete --close-sessions <path>`, to close them first. Without that choice, a program working in it, such as a dev server, keeps it too until you stop it. A session of another profile keeps it either way: Attn neither names nor closes that session, so close it from its own profile. The local branch, its commits and its stashes stay. A worktree that a plugin set up stays unless that plugin can save its setup and set it up again. For a worktree Attn did not make, every installed worktree plugin counts. The plugin SDK's README says how a plugin does this. Attn also refuses a worktree whose ignored files or Git state it cannot save. The Removed list records the deletion as made at your request.
+Delete on its row in the Worktrees tab, Cmd+Backspace (Ctrl+Backspace on Linux) on it in the launcher's worktree choices, or `attn worktree delete <path>`, saves the checkout in its repository's local Git under `refs/attn/worktrees/` and removes it. While a session works in it, Attn keeps it and lists your profile's sessions: choose Close sessions and delete on its row, or run `attn worktree delete --close-sessions <path>`, to close them first. Without that choice, a program working in it, such as a dev server, keeps it too until you stop it. A session of another profile keeps it either way: Attn neither shows nor closes that session, so close it from its own profile. The local branch, its commits and its stashes stay. A worktree that a plugin set up stays unless that plugin can save its setup and set it up again. For a worktree Attn did not make, every installed worktree plugin counts. The plugin SDK's README says how a plugin does this. Attn also refuses a worktree whose ignored files or Git state it cannot save. The Removed list records the deletion as made at your request.
 
 A worktree with uncommitted or untracked changes is refused. The refusal lists the changed and new files and how much they hold, because saving them writes them into the repository's local Git, where anyone who can read the repository can read them. Nothing is pushed. Commit or stash them, or save exactly those changes with the worktree: choose Save changes and delete on the row in the Worktrees tab, or run the command the refusal prints, `attn worktree delete --save-changes <token> <path>`. If a file changes after the refusal, the token no longer matches and Attn refuses again with the new list.
 
-The Worktrees tab and `attn worktree list` show each saved worktree under its repository with when Attn saved it. Restore on its row, or `attn worktree restore <path>`, puts it back at the same path, without a session. Reopening a session that ran there, or resuming its seed, puts it back too. Saved changes come back as they were, staged changes staged. When you delete a worktree made again at the same path on the same branch, restoring puts back this newer checkout, and the older save stays under `refs/attn/worktrees/`. Each save at a path is its own row; when a path holds several, the commands the list prints add `--generation <id>` to pick one. Restore refuses, and the work stays saved, when the branch is checked out in another worktree (the refusal names it, so you can open that checkout instead or free the branch there), when the branch moved since Attn saved the worktree, or when something else is at the path. The saved row names the problem and the last failure.
+The Worktrees tab and `attn worktree list` show each saved worktree under its repository with when Attn saved it. Restore on its row, or `attn worktree restore <path>`, puts it back at the same path, without a session. Reopening a session that ran there, or resuming its seed, puts it back too. Saved changes come back as they were, staged changes staged. When you delete a worktree made again at the same path on the same branch, restoring puts back this newer checkout, and the older save stays under `refs/attn/worktrees/`. Each save at a path is its own row; when a path holds several, the commands the list prints add `--generation <id>` to pick one. Restore refuses, and the work stays saved, when the branch is checked out in another worktree (the refusal says which, so you can open that checkout instead or free the branch there), when the branch moved since Attn saved the worktree, or when something else is at the path. The saved row shows the problem and the last failure.
 
 Discard… on a saved row, or `attn worktree discard <path>`, drops a save you no longer want, keeping the branch and whatever is at the path. It first lists what only the save holds, the commits no branch, remote or tag reaches and the saved files that differ from the commit it was saved at, and changes nothing. Choose Discard for good, or run the command it prints, `attn worktree discard --confirm <token> <path>`, to discard it. If what it would lose changes in between, the token no longer matches and Attn lists the loss again.
 
-When Attn saves a worktree, it records as owner the profile whose sessions worked in it, or for a worktree no session worked in, the profile that deleted it. Only the owner sees the saved state's details and changed files, restores it or discards it. Other profiles see that it is saved. A save has no owner when Attn removed an unworked worktree itself, when you deleted one from a shell that names no profile, or when several profiles worked in it and none of them deleted it. A save with no owner, like a live worktree's unfinished changes and saving them, belongs to the profiles whose sessions worked in the worktree, or to every profile when none did. From a shell outside an Attn session with more than one profile, pass `--profile <name>`.
+When Attn saves a worktree, it records as owner the profile whose sessions worked in it, or for a worktree no session worked in, the profile that deleted it. Only the owner sees the saved state's details and changed files, restores it or discards it. Other profiles see that it is saved. A save has no owner when Attn removed an unworked worktree itself, when you deleted one from a shell with no profile, or when several profiles worked in it and none of them deleted it. A save with no owner, like a live worktree's unfinished changes and saving them, belongs to the profiles whose sessions worked in the worktree, or to every profile when none did. From a shell outside an Attn session with more than one profile, pass `--profile <name>`.
 
 **Remove worktrees with unfinished changes** (`worktree_sweep_dirty_enabled`, off by default) in **Settings → Files and locations** lets automatic cleanup save unfinished changes to local Git the same way. It applies to this machine only, controls the preview too, and runs only while saving leaves at least 10 GB free on the volume. With this setting off, cleanup keeps every worktree that has unfinished changes. Turning off **Remove worktrees with unfinished changes** or **Remove idle worktrees automatically** never stops a saved worktree from coming back.
 </details>

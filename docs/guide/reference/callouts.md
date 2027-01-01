@@ -19,7 +19,7 @@ Home, the card takes it. While the card has the keyboard:
 | Input | What it does |
 |---|---|
 | Enter or → | Moves to the next step |
-| Enter or → on a last step that names an agent or a desktop | Goes there and ends the callout |
+| Enter or → on a last step that points at an agent or a desktop | Goes there and ends the callout |
 | Enter or → on any other last step | Ends the callout |
 | Esc | Ends the callout |
 
@@ -69,7 +69,7 @@ attn callout show agent:a1b2 "Needs your review on the migration plan"
 
 Each anchor and text pair is one step. A new callout replaces the one showing.
 To point from your own shell instead of an agent, add `--session <id>` with the
-agent the card should name.
+agent the callout should come from.
 
 Attn refuses the whole callout, and says why, in these cases:
 

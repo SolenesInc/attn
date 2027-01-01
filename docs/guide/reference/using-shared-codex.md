@@ -23,12 +23,12 @@ of its own keeps that terminal until you reload it or it next starts, and then
 moves onto shared Codex with its conversation.
 
 An automation that starts shared Codex runs with its own model, effort and
-auto-approval. An automation cannot name its own Codex executable, because the
+auto-approval. An automation cannot set its own Codex executable, because the
 app-server runs one Codex for the whole profile. Attn refuses to save one that
 does, and the upgrade to this version cleared the executable from any saved
 Codex automation. Set **Codex executable** in Settings, or `codex_terminal_executable`, instead.
 
-If the app-server cannot start, the launch fails with an error naming the Codex
+If the app-server cannot start, the launch fails with an error that says which Codex
 version it tried.
 
 ## Folder trust
@@ -84,12 +84,12 @@ app-server starts, once a day, and when an update it ran finishes. If the
 installed Codex is not the Codex the app-server runs, Attn restarts the
 app-server on the installed Codex. Attn waits to restart until no conversation
 is running a turn, including a turn that waits on an approval or on your answer
-to a question, and every shared terminal has finished starting. The banner names
+to a question, and every shared terminal has finished starting. The banner lists
 the sessions Attn waits on, and you can jump to each. In the app
 [Getting started](../tutorials/getting-started.md) installs, the names share the
 banner's one line, and the line is cut short where they don't fit. The native
 app, which no release contains yet, shows up to three lines of names, counts the
-rest, and offers **Details**, which names each of them.
+rest, and offers **Details**, which lists each of them.
 
 - First Attn starts the installed Codex separately for a moment. If that Codex
   refuses to start, for example over a setting in your Codex config that the new

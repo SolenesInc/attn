@@ -63,7 +63,7 @@ the new home. If you [resume](sessions.md#resume) a past session from the ledger
 or with `attn session reopen`, the session opens in the new home.
 
 If a member's home goes missing, Attn refuses to start a session for the member or open the
-member's charter and names the path. Other members keep working. Put the folder back, or,
+member's charter and shows the path. Other members keep working. Put the folder back, or,
 if you moved or renamed it on purpose, run
 `attn crew set <member> --home <folder>`, without other settings. The folder
 must hold the member's `CHARTER.md`. The member must be between sessions, unless its recorded
@@ -120,12 +120,12 @@ folder unless you set another one. Attn primes the session with the charter, the
 latest letter, the names of older letters and the seeds the member tends.
 The member then greets you: who it is, where things stand, and what it would
 do next. When a seed update, another agent's message or an automation's run started the session, its first
-message names those items instead, and its charter decides what it does next:
+message lists those items instead, and its charter decides what it does next:
 act on them, record them, or file its letter. A member without a charter, one
-still onboarding, and the Chief greet you after naming them. A session started for an
+still onboarding, and the Chief greet you after listing them. A session started for an
 answer to one of its asks, a [Quick Capture](quick-capture.md) or a notice keeps the plain
 greeting. Starting a session for a member already in session does nothing and
-names that session.
+tells you which session it is.
 
 Sessions started for a seed the member tends, whether for the end of the
 seed's wait, a message to the seed's id or news about the seed, count against
@@ -136,8 +136,8 @@ member's earlier sessions: open it after a restart left it stopped, or
 [resume](sessions.md#resume) it from the ledger or with
 `attn session reopen`. While the member is between sessions, that session becomes the
 member again: it gets the member's mailbox and files the next letter, and
-starting a session names it. While another session of the member runs, Attn
-refuses and names that session. Attn also refuses to bring back a retired member's
+starting a session tells you which it is. While another session of the member runs, Attn
+refuses and tells you which session it is. Attn also refuses to bring back a retired member's
 sessions.
 
 ## Closing a session

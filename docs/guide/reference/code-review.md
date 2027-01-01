@@ -45,7 +45,7 @@ and `?` shows them all.
 | `gg` `G` | Go to the first or last line |
 | `h` `l`, `[[` `]]` or ← → | The previous or next stop, with the text that leads into it at the top |
 | Enter | Open the whole file at the cursor, with the stop's lines marked. On an arrow of a diagram, open its stop's file |
-| `e` | Show 10 more lines around the stop. The stop's label names the lines it shows |
+| `e` | Show 10 more lines around the stop. The stop's label says which lines it shows |
 | `z` | Fill the tile with the file |
 | `/` | Search the repository: files by name, lines by text. The empty box lists the changed files |
 | ⌃O | Go back to the file you came from |

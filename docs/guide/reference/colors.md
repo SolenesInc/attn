@@ -56,7 +56,7 @@ alpha byte. A `seed` or `terminal` color is `#rrggbb`.
 attn settings set color_overrides '{"dark":{"ui":{"bg_app":"#24273a"},"terminal":{"bg":"#24273a","bright_black":"#7f849c"}}}'
 ```
 
-A `seed` group derives a full UI palette from whichever base colors you name:
+A `seed` group derives a full UI palette from whichever base colors you give:
 `bg`, `neutral`, `accent`, `ink`, `error`, `warning`, `success`, and `focus`.
 Every seed name is optional and falls back to the chosen scheme. If you set both
 `bg` and `neutral`, `bg` takes precedence.
@@ -79,7 +79,7 @@ the ones you have, read the current value with
 Attn refuses a value it can't use, and the error says what to fix:
 
 - An unknown color name. The error lists the names in that group.
-- A color in the wrong format for its group. The error names the value.
+- A color in the wrong format for its group. The error says which value is wrong.
 - An appearance other than `dark` or `light`, or a group other than `ui`,
   `terminal`, or `seed`.
 

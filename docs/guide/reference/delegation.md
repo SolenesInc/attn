@@ -10,7 +10,7 @@ inspect and steer, because the delegate is a full agent.
 
 Ask any agent to delegate work to another agent. The delegate opens at the end of
 the row on your agent's desktop, without taking your focus, or on whichever
-desktop you ask for. A bot's worker opens on no desktop, even when you name one,
+desktop you ask for. A bot's worker opens on no desktop, even when you ask for one,
 and is in no sidebar, queue or phone list. The bot's chat shows its workers in a
 line under the message that started them, with the state of each. Press a worker in
 the line, or Focus in [the ledger](sessions.md#the-ledger), to open it beside the
@@ -45,10 +45,10 @@ The flags you'll reach for most:
 - `--brief TEXT` or `--brief-file PATH` plants a new seed for the work. `--seed
   ID` uses an existing seed instead. Pass exactly one of the three.
 - `--cwd PATH` is the folder the delegate works in. Pass it or `--repo`.
-- `--repo REPOSITORY` names the repository instead of a folder, as
+- `--repo REPOSITORY` sets the repository instead of a folder, as
   `host/owner/name` or `owner/name`, such as `github.com/acme/shop`. Attn finds a
   clone on the target machine, or clones the repository into that machine's
-  projects folder. The result names the clone it chose and the other clones it
+  projects folder. The result says which clone it chose and which others it
   found. Attn refuses a bare name and a clone URL.
 - `--host ROUTING` chooses where the delegate runs: `here`, `auto`, a machine,
   or a group of machines. That routing also applies to the delegate's own
@@ -186,7 +186,7 @@ first) under it, with what running it does: which shell runs it, and what the
 agent hears. The agent writes the place's
 [machine path](using-outposts.md#start-on-an-outpost-from-the-launcher) after
 the block's language, as in ```` ```sh studio:~/shop ````; attn refuses an ask
-whose shell block names none. After the path the block may name its shell,
+whose shell block gives none. After the path the block may name its shell,
 `shell=bash`, `shell=zsh` or `shell=fish`, which attn starts for it instead of
 your login shell, `report=tail`, which sends the agent the command's last
 lines too, and `file=<path>`, a file the command makes, relative to its folder
@@ -202,7 +202,7 @@ and you press Enter to run it. When the command's line ends, attn tells
 the agent its exit status and how long it ran, or that nothing ran and why,
 without your typing anything; the last lines it sends have what looks like a
 secret replaced. Each run shows under its block once it ends, and your answer
-lists them, and names each block you never ran. A command that waits for input
+lists them, and says which blocks you never ran. A command that waits for input
 waits for you in its tab, and one that never ends reports nothing until you
 answer. **Run** on a command whose shell is still open shows that shell and runs
 nothing, whether you opened the shell on the desktop or on your phone. While a
@@ -252,7 +252,7 @@ file** and takes files dropped on it. While Tab or a click has made a file
 question active, a pasted file and a drop anywhere on the sheet go to that
 question; otherwise they go to the note. Each file shows where
 you attached it and uploads as you add it; its × takes it off. **Send** waits
-for a file still uploading. The agent's copy of your answer names each file with
+for a file still uploading. The agent's copy of your answer lists each file with
 the `attn agent attachment` command that saves it, under the question it
 answers or after your note, and so does the seed's note. The phone app attaches
 photos and files to file questions and your note too, through **Photo Library**,
@@ -518,8 +518,8 @@ chain, the Chief and you can also set, wake or clear it, and then no session clo
 
 The wait ends at its deadline, or earlier on any of these:
 
-- a seed named with `--seed-closes` is harvested or withered
-- an update from a pull request named with `--pr`, such as failed checks, a
+- a seed given with `--seed-closes` is harvested or withered
+- an update from a pull request given with `--pr`, such as failed checks, a
   review or the merge
 - a message to the seed's id (`attn agent msg <seed-id>`)
 - your answer to an ask about the seed, or the ask's default falling due
@@ -544,7 +544,7 @@ When the wait ends, Attn wakes the seed's tender wherever it is. An open
 session gets what ended the wait in its inbox. A closed session resumes as
 itself, with the note and what ended the wait. A crew member that tends the
 seed gets a new session. At the deadline, the agent also learns which seeds
-named with `--seed-closes` did not close. Your answer reaches the agent after
+given with `--seed-closes` did not close. Your answer reaches the agent after
 the note, as a prompt of its own in your words.
 
 The wait ends for good when the agent reads what woke it. If the session closes
@@ -581,7 +581,7 @@ Attn refuses a wait that it already knows cannot wake the agent, and says how
 to fix it: the agent's closed session has no conversation to resume, its
 worktree is gone or its outpost is unreachable, or a retired crew member tends
 the seed. When one of these happens after the wait was set, or no watch sends
-a pull request the wait names to the seed, the wait shows as wake at risk, with the reason. Attn sends no notification for it.
+a pull request in the wait to the seed, the wait shows as wake at risk, with the reason. Attn sends no notification for it.
 
 `attn seed show` prints a seed's open wait, or its last wait and how that
 ended. `attn seed ls --waiting` lists the seeds with an open wait. Each row
@@ -590,7 +590,7 @@ seed watches with their readiness, why Attn can't resume the agent when it
 is blocked, and why a wake is at risk.
 
 `attn session list --tree` keeps a closed agent whose seed waits under the
-agent that delegated to it, with the state `waiting`. Its seed column names
+agent that delegated to it, with the state `waiting`. Its seed column says
 what it waits for: "resume blocked", "wake at risk", or the pull requests and
 seeds it waits on and "until" its deadline.
 
@@ -671,7 +671,7 @@ every five minutes until it works. Each piece of mail gets 3 tries, five minutes
 apart. Attn uses up a try when resuming the session fails, when it can't check
 the session's folder, or when the worktree's machine says the worktree can't
 come back. When Attn can't resume the tender, it adds a note to the seed that
-names the reason and the mail, and shows you a critical notification that opens
+gives the reason and the mail, and shows you a critical notification that opens
 the seed. The reasons include a worktree Attn can't put back, a checkout that
 was only partly put back, a conversation that is gone, a session whose harness
 channel doesn't connect after the resume, a failure that outlasts those 3 tries,
@@ -710,7 +710,7 @@ Through the garden. For each new delegation, Attn starts a watch on the delegate
 <details>
 <summary>Does a delegate see my conversation with the agent that started it?</summary>
 
-No. The delegate's first prompt names the delegate's seed and tells the delegate to read the seed with `attn seed show`. The prompt then adds the role's name and instructions, or your Anything else instructions if you wrote any. The delegating agent writes the brief in the seed, so the seed must hold anything the delegate needs from your conversation.
+No. The delegate's first prompt gives the delegate's seed and tells the delegate to read the seed with `attn seed show`. The prompt then adds the role's name and instructions, or your Anything else instructions if you wrote any. The delegating agent writes the brief in the seed, so the seed must hold anything the delegate needs from your conversation.
 </details>
 
 <details>
@@ -728,7 +728,7 @@ A role or model you ask for applies to that one delegation, because the table gu
 <details>
 <summary>What does "Add Attn roles" install, and what happens to the roles I already have?</summary>
 
-It adds the Attn roles your table doesn't have yet, each without a model, as [Roles](#roles) describes. It also installs the attn-workflow skill for each harness you have, in `~/.claude/skills/attn-workflow` (Claude Code), `~/.agents/skills/attn-workflow` (Codex) and the folders a plugin harness names. From then on Attn keeps those folders matching its own copy, so Attn replaces or removes anything you change or add inside them. Your own roles stay. When the name of one of your roles starts with an Attn role's name, Attn asks whether to add the Attn role beside yours or replace yours (replacing keeps your row's models and whether the role is on). `attn delegate roles install` doesn't ask. The command adds each missing Attn role beside yours, as `builder-2` when one of your roles already has the id `builder`.
+It adds the Attn roles your table doesn't have yet, each without a model, as [Roles](#roles) describes. It also installs the attn-workflow skill for each harness you have, in `~/.claude/skills/attn-workflow` (Claude Code), `~/.agents/skills/attn-workflow` (Codex) and the folders a plugin harness lists. From then on Attn keeps those folders matching its own copy, so Attn replaces or removes anything you change or add inside them. Your own roles stay. When the name of one of your roles starts with an Attn role's name, Attn asks whether to add the Attn role beside yours or replace yours (replacing keeps your row's models and whether the role is on). `attn delegate roles install` doesn't ask. The command adds each missing Attn role beside yours, as `builder-2` when one of your roles already has the id `builder`.
 </details>
 
 <details>
@@ -766,5 +766,5 @@ A planted seed is open and nobody tends it. A seed is growing while an agent or 
 <details>
 <summary>Can a delegate run on a different harness, or in another profile?</summary>
 
-Any harness can delegate to any other (see [Harnesses](harnesses.md)), so a Claude Code agent can hand work to Codex, or to a harness a plugin adds, and back. Without a role or a named harness, the delegate runs on the same harness as the agent that started it. A delegation from a shell must name a role or a harness. A delegation stays in the profile of the agent that started it, so the delegate opens on one of that profile's desktops and a seed from another profile is refused. Your delegation roles are one table shared by every profile.
+Any harness can delegate to any other (see [Harnesses](harnesses.md)), so a Claude Code agent can hand work to Codex, or to a harness a plugin adds, and back. Without a role or a chosen harness, the delegate runs on the same harness as the agent that started it. A delegation from a shell must pick a role or a harness. A delegation stays in the profile of the agent that started it, so the delegate opens on one of that profile's desktops and a seed from another profile is refused. Your delegation roles are one table shared by every profile.
 </details>
