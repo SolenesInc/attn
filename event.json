@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Opening a board on the phone without a connection can later say a change was not saved",
+  "at": "2027-01-01T04:21:20.362Z",
+  "detail": "Commit: 0038180990 (seed s-6cqhw8). The kept writes of 300e8540fb and e28327035e (s-pcsp3p, s-8xbqqh) turn it into the alert.\nLocation: internal/modules/builtin/draw/board.luau:1584\n\nTrigger: open an existing board on the phone while the computer is unreachable, and draw nothing. open_board puts [\"boards\", id, \"used\"] = now. boardKeeps (mobile/core/src/boards.ts:70-71) keeps every non-removal under \"boards\", so the phone stores it as the person's change. If the board was opened on the computer since the phone last had its data, isReady (mobile/core/src/keptWrites.ts) finds another \"used\" on reconnect and loses the write as \"changed\".\n\nEffect: the alert says \"Changed meanwhile: One thing you changed on the Board was also changed on the computer, and stayed as it is there.\" If the board was deleted meanwhile, it says \"The board or page is gone: One thing you drew on this phone was not saved\". Using one board on both devices is ordinary and opening boards offline is documented, so people get false alerts of lost work. No drawing is lost.\n\nFix needs: the phone must not keep [\"boards\", id, \"used\"] as a change of the person's. Smallest: boardKeeps.atOnce returns true for that path, so offline it fails quietly, as last/opened does. Add one case to an existing test.\n\nVerified by the reviewer: a scratch test of keptWrites gave \"changed\" and \"gone\" for a write of only \"used\"; a fresh subagent confirmed it with the real board.luau and the phone play world, as two halves, not one end-to-end run.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/modules/builtin/draw/board.luau",
+    "line": 1584
+  },
+  "culprit": "00381809906da9f98214dbc2aa9a62d4b932ac1d"
+}
