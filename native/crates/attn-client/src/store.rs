@@ -13,7 +13,7 @@ use attn_protocol::{
     ModuleDataChangedEvent, ModuleOrigin, ModulePersonCommand, ModuleProblemsEvent,
     ModuleProgramsEvent, ModuleScreen, ModuleScreenProgram, ModuleSourceEvent, ModuleSourcesEvent,
     OutpostInfo, PR, PairedSender, PhonesUpdatedMessage, PluginInfo, PluginIssue, Profile,
-    ProfileID, RepoState, Seed, SenderPairingRequest, SendersUpdatedMessage, Session,
+    ProfileID, QueueOrder, RepoState, Seed, SenderPairingRequest, SendersUpdatedMessage, Session,
     SessionLedgerEntry, SharedCodexState, TerminalBinding, UpdateRun, Vent, Worktree,
     WorktreeSweepEntry,
 };
@@ -141,6 +141,7 @@ const PROFILE_SETTINGS: &[&str] = &[
     "phone_push.asks_always",
     "home_paths.fix_seed",
     "sidebar.screen",
+    "queue.fold",
     "shelf.screen",
     "file_openers",
     "file_openers.effective",
@@ -253,6 +254,9 @@ pub struct Facts {
     pub garden: Arc<Garden>,
     /// The selected profile's open asks, then the ones answered in the last day.
     pub asks: Arc<Vec<Ask>>,
+    /// What waits for the user in the selected profile, in the home's order; `None` while Queue v2
+    /// or queue flow is off.
+    pub queue_order: Arc<Option<QueueOrder>>,
     /// What the selected profile's user has written and not sent, as the daemon holds it.
     pub drafts: Arc<Drafts>,
     /// The asks out of that list that the app read by id, such as one a chat's card names; none
@@ -992,6 +996,7 @@ impl Slices {
     pub const MODULES: Slices = Slices(1 << 32);
     pub const BOTS: Slices = Slices(1 << 33);
     pub const DRAFTS: Slices = Slices(1 << 34);
+    pub const QUEUE: Slices = Slices(1 << 35);
     pub const ALL: Slices = Slices(u64::MAX);
 
     pub const fn union(self, other: Slices) -> Slices {
@@ -1274,6 +1279,7 @@ impl Store {
                 by_id: Arc::default(),
             });
             facts.asks = Arc::new(state.asks.unwrap_or_default());
+            facts.queue_order = Arc::new(state.queue_order);
             facts.drafts = Arc::new(Drafts::all(
                 &facts.profiles.selected,
                 state.drafts.unwrap_or_default(),
@@ -1552,6 +1558,23 @@ impl Store {
             }
             facts.asks = Arc::new(asks);
             Slices::ASKS
+        });
+    }
+
+    /// The order of a profile's queue. One that the home made before the order shown changes nothing.
+    pub(crate) fn set_queue_order(&self, profile: &str, order: Option<QueueOrder>) {
+        self.change(|facts| {
+            let shown = facts.queue_order.as_ref().as_ref();
+            let news = match (shown, order.as_ref()) {
+                (Some(shown), Some(sent)) => sent.revision > shown.revision,
+                (None, None) => false,
+                _ => true,
+            };
+            if profile != facts.profiles.selected || !news {
+                return Slices::NONE;
+            }
+            facts.queue_order = Arc::new(order);
+            Slices::QUEUE
         });
     }
 
@@ -2098,6 +2121,7 @@ impl Store {
                     facts.settings = Arc::new(settings);
                 }
                 facts.asks = Arc::default();
+                facts.queue_order = Arc::default();
                 facts.asks_read = Arc::default();
                 facts.plots_read = Arc::default();
                 facts.drafts = Arc::default();
@@ -2117,6 +2141,7 @@ impl Store {
                 facts.automation_versions = Arc::default();
                 changed |= Slices::SETTINGS
                     | Slices::ASKS
+                    | Slices::QUEUE
                     | Slices::DRAFTS
                     | Slices::VENTS
                     | Slices::HOME_PATHS

@@ -93,7 +93,7 @@ local function placed(s, read): string?
 	elseif s.automations_queue then
 		return "run"
 	end
-	return if resting then "snoozed" elseif s.turn_owed then "turn" else "working"
+	return if resting then "snoozed" elseif s.turn_owed and not keeps_queue(read) then "turn" else "working"
 end
 
 local function band(s, read): string?

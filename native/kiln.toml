@@ -10,6 +10,7 @@ inputs = [
   "rust/attn-livedoc",
   "rust/attn-markdown",
   "rust/attn-processes",
+  "rust/attn-session-monitor/testdata/queue_order.json",
   "rust/attn-stamp",
   "examples/modules",
   "ghostty-vt-native.lock",

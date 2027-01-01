@@ -990,8 +990,7 @@ pub(crate) struct Feed {
     drag: Option<Option<(String, Option<String>)>>,
     following: Option<bool>,
     asks_from: [usize; 5],
-    queue_from: ([usize; 8], bool),
-    queue_wakes_at: Option<i64>,
+    queue_from: ([usize; 9], bool),
 }
 
 /// What the app alone knows, fed beside the home's data.
@@ -1195,13 +1194,12 @@ impl Feed {
                 at(&facts.outposts),
                 at(&facts.bots),
                 at(&facts.automations),
+                at(&facts.queue_order),
             ],
             facts.machine.connected,
         );
-        let woke = (self.queue_wakes_at).is_some_and(|at| at <= seen.now_ms);
-        if queue_from != self.queue_from || woke {
+        if queue_from != self.queue_from {
             self.queue_from = queue_from;
-            self.queue_wakes_at = crate::sidebar::queue::next_wake(facts, seen.now_ms);
             self.slice("queue", app_data::queue(facts, seen.now_ms), &mut changes);
         }
         if at(&facts.crew) != self.crew_at || self.chief != seen.chief {

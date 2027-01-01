@@ -18,12 +18,13 @@ use attn_protocol::{
     ModuleRemovedEvent, ModuleSourceEvent, ModuleSourcesEvent, NotificationListResultMessage,
     NotificationsUpdatedMessage, OutpostsUpdatedMessage, PROTOCOL_VERSION, PRsUpdatedMessage,
     PluginsUpdatedMessage, ProfileArrangementChangedMessage, ProfileID, ProfilesChangedMessage,
-    PtyDesyncMessage, PtyResizedMessage, QuickCaptureReadMessage, QuickCaptureUnreadMessage,
-    RateLimitedMessage, ReposUpdatedMessage, RuntimeRespawnedMessage, SessionClosedMessage,
-    SessionExitedMessage, SessionMessagesChangedMessage, SessionRegisteredMessage,
-    SessionUnregisteredMessage, SessionsUpdatedMessage, SettingsUpdatedMessage,
-    SharedCodexChangedMessage, TerminalBindingsUpdatedMessage, UpdateChangedMessage,
-    VentsUpdatedMessage, WorktreeStateChangedEvent, WorktreeSweptEvent, go_values,
+    PtyDesyncMessage, PtyResizedMessage, QueueOrderUpdatedMessage, QuickCaptureReadMessage,
+    QuickCaptureUnreadMessage, RateLimitedMessage, ReposUpdatedMessage, RuntimeRespawnedMessage,
+    SessionClosedMessage, SessionExitedMessage, SessionMessagesChangedMessage,
+    SessionRegisteredMessage, SessionUnregisteredMessage, SessionsUpdatedMessage,
+    SettingsUpdatedMessage, SharedCodexChangedMessage, TerminalBindingsUpdatedMessage,
+    UpdateChangedMessage, VentsUpdatedMessage, WorktreeStateChangedEvent, WorktreeSweptEvent,
+    go_values,
 };
 use futures_util::{SinkExt, StreamExt};
 use parking_lot::Mutex;
@@ -1262,6 +1263,12 @@ impl Task {
                 let message: AsksUpdatedMessage = parse(&header.event, text)?;
                 self.store
                     .set_asks(message.profile_id.as_str(), message.asks);
+                None
+            }
+            "queue_order_updated" => {
+                let message: QueueOrderUpdatedMessage = parse(&header.event, text)?;
+                self.store
+                    .set_queue_order(message.profile_id.as_str(), message.queue_order);
                 None
             }
             "draft_updated" => {

@@ -26,7 +26,7 @@ pub(crate) fn jump_to_waiting(state: &mut State, tx: &mut Tx) {
     if crate::desktop::show_unseen(state, tx) {
         return;
     }
-    if let Some(entry) = queue::oldest_wanted(&state.facts, None) {
+    if let Some(entry) = queue::wanted(&state.facts, None, state.window.now_ms) {
         open_entry(state, entry, tx);
     }
 }
@@ -368,7 +368,7 @@ impl CloseAdvance {
         }
         let agent = session(state, leaving).filter(|agent| agent.agent != "shell")?;
         let automation_turns = queue::runs_apart(&state.facts, agent)
-            .then(|| queue::automation_bands(&state.facts, state.window.now_ms).seen());
+            .then(|| queue::automation_bands(&state.facts, state.window.now_ms).seen(&[]));
         Some(Self {
             session: leaving.clone(),
             automation_turns,
@@ -402,7 +402,7 @@ impl CloseAdvance {
                 &queue::bands(&state.facts, now_ms),
             ));
         }
-        queue::oldest_wanted(&state.facts, Some(self.session.as_str())).map(Some)
+        queue::wanted(&state.facts, Some(&self.session), state.window.now_ms).map(Some)
     }
 }
 
@@ -416,8 +416,10 @@ pub(crate) fn advance(state: &mut State, tx: &mut Tx) {
     let on_screen = state.window.on_screen(&state.facts);
     let bands = queue::bands(&state.facts, state.window.now_ms);
     let runs = queue::automation_bands(&state.facts, state.window.now_ms);
-    let previous = std::mem::replace(&mut state.window.queue_turns, bands.seen());
-    let previous_runs = std::mem::replace(&mut state.window.automation_turns, runs.seen());
+    let seen = bands.seen(&state.window.queue_turns);
+    let previous = std::mem::replace(&mut state.window.queue_turns, seen);
+    let seen_runs = runs.seen(&state.window.automation_turns);
+    let previous_runs = std::mem::replace(&mut state.window.automation_turns, seen_runs);
     let following =
         state.window.follow_next_turn && crate::home::shows_sessions(state.facts.current_desktop());
     let head = || bands.head().map(|h| Entry::Agent(h.id.clone()));

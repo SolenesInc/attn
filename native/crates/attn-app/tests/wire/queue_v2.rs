@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 
 use attn_app::Action;
 use attn_protocol::{
-    Ask, AskAnswerResultMessage, AskCommand, InitialStateMessage, NeedsYou, Session,
-    SettingsUpdatedMessage,
+    Ask, AskAnswerResultMessage, AskCommand, InitialStateMessage, NeedsYou, ProfileID, QueueOrder,
+    QueueOrderUpdatedMessage, QueuePlace, Session, SessionID, SettingsUpdatedMessage,
 };
 use attn_testkit::{Answer, Daemon, Target, World};
 
@@ -14,6 +14,37 @@ use super::asks::{
 use super::chat_tile::{COMPOSER, focused, two_chats_with};
 use super::queue::{ago, changes, one_desktop, queue, sent_ids, snoozed, turn};
 use super::sidebar::{chord, session};
+
+/// The home's order of `places`, where an id that starts with "a-" is an ask's. What comes after
+/// each is `next`, or the place below it where `next` is empty.
+fn order(revision: i64, places: &[&str], next: &[Option<&str>]) -> QueueOrder {
+    let at = |id: &str| places.iter().position(|place| *place == id).unwrap() as i64;
+    let below = |i: usize| (places.len() > 1).then(|| ((i + 1) % places.len()) as i64);
+    let place = |(i, id): (usize, &&str)| QueuePlace {
+        ask_id: id.starts_with("a-").then(|| (*id).to_owned()),
+        session_id: (!id.starts_with("a-")).then(|| SessionID::new(*id)),
+        next: next.get(i).map_or_else(|| below(i), |next| next.map(at)),
+    };
+    QueueOrder {
+        revision,
+        places: places.iter().enumerate().map(place).collect(),
+    }
+}
+
+/// The home sends its order, as it does after the change that made it.
+fn orders(world: &mut World, order: Option<QueueOrder>) {
+    world.daemon.emit(QueueOrderUpdatedMessage {
+        profile_id: ProfileID::new("work"),
+        queue_order: order,
+        ..QueueOrderUpdatedMessage::default()
+    });
+    world.settle();
+}
+
+fn in_order(mut message: InitialStateMessage, places: &[&str]) -> InitialStateMessage {
+    message.queue_order = Some(order(1, places, &[]));
+    message
+}
 
 fn with_queue_v2(
     mut message: InitialStateMessage,
@@ -71,10 +102,17 @@ fn three_places(queue_v2: bool) -> InitialStateMessage {
         },
         session("busy", "working"),
     ]));
-    with_queue_v2(message, vec![release(20), cache(10)], queue_v2)
+    let message = with_queue_v2(message, vec![release(20), cache(10)], queue_v2);
+    match queue_v2 {
+        true => in_order(message, &["stopped", "working", "a-cache"]),
+        false => message,
+    }
 }
 
 fn places(world: &World, well: &str) -> Vec<String> {
+    if !has(world, well) {
+        return Vec::new();
+    }
     (world.screen().descendants(Target::key(well)).into_iter())
         .filter(|node| node.role == "list-item")
         .filter_map(|node| node.name?.strip_prefix("Open ").map(str::to_owned))
@@ -123,6 +161,7 @@ fn settling_the_agent_before_it_opens_an_ask_with_no_agent_left() {
         session("busy", "working"),
     ]));
     let state = with_queue_v2(message, vec![cache(10)], true);
+    let state = in_order(state, &["stopped", "a-cache"]);
     let mut world = World::start(Daemon::scripted().state(state));
     world.gesture(|app| app.key(chord(Action::SessionJumpToWaiting)));
     assert_eq!(shown(&world), ["stopped"]);
@@ -131,6 +170,7 @@ fn settling_the_agent_before_it_opens_an_ask_with_no_agent_left() {
     world.gesture(|app| app.key(chord(Action::SessionSettle)));
     assert_eq!(sent_ids(&world, "settle_turn"), ["stopped"]);
     changes(&mut world, session("stopped", "idle"));
+    orders(&mut world, Some(order(2, &["a-cache"], &[])));
     world.settle_until("the ask with no agent left opens", |world| {
         dialog_shows(world, "cache?")
     });
@@ -141,6 +181,7 @@ fn the_answer_to_an_ask_with_no_agent_left_opens_the_next_place_in_the_queue() {
     let agents = vec![asking("working", "a-release", 20), turn("next", 5)];
     let asks = vec![release(20), cache(10)];
     let message = with_queue_v2(queue(one_desktop(agents)), asks.clone(), true);
+    let message = in_order(message, &["working", "a-cache", "next"]);
     let settings = [("queue_mode_enabled", "true"), ("queue_v2_enabled", "true")];
     let mut world = World::start(daemon_with(message, asks, &settings));
     world.daemon.answer_in_turn("ask_answer", [Answer::Hold]);
@@ -155,6 +196,7 @@ fn the_answer_to_an_ask_with_no_agent_left_opens_the_next_place_in_the_queue() {
         &mut world,
         vec![release(20), replied(cache(10), answer, None)],
     );
+    orders(&mut world, Some(order(2, &["working", "next"], &[])));
     let sent = world.daemon.sent_of("ask_answer").remove(0);
     world.daemon.reply_to(
         &sent,
@@ -179,6 +221,7 @@ fn an_agent_on_screen_stays_there_when_its_ask_closes() {
         vec![release(20)],
         true,
     );
+    let state = in_order(state, &["working", "next"]);
     let mut world = World::start(Daemon::scripted().state(state));
     world.gesture(|app| app.key(chord(Action::SessionJumpToWaiting)));
     assert_eq!(
@@ -190,6 +233,7 @@ fn an_agent_on_screen_stays_there_when_its_ask_closes() {
     super::queue::daemon_shows(&mut world, &[&working], "working");
 
     changes(&mut world, working);
+    orders(&mut world, Some(order(2, &["next"], &[])));
     assert_eq!(shown(&world), ["working"], "nobody settled a turn");
 }
 
@@ -235,7 +279,7 @@ fn the_sessions_module_lists_the_same_queue_in_the_sidebar_and_counts_it_in_the_
 fn an_agent_whose_snooze_runs_out_comes_back_to_the_module_list() {
     let agents = vec![snoozed("resting", 5), session("busy", "working")];
     let state = with_settings(
-        with_queue_v2(queue(one_desktop(agents)), vec![], true),
+        in_order(with_queue_v2(queue(one_desktop(agents)), vec![], true), &[]),
         &[("sidebar.screen", "sessions/sessions")],
     );
     let mut world = World::start(Daemon::scripted().state(state));
@@ -246,6 +290,8 @@ fn an_agent_whose_snooze_runs_out_comes_back_to_the_module_list() {
     });
 
     world.advance(std::time::Duration::from_secs(5 * 60));
+    changes(&mut world, turn("resting", 30));
+    orders(&mut world, Some(order(2, &["resting"], &[])));
     world.settle_until("the agent is in the queue again", |world| {
         places(world, "module.sidebar") == ["resting"]
     });
@@ -308,6 +354,9 @@ fn waiting_builder(queue_v2: bool) -> World {
     let agents = vec![builder(&["a-rollout", "a-flaky"]), turn("next", 5)];
     let asks = vec![rollout(), flaky()];
     let mut message = with_queue_v2(queue(one_desktop(agents)), asks.clone(), queue_v2);
+    if queue_v2 {
+        message = in_order(message, &["builder", "next"]);
+    }
     for pane in (message.desktops.iter_mut().flatten()).flat_map(|d| &mut d.panes) {
         pane.runtime_id = attn_protocol::TerminalID::new(format!("r-{}", pane.session_id));
     }
@@ -389,6 +438,7 @@ fn an_agent_opens_on_its_oldest_ask_and_each_answer_brings_what_it_still_wants_t
     world.gesture(|app| app.click(Target::key("tile.p0.settle")));
     assert_eq!(sent_ids(&world, "settle_turn"), ["builder"]);
     changes(&mut world, session("builder", "working"));
+    orders(&mut world, Some(order(2, &["next"], &[])));
     assert_eq!(shown(&world).last().map(String::as_str), Some("next"));
     world.advance(std::time::Duration::from_secs(10));
     super::asks::rest_but_for_ages(&mut world);
@@ -398,6 +448,7 @@ fn an_agent_opens_on_its_oldest_ask_and_each_answer_brings_what_it_still_wants_t
 fn the_last_answer_to_an_agent_at_work_opens_the_next_agent() {
     let agents = vec![asking("working", "a-release", 20), turn("next", 5)];
     let message = with_queue_v2(queue(one_desktop(agents)), vec![release(20)], true);
+    let message = in_order(message, &["working", "next"]);
     let world_of = |message: InitialStateMessage| {
         let settings = [("queue_mode_enabled", "true"), ("queue_v2_enabled", "true")];
         World::start(daemon_with(message, vec![release(20)], &settings))
@@ -503,7 +554,7 @@ fn a_chats_ask_stands_where_its_messages_were_and_its_composer_has_the_keyboard_
         ),
         ..SettingsUpdatedMessage::new()
     });
-    world.settle();
+    orders(&mut world, Some(order(1, &["sess-chat"], &[])));
     click(&mut world, "tile.c.track.a-rollout");
     letter(&mut world, "1");
     assert!(checked(&world, "asks.q.q1.choice.0"));
@@ -544,4 +595,139 @@ fn with_queue_v2_off_an_agents_ask_opens_in_the_dialog_over_its_tile() {
     world.gesture(|app| app.key(chord(Action::DockAsks)));
     assert!(has(&world, "asks.rail"));
     assert!(dialog_shows(&world, "rollout?"));
+}
+
+/// The cases of home's order that every app shows alike.
+#[derive(serde::Deserialize)]
+struct Cases {
+    cases: Vec<Case>,
+}
+
+#[derive(serde::Deserialize)]
+struct Case {
+    case: String,
+    agents: BTreeMap<String, CaseAgent>,
+    steps: Vec<Step>,
+}
+
+#[derive(serde::Deserialize)]
+struct CaseAgent {
+    title: String,
+    started_by: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+struct Step {
+    say: String,
+    waiting: BTreeMap<String, Vec<String>>,
+    #[serde(default)]
+    priority: Vec<String>,
+    on_screen: Option<String>,
+    #[serde(default)]
+    offline: Vec<String>,
+    order: Vec<String>,
+    next: Vec<Option<String>>,
+}
+
+impl Case {
+    fn agents(&self, step: &Step) -> Vec<Session> {
+        let agent = |(id, about): (&String, &CaseAgent)| {
+            let waits = step.waiting.get(id).and_then(|since| since.iter().min());
+            Session {
+                label: about.title.clone(),
+                dispatcher_session_id: about.started_by.as_deref().map(SessionID::new),
+                priority: step.priority.contains(id).then_some(true),
+                turn_owed: waits.map(|_| true),
+                turn_opened_at: waits.map(|at| format!("2026-01-01T{at}:00Z")),
+                ..session(
+                    id,
+                    if waits.is_some() {
+                        "waiting_input"
+                    } else {
+                        "working"
+                    },
+                )
+            }
+        };
+        self.agents.iter().map(agent).collect()
+    }
+
+    fn titles(&self, step: &Step) -> Vec<&str> {
+        (step.order.iter())
+            .map(|id| self.agents[id].title.as_str())
+            .collect()
+    }
+}
+
+impl Step {
+    fn order(&self, revision: i64) -> QueueOrder {
+        let places: Vec<&str> = self.order.iter().map(String::as_str).collect();
+        let next: Vec<Option<&str>> = self.next.iter().map(Option::as_deref).collect();
+        order(revision, &places, &next)
+    }
+}
+
+#[test]
+fn every_case_of_homes_order_lists_opens_and_goes_on_as_home_says() {
+    let cases: Cases = serde_json::from_str(include_str!(
+        "../../../../../rust/attn-session-monitor/testdata/queue_order.json"
+    ))
+    .unwrap();
+    for case in cases.cases {
+        let first = &case.steps[0];
+        if !first.offline.is_empty() {
+            continue;
+        }
+        let mut state = with_queue_v2(queue(one_desktop(case.agents(first))), vec![], true);
+        state.queue_order = Some(first.order(1));
+        let mut world = World::start(Daemon::scripted().state(state));
+        world.gesture(|app| app.key(chord(Action::SessionJumpToWaiting)));
+        let head = first.order.first().cloned();
+        assert_eq!(shown(&world).pop(), head, "{}: Jump", case.case);
+
+        for (at, step) in case.steps.iter().enumerate() {
+            let at_step = format!("{}: {}", case.case, step.say);
+            let agents = case.agents(step);
+            if at > 0 {
+                for agent in &agents {
+                    changes(&mut world, agent.clone());
+                }
+                orders(&mut world, Some(step.order(at as i64 + 1)));
+            }
+            assert_eq!(
+                places(&world, "queue.waiting-well"),
+                case.titles(step),
+                "{at_step}"
+            );
+            let left = (at.checked_sub(1).map(|at| &case.steps[at]))
+                .and_then(|before| {
+                    before
+                        .on_screen
+                        .as_ref()
+                        .filter(|id| before.order.contains(id))
+                })
+                .filter(|id| !step.order.contains(id));
+            let goes_to = (case.steps.get(at + 1)).and_then(|after| after.on_screen.as_ref());
+            if left.is_some() && goes_to.is_some() && goes_to != left {
+                assert_eq!(shown(&world).last(), goes_to, "{at_step}");
+            }
+            if let Some(on_screen) = &step.on_screen {
+                let agents: Vec<&Session> = agents.iter().collect();
+                super::queue::daemon_shows(&mut world, &agents, on_screen);
+            }
+        }
+    }
+}
+
+#[test]
+fn an_older_order_of_home_changes_nothing_and_its_end_brings_back_todays_order() {
+    let agents = vec![turn("late", 5), turn("early", 30)];
+    let state = with_queue_v2(queue(one_desktop(agents)), vec![], true);
+    let mut world = World::start(Daemon::scripted().state(in_order(state, &["late", "early"])));
+    let listed = |world: &World| places(world, "queue.waiting-well");
+    assert_eq!(listed(&world), ["late", "early"]);
+    orders(&mut world, Some(order(0, &["early", "late"], &[])));
+    assert_eq!(listed(&world), ["late", "early"]);
+    orders(&mut world, None);
+    assert_eq!(listed(&world), ["early", "late"]);
 }

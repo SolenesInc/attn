@@ -510,6 +510,7 @@ pub(crate) fn view(state: &State, t: &Tokens) -> El {
             std::sync::Arc::as_ptr(&facts.settings) as usize,
             std::sync::Arc::as_ptr(&facts.asks) as usize,
             std::sync::Arc::as_ptr(&facts.automations) as usize,
+            std::sync::Arc::as_ptr(&facts.queue_order) as usize,
         ),
         (
             std::sync::Arc::as_ptr(&facts.garden) as usize,

@@ -193,8 +193,7 @@ pub(crate) fn next_change(state: &State, now_ms: i64) -> Option<i64> {
         .since()
         .filter_map(|since| queue::next_age_change(Some(since), now_ms))
         .min();
-    let wake = queue::next_wake(&state.facts, now_ms);
-    [age, sooner, wake].into_iter().flatten().min()
+    [age, sooner].into_iter().flatten().min()
 }
 
 pub fn rows_built() -> usize {
