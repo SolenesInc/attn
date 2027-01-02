@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: Linux / App build refused: attn-module-check reads attn-values outside its input roots",
+  "at": "2027-01-02T07:32:45.951Z",
+  "fixesBug": "b685ba4b823cc4d856e5b8d0b0674f4c2025268a"
+}
