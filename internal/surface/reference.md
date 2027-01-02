@@ -74,13 +74,18 @@ A checkbox.
 
 ## field
 
-A single-line text input.
+A single-line text input. With a `type` other than `text`, attn checks what the person entered when they submit it, shows under the field why it does not fit, and sends a number, or an empty string for an empty field. For `size`, an amount of memory in MB, GB or TB, such as 60GB, the number is in bytes.
 
 - `label`: heading above the field.
 - `placeholder`: hint shown while empty.
 - `value`: text shown when unfocused and unedited.
 - `clears`: clears the field once submit returns ok.
-- event `submit`: the person pressed Return. It hears text: the entered string.
+- `hint`: note below the field.
+- `type`: what the field takes, `text` by default: one of `text`, `integer`, `number`, `size`.
+- `required`: refuses an empty field.
+- `min`: lowest value allowed, for every `type` but `text`: a number (bytes for `size`), or for `size` also text such as 300MB.
+- `max`: highest value allowed, written as `min` is.
+- event `submit`: the person pressed Return. It hears text: the entered string; with `type`, also value: what attn read from it.
 
 ## button
 
@@ -96,7 +101,7 @@ Groups fields, checks, and choices into one submit. Holds children.
 
 - `gap`: space between children: one of `none`, `small`, `normal`, `large`.
 - `submit`: submit button label; omit when an inner button submits.
-- event `submit`: the person submitted the form. It hears values: each input value under the form, keyed by node id.
+- event `submit`: the person submitted the form. It hears values: each input value under the form, keyed by node id; for a field with a `type`, what attn read from it.
 
 ## choice
 

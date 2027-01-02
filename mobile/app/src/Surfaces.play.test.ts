@@ -209,6 +209,64 @@ describe('a surface an ask links', () => {
       ),
   )
 
+  it.effect('says under a field why its text was not sent, and sends it as its type once it fits', () =>
+    onAsk((w) =>
+      Effect.gen(function* () {
+        const shown = (label: string) => w.prop(textbox(label), 'value')
+        yield* shows(w, {
+          f: node('form', '', 'a', { submit: 'Save' }),
+          name: node('field', 'f', 'a', { label: 'Name', required: true, hint: 'Shown in the list' }),
+          cap: node('field', 'f', 'b', { label: 'Cap', type: 'integer', min: 1, max: 9 }),
+          ratio: node('field', 'f', 'c', { label: 'Ratio', type: 'number' }),
+          alone: node('field', '', 'b', { label: 'Memory', type: 'size', actions: { submit: 'limit' } }),
+        })
+        yield* sees(w, 'Shown in the list')
+        yield* w.type(textbox('Cap'), '12')
+        yield* w.type(textbox('Ratio'), 'half')
+        yield* w.press(button('Save'))
+        for (const why of ['Enter a value', 'Must be between 1 and 9', 'Enter a number']) yield* sees(w, why)
+        assert.deepStrictEqual(ran(w), [])
+        assert.deepStrictEqual(w.focused(), ['Name'])
+        assert.strictEqual(yield* shown('Cap'), '12')
+        yield* w.type(textbox('Cap'), '7')
+        yield* lacks(w, 'Must be between 1 and 9')
+        yield* sees(w, 'Enter a value')
+        yield* w.type(textbox('Name'), 'Ada')
+        yield* w.type(textbox('Ratio'), '')
+        yield* w.press(button('Save'))
+        assert.deepStrictEqual(ran(w)[0]?.args, { values: { name: 'Ada', cap: 7, ratio: '' } })
+        yield* settle(w, { outcome: 'ok' })
+
+        yield* w.type(textbox('Memory'), '60')
+        yield* w.fire(textbox('Memory'), 'submit', {})
+        yield* sees(w, 'Enter a size, such as 60GB')
+        yield* w.type(textbox('Memory'), '60 GB')
+        yield* w.fire(textbox('Memory'), 'submit', {})
+        assert.deepStrictEqual(ran(w)[1]?.args, { text: '60 GB', value: 60_000_000_000 })
+      }),
+    ),
+  )
+
+  it.effect('steps go back to the item whose field does not fit, and give that field the keyboard', () =>
+    onAsk((w) =>
+      Effect.gen(function* () {
+        yield* shows(w, {
+          s: node('steps', '', 'a'),
+          one: node('col', 's', 'a', { head: 'First' }),
+          age: node('field', 'one', 'a', { label: 'Age', type: 'integer', required: true }),
+          two: node('col', 's', 'b', { head: 'Second' }),
+        })
+        yield* w.press(button('Keep & next'))
+        yield* w.press(button('Review & send'))
+        yield* w.press(button('Send answers'))
+        yield* sees(w, '1 of 2')
+        yield* sees(w, 'Enter a whole number')
+        assert.deepStrictEqual(w.focused(), ['Age'])
+        assert.deepStrictEqual(ran(w), [])
+      }),
+    ),
+  )
+
   it.effect('keeps the step the person sees when the program adds one before it', () =>
     onAsk((w) =>
       Effect.gen(function* () {

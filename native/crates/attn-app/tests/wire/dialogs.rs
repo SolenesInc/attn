@@ -9,7 +9,7 @@ use attn_protocol::{
     SettingsUpdatedMessage,
 };
 use attn_testkit::tree::{pane, row};
-use attn_testkit::{Daemon, Target, World};
+use attn_testkit::{Answer, Daemon, Target, World};
 use rune::{Key, KeyEvent, Mods};
 use serde_json::{Value, json};
 
@@ -516,4 +516,414 @@ fn the_palette_picks_the_screen_that_draws_dialogs_and_takes_it_back() {
     );
     pick(&mut world, "loud/big");
     assert!(offered(&mut world).contains(&"Show attn's own dialogs".to_owned()));
+}
+
+/// A screen with a button for each of `asks`, pairs of a label and a call, and what each gave.
+fn asking(asks: &[(&str, &str)]) -> String {
+    let buttons: String = (asks.iter())
+        .map(|(label, call)| {
+            let shown = format!("local given = {call}; return if type(given) == \"table\" and given.reason then given.reason else given");
+            format!("button({label:?}, function() {shown} end),\n")
+        })
+        .collect();
+    let (before, rest) = ASKER.split_once("button(\"Delete\"").unwrap();
+    let (_, after) = rest.split_once("ui.text(table.concat").unwrap();
+    format!("{before}{buttons}ui.text(table.concat{after}")
+}
+
+fn asked_by(asks: &[(&str, &str)]) -> World {
+    let mut world = started(SHIPPED);
+    let asker = module("asker", ModulePlace::Tile, "main", 2, &asking(asks));
+    world.daemon.emit(asker);
+    world.settle();
+    world
+}
+
+fn retype(world: &mut World, text: &str) {
+    world.gesture(|app| {
+        app.press("mod+a");
+        app.press("backspace");
+        app.type_text(text);
+    });
+    world.settle();
+}
+
+fn field(world: &World) -> Option<String> {
+    (world.screen().find(Target::role("text-input")))?.value
+}
+
+fn refused(world: &World) -> Option<String> {
+    (world.screen().find(Target::role("alert")))?.name
+}
+
+fn last_said(world: &World) -> String {
+    let said = said(world);
+    said.rsplit("; ").next().unwrap_or_default().to_owned()
+}
+
+#[test]
+fn a_prompt_gives_the_value_of_its_type_and_says_under_the_field_why_it_refused_another() {
+    const WHOLE: &str = "Enter a whole number";
+    const SIZE: &str = "Enter a size, such as 60GB";
+    for (options, refusals, given, answer) in [
+        ("", vec![], "soon", "soon"),
+        ("", vec![], "", ""),
+        (
+            "required = true",
+            vec![("", "Enter a value")],
+            "soon",
+            "soon",
+        ),
+        (
+            "type = \"integer\", required = true, min = 1, max = 10",
+            vec![
+                ("", WHOLE),
+                ("soon", WHOLE),
+                ("1.5", WHOLE),
+                ("11", "Must be between 1 and 10"),
+            ],
+            "7",
+            "7",
+        ),
+        (
+            "type = \"number\", min = 0.5",
+            vec![("soon", "Enter a number"), ("0.25", "Must be at least 0.5")],
+            "1.5",
+            "1.5",
+        ),
+        ("type = \"number\"", vec![], "", ""),
+        (
+            "type = \"size\", min = \"300MB\", max = \"57GB\"",
+            vec![
+                ("48 parrots", SIZE),
+                ("60GB", "Must be between 300 MB and 57 GB"),
+            ],
+            "48GB",
+            "48000000000",
+        ),
+        ("type = \"size\", max = \"57GB\"", vec![], "", ""),
+    ] {
+        let call = format!("attn.prompt({{ title = \"How much?\", {options} }})");
+        let mut world = asked_by(&[("Ask", &call)]);
+        click(&mut world, "Ask");
+        assert_eq!(focused(&world).as_deref(), Some("How much?"), "{options}");
+        for (typed, reason) in refusals {
+            retype(&mut world, typed);
+            tap(&mut world, Key::Enter);
+            assert_eq!(
+                refused(&world).as_deref(),
+                Some(reason),
+                "{options}: {typed}"
+            );
+            assert_eq!(
+                field(&world).as_deref(),
+                Some(typed),
+                "the typed text stays"
+            );
+            assert_eq!(focused(&world).as_deref(), Some("How much?"));
+            world.gesture(|app| app.type_text("1"));
+            assert_eq!(refused(&world), None, "typing clears the reason");
+        }
+        retype(&mut world, given);
+        click(&mut world, "OK");
+        assert_eq!(asked(&world), None, "{options}: {given}");
+        assert_eq!(said(&world), format!("Ask={answer}"), "{options}");
+    }
+}
+
+#[test]
+fn a_prompt_starts_with_its_value_chosen_and_a_cancel_gives_nothing() {
+    let call = r#"attn.prompt({ title = "Name", label = "New name", hint = "Shown in the list.", value = "Old", yes = "Rename" })"#;
+    let mut world = asked_by(&[("Ask", call)]);
+    click(&mut world, "Ask");
+    assert_eq!(focused(&world).as_deref(), Some("New name"));
+    assert!(
+        words(&world).contains("Shown in the list."),
+        "{}",
+        words(&world)
+    );
+    world.gesture(|app| app.type_text("New"));
+    assert_eq!(field(&world).as_deref(), Some("New"));
+    tap(&mut world, Key::Escape);
+    assert_eq!(said(&world), "Ask=nil");
+    click(&mut world, "Ask");
+    assert_eq!(
+        field(&world).as_deref(),
+        Some("Old"),
+        "a dialog starts over"
+    );
+    click(&mut world, "Rename");
+    assert_eq!(last_said(&world), "Ask=Old");
+}
+
+#[test]
+fn the_askers_check_keeps_the_dialog_open_with_its_reason_until_an_answer_passes() {
+    let check = |body: &str| {
+        format!(
+            "attn.prompt({{ title = \"How many?\", type = \"integer\", yes = \"Save\", busy = \"Saving…\", check = function(n) {body} end }})"
+        )
+    };
+    let odd = check("if n % 2 == 1 then return \"Only even numbers\" end");
+    let waits = check("task.wait(1000)");
+    let raises = check("error(\"the check broke\")");
+    let gives = check("return 7");
+    let both = r#"(function()
+        local a = attn.dialog({ title = "Range", yes = "Use", buttons = { { key = "any", label = "Any" } },
+            body = { { id = "from", k = "field", p = { label = "From", type = "integer", required = true } },
+                { id = "to", k = "field", p = { label = "To", type = "integer" } } },
+            check = function(v) if v.to ~= "" and v.from > v.to then return "From is after To" end end })
+        return if a then `{a.button} {a.values.from} {a.values.to}` else "nil"
+    end)()"#;
+    let mut world = asked_by(&[
+        ("Odd", &odd),
+        ("Waits", &waits),
+        ("Raises", &raises),
+        ("Gives", &gives),
+        ("Both", both),
+    ]);
+    click(&mut world, "Odd");
+    world.gesture(|app| app.type_text("three"));
+    tap(&mut world, Key::Enter);
+    assert_eq!(refused(&world).as_deref(), Some("Enter a whole number"));
+    retype(&mut world, "3");
+    tap(&mut world, Key::Enter);
+    assert_eq!(refused(&world).as_deref(), Some("Only even numbers"));
+    assert_eq!(field(&world).as_deref(), Some("3"));
+    assert_eq!(focused(&world).as_deref(), Some("How many?"));
+    retype(&mut world, "4");
+    tap(&mut world, Key::Enter);
+    assert_eq!((asked(&world), last_said(&world)), (None, "Odd=4".into()));
+
+    click(&mut world, "Waits");
+    world.gesture(|app| app.type_text("5"));
+    tap(&mut world, Key::Enter);
+    let saving = world.screen().get(Target::role("button").name("Saving…"));
+    assert!(saving.is("disabled"));
+    assert!(
+        world
+            .screen()
+            .get(Target::role("text-input"))
+            .is("disabled")
+    );
+    tap(&mut world, Key::Escape);
+    assert_eq!(
+        asked(&world),
+        None,
+        "the person can leave while a module checks"
+    );
+
+    for (button, why) in [
+        ("Raises", "the check broke"),
+        ("Gives", "attn.prompt: check returns"),
+    ] {
+        click(&mut world, button);
+        click(&mut world, "Save");
+        assert_eq!(asked(&world), None, "{button}");
+        assert!(last_said(&world).contains(why), "{}", last_said(&world));
+    }
+
+    click(&mut world, "Both");
+    assert_eq!(focused(&world).as_deref(), Some("From"));
+    click(&mut world, "Use");
+    assert_eq!(refused(&world).as_deref(), Some("Enter a whole number"));
+    world.gesture(|app| app.type_text("9"));
+    tap(&mut world, Key::Tab);
+    assert_eq!(focused(&world).as_deref(), Some("To"));
+    world.gesture(|app| app.type_text("3"));
+    tap(&mut world, Key::Enter);
+    assert_eq!(refused(&world).as_deref(), Some("From is after To"));
+    retype(&mut world, "12");
+    tap(&mut world, Key::Enter);
+    assert_eq!(last_said(&world), "Both=yes 9 12");
+    click(&mut world, "Both");
+    click(&mut world, "Any");
+    assert_eq!(
+        last_said(&world),
+        "Both=any nil nil",
+        "only yes reads the fields"
+    );
+}
+
+#[test]
+fn a_wrong_option_of_a_field_is_refused_at_once_by_its_name() {
+    let body = |props: &str| {
+        format!(
+            "attn.dialog({{ title = \"T\", body = {{ {{ id = \"n\", k = \"field\", p = {{ {props} }} }} }} }})"
+        )
+    };
+    let prompt = |options: &str| format!("attn.prompt({{ title = \"T\", {options} }})");
+    for (call, names) in [
+        (prompt("type = \"date\""), "attn.prompt: type:"),
+        (
+            prompt("type = \"integer\", min = 9, max = 3"),
+            "attn.prompt: min:",
+        ),
+        (prompt("min = 1"), "attn.prompt: min:"),
+        (prompt("type = \"text\", max = 9"), "attn.prompt: max:"),
+        (
+            prompt("type = \"integer\", value = \"soon\""),
+            "attn.prompt: value:",
+        ),
+        (
+            prompt("type = \"size\", min = \"lots\""),
+            "attn.prompt: min:",
+        ),
+        (prompt("required = \"yes\""), "attn.prompt: required:"),
+        (prompt("buttons = {}"), "attn.prompt: buttons"),
+        (prompt("check = true"), "attn.prompt: check"),
+        (body("type = \"date\""), "attn.dialog: body: n: type:"),
+        (
+            body("actions = { submit = \"x\" }"),
+            "attn.dialog: body: n: actions:",
+        ),
+        (
+            "attn.dialog({ title = \"T\", body = { { id = \"n\", k = \"markdown\" } } })".into(),
+            "attn.dialog: body: n: k",
+        ),
+        (
+            "attn.confirm({ title = \"T\", body = {} })".into(),
+            "attn.confirm: body",
+        ),
+    ] {
+        let mut world = asked_by(&[("Ask", &call)]);
+        click(&mut world, "Ask");
+        assert_eq!(asked(&world), None, "{call}");
+        let said = said(&world);
+        assert!(
+            said.starts_with("Ask=error") && said.contains(names),
+            "{call}: {said}"
+        );
+    }
+}
+
+fn capping(world: &mut World) {
+    world.gesture(|app| {
+        app.update(|state, tx| {
+            let session = attn_protocol::SessionID::new("agent");
+            attn_app::dispatch(state, Action::CapContextWindow { session }, tx);
+        })
+    });
+    world.settle();
+}
+
+#[test]
+fn attns_own_dialogs_close_when_what_they_ask_about_is_gone() {
+    let mut world = asked_by(&[
+        ("Remove", r#"attn.run("bot.remove", { bot = "b-1" })"#),
+        ("Merge", r#"attn.run("pr.merge", { id = "pr-1" })"#),
+        (
+            "Cancel wait",
+            r#"attn.run("seed.cancelWait", { id = "s-1" })"#,
+        ),
+    ]);
+    let bots = |bots| attn_protocol::BotsUpdatedMessage {
+        profile_id: ProfileID::new("work"),
+        bots,
+        ..attn_protocol::BotsUpdatedMessage::new()
+    };
+    let prs = |prs| attn_protocol::PRsUpdatedMessage {
+        prs: Some(prs),
+        ..attn_protocol::PRsUpdatedMessage::new()
+    };
+    let seeds = |seeds: Vec<attn_protocol::Seed>| attn_protocol::GardenSeedsUpdatedMessage {
+        profile_id: ProfileID::new("work"),
+        total: seeds.len() as i64,
+        seeds,
+        ..attn_protocol::GardenSeedsUpdatedMessage::new()
+    };
+    let mut waiting = super::garden::seed("s-1", "Ship it");
+    waiting.status = "growing".into();
+    waiting.wait = Some(attn_protocol::SeedWaitView {
+        deadline: "2030-11-12T09:30:00Z".into(),
+        ..attn_protocol::SeedWaitView::default()
+    });
+    world.daemon.emit(SettingsUpdatedMessage {
+        settings: Some(BTreeMap::from(
+            ["bots_enabled", "chat_agents_enabled"].map(|name| (name.into(), "true".into())),
+        )),
+        ..SettingsUpdatedMessage::new()
+    });
+    world.daemon.emit(bots(vec![attn_protocol::Bot {
+        id: "b-1".into(),
+        name: "Ledger".into(),
+        folder: "bots/ledger".into(),
+        ..attn_protocol::Bot::default()
+    }]));
+    world.daemon.emit(prs(vec![attn_protocol::PR {
+        id: "pr-1".into(),
+        number: 7,
+        ..attn_protocol::PR::default()
+    }]));
+    world.daemon.emit(seeds(vec![waiting]));
+    world.settle();
+
+    click(&mut world, "Remove");
+    assert_eq!(
+        asked(&world).as_deref(),
+        Some("Remove Ledger?"),
+        "{}",
+        said(&world)
+    );
+    world.daemon.emit(bots(Vec::new()));
+    world.settle();
+    assert_eq!(asked(&world), None, "{}", said(&world));
+
+    click(&mut world, "Merge");
+    assert_eq!(asked(&world).as_deref(), Some("Merge PR #7?"));
+    world.daemon.emit(prs(Vec::new()));
+    world.settle();
+    assert_eq!(asked(&world), None);
+
+    click(&mut world, "Cancel wait");
+    assert!(
+        asked(&world)
+            .unwrap()
+            .starts_with("Cancel the wait on s-1?")
+    );
+    assert_eq!(focused(&world).as_deref(), Some("Cancel wait"));
+    world.daemon.emit(seeds(Vec::new()));
+    world.settle();
+    assert_eq!(asked(&world), None);
+
+    capping(&mut world);
+    assert_eq!(asked(&world).as_deref(), Some("Context window cap"));
+    world
+        .daemon
+        .emit(attn_protocol::SessionUnregisteredMessage {
+            session: session("agent", "claude"),
+            ..attn_protocol::SessionUnregisteredMessage::new()
+        });
+    world.settle();
+    assert_eq!(asked(&world), None);
+    for sent in ["bot_remove", "merge_pr", "seed_wait_end"] {
+        assert!(world.daemon.sent_of(sent).is_empty(), "{sent}");
+    }
+}
+
+#[test]
+fn a_cap_says_it_saves_and_stays_until_the_home_answers() {
+    const SET: &str = "set_session_context_window_cap";
+    let mut world = started(SHIPPED);
+    world.daemon.answer_in_turn(SET, [Answer::Hold]);
+    capping(&mut world);
+    world.gesture(|app| app.type_text("800000"));
+    tap(&mut world, Key::Enter);
+    for button in ["Cancel", "Saving…"] {
+        let button = world.screen().get(Target::role("button").name(button));
+        assert!(button.is("disabled"), "{button:?}");
+    }
+    tap(&mut world, Key::Escape);
+    tap(&mut world, Key::Enter);
+    assert_eq!(asked(&world).as_deref(), Some("Context window cap"));
+    let sent = world.daemon.sent_of(SET);
+    assert_eq!(sent.len(), 1);
+    let made = attn_protocol::SessionContextWindowCapResultMessage {
+        session_id: attn_protocol::SessionID::new("agent"),
+        cap: 800_000,
+        success: true,
+        ..attn_protocol::SessionContextWindowCapResultMessage::new()
+    };
+    world.daemon.reply_to(&sent[0], made);
+    world.settle();
+    assert_eq!(asked(&world), None);
 }

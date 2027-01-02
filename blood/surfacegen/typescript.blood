@@ -12,6 +12,7 @@ priv fn typescript_type(type: Prop.Type) -> str {
         .Keys => "Readonly<Record<string, string>>",
         .TextList => "readonly string[]",
         .Rows => "readonly (readonly string[])[]",
+        .Bound => "number | string",
     }
 }
 

@@ -27,6 +27,8 @@ pub(crate) struct Doors {
     pub(crate) view_only: bool,
     /// Whether the drawing is as large as what the screen draws.
     pub(crate) hugs: bool,
+    /// The body of the dialog that the screen draws, none where it draws no dialog with one.
+    pub(crate) body: Option<Shown>,
     /// Whether the script asked to fill the window, or to stop, until the host takes it.
     pub(crate) asks_to_fill: Option<bool>,
     pub(crate) idle: crate::idle::Idle,
@@ -141,6 +143,13 @@ impl Failure {
             closed: false,
         }
     }
+}
+
+/// How a dialog's body is shown now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Shown {
+    /// Whether attn checks the person's answer, so that its fields take no typing.
+    pub(crate) is_held: bool,
 }
 
 /// An attn command a screen ran with `attn.run`, a write a screen ran with `store.put` or
@@ -363,6 +372,27 @@ impl Doors {
         self.focus = Some(KeyboardAsk { key, ring, agents });
     }
 
+    /// Answers the dialog that the screen draws with its yes, as its button does.
+    pub(crate) fn answer_yes(&mut self) {
+        self.calls.push(Call {
+            owner: None,
+            command: crate::body::ANSWER.to_owned(),
+            args: Data::Map(BTreeMap::from([("button".to_owned(), Data::from("yes"))])),
+            write: None,
+            agent: input_tag::current(),
+            pressed: input_tag::persons_press(),
+            done: Done::Surface(Box::new(|_, _| {})),
+        });
+    }
+
+    /// The title of the dialog that the screen draws.
+    pub(crate) fn titled(&self) -> Option<String> {
+        match &self.subject {
+            Data::Map(subject) => subject.get("title")?.as_str().map(str::to_owned),
+            _ => None,
+        }
+    }
+
     /// Has attn open the link `url` that was pressed in the screen's own text.
     pub(crate) fn open_link(&mut self, url: &str) {
         self.calls.push(Call {
@@ -425,6 +455,7 @@ impl Doors {
             fills_window: self.fills_window,
             view_only: self.view_only,
             hugs: self.hugs,
+            body: self.body,
             inks: self.inks.clone(),
             references: self.references.clone(),
             unseen: self.unseen,

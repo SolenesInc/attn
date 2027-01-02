@@ -267,7 +267,7 @@ fn a_waiting_row_card_and_page_offer_wake_now_and_confirmed_cancel_and_omit_wake
     );
 
     click_key(&mut world, "garden.board.wait.cancel.s-stand1");
-    click_key(&mut world, "garden.wait.cancel.yes");
+    click_key(&mut world, "tile.dialog:yes");
     let sent = world.daemon.sent_of("seed_wait_end");
     assert_eq!(sent.len(), 2);
     assert_eq!(sent[1]["seed_id"], "s-stand1");
@@ -305,7 +305,7 @@ fn a_waiting_row_card_and_page_offer_wake_now_and_confirmed_cancel_and_omit_wake
         "Cancel wait asks before canceling:\n{}",
         drawer.screen()
     );
-    click_key(&mut drawer, "garden.wait.cancel.keep");
+    click_key(&mut drawer, "tile.dialog:cancel");
     assert!(drawer.screen().find(Target::role("dialog")).is_none());
     assert_eq!(drawer.daemon.sent_of("seed_wait_end").len(), 1);
 

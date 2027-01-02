@@ -71,7 +71,8 @@ Use `steps` when the person reviews items one at a time (`Enter` keeps and advan
       "p": {"submit": "Submit"},
       "c": [
         {"id": "env", "k": "choice", "p": {"label": "Environment", "options": ["staging", "production"], "recommended": "staging"}},
-        {"id": "tag", "k": "field", "p": {"label": "Release tag", "placeholder": "v2.4.0"}},
+        {"id": "tag", "k": "field", "p": {"label": "Release tag", "placeholder": "v2.4.0", "required": true}},
+        {"id": "retries", "k": "field", "p": {"label": "Retries", "type": "integer", "min": 0, "max": 5}},
         {"id": "notify", "k": "check", "p": {"label": "Notify Slack", "checked": true}}
       ]
     }

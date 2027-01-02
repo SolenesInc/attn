@@ -18,6 +18,7 @@ import {
   moved,
   pickedIn,
   picking,
+  refusalOf,
   sendOf,
   stepIn,
   stepping,
@@ -201,6 +202,8 @@ type Local = {
   readonly lifted: string | null
   readonly drop: Drop | null
   readonly drawn: Readonly<Record<string, number>>
+  /** Why the text of a field was not sent, by the field. */
+  readonly refused: Readonly<Record<string, string>>
 }
 
 /** Whether the home can answer, or this is the copy that follows the finger while the person carries a node. */
@@ -243,6 +246,7 @@ const saying =
   }
 
 const NodeRef = Native.ref('SurfaceNode')
+const InputRef = Native.ref('SurfaceInput')
 const RootRef = Native.ref('Surface')
 
 const gaps = { none: 0, small: 4, normal: 10, large: 18 }
@@ -400,6 +404,7 @@ type Drawing<K extends SurfaceKind> = (at: {
   readonly work: SurfaceWork
   readonly run: SurfaceRun | undefined
   readonly held: boolean
+  readonly refused: string | undefined
   readonly children: (place: Place) => ReadonlyArray<any>
   /** How many rows or children of the node to draw. */
   readonly upTo: number
@@ -540,17 +545,19 @@ const drawings: { readonly [K in SurfaceKind]: Drawing<K> } = {
           : h.view.style({ flexShrink: 1 }).children(Words(h, palette.text, props.label)),
       )
   },
-  field: ({ h, look: { palette, live, says }, node, props, work, held }) => {
+  field: ({ h, look: { palette, live, says }, node, props, work, held, refused }) => {
     const sends = props.actions?.submit !== undefined
     const input = Field(h, palette, {
       label: props.label ?? props.placeholder ?? 'Text',
       placeholder: props.placeholder ?? '',
       value: typedIn(work.draft, node),
       disabled: held,
+      invalid: refused !== undefined,
       lines: 1,
       onInput: (text) => AppMessage.TypedInSurface({ id: node.id, text }),
     })
       .key('input')
+      .ref(InputRef.at(node.id))
       .prop('returnKeyType', sends ? 'send' : 'done')
     return h.view
       .style({ gap: 4, alignSelf: 'stretch' })
@@ -561,6 +568,8 @@ const drawings: { readonly [K in SurfaceKind]: Drawing<K> } = {
               .prop('submitBehavior', 'submit')
               .on('submit', () => AppMessage.SubmittedInSurface({ id: node.id }))
           : input,
+        refused === undefined ? null : Alert(h, palette, refused).key('/refused'),
+        props.hint === undefined ? null : Said(h, palette, props.hint, says).key('hint'),
       )
   },
   button: ({ h, look: { palette, live, touched }, node, props, held }) =>
@@ -869,7 +878,19 @@ const drawNode = (
   const drawn =
     drawing === undefined
       ? Said(h, palette, 'Open this part on your computer.')
-      : drawing({ h, look, node, props: node.props, work, run, held, children, child, upTo })
+      : drawing({
+          h,
+          look,
+          node,
+          props: node.props,
+          work,
+          run,
+          held,
+          refused: local?.refused[node.id],
+          children,
+          child,
+          upTo,
+        })
   const target = typeof node.props['file'] === 'string' && !drags ? node.props['file'] : null
   const opens = target === null ? null : AppMessage.PressedFile({ pairingId, surfaceId, target })
   const presses = answersPress.has(node.kind) && (node.kind !== 'card' || pressesCard(node))
@@ -929,6 +950,14 @@ const MeasureSurface = Command.make(
     }),
 )
 
+const FocusInput = Command.make('attn/FocusInput', { args: { id: Schema.String } }, ({ id }) =>
+  Effect.gen(function* () {
+    const host = yield* Native.Host
+    const input = yield* Renderer.Refs.use((refs) => refs.lookup(InputRef.at(id)))
+    if (Option.isSome(input)) host.focus(input.value)
+  }),
+)
+
 const scrollAround = (node: NativeNode): NativeNode | undefined => {
   let around = node.parent
   while (around !== undefined && around.inner === undefined) around = around.parent
@@ -958,6 +987,8 @@ const SurfaceModel = Schema.Struct({
   places: Schema.NullOr(Measured),
   /** How many rows or children are drawn, by node, where the person asked for more than the first ones. */
   drawn: Schema.Record(Schema.String, Schema.Finite),
+  /** Why the text of a field was not sent, by the field, until the person types in it. */
+  refused: Schema.Record(Schema.String, Schema.String),
 })
 type SurfaceModel = typeof SurfaceModel.Type
 
@@ -975,18 +1006,18 @@ const lostIds = (work: SurfaceWork, tree: SurfaceTree) =>
 const localOf = (
   tree: SurfaceTree,
   work: SurfaceWork,
-  { lift, drawn }: SurfaceModel,
+  { lift, drawn, refused }: SurfaceModel,
   drop: Drop | null,
 ): Local => {
   const about = [
-    ...Object.keys(drawn).filter((id) => tree.at.has(id)),
+    ...Object.keys({ ...drawn, ...refused }).filter((id) => tree.at.has(id)),
     ...draftedIds(work.draft),
     ...Object.keys(work.runs),
     ...(lift === null ? [] : [lift.id]),
     ...(drop === null ? [] : [drop.target]),
   ]
   const touched = new Set(about.flatMap((id) => [id, ...ancestorsOf(tree, id).map((node) => node.id)]))
-  return { tree, work, touched, lifted: lift?.id ?? null, drop, drawn }
+  return { tree, work, touched, lifted: lift?.id ?? null, drop, drawn, refused }
 }
 
 const carried = (tree: SurfaceTree, work: SurfaceWork) =>
@@ -1042,24 +1073,23 @@ export const Surface = Native.component({
     },
   },
 }).make({
-  init: () => ({ status: 'loading', title: '', tree: null, lift: null, places: null, drawn: {} }) as const,
+  init: () =>
+    ({ status: 'loading', title: '', tree: null, lift: null, places: null, drawn: {}, refused: {} }) as const,
   update: ($, message) => {
     const { pairingId, surfaceId } = $.props
     const { tree, lift } = $.model
     const work = $.reads.owner.surfaces[surfaceKey(pairingId, surfaceId)] ?? noSurfaceWork
     const node = (id: string) => tree?.at.get(id)?.node
-    const draft = (id: string, change: Draft, answers = true) => {
+    const drafting = (id: string, change: Draft, answers = true) => {
       const within = tree === null || !answers ? undefined : answersAround(tree, id)
-      return $.send(
-        Owner,
-        AppMessage.DraftedSurface({
-          pairingId,
-          surfaceId,
-          change,
-          answers: within === undefined ? null : { within: within.id, title: $.model.title },
-        }),
-      )
+      return AppMessage.DraftedSurface({
+        pairingId,
+        surfaceId,
+        change,
+        answers: within === undefined ? null : { within: within.id, title: $.model.title },
+      })
     }
+    const draft = (id: string, change: Draft, answers = true) => $.send(Owner, drafting(id, change, answers))
     const act = (id: string, event: SurfaceEvent, move: SurfaceMove | null = null) => {
       const sends = tree === null ? null : sendOf(tree, work.draft, id, event)
       if (sends === null) return null
@@ -1067,6 +1097,13 @@ export const Surface = Native.component({
     }
     const run = (sent: AppMessage | null) =>
       sent !== null && isOwnerMessage(sent) ? $.send(Owner, sent) : $.model
+    const submit = (id: string, event: SurfaceEvent) => {
+      const refusal = tree === null ? null : refusalOf(tree, work.draft, id, event)
+      if (refusal === null) return run(act(id, event))
+      return $.evolve({ refused: refusal.reasons })
+        .send(Owner, drafting(id, refusal.change, false))
+        .run(FocusInput.make({ id: refusal.first }).pipe(Command.asNoop))
+    }
     const measure = (id: string, by = 0) => MeasureSurface.make({ ids: placedIds(tree!, id), by })
     switch (message._tag) {
       case 'ChangedSurface': {
@@ -1098,8 +1135,10 @@ export const Surface = Native.component({
               AppMessage.DraftedSurface({ pairingId, surfaceId, change: held, answers: null }),
             )
       }
-      case 'TypedInSurface':
-        return draft(message.id, typing(message.id, message.text))
+      case 'TypedInSurface': {
+        const { [message.id]: _, ...refused } = $.model.refused
+        return $.evolve({ refused }).send(Owner, drafting(message.id, typing(message.id, message.text)))
+      }
       case 'CheckedInSurface':
         return actionOf(node(message.id)!, 'change') === undefined
           ? draft(message.id, checking(message.id, message.checked))
@@ -1119,7 +1158,7 @@ export const Surface = Native.component({
           message.move.to === 'next',
         )
       case 'PressedInSurface':
-        return run(act(message.id, { on: 'press' }))
+        return submit(message.id, { on: 'press' })
       case 'ShowedMoreInSurface':
         return $.evolve({
           drawn: {
@@ -1128,7 +1167,7 @@ export const Surface = Native.component({
           },
         })
       case 'SubmittedInSurface':
-        return run(act(message.id, { on: 'submit' }))
+        return submit(message.id, { on: 'submit' })
       case 'LiftedInSurface':
         return node(message.id) === undefined
           ? $.model

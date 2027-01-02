@@ -27,12 +27,13 @@ use attn_protocol::{
     SeedDocumentGetMessage, SeedDocumentGetResultMessage, SeedWaitEndMessage,
 };
 use attn_ui::Tokens;
-use attn_ui::blocks::{Actions, Dialog};
 use attn_ui::system::{Button, Look, Size};
 use rune::{El, Key, KeyEvent, TextEdit, Tx, col};
 
 use crate::State;
 use crate::action::Action;
+use crate::dialog::{self, Dialog};
+use crate::focus::FocusReturn;
 use crate::keymap::Press;
 use crate::requests::{Refused, Scope, SlotKey};
 use crate::shell::Drawer;
@@ -44,18 +45,10 @@ pub(crate) use tile::{
 };
 pub(crate) use view::{frame_layer, panel};
 
-pub(super) struct CancelWaitConfirm {
-    pub(super) seed_id: String,
-    pub(super) tender: String,
-}
-
 pub(crate) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
     beds::overlay(state, t, layers);
     state_menu::overlay(state, t, layers);
     plan_editor::menus(state, t, layers);
-    if let Some(confirm) = &state.window.profile.garden.cancel_wait {
-        cancel_wait_dialog(confirm, t, layers);
-    }
 }
 
 pub(super) fn wake_wait_now(state: &mut State, seed_id: &str, tx: &mut Tx) {
@@ -80,39 +73,44 @@ pub(crate) fn ask_cancel_wait(
     back: Option<String>,
     tx: &mut Tx,
 ) {
-    let ret = back
-        .clone()
-        .map(|key| crate::focus::FocusReturn::Control { key, ring: true })
-        .unwrap_or_else(|| crate::focus::FocusReturn::from_tx(tx));
-    state.window.profile.garden.cancel_wait = Some(CancelWaitConfirm {
-        seed_id: seed_id.to_owned(),
-        tender: tender.to_owned(),
-    });
-    state.window.open_overlay_focus(
-        crate::focus::Overlay::GardenCancelWait,
-        "garden.wait.cancel.yes",
-        true,
-        ret,
+    let back = match back {
+        Some(key) => FocusReturn::Control { key, ring: true },
+        None => FocusReturn::from_tx(tx),
+    };
+    let (asked, tender, seed_id) = (seed_id.to_owned(), tender.to_owned(), seed_id.to_owned());
+    dialog::open(
+        state,
+        back,
+        move |state| cancelling_wait(state, &asked, &tender),
+        move |state, answer, tx| {
+            if answer.is_some() {
+                cancel_wait(state, seed_id, tx);
+            }
+        },
         tx,
     );
 }
 
-fn dismiss_cancel_wait(state: &mut State, tx: &mut Tx) {
-    if state.window.profile.garden.cancel_wait.take().is_some() {
-        state
-            .window
-            .pop_overlay(crate::focus::Overlay::GardenCancelWait, tx);
-    }
+fn cancelling_wait(state: &State, seed_id: &str, tender: &str) -> Option<Dialog> {
+    (state.facts.garden.of(&state.facts.profiles.selected).iter())
+        .find(|seed| seed.id == seed_id)
+        .and_then(|seed| model::open_wait(seed))?;
+    let tender = match tender {
+        "" => "its tender",
+        tender => tender,
+    };
+    Some(
+        Dialog::confirm(
+            format!("Cancel the wait on {seed_id}? Nothing wakes {tender} then."),
+            "Cancel wait",
+        )
+        .no("Keep waiting")
+        .danger()
+        .starts_on_yes(),
+    )
 }
 
-fn confirm_cancel_wait(state: &mut State, tx: &mut Tx) {
-    let Some(confirm) = state.window.profile.garden.cancel_wait.take() else {
-        return;
-    };
-    state
-        .window
-        .pop_overlay(crate::focus::Overlay::GardenCancelWait, tx);
-    let seed_id = confirm.seed_id;
+fn cancel_wait(state: &mut State, seed_id: String, tx: &mut Tx) {
     state.act(
         |request_id| SeedWaitEndMessage {
             request_id,
@@ -124,40 +122,6 @@ fn confirm_cancel_wait(state: &mut State, tx: &mut Tx) {
         |_, _, _| {},
         tx,
     );
-}
-
-fn cancel_wait_dialog(confirm: &CancelWaitConfirm, t: &Tokens, layers: &mut Vec<El>) {
-    let question = if confirm.tender.is_empty() {
-        format!(
-            "Cancel the wait on {}? Nothing wakes its tender then.",
-            confirm.seed_id
-        )
-    } else {
-        format!(
-            "Cancel the wait on {}? Nothing wakes {} then.",
-            confirm.seed_id, confirm.tender
-        )
-    };
-    Dialog::new("garden.wait.cancel", question)
-        .on_close_tx(dismiss_cancel_wait)
-        .actions(
-            Actions::new("garden.wait.cancel.actions")
-                .then_end()
-                .push(
-                    Button::new("Keep waiting")
-                        .on_press(dismiss_cancel_wait)
-                        .build(t)
-                        .key("garden.wait.cancel.keep"),
-                )
-                .push(
-                    Button::new("Cancel wait")
-                        .look(Look::Danger)
-                        .on_press(confirm_cancel_wait)
-                        .build(t)
-                        .key("garden.wait.cancel.yes"),
-                ),
-        )
-        .build(t, layers);
 }
 
 pub(super) fn wait_controls(
@@ -352,7 +316,6 @@ pub(crate) struct ProfileState {
     pub(crate) bed_form: Option<beds::BedForm>,
     pub(crate) bed_picker: Option<beds::BedPicker>,
     state_menu: Option<state_menu::Open>,
-    pub(super) cancel_wait: Option<CancelWaitConfirm>,
     pub(super) pages: HashMap<PageKey, PageBucket>,
     pub(super) search: SearchState,
     pending_open: Option<String>,
@@ -363,7 +326,6 @@ impl ProfileState {
         self.bed_form = None;
         self.bed_picker = None;
         self.state_menu = None;
-        self.cancel_wait = None;
     }
 }
 
@@ -453,7 +415,6 @@ fn clear_all_overlays(window: &mut crate::shell::Window) {
     window.leave_overlay(crate::focus::Overlay::GardenBedForm);
     window.leave_overlay(crate::focus::Overlay::GardenBedPicker);
     window.leave_overlay(crate::focus::Overlay::GardenStateMenu);
-    window.leave_overlay(crate::focus::Overlay::GardenCancelWait);
 }
 
 type Followed = (usize, usize);
@@ -1952,9 +1913,6 @@ mod tests {
         state
             .window
             .push_overlay(Overlay::GardenStateMenu, FocusReturn::None);
-        state
-            .window
-            .push_overlay(Overlay::GardenCancelWait, FocusReturn::None);
         assert!(state.window.ephemeral.focus.has_modal_overlay());
         assert!(state.window.ephemeral.focus.has_covering_overlay());
 
@@ -1982,13 +1940,6 @@ mod tests {
                 .ephemeral
                 .focus
                 .has_overlay(Overlay::GardenStateMenu)
-        );
-        assert!(
-            !state
-                .window
-                .ephemeral
-                .focus
-                .has_overlay(Overlay::GardenCancelWait)
         );
     }
 

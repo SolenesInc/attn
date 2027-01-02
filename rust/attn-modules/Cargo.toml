@@ -13,6 +13,7 @@ attn-machine = { path = "../attn-machine" }
 attn-markdown = { path = "../attn-markdown" }
 attn-protocol = { path = "../cli/protocol", features = ["missing_as_zero"] }
 attn-rt = { path = "../attn-rt" }
+attn-values = { path = "../attn-values" }
 attn-transcript = { path = "../attn-transcript" }
 flate2 = "1.1.11"
 parking_lot = "=0.12.5"

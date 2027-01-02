@@ -9,6 +9,7 @@ pub enum Prop.Type {
     Keys
     TextList
     Rows
+    Bound
 }
 
 pub struct Prop {
@@ -145,7 +146,7 @@ pub const KINDS: Vec<Kind> = [
     },
     Kind {
         name: "field",
-        summary: "A single-line text input.",
+        summary: "A single-line text input. With a `type` other than `text`, attn checks what the person entered when they submit it, shows under the field why it does not fit, and sends a number, or an empty string for an empty field. For `size`, an amount of memory in MB, GB or TB, such as 60GB, the number is in bytes.",
         plain: "its label, then > and its text or placeholder",
         rune: true,
         props: [
@@ -153,9 +154,14 @@ pub const KINDS: Vec<Kind> = [
             Prop { name: "placeholder", type: .Text, doc: "hint shown while empty" },
             Prop { name: "value", type: .Text, doc: "text shown when unfocused and unedited" },
             Prop { name: "clears", type: .Flag, doc: "clears the field once submit returns ok" },
+            Prop { name: "hint", type: .Text, doc: "note below the field" },
+            Prop { name: "type", type: .Choice(["text", "integer", "number", "size"]), doc: "what the field takes, `text` by default" },
+            Prop { name: "required", type: .Flag, doc: "refuses an empty field" },
+            Prop { name: "min", type: .Bound, doc: "lowest value allowed, for every `type` but `text`: a number (bytes for `size`), or for `size` also text such as 300MB" },
+            Prop { name: "max", type: .Bound, doc: "highest value allowed, written as `min` is" },
         ],
         events: [
-            Event { name: "submit", fields: "text: the entered string", doc: "the person pressed Return" },
+            Event { name: "submit", fields: "text: the entered string; with `type`, also value: what attn read from it", doc: "the person pressed Return" },
         ],
     },
     Kind {
@@ -181,7 +187,7 @@ pub const KINDS: Vec<Kind> = [
             Prop { name: "submit", type: .Text, doc: "submit button label; omit when an inner button submits" },
         ],
         events: [
-            Event { name: "submit", fields: "values: each input value under the form, keyed by node id", doc: "the person submitted the form" },
+            Event { name: "submit", fields: "values: each input value under the form, keyed by node id; for a field with a `type`, what attn read from it", doc: "the person submitted the form" },
         ],
     },
     Kind {

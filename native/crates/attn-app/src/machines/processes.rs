@@ -158,6 +158,17 @@ pub(super) fn shown(machines: &ProfileState) -> Vec<Shown<'_>> {
         .collect()
 }
 
+/// What an agent on the machine `host` may use without a limit of its own, where it is known.
+pub(super) fn normal_limit(machines: &ProfileState, host: &str) -> Option<i64> {
+    machines
+        .table
+        .hosts
+        .get(host)?
+        .listing
+        .as_ref()?
+        .normal_limit
+}
+
 fn picks(machines: &ProfileState) -> Vec<Pick> {
     shown(machines)
         .into_iter()
@@ -178,6 +189,8 @@ fn picks(machines: &ProfileState) -> Vec<Pick> {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Listing {
     pub(crate) groups: Vec<Group>,
+    /// What an agent there may use without a limit of its own.
+    pub(crate) normal_limit: Option<i64>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -297,7 +310,7 @@ impl Pick {
         }
     }
 
-    fn host(&self) -> &str {
+    pub(super) fn host(&self) -> &str {
         match self {
             Pick::Group { host, .. } | Pick::Process { host, .. } => host,
         }
@@ -345,6 +358,7 @@ fn named_line(name: &str, command: &str) -> (String, usize) {
 impl Listing {
     fn of(answer: &attn_protocol::MachineProcesses) -> Listing {
         Listing {
+            normal_limit: answer.memory_limits.as_ref().map(|limits| limits.agent),
             groups: answer
                 .groups
                 .iter()
@@ -461,7 +475,7 @@ pub(super) fn follow(machines: &Machines, profile: &mut ProfileState) {
     }
 }
 
-fn request_host(state: &mut State, host: &str, now: f64, tx: &mut Tx) {
+pub(super) fn request_host(state: &mut State, host: &str, now: f64, tx: &mut Tx) {
     let Some(said) = state.window.profile.machines.table.hosts.get_mut(host) else {
         return;
     };

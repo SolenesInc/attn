@@ -335,7 +335,7 @@ const ATTNS_OWN: [Opens; 7] = [
     opens(
         r#""pr.merge", { id = "pr-1" }"#,
         dialog,
-        ("home.prs.merge.cancel", "home.prs.merge.confirm"),
+        ("tile.dialog:cancel", "tile.dialog:yes"),
         "merge_pr",
     ),
     opens(
@@ -356,7 +356,7 @@ const ATTNS_OWN: [Opens; 7] = [
     opens(
         r#""bot.remove", { bot = "ledger" }"#,
         dialog,
-        ("remove_bot.cancel", "remove_bot.confirm"),
+        ("tile.dialog:cancel", "tile.dialog:yes"),
         "bot_remove",
     ),
 ];

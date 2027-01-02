@@ -4,6 +4,7 @@
 mod agents;
 mod asks;
 mod bar;
+mod body;
 mod canvas;
 mod cards;
 mod choice;
@@ -38,6 +39,7 @@ pub mod timing;
 mod video;
 
 pub use asks::{AskPart, AsksOf};
+pub use body::Body;
 pub use cards::{CardShown, Opens, PartAt, PartCall, PartsOf};
 pub use editors::{EditorPart, EditorsOf, Heard, Language, is_editor_part};
 pub use fields::{Fields, FieldsOf, HostEditor, PastesOf};

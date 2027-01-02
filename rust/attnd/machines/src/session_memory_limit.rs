@@ -5,12 +5,13 @@ use std::sync::Arc;
 use attn_foundation::command::{CommandError, RefusalCode};
 use attn_foundation::protocol::AGENT_SHELL;
 use attn_foundation::setting::AGENT_MEMORY_LIMITS_ENABLED;
-use attn_machine::agent_limits::{Limits, check_own, said};
+use attn_machine::agent_limits::{Limits, check_own};
 use attn_protocol::{
     AgentMemoryLimits, AgentMemoryLimitsMessage, Session, SessionMemoryLimitResultMessage,
     SetSessionMemoryLimitMessage,
 };
 use attn_rt::receive::{From, Holds, Recovery, Rules, within_profile};
+use attn_values::said;
 
 use crate::prelude::*;
 use attnd_macros::methods;

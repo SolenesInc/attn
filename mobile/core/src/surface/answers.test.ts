@@ -6,6 +6,7 @@ import {
   drafted,
   emptyDraft,
   picking,
+  refusalOf,
   sendOf,
   stepping,
   takesDrop,
@@ -16,6 +17,8 @@ import { treeOf } from './tree'
 
 type Does =
   | { readonly type: readonly [string, string] }
+  | { readonly retype: readonly [string, string] }
+  | { readonly refuses: Readonly<Record<string, string>> }
   | { readonly pick: readonly [string, string] }
   | { readonly check: string }
   | { readonly press: string }
@@ -41,18 +44,27 @@ describe('the answers a surface sends, which the desktop sends too', () => {
     const node = (id: string) => tree.at.get(id)!.node
     let draft: Draft = emptyDraft
     let sent: ReturnType<typeof sendOf> = null
+    const last = { refused: null as ReturnType<typeof refusalOf> }
+    const send = (id: string, on: 'press' | 'submit') => {
+      const refused = refusalOf(tree, draft, id, { on })
+      last.refused = refused
+      if (refused !== null) draft = drafted(draft, refused.change)
+      sent = refused === null ? sendOf(tree, draft, id, { on }) : null
+    }
     const change = (made: Draft) => (draft = drafted(draft, made))
     for (const act of does) {
       if ('type' in act) change(typing(...act.type))
+      else if ('retype' in act) change(typing(...act.retype))
+      else if ('refuses' in act) expect(last.refused?.reasons).toEqual(act.refuses)
       else if ('pick' in act) change(picking(draft, node(act.pick[0]), act.pick[1]))
       else if ('check' in act) change(checking(act.check, !checkedIn(draft, node(act.check))))
       else if ('keep' in act) change(stepping(draft, node(act.keep), { to: 'next', verdict: 'kept' }))
       else if ('skip' in act) change(stepping(draft, node(act.skip), { to: 'next', verdict: 'skipped' }))
       else if ('jump' in act) change(stepping(draft, node(act.jump[0]), { to: 'item', index: act.jump[1] }))
-      else if ('press' in act) sent = sendOf(tree, draft, act.press, { on: 'press' })
-      else sent = sendOf(tree, draft, act.submit, { on: 'submit' })
+      else if ('press' in act) send(act.press, 'press')
+      else send(act.submit, 'submit')
     }
-    expect({ node_id: sent?.nodeId, action: sent?.action, args: sent?.args }).toEqual(sends)
+    expect({ node_id: sent!.nodeId, action: sent!.action, args: sent!.args }).toEqual(sends)
   })
 })
 

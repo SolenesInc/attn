@@ -660,6 +660,7 @@ const makeWorld = (options: Options) =>
     const uploadReadFailures = new Map<string, string>()
     const filesKeptFor: Array<ReadonlyArray<string>> = []
     const endScrolls = { count: 0 }
+    const focused: Array<string> = []
     const artifactChanges = new Map<string, Queue.Queue<ArtifactChange>>()
     const artifactChangesOf = (pairingId: string, artifactId: string) =>
       Effect.suspend(() => {
@@ -1191,7 +1192,9 @@ const makeWorld = (options: Options) =>
     })
 
     const host = Layer.succeed(Native.Host, {
-      focus: () => {},
+      focus: (node) => {
+        focused.push(String(node.props['accessibilityLabel']))
+      },
       blur: () => {},
       scrollTo: () => {},
       scrollToEnd: () => {
@@ -1541,6 +1544,8 @@ const makeWorld = (options: Options) =>
       comments: () => [...comments.values()],
       reviews: () => [...reviews],
       endScrolls: () => endScrolls.count,
+      /** The labels of the inputs the app gave the keyboard to, in order. */
+      focused: () => focused,
       showChat: (view: ChatView) =>
         Effect.andThen(
           settle,

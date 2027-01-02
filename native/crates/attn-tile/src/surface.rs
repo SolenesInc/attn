@@ -11,12 +11,15 @@ use std::sync::Arc;
 use std::borrow::Cow;
 
 use attn_ui::Tokens;
-use attn_ui::blocks::Stack;
+use attn_ui::blocks::{Apart, Stack};
 use attn_ui::system::{Type, words};
 
 use rune::{El, GrowthSpec, ScrollSpec, Tx, col};
 use rune_luau::{Data, HostNode, input_tag};
 
+use attn_values::Value;
+
+use crate::body;
 use crate::choice;
 use crate::doors::{Call, Done, SharedDoors};
 use crate::fields::{Field, FieldsOf, Submitted};
@@ -51,9 +54,9 @@ fn drawn(version: u64, look: Look, depth: usize) -> u64 {
     h.finish()
 }
 
-/// The appearance a surface is drawn in, which of the window's colour schemes, and the version of
-/// what the ids in its words do.
-type Look = (bool, u64, Option<u64>);
+/// The appearance a surface is drawn in, which of the window's colour schemes, the version of what
+/// the ids in its words do, and whether its fields take no typing for now.
+type Look = (bool, u64, Option<u64>, bool);
 
 /// One surface's nodes by parent, in order, and the version each node's drawing is at.
 struct Tree {
@@ -256,6 +259,19 @@ enum Run {
     Refused(String),
 }
 
+/// Why a field's text was refused, and the field's `typed` then: once the person types, it is gone.
+struct Refused {
+    typed: u64,
+    why: String,
+}
+
+/// What the fields, choices and checks under a node give, and the fields whose text does not fit.
+#[derive(Default)]
+pub(crate) struct Gathered {
+    values: BTreeMap<String, Data>,
+    misfits: Vec<(String, String)>,
+}
+
 type KeyHandler = Rc<dyn Fn(&Rc<Screen>, &rune::KeyEvent) -> bool>;
 
 /// A tile's surfaces: each one's tree, the actions its nodes run, the person's text in its
@@ -266,6 +282,7 @@ pub(crate) struct Surfaces {
     runs: HashMap<(Path, String), Run>,
     started: u64,
     typed: HashMap<(Path, String), u64>,
+    refused: HashMap<(Path, String), Refused>,
     choices: HashMap<(Path, String), Vec<String>>,
     checks: HashMap<(Path, String), bool>,
     steps: std::cell::RefCell<HashMap<(Path, String), Progress>>,
@@ -295,6 +312,11 @@ impl Surfaces {
                 .is_some_and(|tree| tree.at.contains_key(id))
         });
         self.typed.retain(|(surface, id), _| {
+            trees
+                .get(surface)
+                .is_some_and(|tree| tree.at.contains_key(id))
+        });
+        self.refused.retain(|(surface, id), _| {
             trees
                 .get(surface)
                 .is_some_and(|tree| tree.at.contains_key(id))
@@ -665,6 +687,7 @@ impl<S: 'static> Walk<'_, S> {
         let clears = props
             .as_ref()
             .is_some_and(|p| matches!(p.get("clears"), Some(Data::Bool(true))));
+        let is_answers_field = kind == "field" && self.place.surface == body::path();
         let enclosing_form = (kind == "button")
             .then(|| self.enclosing_form(id))
             .flatten();
@@ -679,7 +702,13 @@ impl<S: 'static> Walk<'_, S> {
                     .unwrap_or("submit");
                 return Some(self.form_action(id, id, action, "submit"));
             }
+            if is_answers_field && event == "submit" {
+                return Some(self.answer());
+            }
             let action = actions.get(event)?.as_str()?;
+            if kind == "field" && event == "submit" {
+                return Some(self.field_action(id, action, clears));
+            }
             if kind == "button"
                 && event == "press"
                 && let Some(form_id) = &enclosing_form
@@ -689,7 +718,10 @@ impl<S: 'static> Walk<'_, S> {
             Some(self.action(id, action, event, clears && event == "submit"))
         };
         let key = self.place.key(id);
-        let field = (kind == "field").then(|| self.field(id, text("value").unwrap_or_default()));
+        let field = (kind == "field").then(|| {
+            let name = ["label", "placeholder"].into_iter().find_map(text);
+            self.field(id, text("value").unwrap_or_default(), name)
+        });
         let mut node_key_handler: Option<KeyHandler> = None;
         let choice = (kind == "choice").then(|| {
             let options = Props::Data(props.as_ref()).list("options");
@@ -790,7 +822,7 @@ impl<S: 'static> Walk<'_, S> {
 
     /// The field `id`: the program's `value` while the person is not in the field and has not
     /// typed in it, else their text (D17). A new value reaches the field as `attn.setText` does.
-    fn field(&self, id: &str, value: String) -> FieldParts<S> {
+    fn field(&self, id: &str, value: String, name: Option<String>) -> FieldParts<S> {
         let key = format!("{}/{id}", self.place.from);
         let held = (self.place.doors.borrow().fields.get(&key).cloned()).unwrap_or_default();
         let shown = if held.typed == 0 && !held.focused() && held.text() != value {
@@ -804,6 +836,12 @@ impl<S: 'static> Walk<'_, S> {
         } else {
             held.edit()
         };
+        let refused = (self.surfaces.refused)
+            .get(&(self.place.surface.clone(), id.to_owned()))
+            .filter(|refused| refused.typed == held.typed)
+            .map(|refused| refused.why.clone());
+        let in_dialog = self.place.surface == body::path();
+        let title = || in_dialog.then(|| self.place.doors.borrow().titled())?;
         let (tile, fields) = (self.place.tile.to_owned(), self.place.fields);
         let doors = self.place.doors.clone();
         let edit = fields.map(|fields| -> Edit<S> {
@@ -822,6 +860,10 @@ impl<S: 'static> Walk<'_, S> {
         let left = fields
             .map(|fields| -> Hook<S> { Rc::new(move |s: &mut S| fields(s).blur(&tile, &key)) });
         FieldParts {
+            name: name.or_else(title).unwrap_or_else(|| self.place.key(id)),
+            refused,
+            takes_typing: !self.place.look.3,
+            in_dialog,
             shown,
             edit,
             changed,
@@ -860,6 +902,40 @@ impl<S: 'static> Walk<'_, S> {
                 );
             },
         )
+    }
+
+    /// The person's Return in a field of a dialog's body, which answers yes.
+    fn answer(&self) -> On<S> {
+        let doors = self.place.doors.clone();
+        Rc::new(move |_: &mut S, tx: &mut Tx, _| {
+            let _tag = input_tag::of(tx);
+            doors.borrow_mut().answer_yes();
+        })
+    }
+
+    /// What the submit of the field `id` runs: the program's action, once the text fits.
+    fn field_action(&self, id: &str, action: &str, clears: bool) -> On<S> {
+        let run = self.action(id, action, "submit", clears);
+        let screen = Rc::downgrade(&self.place.screen);
+        let doors = self.place.doors.clone();
+        let (surface, from) = (self.place.surface.clone(), self.place.from.clone());
+        let id = id.to_owned();
+        Rc::new(move |s: &mut S, tx: &mut Tx, mut fields| {
+            let Some(screen) = screen.upgrade() else {
+                return;
+            };
+            let mut gathered = gather(&screen, &doors.borrow().fields, &surface, &from, &id);
+            if refuses(&screen, &doors, &surface, &from, &gathered) {
+                crate::host::flush_doors_focus(&doors, &screen, tx);
+                return;
+            }
+            if is_typed(&screen, &surface, &id)
+                && let Some(value) = gathered.values.remove(&id)
+            {
+                fields.push(("value", value));
+            }
+            run(s, tx, fields);
+        })
     }
 
     /// `el`, which drags the node `id` as its `props` say, or the file they name.
@@ -953,20 +1029,12 @@ impl<S: 'static> Walk<'_, S> {
                     return;
                 };
                 let _tag = input_tag::of(tx);
-                let values = {
-                    let store = screen.store();
-                    let surfaces = screen.surfaces();
-                    let doors_ref = doors.borrow();
-                    collect_values(
-                        &store,
-                        &surfaces,
-                        &doors_ref.fields,
-                        &surface,
-                        &from,
-                        &form_id,
-                    )
-                };
-                fields.push(("values", Data::Map(values)));
+                let gathered = gather(&screen, &doors.borrow().fields, &surface, &from, &form_id);
+                if refuses(&screen, &doors, &surface, &from, &gathered) {
+                    crate::host::flush_doors_focus(&doors, &screen, tx);
+                    return;
+                }
+                fields.push(("values", Data::Map(gathered.values)));
                 dispatch_action(
                     &screen, &doors, &surface, &from, &tile, &node_id, &action, &event, false,
                     None, fields,
@@ -1149,25 +1217,21 @@ impl<S: 'static> Walk<'_, S> {
             let submit_action = submit_action.clone();
             let child_ids = child_ids.clone();
             Rc::new(move |screen: &Rc<Screen>| {
-                let (items, values) = {
-                    let store = screen.store();
-                    let surfaces = screen.surfaces();
-                    let doors_ref = doors.borrow();
-                    let under = |id: &str| {
-                        Data::Map(collect_values(
-                            &store,
-                            &surfaces,
-                            &doors_ref.fields,
-                            &surface,
-                            &from,
-                            id,
-                        ))
-                    };
-                    let items = surfaces
-                        .progress(&surface, &id, &child_ids)
-                        .answers(&child_ids, under);
-                    (items, under(&id))
-                };
+                let progress = screen.surfaces().progress(&surface, &id, &child_ids);
+                let under = |id: &str| gather(screen, &doors.borrow().fields, &surface, &from, id);
+                let wrong = child_ids.iter().enumerate().find_map(|(at, item)| {
+                    let gathered = under(item);
+                    let asks = progress.verdict(item) != Some(steps::Verdict::Skipped)
+                        && !gathered.misfits.is_empty();
+                    asks.then_some((at, gathered))
+                });
+                if let Some((at, gathered)) = wrong {
+                    step_move(screen, &surface, &id, &child_ids, Move::To(at));
+                    refuses(screen, &doors, &surface, &from, &gathered);
+                    return;
+                }
+                let items = progress.answers(&child_ids, |id| Data::Map(under(id).values));
+                let values = Data::Map(under(&id).values);
                 dispatch_action(
                     screen,
                     &doors,
@@ -1198,10 +1262,12 @@ impl<S: 'static> Walk<'_, S> {
         let on_submit: On<S> = {
             let submit = make_submit.clone();
             let screen = Rc::downgrade(&self.place.screen);
+            let doors = self.place.doors.clone();
             Rc::new(move |_: &mut S, tx: &mut Tx, _| {
                 if let Some(screen) = screen.upgrade() {
                     let _tag = input_tag::of(tx);
                     submit(&screen);
+                    crate::host::flush_doors_focus(&doors, &screen, tx);
                 }
             })
         };
@@ -1490,72 +1556,149 @@ fn first_kind_under(
     None
 }
 
-fn collect_values(
-    store: &Store,
-    surfaces: &Surfaces,
-    typed_fields: &BTreeMap<String, Field>,
+/// What stands under the node `root` as the person left it, each field's text read as its type.
+fn gather(
+    screen: &Screen,
+    typed: &BTreeMap<String, Field>,
     surface: &Path,
     from: &str,
-    root_id: &str,
-) -> BTreeMap<String, Data> {
-    let mut out = BTreeMap::new();
+    root: &str,
+) -> Gathered {
+    let (store, surfaces) = (screen.store(), screen.surfaces());
+    let mut gathered = Gathered::default();
     let Some(tree) = surfaces.trees.get(surface) else {
-        return out;
+        return gathered;
     };
-    let mut stack = vec![root_id.to_owned()];
+    let mut stack = vec![root.to_owned()];
     while let Some(id) = stack.pop() {
-        let mut path = tree.nodes.clone();
-        path.push(id.clone());
-        if let Some(Data::Map(node)) = store.get(&path) {
+        if let Some(Data::Map(node)) = store.get_child(&tree.nodes, &id) {
             let kind = node.get("k").and_then(Data::as_str).unwrap_or_default();
             let props = match node.get("p") {
-                Some(Data::Map(p)) => Some(p),
+                Some(Data::Map(props)) => Some(props),
                 _ => None,
             };
-            match kind {
+            let text = |name: &str| props.and_then(|p| p.get(name)).and_then(Data::as_str);
+            let on = |name: &str| props.is_some_and(|p| p.get(name) == Some(&Data::Bool(true)));
+            let value = match kind {
                 "field" => {
-                    let fkey = format!("{from}/{id}");
-                    let val = typed_fields
-                        .get(&fkey)
-                        .map(|f| f.text().into_owned())
-                        .or_else(|| {
-                            props
-                                .and_then(|p| p.get("value"))
-                                .and_then(Data::as_str)
-                                .map(str::to_owned)
-                        })
-                        .unwrap_or_default();
-                    out.insert(id.clone(), Data::from(val));
+                    let written = typed.get(&format!("{from}/{id}")).map(Field::text);
+                    let written =
+                        written.unwrap_or_else(|| text("value").unwrap_or_default().into());
+                    let wanted = body::wanted(props);
+                    Some(match wanted.read(&written) {
+                        Ok(value) => data_of(value),
+                        Err(misfit) => {
+                            gathered.misfits.push((id.clone(), wanted.why(misfit)));
+                            Data::from("")
+                        }
+                    })
                 }
                 "choice" => {
-                    let multiple =
-                        props.is_some_and(|p| matches!(p.get("multiple"), Some(Data::Bool(true))));
-                    let value = props.and_then(|p| p.get("value")).and_then(Data::as_str);
-                    let picked = surfaces.picked(surface, &id, value);
-                    if let Some(answer) = choice::answer(picked, multiple) {
-                        out.insert(id.clone(), answer);
-                    }
+                    let picked = surfaces.picked(surface, &id, text("value"));
+                    choice::answer(picked, on("multiple"))
                 }
                 "check" => {
-                    let checked = surfaces
-                        .checks
-                        .get(&(surface.clone(), id.clone()))
-                        .copied()
-                        .unwrap_or_else(|| {
-                            props
-                                .is_some_and(|p| matches!(p.get("checked"), Some(Data::Bool(true))))
-                        });
-                    out.insert(id.clone(), Data::Bool(checked));
+                    let checked = surfaces.checks.get(&(surface.clone(), id.clone()));
+                    Some(Data::Bool(
+                        checked.copied().unwrap_or_else(|| on("checked")),
+                    ))
                 }
-                _ => {}
+                _ => None,
+            };
+            if let Some(value) = value {
+                gathered.values.insert(id.clone(), value);
             }
         }
-        let kids: Vec<String> = tree.children(&id).map(str::to_owned).collect();
-        for cid in kids.into_iter().rev() {
-            stack.push(cid);
-        }
+        let children: Vec<&str> = tree.children(&id).collect();
+        stack.extend(children.into_iter().rev().map(str::to_owned));
     }
-    out
+    gathered
+}
+
+fn data_of(value: Value) -> Data {
+    match value {
+        Value::Empty => Data::from(""),
+        Value::Text(text) => Data::from(text),
+        Value::Number(number) if number.fract() == 0.0 && number.abs() < 2_f64.powi(53) => {
+            Data::from(number as i64)
+        }
+        Value::Number(number) => Data::from(number),
+    }
+}
+
+/// Whether the field `id` names a type, so that its submit says what attn read.
+fn is_typed(screen: &Screen, surface: &Path, id: &str) -> bool {
+    let (store, surfaces) = (screen.store(), screen.surfaces());
+    let node = (surfaces.trees.get(surface)).and_then(|tree| store.get_child(&tree.nodes, id));
+    match node {
+        Some(Data::Map(node)) => {
+            matches!(node.get("p"), Some(Data::Map(props)) if props.contains_key("type"))
+        }
+        _ => false,
+    }
+}
+
+/// Shows why each misfit of `gathered` was refused, under its field, and hands the first field the
+/// keyboard. Whether there is any.
+fn refuses(
+    screen: &Rc<Screen>,
+    doors: &SharedDoors,
+    surface: &Path,
+    from: &str,
+    gathered: &Gathered,
+) -> bool {
+    for (id, why) in &gathered.misfits {
+        refuse(screen, doors, surface, from, id, why.clone());
+    }
+    let Some((first, _)) = gathered.misfits.first() else {
+        return false;
+    };
+    let mut doors = doors.borrow_mut();
+    let field = format!("{}/{from}/{first}", doors.name);
+    doors.ask_keyboard(field, true, input_tag::current().is_some());
+    true
+}
+
+fn refuse(
+    screen: &Rc<Screen>,
+    doors: &SharedDoors,
+    surface: &Path,
+    from: &str,
+    id: &str,
+    why: String,
+) {
+    let typed = (doors.borrow().fields.get(&format!("{from}/{id}"))).map_or(0, |f| f.typed);
+    {
+        let mut surfaces = screen.surfaces_mut();
+        let key = (surface.clone(), id.to_owned());
+        surfaces.refused.insert(key, Refused { typed, why });
+        surfaces.touch(surface, &[id]);
+    }
+    screen.surface_moved();
+}
+
+/// What the person put in the dialog's body, or why the first field that does not fit was refused,
+/// which shows under it.
+pub(crate) fn answers(
+    screen: &Rc<Screen>,
+    doors: &SharedDoors,
+    typed: &BTreeMap<String, Field>,
+) -> Result<BTreeMap<String, Data>, String> {
+    let (surface, from) = (body::path(), body::DRAWN_FROM);
+    let gathered = gather(screen, typed, &surface, from, ROOT);
+    match refuses(screen, doors, &surface, from, &gathered) {
+        true => Err(gathered.misfits[0].1.clone()),
+        false => Ok(gathered.values),
+    }
+}
+
+/// Shows `why` under the field `id` of the dialog's body, which takes the keyboard.
+pub(crate) fn refuse_answer(screen: &Rc<Screen>, doors: &SharedDoors, id: &str, why: &str) {
+    let gathered = Gathered {
+        misfits: vec![(id.to_owned(), why.to_owned())],
+        ..Gathered::default()
+    };
+    refuses(screen, doors, &body::path(), body::DRAWN_FROM, &gathered);
 }
 
 fn field_text(fields: &[(&'static str, Data)], name: &str) -> Option<String> {
@@ -1575,8 +1718,14 @@ fn draw<S: 'static>(
     dark: bool,
 ) -> El {
     let owner = screen.module();
-    let surface: Path = vec![owner.clone(), data.to_owned()];
-    let from = format!("{owner}.{data}");
+    let body = (data == body::FROM).then(|| doors.borrow().body).flatten();
+    let (surface, from) = match body {
+        Some(_) => (body::path(), body::DRAWN_FROM.to_owned()),
+        None => (
+            vec![owner.clone(), data.to_owned()],
+            format!("{owner}.{data}"),
+        ),
+    };
     let tile = doors.borrow().name.clone();
     {
         let store = screen.store();
@@ -1593,7 +1742,8 @@ fn draw<S: 'static>(
         }
     }
     let look_at = screen.look_at();
-    let look = (dark, look_at.inks, look_at.references);
+    let is_held = body.is_some_and(|body| body.is_held);
+    let look = (dark, look_at.inks, look_at.references, is_held);
     let place = Rc::new(Place {
         screen: screen.clone(),
         doors: doors.clone(),
@@ -1608,16 +1758,21 @@ fn draw<S: 'static>(
     let drawn = place.walk(|walk| {
         let version = drawn(walk.tree.version(ROOT), look, 0);
         rune::memo::memo_with_hash(place.key(ROOT), version, || {
-            col().children(walk.children(ROOT).iter().map(|id| walk.node(id, 1)))
+            let nodes = walk.children(ROOT).into_iter();
+            let nodes = nodes.map(|id| walk.node(&id, 1));
+            match body {
+                Some(_) => Stack::spaced(Apart::Large).children(nodes),
+                None => col().children(nodes),
+            }
         })
     });
-    col()
-        .key(format!("{}/{from}", place.tile))
-        .scroll(ScrollSpec {
+    let drawn = col().key(format!("{}/{from}", place.tile)).children(drawn);
+    match body {
+        Some(_) => drawn.w_full(),
+        None => drawn.grow(1.0).scroll(ScrollSpec {
             stick_bottom: false,
-        })
-        .grow(1.0)
-        .children(drawn)
+        }),
+    }
 }
 
 /// `ui.surface({ from = "<data>" })`: the surface this module keeps under its data name `from`.

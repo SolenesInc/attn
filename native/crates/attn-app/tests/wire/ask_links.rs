@@ -129,9 +129,8 @@ fn with_a_drawn_surface() -> World {
     world
 }
 
-fn surface_field(world: &World, node: &str) -> Option<String> {
-    let name = format!("a-1-surface-sf-ask001/_surface.sf-ask001/{node}");
-    let field = Target::role("text-input").name(&name);
+fn surface_field(world: &World, label: &str) -> Option<String> {
+    let field = Target::role("text-input").name(label);
     world.screen().find(field).and_then(|field| field.value)
 }
 
@@ -145,8 +144,8 @@ fn a_surface_an_ask_links_takes_the_keyboard_and_escape_gives_it_back_to_the_que
     world.gesture(|app| app.press("escape"));
     world.gesture(|app| app.type_text("thought"));
     assert_eq!(field_text(&world, ANSWER), "half a thought");
-    assert_eq!(surface_field(&world, "tag"), Some("v2.4.0".into()));
-    assert_eq!(surface_field(&world, "who"), Some("Robin".into()));
+    assert_eq!(surface_field(&world, "Release tag"), Some("v2.4.0".into()));
+    assert_eq!(surface_field(&world, "Released by"), Some("Robin".into()));
 }
 
 #[test]

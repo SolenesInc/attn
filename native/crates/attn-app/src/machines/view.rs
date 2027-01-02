@@ -875,13 +875,25 @@ fn agent_details(
             .build(t)
             .key(format!("{key}.go")),
     );
+    let limited = group.limit.map(|limit| {
+        let (session, host) = (id.to_owned(), pick.host().to_owned());
+        El::from(
+            Button::new("Memory limit…")
+                .size(Size::Compact)
+                .on_press(move |state: &mut State, tx: &mut Tx| {
+                    super::limit::ask(state, &session, &host, limit, tx);
+                })
+                .build(t)
+                .key(format!("{key}.set-limit")),
+        )
+    });
     details(
         key,
         Stack::tight()
             .w_full()
             .children(doing)
             .child(dotted(about, t))
-            .child(Inline::tight().child(go)),
+            .child(Inline::tight().child(go).children(limited)),
         t,
     )
 }

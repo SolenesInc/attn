@@ -370,7 +370,7 @@ fn homes_sessions_screen_answers_every_key_and_press_of_the_sessions_view() {
         world.screen()
     );
     assert_eq!(sent(&world, "seed_wait_end", "action"), ["wake_now"]);
-    world.gesture(|app| app.click(Target::key("garden.wait.cancel.yes")));
+    world.gesture(|app| app.click(Target::key("tile.dialog:yes")));
     world.settle();
     assert_eq!(
         sent(&world, "seed_wait_end", "action"),

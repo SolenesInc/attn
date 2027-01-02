@@ -171,13 +171,13 @@ fn documents_are_read_as_go_reads_them() {
     }
     go.agrees("document.question", ask_question);
     go.agrees("document.number", |raw| {
-        let value = document::parse_number(raw);
+        let value = attn_values::parse_number(raw);
         let number = value.unwrap_or_default();
         format!(
             "{} {} {}",
-            document::format_number(number),
+            attn_values::format_number(number),
             value.is_some(),
-            document::is_whole(number)
+            attn_values::is_whole(number)
         )
     });
     let spec = |integer, min, max| Some(AskNumberSpec { integer, max, min });
@@ -190,7 +190,7 @@ fn documents_are_read_as_go_reads_them() {
     ] {
         go.agrees(&format!("document.answer_{name}"), |raw| {
             let answer = document::validate_number_answer(spec.as_ref(), raw);
-            told(answer.map(document::format_number))
+            told(answer.map(attn_values::format_number))
         });
     }
     go.agrees("document.key", |key| {

@@ -1,9 +1,14 @@
 use std::collections::BTreeMap;
 
-use attn_tile::Data;
+use attn_tile::{Body, Data};
+
+use super::Open;
 
 /// The key of the button that says yes.
-const YES: &str = "yes";
+pub(super) const YES: &str = "yes";
+
+/// The id of the one field that `field` gives.
+pub(super) const VALUE: &str = "value";
 
 /// What a dialog asks: its title and text, and its buttons.
 #[derive(Clone)]
@@ -14,6 +19,10 @@ pub(crate) struct Dialog {
     no: String,
     danger: bool,
     buttons: Vec<Extra>,
+    body: Option<Body>,
+    /// What the yes button says while the asker checks the answer.
+    busy: Option<String>,
+    starts_on_yes: bool,
 }
 
 /// A button besides yes and no.
@@ -24,7 +33,9 @@ struct Extra {
     look: Option<String>,
 }
 
-const OPTIONS: [&str; 6] = ["title", "text", "yes", "no", "danger", "buttons"];
+const OPTIONS: [&str; 10] = [
+    "title", "text", "yes", "no", "danger", "buttons", "body", "field", "busy", "checks",
+];
 const LOOKS: [&str; 3] = ["primary", "quiet", "danger"];
 
 impl Dialog {
@@ -36,11 +47,42 @@ impl Dialog {
             no: "Cancel".to_owned(),
             danger: false,
             buttons: Vec::new(),
+            body: None,
+            busy: None,
+            starts_on_yes: false,
         }
     }
 
     pub(crate) fn text(mut self, text: impl Into<String>) -> Dialog {
         self.text = Some(text.into());
+        self
+    }
+
+    pub(crate) fn no(mut self, no: impl Into<String>) -> Dialog {
+        self.no = no.into();
+        self
+    }
+
+    pub(crate) fn danger(mut self) -> Dialog {
+        self.danger = true;
+        self
+    }
+
+    pub(crate) fn busy(mut self, busy: impl Into<String>) -> Dialog {
+        self.busy = Some(busy.into());
+        self
+    }
+
+    pub(crate) fn starts_on_yes(mut self) -> Dialog {
+        self.starts_on_yes = true;
+        self
+    }
+
+    /// Asks for one value too, in a field with these `props`.
+    pub(crate) fn field<const N: usize>(mut self, props: [(&str, Data); N]) -> Dialog {
+        let props = props.map(|(name, value)| (name.to_owned(), value));
+        let body = Body::field(VALUE, &props.into());
+        self.body = Some(body.expect("attn gives its own dialogs fields that fit"));
         self
     }
 
@@ -58,6 +100,18 @@ impl Dialog {
                 return Err(format!("buttons: key {:?} is taken", extra.key));
             }
         }
+        let nodes = list(options, "body")?;
+        let body = match given(options, "field") {
+            None if nodes.is_empty() => None,
+            None => Some(Body::of(nodes).map_err(|why| format!("body: {why}"))?),
+            Some(_) if !nodes.is_empty() => {
+                return Err("body and field: give one of them".to_owned());
+            }
+            Some(field) => {
+                let props = fields(field).ok_or("field is a table of props")?;
+                Some(Body::field(VALUE, props)?)
+            }
+        };
         Ok(Dialog {
             title,
             text: text(options, "text")?,
@@ -65,7 +119,18 @@ impl Dialog {
             no: text(options, "no")?.unwrap_or_else(|| "Cancel".to_owned()),
             danger: flag(options, "danger")?,
             buttons,
+            body,
+            busy: text(options, "busy")?,
+            starts_on_yes: false,
         })
+    }
+
+    pub(super) fn body(&self) -> Option<&Body> {
+        self.body.as_ref()
+    }
+
+    pub(super) fn starts_in_body(&self) -> bool {
+        self.body.is_some()
     }
 
     pub(super) fn title(&self) -> &str {
@@ -81,15 +146,29 @@ impl Dialog {
     }
 
     /// What `attn.subject()` gives the screen that draws it.
-    pub(super) fn subject(&self) -> Data {
+    pub(super) fn subject(&self, open: &Open) -> Data {
+        let is_busy = open.checked.is_some();
+        let yes = (self.busy.as_ref())
+            .filter(|_| is_busy)
+            .unwrap_or(&self.yes);
+        let starts = match (&self.body, self.starts_on_yes) {
+            (Some(_), _) => "body",
+            (None, true) => "yes",
+            (None, false) => "no",
+        };
         let buttons = self.buttons.iter().map(Extra::data).collect();
         map([
             ("title", Some(Data::from(self.title.as_str()))),
             ("text", self.text.as_deref().map(Data::from)),
-            ("yes", Some(Data::from(self.yes.as_str()))),
+            ("yes", Some(Data::from(yes.as_str()))),
             ("no", Some(Data::from(self.no.as_str()))),
             ("danger", Some(Data::Bool(self.danger))),
             ("buttons", Some(Data::List(buttons))),
+            ("body", Some(Data::Bool(self.body.is_some()))),
+            ("starts", Some(Data::from(starts))),
+            ("busy", Some(Data::Bool(is_busy))),
+            ("held", Some(Data::Bool(open.is_held()))),
+            ("reason", open.reason.as_deref().map(Data::from)),
         ])
     }
 }
@@ -137,6 +216,10 @@ fn only(given: &Fields, known: &[&str], what: &str) -> Result<(), String> {
         Some(name) => Err(format!("unknown {what} {name:?}")),
         None => Ok(()),
     }
+}
+
+fn given<'a>(given: &'a Fields, name: &str) -> Option<&'a Data> {
+    given.get(name).filter(|value| **value != Data::Nil)
 }
 
 fn text(given: &Fields, name: &str) -> Result<Option<String>, String> {

@@ -121,6 +121,7 @@ dependencies = [
  "attn-testkit",
  "attn-tile",
  "attn-ui",
+ "attn-values",
  "base64 0.22.1",
  "block2",
  "blocking",
@@ -296,6 +297,7 @@ version = "0.0.0"
 dependencies = [
  "attn-protocol",
  "attn-ui",
+ "attn-values",
  "rune",
  "rune-kit",
  "rune-luau",
@@ -327,6 +329,10 @@ dependencies = [
  "rune-kit",
  "serde_json",
 ]
+
+[[package]]
+name = "attn-values"
+version = "0.0.0"
 
 [[package]]
 name = "autocfg"

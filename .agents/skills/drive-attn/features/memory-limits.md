@@ -4,7 +4,7 @@ attn limits the memory that each agent can use with everything it runs, and the 
 
 - **People:** in **Settings → Experimental**, or with `attn settings set`, people turn on `agent_memory_limits_enabled` for the home and its outposts, and set `agent_memory_limit` for one machine.
 - **Agents:** agents reach the same settings with `attn settings set`.
-- **One agent:** `attn session memory <session> <limit>` and `--clear` give one agent a limit of its own until it closes.
+- **One agent:** `attn session memory <session> <limit>` and `--clear` give one agent a limit of its own until it closes. In the Machines tile, people press an agent and then **Memory limit…**.
 - **What shows:** the Machines tile draws a meter with a tick at the limit under each agent's memory. `attn machine ps` shows `<used> of <limit>`, with a `+` for an agent that has its own.
 - **Message:** after Linux ends a program, each agent that the limit covers reads one inbox message from attn, and so does the agent that opened the terminal where it ran.
 - **Triggers:** attn limits an agent right after it starts, and when a daemon starts, the agents that already run.

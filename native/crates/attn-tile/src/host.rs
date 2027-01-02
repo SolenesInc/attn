@@ -11,9 +11,10 @@ use rune::{El, Tx, Waker, col};
 use rune_luau::{Data, LogLevel, Script, ScriptOptions, Sources, mlua};
 
 use crate::asks::{AsksAt, AsksOf};
+use crate::body::Body;
 use crate::cards::{CardShown, Opens, PartAt, Parts, PartsOf};
 use crate::controls::Controls;
-use crate::doors::{self, Done, Doors, Failure, Popover, SharedDoors};
+use crate::doors::{self, Done, Doors, Failure, Popover, SharedDoors, Shown};
 use crate::editors::{EditorsOf, Heard};
 use crate::fences::{self, Account, entered};
 use crate::fields::{Fields, FieldsOf, HostEditor, Paste, PastesOf};
@@ -41,6 +42,9 @@ pub struct Given {
     /// Whether the drawing is as large as what the screen draws and shrinks to the host's room,
     /// rather than filling that room.
     pub hugs: bool,
+    /// Whether the dialog that the screen draws takes no typing in its body for now, none where it
+    /// has no body.
+    pub body_held: Option<bool>,
     /// The step the title bar draws at, for a screen in it.
     pub bar_step: Option<u32>,
     /// Whether the host draws the screen over the whole window now, none where it lets no screen
@@ -794,6 +798,45 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         }
     }
 
+    /// Puts `body` where the screen of the open dialog draws it, or takes the last one away.
+    pub fn put_body(&self, body: Option<&Body>) {
+        let change = body.map_or_else(|| Change::remove(crate::body::path()), Body::put);
+        self.apply(vec![change]);
+    }
+
+    /// Hands the keyboard to the first field of `body` in the dialog drawn at `key`, its text chosen.
+    pub fn start_in_body(&self, key: &K, body: &Body) {
+        if let Some((tile, first)) = self.tiles.borrow().get(key).zip(body.first()) {
+            let mut doors = tile.doors.borrow_mut();
+            let field = format!("{}/{}/{first}", doors.name, crate::body::DRAWN_FROM);
+            doors.ask_keyboard(field, true, false);
+        }
+    }
+
+    /// What the person put in the body of the dialog drawn at `key`, or why attn refused a field,
+    /// which shows the reason and takes the keyboard.
+    pub fn answers(&self, key: &K, tx: &mut Tx) -> Result<BTreeMap<String, Data>, String> {
+        let tile = self.tiles.borrow().get(key).cloned();
+        let Some(tile) = tile.filter(|tile| tile.running()) else {
+            return Ok(BTreeMap::new());
+        };
+        let typed = self.fields.of(&tile.name.borrow());
+        let answers = crate::surface::answers(&tile.screen, &tile.doors, &typed);
+        if answers.is_err() {
+            flush_doors_focus(&tile.doors, &tile.screen, tx);
+        }
+        answers
+    }
+
+    /// Shows `why` under `field` of the body of the dialog drawn at `key`, and hands it the keyboard.
+    pub fn refuse_answer(&self, key: &K, field: &str, why: &str, tx: &mut Tx) {
+        let tile = self.tiles.borrow().get(key).cloned();
+        if let Some(tile) = tile.filter(|tile| tile.running()) {
+            crate::surface::refuse_answer(&tile.screen, &tile.doors, field, why);
+            flush_doors_focus(&tile.doors, &tile.screen, tx);
+        }
+    }
+
     /// The start of the script that runs at `key`, which no other start in this window shares.
     pub fn start_at(&self, key: &K) -> Option<u64> {
         let tiles = self.tiles.borrow();
@@ -897,13 +940,15 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         let hugs = given.hugs;
         let (bar_step, fills_window) = (given.bar_step, given.fills_window);
         let references = given.references.clone();
+        let body = given.body_held.map(|is_held| Shown { is_held });
         let tile = self.tile(key, name, source, given);
         let given_moved = {
             let mut doors = tile.doors.borrow_mut();
             doors.references = references;
             let step_was = std::mem::replace(&mut doors.bar_step, bar_step);
             let filled = std::mem::replace(&mut doors.fills_window, fills_window);
-            (step_was, filled) != (bar_step, fills_window)
+            let body_was = std::mem::replace(&mut doors.body, body);
+            (step_was, filled, body_was) != (bar_step, fills_window, body)
         };
         tile.screen.give_pictures(pictures);
         let dark = tile.doors.borrow().dark;

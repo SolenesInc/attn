@@ -26,7 +26,7 @@ Modules let you and your agents change what attn shows without building attn. Ea
 | --- | --- | --- |
 | `sessions` | `sessions` draws a sidebar with agents in the same order as attn's own sidebar. `bar` stands in for the attention queue bar. `home` lists asks, owed turns, agents, and waiting seeds in a tile. | Always on. |
 | `about`, `pull-requests` | One tile each, shown on the Home desktop beside `sessions/home` ([home.md](home.md)). | Always on. |
-| `dialogs` | `dialog` draws the questions before a desktop closes and before a module approves a pull request, and those of `attn.confirm` and `attn.dialog`. No other dialog does yet. | Always on. |
+| `dialogs` | `dialog` draws the questions of `attn.confirm`, `attn.prompt` and `attn.dialog`, and some of attn's own, such as the one before a desktop closes. | Always on. |
 | `bots` | The bot page in a tile, and the cards in a bot's chat ([bots.md](bots.md)). | With `bots_enabled` and `chat_agents_enabled`. |
 | `draw` | `board`, titled "Board", is a canvas on which the user and agents draw together. A board has pages, and its message to an agent names the one on screen. | With `board_enabled`. |
 | `video` | `player` plays MP4, MOV, and M4V files in a tile, or beside the ask that links to the file. | On macOS. |
@@ -58,7 +58,7 @@ The repository also holds example modules that you can install with `attn module
 ## Traps
 
 - Keys in the accessibility tree start with the screen place: `tile.tile-module-<module>-<screen>:<key>` in a tile, `tile.sidebar:<key>` in the sidebar, `tile.titlebar.<module>:<screen>:<key>` in the title bar, and `tile.dialog:<key>` in the element `dialog`. Because the outermost element of a screen loses its own key, look for text inside the tile instead.
-- In a module screen, a text field is the element `<key>.input`. In a surface, a field carries its key on its box instead, so type into the text input that has that key as its name.
+- In a module screen, a text field is the element `<key>.input`. In a surface, the text input has the node's key, and its name is the field's `label`, else its `placeholder`.
 - A surface's nodes are `tile-surface-<id>/_surface.<id>/<node>` in a tile and `<ask>-surface-<id>/_surface.<id>/<node>` beside an ask. The nodes of a module's own surface are `tile-module-<module>-<screen>/<module>.<screen>/<node>`.
 - When a screen fills the window, `bridge find` still finds elements covered behind that screen, while `bridge tree` leaves them out. Only `bridge tree` proves that a screen fills the window.
 - Taking a picture or sending an agent press works on a tile that is scrolled out of view, but never on a tile on another desktop. When the tile is on another desktop, the refusal names that desktop.

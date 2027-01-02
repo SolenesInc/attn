@@ -7,7 +7,7 @@ use crate::wire_types::{wire_enum, wire_scalar};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "1d1ed8b553de";
+pub const PROTOCOL_VERSION: &str = "90598bf98848";
 pub const MODULE_API_OLDEST: i64 = 1;
 pub const MODULE_API_NEWEST: i64 = 6;
 
@@ -18045,10 +18045,12 @@ wire_enum!(MachineProcessSort {
 pub struct MachineProcesses {
     pub cpu_window_ms: i64,
     pub groups: Vec<MachineProcessGroup>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub memory_limits: Option<AgentMemoryLimitsSet>,
     pub total: i64,
 }
 
-read_object!(MachineProcesses requires [0, 1, 2] reads [0 "cpu_window_ms" cpu_window_ms required, 1 "groups" groups many, 2 "total" total required]);
+read_object!(MachineProcesses requires [0, 1, 3] reads [0 "cpu_window_ms" cpu_window_ms required, 1 "groups" groups many, 2 "memory_limits" memory_limits plain, 3 "total" total required]);
 #[derive(Debug, Clone, Serialize)]
 pub struct MachineProcessesMessage {
     pub cmd: String,

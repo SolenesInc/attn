@@ -12,6 +12,7 @@ inputs = [
   "rust/attn-processes",
   "rust/attn-session-monitor/testdata/queue_order.json",
   "rust/attn-stamp",
+  "rust/attn-values",
   "examples/modules",
   "ghostty-vt-native.lock",
   "ghostty-vt-wasm.lock",

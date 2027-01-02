@@ -4,15 +4,15 @@ use attn_client::Desktop;
 use attn_protocol::{
     LaunchDesktopGetMessage, LaunchDesktopKind, LaunchDesktopResultMessage, LaunchDesktopSetting,
 };
-use attn_ui::blocks::{Actions, Field as FieldBlock};
-use attn_ui::system::{
-    Button, FieldState, Look, TextInput, Trigger, TriggerLook, Type, line_box, words,
-};
-use attn_ui::{Dialog, Tokens};
-use rune::{El, Key, KeyEvent, TextEdit, Tx};
+use attn_tile::Data;
+use attn_ui::Tokens;
+use attn_ui::system::{Trigger, TriggerLook, Type, words};
+use rune::{El, Tx};
 use rune_kit::{Select, SelectAppearance};
 
 use crate::State;
+use crate::dialog::{self, Dialog};
+use crate::focus::FocusReturn;
 
 const SLOTS: std::ops::RangeInclusive<i64> = 1..=9;
 
@@ -36,24 +36,16 @@ impl Field {
     }
 }
 
-struct Naming {
-    field: Field,
-    layer: Option<crate::Layer>,
-    slot: i64,
-    name: TextEdit,
-}
-
 #[derive(Default)]
 pub(crate) struct Picker {
     open: Option<(Field, Option<crate::Layer>)>,
     reading: Option<Field>,
     reads: BTreeMap<String, Read>,
-    naming: Option<Naming>,
 }
 
 impl Picker {
     pub(crate) fn is_active(&self) -> bool {
-        self.open.is_some() || self.reading.is_some() || self.naming.is_some()
+        self.open.is_some() || self.reading.is_some()
     }
 }
 
@@ -173,16 +165,13 @@ pub(crate) fn on_layer_changed(
     if picker.open.as_ref().is_some_and(|(_, l)| *l != layer) {
         picker.open = None;
     }
-    if picker.naming.as_ref().is_some_and(|n| n.layer != layer) {
-        picker.naming = None;
-    }
-    if picker.open.is_none() && picker.naming.is_none() {
+    if picker.open.is_none() {
         focus.leave_overlay(crate::focus::Overlay::LaunchDesktop);
     }
 }
 
 fn sync_overlay(state: &mut State) {
-    if state.window.launch_desktop.open.is_some() || state.window.launch_desktop.naming.is_some() {
+    if state.window.launch_desktop.open.is_some() {
         if !state
             .window
             .ephemeral
@@ -289,56 +278,44 @@ pub(crate) fn poll(state: &mut State, tx: &mut Tx) -> bool {
 }
 
 fn name_new(state: &mut State, field: &Field, slot: i64, tx: &mut Tx) {
-    let name = if field.default_name.is_empty() {
-        "Agent".to_owned()
-    } else {
-        field.default_name.clone()
+    let back = FocusReturn::Control {
+        key: field.select_key(),
+        ring: false,
     };
-    let mut edit = TextEdit::new(name.clone());
-    edit.set_selection(0, name.len());
-    state.window.launch_desktop.naming = Some(Naming {
-        field: field.clone(),
-        layer: state.window.layer(),
-        slot,
-        name: edit,
-    });
-    state.window.open_overlay_focus(
-        crate::focus::Overlay::LaunchDesktop,
-        NAME_FIELD,
-        true,
-        crate::focus::FocusReturn::Control {
-            key: field.select_key(),
-            ring: false,
+    let (layer, field) = (state.window.layer(), field.clone());
+    let name = match field.default_name.as_str() {
+        "" => "Agent".to_owned(),
+        name => name.to_owned(),
+    };
+    dialog::open(
+        state,
+        back,
+        move |state| (state.window.layer() == layer).then(|| naming(state, &name, slot)),
+        move |state, answer, tx| {
+            let Some(name) = answer.and_then(|a| a.value().as_str().map(str::to_owned)) else {
+                return;
+            };
+            let setting = new_desktop(&field.profile_id, name, slot);
+            (field.on_change)(state, &field.item_id, setting, tx);
         },
         tx,
     );
 }
 
-const NAME_FIELD: &str = "launch-desktop.name";
-
-fn use_name(state: &mut State, tx: &mut Tx) {
-    let Some(naming) = state.window.launch_desktop.naming.take() else {
-        return;
+fn naming(state: &State, name: &str, slot: i64) -> Dialog {
+    let shortcut = crate::Action::desktop_select(slot)
+        .and_then(|action| state.keymap.binding(&action))
+        .map(|binding| state.keymap.label(binding));
+    let hint = match shortcut {
+        Some(keys) => format!("On {keys}."),
+        None => "No shortcut.".to_owned(),
     };
-    let name = naming.name.text.trim().to_owned();
-    if name.is_empty() {
-        state.window.launch_desktop.naming = Some(naming);
-        return;
-    }
-    let field = naming.field;
-    let setting = new_desktop(&field.profile_id, name, naming.slot);
-    (field.on_change)(state, &field.item_id, setting, tx);
-    state
-        .window
-        .pop_overlay(crate::focus::Overlay::LaunchDesktop, tx);
-}
-
-fn cancel_name(state: &mut State, tx: &mut Tx) {
-    if state.window.launch_desktop.naming.take().is_some() {
-        state
-            .window
-            .pop_overlay(crate::focus::Overlay::LaunchDesktop, tx);
-    }
+    Dialog::confirm("A new desktop", "Use this name").field([
+        ("label", Data::from("Name")),
+        ("value", Data::from(name)),
+        ("hint", Data::from(hint)),
+        ("required", Data::Bool(true)),
+    ])
 }
 
 pub(crate) fn trigger(state: &State, t: &Tokens, field: &Field) -> (El, Option<String>) {
@@ -376,62 +353,4 @@ pub(crate) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
     if let Some((field, _)) = picker.open.as_ref().filter(|(f, _)| is_open(state, f)) {
         select(state, field).build(attn_ui::kit(t), layers);
     }
-    let Some(naming) = &picker.naming else {
-        return;
-    };
-    let empty = naming.name.text.trim().is_empty();
-    let shortcut = crate::Action::desktop_select(naming.slot)
-        .and_then(|action| state.keymap.binding(&action))
-        .map(|binding| state.keymap.label(binding));
-    let hint = match shortcut {
-        Some(keys) => format!("On {keys}."),
-        None => "No shortcut.".to_owned(),
-    };
-    let name = TextInput::new(&naming.name)
-        .key(NAME_FIELD)
-        .label("Name")
-        .on_edit(|state: &mut State| {
-            &mut state
-                .window
-                .launch_desktop
-                .naming
-                .as_mut()
-                .expect("the name field shows only while naming")
-                .name
-        })
-        .on_submit(use_name)
-        .on_key(|state: &mut State, ev: &KeyEvent, tx: &mut Tx| {
-            if ev.key != Key::Escape {
-                return false;
-            }
-            cancel_name(state, tx);
-            true
-        });
-    Dialog::new("launch-desktop.naming", "A new desktop")
-        .on_close_tx(cancel_name)
-        .push(
-            FieldBlock::new("launch-desktop.naming", "Name")
-                .control(line_box(name, FieldState::Ready, t))
-                .hint(hint)
-                .build(t),
-        )
-        .actions(
-            Actions::new("launch-desktop.naming.actions")
-                .then_end()
-                .push(
-                    Button::new("Cancel")
-                        .on_press(cancel_name)
-                        .build(t)
-                        .key("launch-desktop.naming.cancel"),
-                )
-                .push(
-                    Button::new("Use this name")
-                        .look(Look::Primary)
-                        .disabled(empty)
-                        .on_press(use_name)
-                        .build(t)
-                        .key("launch-desktop.naming.use"),
-                ),
-        )
-        .build(t, layers);
 }

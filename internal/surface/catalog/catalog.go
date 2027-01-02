@@ -11,6 +11,7 @@ const (
 	Keys
 	TextList
 	Rows
+	Bound
 )
 
 type Prop struct {

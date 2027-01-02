@@ -169,17 +169,21 @@ impl Daemon {
         _: CancelCtx,
         _: AgentMemoryLimitsMessage,
     ) -> Result<AgentMemoryLimits, PartError> {
+        Ok(AgentMemoryLimits {
+            limits: self.limits_that_hold().await?,
+        })
+    }
+
+    pub(super) async fn limits_that_hold(&self) -> Result<Option<AgentMemoryLimitsSet>, String> {
         let limits = self.limits_now().await?;
         let limits_any = !self.machines.agent_limits.limited.lock().is_empty();
-        Ok(AgentMemoryLimits {
-            limits: limits
-                .filter(|_| limits_any)
-                .map(|limits| AgentMemoryLimitsSet {
-                    agent: limits.agent as i64,
-                    shared: limits.shared as i64,
-                    memory: limits.memory as i64,
-                }),
-        })
+        Ok(limits
+            .filter(|_| limits_any)
+            .map(|limits| AgentMemoryLimitsSet {
+                agent: limits.agent as i64,
+                shared: limits.shared as i64,
+                memory: limits.memory as i64,
+            }))
     }
 
     /// The agents, the terminals that agents opened and the servers that run here, and the root processes of those with a limit that the user gave.

@@ -21,6 +21,7 @@ use attn_protocol::{
     AskQuestion, AskWhen, Seed, Session, WaitTender,
 };
 use attn_ui::system::LongText;
+use attn_values::{Type, Wanted, format_number};
 use pulldown_cmark::Parser;
 use rune::Tx;
 use rune_kit::markdown::{Block, Style, parse_cached};
@@ -231,98 +232,18 @@ fn when_matches_values(cond: &AskWhen, picked: &[String], has_other: bool) -> bo
     }
 }
 
-fn is_decimal_literal(s: &str) -> bool {
-    let bytes = s.as_bytes();
-    let mut i = 0;
-    if matches!(bytes.get(i), Some(b'+' | b'-')) {
-        i += 1;
-    }
-    let int_start = i;
-    while matches!(bytes.get(i), Some(b'0'..=b'9')) {
-        i += 1;
-    }
-    let has_int = i > int_start;
-    let mut has_frac = false;
-    if bytes.get(i) == Some(&b'.') {
-        i += 1;
-        let frac_start = i;
-        while matches!(bytes.get(i), Some(b'0'..=b'9')) {
-            i += 1;
-        }
-        has_frac = i > frac_start;
-        if !has_frac {
-            return false;
-        }
-    }
-    if !has_int && !has_frac {
-        return false;
-    }
-    if matches!(bytes.get(i), Some(b'e' | b'E')) {
-        i += 1;
-        if matches!(bytes.get(i), Some(b'+' | b'-')) {
-            i += 1;
-        }
-        let exp_start = i;
-        while matches!(bytes.get(i), Some(b'0'..=b'9')) {
-            i += 1;
-        }
-        if i == exp_start {
-            return false;
-        }
-    }
-    i == bytes.len()
-}
-
-pub(crate) fn parse_number(raw: &str) -> Option<f64> {
-    let trimmed = raw.trim();
-    if !is_decimal_literal(trimmed) {
-        return None;
-    }
-    let v = trimmed.parse::<f64>().ok()?;
-    if !v.is_finite() {
-        return None;
-    }
-    Some(if v == 0.0 { 0.0 } else { v })
-}
-
-pub(crate) fn format_number(v: f64) -> String {
-    let v = if v == 0.0 { 0.0 } else { v };
-    if v.fract() == 0.0 && v.abs() < 1e15 {
-        format!("{}", v as i64)
-    } else {
-        format!("{v}")
-    }
-}
-
 pub(crate) fn number_error(question: &AskQuestion, raw: &str) -> Option<String> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
     let spec = question.number.as_ref();
-    let integer = spec.and_then(|s| s.integer) == Some(true);
-    let Some(v) = parse_number(trimmed) else {
-        return Some(if integer {
-            "Enter a whole number".to_owned()
-        } else {
-            "Enter a number".to_owned()
-        });
+    let wanted = Wanted {
+        of: match spec.and_then(|s| s.integer) {
+            Some(true) => Type::Integer,
+            _ => Type::Number,
+        },
+        required: false,
+        min: spec.and_then(|s| s.min),
+        max: spec.and_then(|s| s.max),
     };
-    if integer && v.fract() != 0.0 {
-        return Some("Enter a whole number".to_owned());
-    }
-    let min = spec.and_then(|s| s.min);
-    let max = spec.and_then(|s| s.max);
-    match (min, max) {
-        (Some(lo), Some(hi)) if v < lo || v > hi => Some(format!(
-            "Must be between {} and {}",
-            format_number(lo),
-            format_number(hi)
-        )),
-        (Some(lo), _) if v < lo => Some(format!("Must be at least {}", format_number(lo))),
-        (_, Some(hi)) if v > hi => Some(format!("Must be at most {}", format_number(hi))),
-        _ => None,
-    }
+    wanted.read(raw).err().map(|misfit| wanted.why(misfit))
 }
 
 pub(crate) fn number_hint(question: &AskQuestion) -> Option<String> {

@@ -383,6 +383,51 @@ drive "The Left arrow and dragging move the river back in time, and hovering rea
   becomes "[now]" ends
   shut
 
+drive "The tile gives one agent a memory limit of its own, refuses a size above what all agents may use, and returns the agent to the normal limit"
+  trap './attn settings set agent_memory_limits_enabled false; ./attn settings set agent_memory_limit ""' EXIT
+  setting agent_memory_limit 400MB
+  setting agent_memory_limits_enabled true
+  for harness in claude codex; do
+    A=$(agent "limit$N$harness" "$W" "$harness")
+    limited() { ./attn machine ps home --json --filter "limit$N$harness" 2> /dev/null | jq -r --arg id "$A" '.groups[] | select(.owner.id == $id).owner | "\(.memory_limit) \(.memory_limit_own // false)"'; }
+    WITHIN=40 becomes "400000000 false" limited
+    tile
+    finds "limit$N$harness" "$(group "$A")"
+    press "$(group "$A")"
+    press "$(group "$A").details.set-limit"
+    named tile.dialog:title "Memory limit"
+    is dialog/dialog.body/value focused
+    text 2GB
+    key escape
+    hides dialog
+    WITHIN=40 becomes "400000000 false" limited
+    press "$(group "$A").details.set-limit"
+    text lots
+    key enter
+    named dialog/dialog.body/value.error "*such as*"
+    holds dialog lots
+    key mod+a
+    text 100TB
+    key enter
+    named dialog/dialog.body/value.error "*is more than the*"
+    key mod+a
+    text 2GB
+    key enter
+    hides dialog
+    WITHIN=40 becomes "2000000000 true" limited
+    WITHIN=40 holds "$(group "$A").details.limit" "2.0 GB limit"
+    press "$(group "$A").details.set-limit"
+    holds dialog "2 GB"
+    key mod+a
+    key backspace
+    press tile.dialog:yes
+    hides dialog
+    WITHIN=40 becomes "400000000 false" limited
+    key machines.open
+    clears
+    shut
+  done
+
 drive "Agents that delegate to each other form one agent chain that the tile names and narrows to"
   A=$(agent "boss$N" "$W")
   B=$(agent "lone$N" "$W")

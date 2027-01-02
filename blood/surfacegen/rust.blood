@@ -15,6 +15,7 @@ priv fn rust_kind_specs() -> str {
             pub(crate) rune: bool,
         }
 
+        #[rustfmt::skip]
         pub(crate) const KINDS: &[KindSpec] = &[
 
         """
@@ -43,6 +44,7 @@ priv fn rust_type(type: Prop.Type) -> str {
         .Keys => "Keys",
         .TextList => "TextList",
         .Rows => "Rows",
+        .Bound => "Bound",
     }
 }
 

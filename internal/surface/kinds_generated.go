@@ -22,6 +22,15 @@ const (
 	ToneError   Tone = "error"
 )
 
+type Type string
+
+const (
+	TypeText    Type = "text"
+	TypeInteger Type = "integer"
+	TypeNumber  Type = "number"
+	TypeSize    Type = "size"
+)
+
 type ButtonLook string
 
 const (
@@ -120,12 +129,17 @@ type CheckActions struct {
 	Change string `json:"change,omitempty"`
 }
 
-// FieldProps are the props of a field node. A single-line text input.
+// FieldProps are the props of a field node. A single-line text input. With a `type` other than `text`, attn checks what the person entered when they submit it, shows under the field why it does not fit, and sends a number, or an empty string for an empty field. For `size`, an amount of memory in MB, GB or TB, such as 60GB, the number is in bytes.
 type FieldProps struct {
 	Label       string            `json:"label,omitempty"`
 	Placeholder string            `json:"placeholder,omitempty"`
 	Value       string            `json:"value,omitempty"`
 	Clears      bool              `json:"clears,omitempty"`
+	Hint        string            `json:"hint,omitempty"`
+	Type        Type              `json:"type,omitempty"`
+	Required    bool              `json:"required,omitempty"`
+	Min         any               `json:"min,omitempty"`
+	Max         any               `json:"max,omitempty"`
 	Drag        bool              `json:"drag,omitempty"`
 	File        string            `json:"file,omitempty"`
 	Drop        string            `json:"drop,omitempty"`

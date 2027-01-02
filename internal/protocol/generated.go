@@ -13293,6 +13293,9 @@ type MachineProcesses struct {
 	// Groups corresponds to the JSON schema field "groups".
 	Groups []MachineProcessGroup `json:"groups"`
 
+	// MemoryLimits corresponds to the JSON schema field "memory_limits".
+	MemoryLimits *AgentMemoryLimitsSet `json:"memory_limits,omitempty,omitzero"`
+
 	// Total corresponds to the JSON schema field "total".
 	Total int `json:"total"`
 }

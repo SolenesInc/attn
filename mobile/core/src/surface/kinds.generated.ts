@@ -46,6 +46,11 @@ export interface SurfaceKinds {
     readonly placeholder?: string
     readonly value?: string
     readonly clears?: boolean
+    readonly hint?: string
+    readonly type?: 'text' | 'integer' | 'number' | 'size'
+    readonly required?: boolean
+    readonly min?: number | string
+    readonly max?: number | string
     readonly actions?: Readonly<Partial<Record<'submit', string>>>
   }
   readonly button: CommonProps & {

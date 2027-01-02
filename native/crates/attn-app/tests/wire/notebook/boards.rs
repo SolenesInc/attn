@@ -179,11 +179,16 @@ fn a_board_deleted_in_the_notebook_goes_whole_after_it_asked_and_the_board_says_
     let mut notes = beside_the_board();
     notes.presses("plan", "delete");
     assert!(notes.says("Deletes its 3 pages and everything on them. This cannot be undone."));
-    notes.clicks("delete_board.cancel");
+    notes.clicks("tile.dialog:cancel");
     assert_eq!(*notes.kept.lock().unwrap(), boards());
 
     notes.presses("plan", "delete");
-    notes.clicks("delete_board.confirm");
+    let page = vec!["pages".to_owned(), "plan".to_owned(), "plan/4".to_owned()];
+    notes.kept.lock().unwrap()["pages"]["plan"]["plan/4"] = json!({"place": 3});
+    (notes.world.daemon).emit(data_changed("draw", page, Some(json!({"place": 3}))));
+    notes.world.settle();
+    assert!(notes.says("Deletes its 4 pages and everything on them."));
+    notes.clicks("tile.dialog:yes");
     let kept = notes.kept.lock().unwrap().clone();
     let all = boards();
     let left = json!({

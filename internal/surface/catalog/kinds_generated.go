@@ -18,7 +18,7 @@ var Kinds = []Kind{
 	{Name: "badge", Props: []Prop{{Name: "text", Type: Text, Required: true}, {Name: "tone", Type: Choice, Choices: []string{"normal", "muted", "accent", "success", "warning", "error"}}}},
 	{Name: "date", Props: []Prop{{Name: "value", Type: Date, Required: true}, {Name: "tone", Type: Choice, Choices: []string{"normal", "muted", "accent", "success", "warning", "error"}}}},
 	{Name: "check", Props: []Prop{{Name: "checked", Type: Flag}, {Name: "label", Type: Text}}, Events: []Event{{Name: "change"}}},
-	{Name: "field", Props: []Prop{{Name: "label", Type: Text}, {Name: "placeholder", Type: Text}, {Name: "value", Type: Text}, {Name: "clears", Type: Flag}}, Events: []Event{{Name: "submit"}}},
+	{Name: "field", Props: []Prop{{Name: "label", Type: Text}, {Name: "placeholder", Type: Text}, {Name: "value", Type: Text}, {Name: "clears", Type: Flag}, {Name: "hint", Type: Text}, {Name: "type", Type: Choice, Choices: []string{"text", "integer", "number", "size"}}, {Name: "required", Type: Flag}, {Name: "min", Type: Bound}, {Name: "max", Type: Bound}}, Events: []Event{{Name: "submit"}}},
 	{Name: "button", Props: []Prop{{Name: "label", Type: Text, Required: true}, {Name: "look", Type: Choice, Choices: []string{"plain", "primary", "quiet", "danger"}}}, Events: []Event{{Name: "press"}}},
 	{Name: "form", Children: true, Props: []Prop{{Name: "gap", Type: Choice, Choices: []string{"none", "small", "normal", "large"}}, {Name: "submit", Type: Text}}, Events: []Event{{Name: "submit"}}},
 	{Name: "choice", Props: []Prop{{Name: "label", Type: Text}, {Name: "options", Type: TextList, Required: true}, {Name: "multiple", Type: Flag}, {Name: "value", Type: Text}, {Name: "recommended", Type: Text}}, Events: []Event{{Name: "change"}}},

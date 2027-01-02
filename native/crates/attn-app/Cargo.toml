@@ -15,6 +15,7 @@ attn-stamp = { path = "../../rust/attn-stamp" }
 attn-term = { path = "../attn-term" }
 attn-tile = { path = "../attn-tile" }
 attn-ui = { path = "../attn-ui", features = ["diagrams"] }
+attn-values = { path = "../../rust/attn-values" }
 base64 = "0.22"
 gif = "0.14"
 icu_time = { version = "2.4", default-features = false, features = ["compiled_data"] }

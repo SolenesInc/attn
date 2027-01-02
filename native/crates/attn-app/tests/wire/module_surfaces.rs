@@ -451,7 +451,7 @@ fn a_session_surface_linked_from_an_ask_draws_beside_the_question() {
         "the question remains visible beside the surface"
     );
 
-    let field_name = "a-surf-surface-sf-ask001/_surface.sf-ask001/tag";
+    let field_name = "Release tag";
     world.gesture(|app| app.click(Target::role("text-input").name(field_name)));
     world.settle();
     world.gesture(|app| app.type_text("v2.4.0"));

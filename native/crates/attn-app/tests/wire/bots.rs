@@ -1009,7 +1009,7 @@ fn bot_page_profile_tab_shows_chat_model_and_confirms_removal() {
     world.settle_until("remove confirmation opens", |world| {
         world
             .screen()
-            .find(Target::key("remove_bot.confirm"))
+            .find(Target::key("tile.dialog:yes"))
             .is_some()
     });
     let dialog_words = world
@@ -1024,7 +1024,7 @@ fn bot_page_profile_tab_shows_chat_model_and_confirms_removal() {
         "confirmation names what goes and what stays: {dialog_words:?}"
     );
 
-    world.gesture(|app| app.click(Target::key("remove_bot.confirm")));
+    world.gesture(|app| app.click(Target::key("tile.dialog:yes")));
     world.settle_until("bot_remove sends and bot leaves sidebar", |world| {
         world.daemon.sent_of("bot_remove").len() == 1
             && world

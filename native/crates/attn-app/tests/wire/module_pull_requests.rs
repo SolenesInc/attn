@@ -248,17 +248,17 @@ fn the_pull_requests_module_renders_sections_folding_and_keeps_the_views_keys_an
     assert!(
         world
             .screen()
-            .find(Target::key("home.prs.merge.confirm"))
+            .find(Target::key("tile.dialog:yes"))
             .is_some(),
         "key 'm' should open the Merge confirmation dialog"
     );
-    world.gesture(|app| app.click(Target::key("home.prs.merge.cancel")));
+    world.gesture(|app| app.click(Target::key("tile.dialog:cancel")));
     world.settle();
     assert!(world.daemon.sent_of("merge_pr").is_empty());
     assert!(
         world
             .screen()
-            .find(Target::key("home.prs.merge.confirm"))
+            .find(Target::key("tile.dialog:yes"))
             .is_none()
     );
 
@@ -268,12 +268,12 @@ fn the_pull_requests_module_renders_sections_folding_and_keeps_the_views_keys_an
     assert!(
         world
             .screen()
-            .find(Target::key("home.prs.merge.confirm"))
+            .find(Target::key("tile.dialog:yes"))
             .is_none()
     );
 
     press_key(&mut world, "m");
-    world.gesture(|app| app.click(Target::key("home.prs.merge.confirm")));
+    world.gesture(|app| app.click(Target::key("tile.dialog:yes")));
     world.settle();
     let merges = world.daemon.sent_of("merge_pr");
     assert_eq!(merges.len(), 1);
@@ -1190,7 +1190,7 @@ fn a_merged_pull_request_leaves_the_list_at_once_and_a_refused_merge_keeps_its_r
     });
     for id in ["pr-done", "pr-held"] {
         world.gesture(|app| app.click(Target::key(format!("tile.tile-prs:pr.{id}.merge"))));
-        world.gesture(|app| app.click(Target::key("home.prs.merge.confirm")));
+        world.gesture(|app| app.click(Target::key("tile.dialog:yes")));
         world.settle();
     }
     world.daemon.emit(PRsUpdatedMessage {

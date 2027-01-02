@@ -5187,6 +5187,7 @@ model MachineProcesses {
   groups: MachineProcessGroup[]; // By the sort's total, largest first
   total: int32; // The processes the filter kept
   cpu_window_ms: int32; // The span cpu_cores averages over
+  memory_limits?: AgentMemoryLimitsSet; // Absent: this machine limits no agent
 }
 
 // Reads what the machine host names recorded of its own load: a reading every 10 s,

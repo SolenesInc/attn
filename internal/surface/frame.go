@@ -508,6 +508,12 @@ func checkValue(prop catalog.Prop, value any) error {
 		if _, ok := value.(string); !ok {
 			return fmt.Errorf("is text")
 		}
+	case catalog.Bound:
+		switch value.(type) {
+		case string, json.Number, float64:
+		default:
+			return fmt.Errorf("is a number, or a size such as 300MB")
+		}
 	case catalog.Action:
 		if text, ok := value.(string); !ok || text == "" {
 			return fmt.Errorf("names an action")

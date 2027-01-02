@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use attn_markdown::json::{Map, Value};
 use attn_markdown::nested::{Nested, deep};
 use attn_rt::golang::quote;
+use attn_values::{Bound, Options};
 use serde::Serialize;
 
 use super::catalog::{self, Kind, Prop, Type};
@@ -249,7 +250,27 @@ fn check_props(kind: &Kind, props: Option<&Map>) -> Result<(), String> {
             .ok_or_else(|| format!("a {} takes no prop {name}", kind.name))?;
         check_value(prop, value).map_err(|err| format!("{name}: {err}"))?;
     }
-    Ok(())
+    match (kind.name, props) {
+        ("field", Some(props)) => check_typed(props),
+        _ => Ok(()),
+    }
+}
+
+/// Refuses a field whose props make no sense together.
+fn check_typed(props: &Map) -> Result<(), String> {
+    let bound = |name| {
+        let given = props.get(name)?;
+        let text = given.as_str().map(Bound::Text);
+        text.or_else(|| given.as_f64().map(Bound::Number))
+    };
+    let options = Options {
+        of: props.get("type").and_then(Value::as_str),
+        required: false,
+        min: bound("min"),
+        max: bound("max"),
+        value: props.get("value").and_then(Value::as_str),
+    };
+    options.wanted().map(|_| ())
 }
 
 fn prop_named(kind: &Kind, name: &str) -> Option<&'static Prop> {
@@ -269,6 +290,9 @@ fn check_value(prop: &Prop, value: &Value) -> Result<(), String> {
     match prop.kind {
         Type::Flag if value.as_bool().is_none() => refuse("is true or false"),
         Type::Text if value.as_str().is_none() => refuse("is text"),
+        Type::Bound if value.as_f64().is_none() && value.as_str().is_none() => {
+            refuse("is a number, or a size such as 300MB")
+        }
         Type::Action if !filled(value) => refuse("names an action"),
         Type::Date if !value.as_str().is_some_and(is_day) => refuse("is a day as YYYY-MM-DD"),
         Type::Choice

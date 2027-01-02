@@ -10,6 +10,7 @@ workspace = true
 [dependencies]
 attn-features = { path = "../attn-features" }
 attn-protocol = { path = "../cli/protocol", features = ["missing_as_zero"] }
+attn-values = { path = "../attn-values" }
 base64 = "0.23.1"
 entities = "1.0.1"
 flate2 = "1.1.11"

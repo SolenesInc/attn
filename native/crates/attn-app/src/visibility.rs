@@ -407,7 +407,6 @@ fn layer_cover(state: &State) -> LayerCover {
         | Some(Layer::WhatsNew)
         | Some(Layer::DiagnosticReport) => LayerCover::Modal,
         Some(Layer::NewSession) => bool_modal(window.launching.dialog.is_some()),
-        Some(Layer::RemoveBot) => bool_modal(window.ephemeral.removing_bot.is_some()),
         Some(Layer::SharedCodex) => bool_modal(crate::harness::codex::is_confirming(state)),
         Some(Layer::BannerDetails(band, shown)) => {
             bool_modal(crate::shell::banner_details_shown(state, band, shown))

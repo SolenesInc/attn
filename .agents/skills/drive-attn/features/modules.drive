@@ -149,6 +149,13 @@ return {
 				task.spawn(ask, "First?")
 				ask("Second?")
 			end }),
+			ui.button({ key = "count", label = "Count", onPress = function()
+				local count = attn.prompt({
+					title = "How many ferns?", label = "Ferns", type = "integer", min = 1, max = 20, required = true,
+					check = function(count) return if count == 13 then "Not that many" else nil end,
+				})
+				table.insert(said, type(count) .. " " .. tostring(count))
+			end }),
 			ui.text("Said " .. table.concat(said, " "), { key = "said" }),
 		})
 	end,
@@ -476,6 +483,31 @@ drive "A module asks a question over the window and hears each answer, and a sec
   hides dialog
   named "$ASKS:said" "Heard *"
   edit "$W/asks/ask.luau" 's/"Heard "/"Said "/'
+
+drive "A module asks for a number, and the dialog refuses what does not fit under the field until it does"
+  asks
+  press "$ASKS:count"
+  is dialog/dialog.body/value focused
+  for typed in "" many 21 13; do
+    key mod+a
+    [ -z "$typed" ] || text "$typed"
+    key enter
+    shows dialog/dialog.body/value.error
+    is dialog/dialog.body/value focused
+    [ -z "$typed" ] || holds dialog "$typed"
+  done
+  named dialog/dialog.body/value.error "Not that many"
+  key backspace
+  hides dialog/dialog.body/value.error
+  key mod+a
+  text 12
+  key enter
+  hides dialog
+  named "$ASKS:said" "Said number 12"
+  press "$ASKS:count"
+  key escape
+  hides dialog
+  named "$ASKS:said" "Said number 12 nil nil"
 
 drive "The built-in dialogs module, a changed copy of it or another module's screen draws every dialog, and attn draws the ones that a broken screen cannot"
   asks
@@ -1233,6 +1265,36 @@ drive "Closing a surface's tile closes the surface, and so does closing its sess
   prints "$SF"
   wsctl rm-session --id "$D"
   becomes "no open surfaces" ./attn surface ls
+
+drive "A surface's typed field, alone or in a form, refuses what does not fit under it, and sends a number once it fits"
+  trap close_surfaces EXIT
+  to_c
+  echo '{"title": "Bad", "nodes": [{"id": "n", "k": "field", "p": {"type": "integer", "min": 5, "max": 1}}]}' > "$W/bad.json"
+  attn surface open "$W/bad.json" --session "$C"
+  prints "min: is above max"
+  mkfifo "$W/typed"
+  ./attn surface open --session "$C" < "$W/typed" > "$W/took" 2>&1 &
+  exec 7> "$W/typed"
+  echo '{"surface": "main", "title": "Typed drive", "nodes": [{"id": "lone", "k": "field", "p": {"label": "Lone", "type": "size", "max": "2GB", "actions": {"submit": "lone"}}}, {"id": "all", "k": "form", "p": {"submit": "Send", "actions": {"submit": "all"}}, "c": [{"id": "count", "k": "field", "p": {"label": "Count", "type": "integer", "required": true}}]}]}' >&7
+  becomes sf- surface_of "Typed drive"
+  PARTS=tile-surface-$OUT/_surface.$OUT
+  press "$PARTS/lone"
+  text 3GB
+  key enter
+  named "$PARTS/lone.error" "Must be at most 2 GB"
+  key mod+a
+  text 1.5GB
+  hides "$PARTS/lone.error"
+  key enter
+  becomes '"value":1500000000' cat "$W/took"
+  press "$PARTS/all.submit"
+  named "$PARTS/count.error" "Enter a whole number"
+  is "$PARTS/count" focused
+  text 7
+  press "$PARTS/all.submit"
+  becomes '"count":7' cat "$W/took"
+  exec 7>&-
+  wait
 
 drive "A script that streams a surface receives each press, updates the surface, and learns when the surface closes"
   trap close_surfaces EXIT

@@ -620,26 +620,65 @@ export type Confirm = {
 	yes: string?, -- the yes button; "OK" when absent
 	no: string?, -- the button that cancels; "Cancel" when absent
 	danger: boolean?, -- true draws the yes button in the color of destructive actions
+	check: ((values: { [string]: FieldValue }) -> string?)?, -- runs when the person presses yes, before the dialog closes, with what
+	                                                         -- they typed in the fields of body. Return why it does not fit, and the dialog
+	                                                         -- stays open with that reason; return nothing, and it closes. It may call
+	                                                         -- attn.run: the yes button waits for it, and no still cancels.
+	busy: string?, -- what the yes button says while check runs, such as "Saving…"
 }
 
 export type DialogButton = {
-	key: string, -- returned in { button = key } when it is pressed; each its own, and not "yes"
+	key: string, -- returned as button when it is pressed; each its own, and not "yes"
 	label: string,
 	look: string?, -- "primary", "quiet" or "danger"
 }
 
 export type DialogAsks = Confirm & {
-	buttons: { DialogButton }?, -- the buttons besides yes and no
+	buttons: { DialogButton }?, -- the buttons besides yes and no; each closes the dialog at once, without a check and with empty values
+	body: { { [string]: any } }?, -- fields under the text: { { id = "branch", k = "field", p = { label = "Branch" } } }. k is "field", and
+	                              -- p takes the eight options that Prompt lists for its field
+}
+
+-- A pressed button, and what the person typed in the body's fields.
+export type DialogAnswer = {
+	button: string, -- "yes", or the key of one of buttons
+	values: { [string]: FieldValue }, -- by the id of each field; empty without a body, and when button is not "yes"
+}
+
+-- A number for a field of type integer or number, bytes for size, text for text, and "" for a field left empty.
+export type FieldValue = string | number
+
+export type Prompt = {
+	title: string,
+	text: string?,
+	yes: string?,
+	no: string?,
+	danger: boolean?,
+	check: ((value: FieldValue) -> string?)?, -- as in Confirm, with the value
+	busy: string?,
+	label: string?, -- these eight are the field's, as in a surface
+	placeholder: string?,
+	value: string?, -- the text that the field holds at first
+	hint: string?,
+	type: string?, -- "text" (the default), "integer", "number" or "size" (an amount of memory in MB, GB or TB, such as 60GB)
+	required: boolean?, -- true refuses an empty field
+	min: FieldValue?, -- the smallest and largest value allowed, for any type but text: a number (bytes for size), or for size also text such as "1GB"
+	max: FieldValue?,
 }
 
 -- What attn.subject() returns in a screen with place = "dialog", with every default filled in.
 export type Dialog = {
 	title: string,
 	text: string?,
-	yes: string,
+	yes: string, -- already the busy text while the answer is checked
 	no: string,
 	danger: boolean,
 	buttons: { DialogButton },
+	body: boolean, -- true when there are fields to draw, with ui.surface({ from = "body" })
+	starts: string, -- where the keyboard starts: "body", "yes" or "no"
+	busy: boolean, -- true while the answer is checked: disable yes and buttons
+	held: boolean, -- true while the dialog cannot be cancelled either: disable no
+	reason: string?, -- why the last answer was refused, when it belongs under no field
 }
 
 -- local attn = require("@attn/attn")
@@ -742,7 +781,8 @@ declare attn: {
 	--   routine.run              { routine }      runs it now
 	--   routine.revert           { routine, revision? }  takes back its newest change, a removal included
 	-- On the open dialog, since api 6 and only from the screen that draws it:
-	--   dialog.answer            { button }       closes the dialog with that button: "yes", or the key of one of buttons
+	--   dialog.answer            { button }       answers with that button: "yes", or the key of one of buttons. The dialog
+	--                                              closes unless a field or the asker's check refuses the answer
 	--   dialog.cancel            {}               closes the dialog with no answer, as Escape does
 	-- These run as their keys would: session.new, crew.manage, chief.setup, notifications.toggle,
 	-- automations.toggle, session.goToDashboard, session.jumpToWaiting, session.nextRun,
@@ -760,12 +800,16 @@ declare attn: {
 	-- Since api 6: asks the person a yes-or-no question in a dialog over the window, and returns true only
 	-- when they press the yes button. Escape, a press outside the dialog and the no button return false.
 	-- The dialog closes when this screen closes or reloads. Dialogs show one at a time: one asked while
-	-- another is open waits for it. Call it where attn.run may run. It raises an error in a screen
-	-- that the person does not see, and on a phone.
+	-- another is open waits for it. Call it where attn.run may run. It raises an error for an option that
+	-- does not fit, in a screen that the person does not see, and on a phone.
 	confirm: (asks: Confirm) -> boolean,
-	-- Since api 6: as confirm, with more buttons. Returns nil where confirm returns false, else
-	-- { button = key } for the pressed button, where the yes button's key is "yes".
-	dialog: (asks: DialogAsks) -> { button: string }?,
+	-- Since api 6: as confirm, for one value typed in a field. Returns the value, "" when the person leaves the field
+	-- empty, and nil where confirm returns false. A value that does not fit type, required, min or max
+	-- keeps the dialog open with the reason under the field, and check runs only on one that fits.
+	prompt: (asks: Prompt) -> FieldValue?,
+	-- Since api 6: as confirm, with more buttons, fields, or both. Returns the answer, and nil where confirm
+	-- returns false.
+	dialog: (asks: DialogAsks) -> DialogAnswer?,
 	now: () -> string, -- the time as RFC 3339, to the second, for a handler to stamp what it writes
 	size: () -> { w: number, h: number }, -- the size of the screen's drawing, 0, 0 before its first layout; a render that reads it draws again when it changes
 	-- What a title-bar or shelf screen gives up while the title bar's parts would overlap. Call it in render: it

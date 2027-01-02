@@ -19,6 +19,7 @@ attn-modules = { path = "../attn-modules" }
 attn-network = { path = "../attn-network" }
 attn-protocol = { path = "../cli/protocol", features = ["missing_as_zero"] }
 attn-rt = { path = "../attn-rt" }
+attn-values = { path = "../attn-values" }
 attn-transcript = { path = "../attn-transcript" }
 bstr = "1.14.0"
 jiff = "=1.1.1"

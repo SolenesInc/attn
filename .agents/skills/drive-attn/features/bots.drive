@@ -418,11 +418,11 @@ drive "The bot page changes a bot's name, description, and instructions, and rem
   shows "$(pen instructions)"
   press "${P}tab.profile"
   press "${P}remove-bot"
-  press remove_bot.cancel
-  hides remove_bot.cancel
+  press tile.dialog:cancel
+  hides tile.dialog:cancel
   shows "$ROW"
   press "${P}remove-bot"
-  press remove_bot.confirm
+  press tile.dialog:yes
   hides "$ROW"
   hides "${P}tab.profile"
   hides "$T"

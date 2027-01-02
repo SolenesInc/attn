@@ -272,26 +272,27 @@ drive "Saving a context-window cap reloads the agent with that cap and resumes i
   sees "$A" "Claude Code mock agent"
   echo '{"version": 1, "resumable": true, "banner": "Started again", "turns": []}' > "$F/.attn-mock-agent.json"
   pick "cap use-cap" set-session-context-cap
-  is context-cap.field focused
+  is dialog/dialog.body/value focused
   text many
   key enter
-  named context-cap.field.error "Enter a whole number of tokens, or leave blank for no cap"
+  named dialog/dialog.body/value.error "Enter a whole number"
   for tokens in 9999 2000001; do
     key mod+a
     text "$tokens"
     key enter
-    named context-cap.field.error "context window cap must be 0 (no cap) or between 10000 and 2000000 tokens; got $tokens"
+    named dialog/dialog.body/value.error "context window cap must be 0 (no cap) or between 10000 and 2000000 tokens; got $tokens"
   done
   key mod+a
   text 500000
   key escape
-  hides context-cap-dialog
+  hides tile.dialog:title
   becomes null session "$A" .context_window_cap
   pick "cap use-cap" set-session-context-cap
-  reads context-cap.field ""
+  is dialog/dialog.body/value focused
+  omits dialog 500000
   text 500000
   key enter
-  hides context-cap-dialog
+  hides tile.dialog:title
   last_cap 500000
   [ "$(wc -l < "$F/caps")" = 2 ] || _fail "the agent started more than twice" "$(cat "$F/caps")"
   sees "$A" "Started again"
@@ -301,10 +302,10 @@ drive "Saving a context-window cap reloads the agent with that cap and resumes i
   named palette.row.command:set-session-context-cap "Change use-cap's context window cap"
   holds palette "Compacts at 500,000 tokens"
   key enter
-  reads context-cap.field 500000
+  holds dialog 500000
   key backspace
-  press context-cap.save
-  hides context-cap-dialog
+  press tile.dialog:yes
+  hides tile.dialog:title
   last_cap none
   becomes null session "$A" .context_window_cap
 
@@ -321,7 +322,7 @@ drive "A Codex agent takes a context-window cap too, and a shell is not offered 
   pick "cap use-cap-codex" set-session-context-cap
   text 500000
   key enter
-  hides context-cap-dialog
+  hides tile.dialog:title
   last_cap 500000
   go_to "$KEEPER"
   key ui.commandPalette
@@ -344,7 +345,8 @@ drive "A new agent starts with its harness's default cap, and a session's own ca
   starts use-default claude
   last_cap 300000
   pick "cap use-default" set-session-context-cap
-  reads context-cap.field ""
+  is dialog/dialog.body/value focused
+  omits dialog 300000
   text 500000
   key enter
   last_cap 500000

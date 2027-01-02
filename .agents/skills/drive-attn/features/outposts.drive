@@ -472,6 +472,38 @@ J
   attn agent inbox --session "$CHAT"
   prints "Linux ended \`python3\` ("
 
+drive "The Machines tile gives an agent on an outpost a memory limit of its own, and returns it to the normal limit"
+  paired
+  mocks
+  setting agent_memory_limits_enabled true
+  on_box settings set agent_memory_limit 400MB > /dev/null
+  remote mate claude
+  limited() { ./attn machine ps "$NAME" --json --filter mate 2> /dev/null | jq -r --arg id "$REMOTE" '.groups[] | select(.owner.id == $id).owner | "\(.memory_limit) \(.memory_limit_own // false)"'; }
+  becomes "400000000 false" limited
+  THERE=machines.group.$(./attn machine ls --json 2> /dev/null | jq -r --arg name "$NAME" '.machines[] | select(.name == $name) | .id').session-$REMOTE
+  key machines.open
+  is machines.filter focused
+  text mate
+  named "$THERE" "*"
+  press "$THERE"
+  press "$THERE.details.set-limit"
+  text 100TB
+  key enter
+  named dialog/dialog.body/value.error "*is more than the*"
+  key mod+a
+  text 2GB
+  key enter
+  hides dialog
+  becomes "2000000000 true" limited
+  press "$THERE.details.set-limit"
+  holds dialog "2 GB"
+  key mod+a
+  key backspace
+  key enter
+  hides dialog
+  becomes "400000000 false" limited
+  key terminal.close
+
 drive "A terminal that an agent opens on an outpost has a limit of its own there, and one that the user splits beside the agent has none"
   paired
   mocks

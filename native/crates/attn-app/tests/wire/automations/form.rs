@@ -1016,7 +1016,7 @@ fn a_new_named_desktop_goes_beside_the_definition_and_never_into_its_spec() {
     assert_eq!(
         world
             .screen()
-            .get(Target::key("launch-desktop.name"))
+            .get(Target::role("text-input").name("Name"))
             .value
             .as_deref(),
         Some("PR reviewer")

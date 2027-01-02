@@ -70,7 +70,11 @@ impl Daemon {
         profile: &str,
     ) -> Result<MachineProcesses, PartError> {
         let table = self.machines.processes.read(ctx).await?;
-        Ok(arrange(&table, &self.process_roots(ctx, profile).await, m))
+        let arranged = arrange(&table, &self.process_roots(ctx, profile).await, m);
+        Ok(MachineProcesses {
+            memory_limits: self.limits_that_hold().await.ok().flatten(),
+            ..arranged
+        })
     }
 
     async fn signal_here(

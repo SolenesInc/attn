@@ -1240,6 +1240,33 @@ drive "What a bot writes notifies the phone unless the bot's chat is on screen o
   phone "$PHONE" "[.pushes[] | select(.id == \"s:$CHAT\" and .kind)] | length == 1"
   trap './attn bot remove "$BOT"; rm -r "$FOLDER"; leave' EXIT
 
+drive "In the phone app, a typed field of a surface refuses what does not fit under it, and sends a number once it fits"
+  mkfifo "$W/typed"
+  ./attn surface open --session "$A" < "$W/typed" > "$W/took" 2>&1 &
+  STREAM=$!
+  exec 7> "$W/typed"
+  echo '{"surface": "main", "title": "Typed phone", "nodes": [{"id": "all", "k": "form", "p": {"submit": "Send it", "actions": {"submit": "all"}}, "c": [{"id": "count", "k": "field", "p": {"label": "Count", "type": "integer", "min": 1, "max": 5, "required": true}}]}]}' >&7
+  _opened() { SF=$(./attn surface ls 2> /dev/null | grep -F "Typed phone" | grep -oE "sf-[a-z0-9]{6}" | head -n 1); [ -n "$SF" ]; }
+  _until _opened || _fail "no surface opened" "$(cat "$W/took")"
+  ask "See [the form](attn://surface/$SF).\n\n:::question-text\nWhich day?\n:::" --subject "Typed$N"
+  tab Queue
+  tap "Typed$N"
+  tap "Send it"
+  app_shows "Enter a whole number"
+  _until _field || _fail "the refused field does not take the keyboard"
+  enters Count 7
+  app_hides "Enter a whole number"
+  tap "Send it"
+  app_shows "Must be between 1 and 5"
+  _field_is 7 || _fail "the refused field lost what was typed" "$FIELD"
+  handset shell input keyevent DEL
+  app_hides "Must be between 1 and 5"
+  enters Count 3
+  tap "Send it"
+  becomes '"count":3' cat "$W/took"
+  exec 7>&-
+  wait "$STREAM"
+
 drive "In the phone app, the user answers questions of each kind, and an answer that is out of range cannot be sent"
   ask 'Two things.\n\n:::question\nWhich store?\n- [ ] Postgres\n- [ ] Redis\n:::\n:::question-int\nHow many workers?\nMin: 1\nMax: 5\n:::\n:::question-text\nWhich key?\nWhen: q1 = Redis\n:::\n:::question-file\nWhich picture?\n:::' --subject "Answer$N"
   tab Queue

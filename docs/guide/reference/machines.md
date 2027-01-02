@@ -241,21 +241,26 @@ one soon after the other go into one message.
 ### Allow one agent more memory
 
 When one agent's work cannot run within the limit, allow that agent more until it
-closes:
+closes. Click the agent in the Machines tile, click **Memory limit…**, and enter a
+size such as `60GB`. To return the agent to the normal limit, clear the field and
+save. You can also run a command:
 
 ```sh
 attn session memory <session> 60GB
 attn session memory <session> --clear
 ```
 
-The limit is a size or a percentage of the machine's memory, up to the limit of
-all agents together. It applies at once, and stays when the agent reloads or attn
-restarts. For an agent on an unreachable outpost, it applies once the outpost
-reconnects. attn tells an agent that needs more to ask you first, but does not check
+In the command, the limit is a size or a percentage of the machine's memory. It can
+be up to the limit of all agents together. It applies at once, and stays when the
+agent reloads or attn restarts. For an agent on an unreachable outpost, it applies
+once the outpost reconnects. attn tells an agent that needs more to ask you first, but does not check
 that you agreed.
 
 A terminal that an agent opened can have a limit of its own in the same way. Run
 the command with the terminal's session id.
+
+Agents that share a server and have no row of their own in the tile take a limit
+only from the command.
 
 To return the agent to the normal limit, use `--clear`. A lower limit can end a
 program that uses more than it. When agents share a server, the server has the

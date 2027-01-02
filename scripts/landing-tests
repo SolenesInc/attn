@@ -31,7 +31,7 @@ cargo attn-testworld --test wire bot_worker_rules::a_bots_chat_its_routine_and_o
 group recorded-pages ^internal/prompts/content/([^s]|s[^k]|skills/attn/)|^docs/guide/
 cargo attn-asks --test texts
 
-group native ^native/|^internal/protocol/schema/|^cli/protocol/|^rust/attn-(livedoc|markdown|processes|stamp)/|^internal/attndoc/testdata/|^internal/colors/schemes/|^internal/livedoc/testdata/|^internal/modules/testdata/
+group native ^native/|^internal/protocol/schema/|^cli/protocol/|^rust/attn-(livedoc|markdown|processes|stamp|values)/|^internal/attndoc/testdata/|^internal/colors/schemes/|^internal/livedoc/testdata/|^internal/modules/testdata/
 cargo .
 
 group testworld ^rust/attn-testworld/(Cargo\.toml$|src/)

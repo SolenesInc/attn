@@ -179,6 +179,7 @@ dependencies = [
  "attn-rt",
  "attn-test-programs",
  "attn-transcript",
+ "attn-values",
  "bstr",
  "jiff",
  "libc",
@@ -248,6 +249,7 @@ dependencies = [
  "attn-markdown",
  "attn-protocol",
  "attn-rt",
+ "attn-values",
  "base64 0.23.1",
  "bytes",
  "futures-util",
@@ -456,6 +458,7 @@ dependencies = [
  "attn-protocol",
  "attn-rt",
  "attn-test-programs",
+ "attn-values",
  "bytes",
  "flate2",
  "futures-util",
@@ -496,6 +499,7 @@ dependencies = [
  "attn-protocol",
  "attn-rt",
  "attn-transcript",
+ "attn-values",
  "base64 0.23.1",
  "flate2",
  "parking_lot",
@@ -586,6 +590,7 @@ version = "0.0.0"
 dependencies = [
  "attn-features",
  "attn-protocol",
+ "attn-values",
  "base64 0.23.1",
  "entities",
  "flate2",
@@ -766,6 +771,13 @@ dependencies = [
  "sha1",
  "sha2 0.11.1",
  "tempfile",
+]
+
+[[package]]
+name = "attn-values"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]
@@ -1295,6 +1307,7 @@ dependencies = [
  "attn-session-monitor",
  "attn-store",
  "attn-transcript",
+ "attn-values",
  "attnd-api",
  "attnd-base",
  "attnd-macros",

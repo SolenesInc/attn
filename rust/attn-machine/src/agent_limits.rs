@@ -25,7 +25,6 @@ const SMALLEST: f64 = 300.0 * MEGABYTE;
 
 const MEGABYTE: f64 = 1e6;
 const GIGABYTE: f64 = 1e9;
-const TERABYTE: f64 = 1e12;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Agent {
@@ -156,31 +155,18 @@ fn parse(setting: &str) -> Result<Ceiling, String> {
             "{given} is not a memory limit: give a percentage such as 75%, a size such as 12GB, or off"
         )
     };
-    let units = [
-        ("%", 0.01),
-        ("mb", MEGABYTE),
-        ("gb", GIGABYTE),
-        ("tb", TERABYTE),
-    ];
-    let split = |(unit, scale)| Some((text.strip_suffix(unit)?.trim_end(), unit, scale));
-    let (number, unit, scale) = units.into_iter().find_map(split).ok_or_else(refused)?;
-    if !number.starts_with(|c: char| c.is_ascii_digit()) {
+    if let Some(size) = attn_values::parse_size(&text) {
+        return match size >= SMALLEST {
+            true => Ok(Ceiling::Size(size)),
+            false => Err("an agent needs at least 300MB to run".into()),
+        };
+    }
+    let share = text.strip_suffix('%').ok_or_else(refused)?.trim_end();
+    if !share.starts_with(|c: char| c.is_ascii_digit()) {
         return Err(refused());
     }
-    let amount = number.parse::<f64>().map_err(|_| refused())?;
-    match unit {
-        "%" if (1.0..=100.0).contains(&amount) => Ok(Ceiling::Share(amount * scale)),
-        "%" => Err("a percentage of the machine's memory must be from 1% to 100%".into()),
-        _ if amount * scale >= SMALLEST => Ok(Ceiling::Size(amount * scale)),
-        _ => Err("an agent needs at least 300MB to run".into()),
+    match share.parse::<f64>().map_err(|_| refused())? {
+        share if (1.0..=100.0).contains(&share) => Ok(Ceiling::Share(share * 0.01)),
+        _ => Err("a percentage of the machine's memory must be from 1% to 100%".into()),
     }
-}
-
-/// A size as people read it, and never more than it is, so that a limit named in it can be asked for.
-pub fn said(bytes: u64) -> String {
-    let (size, unit) = match bytes as f64 {
-        bytes if bytes < GIGABYTE => ((bytes / MEGABYTE).floor(), "MB"),
-        bytes => ((bytes / GIGABYTE * 10.0).floor() / 10.0, "GB"),
-    };
-    format!("{size} {unit}")
 }

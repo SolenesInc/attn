@@ -146,17 +146,17 @@ drive "Merge asks for confirmation, Escape returns the keyboard to the tile, and
   repo merge
   lists '[{"number": 1}, {"number": 2}]'
   button 1 merge
-  named home.prs.merge-dialog "Merge PR #1?"
+  named tile.dialog:title "Merge PR #1?"
   key escape
-  hides home.prs.merge-dialog
+  hides tile.dialog:title
   is "$PRS.render" focused
   button 1 merge
-  press home.prs.merge.cancel
-  hides home.prs.merge-dialog
+  press tile.dialog:cancel
+  hides tile.dialog:title
   run requests
   lacks "/repos/$REPO/pulls/1/merge"
   button 1 merge
-  press home.prs.merge.confirm
+  press tile.dialog:yes
   hides "$(row 1)"
   shows "$(row 2)"
   becomes "PUT /repos/$REPO/pulls/1/merge" requests

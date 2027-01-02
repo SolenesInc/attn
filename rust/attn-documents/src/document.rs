@@ -4,8 +4,8 @@ use std::fmt;
 
 use attn_rt::golang::quote;
 pub use question::{
-    EarlierQuestion, MAX_CHOICES, QuestionRules, choice_label, format_number, is_whole,
-    parse_number, parse_question_opener, question, valid_question_key, validate_number_answer,
+    EarlierQuestion, MAX_CHOICES, QuestionRules, choice_label, parse_question_opener, question,
+    valid_question_key, validate_number_answer,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]

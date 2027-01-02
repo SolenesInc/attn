@@ -183,14 +183,14 @@ fn a_surface_built_from_changes_draws_as_the_same_surface_built_whole() {
     assert_eq!(drawn, said(&whole));
 }
 
-fn input<'a>(node: &'a serde_json::Value, name: &str) -> Option<&'a serde_json::Value> {
-    if node["role"] == "text-input" && node["name"] == name {
+fn input<'a>(node: &'a serde_json::Value, key: &str) -> Option<&'a serde_json::Value> {
+    if node["role"] == "text-input" && node["key"] == key {
         return Some(node);
     }
     node["children"]
         .as_array()?
         .iter()
-        .find_map(|child| input(child, name))
+        .find_map(|child| input(child, key))
 }
 
 /// The text the field `id` of `tile` draws, and whether it holds the keyboard.
@@ -314,11 +314,7 @@ fn a_field_takes_the_programs_value_only_while_the_person_is_not_in_it() {
 }
 
 fn press_return(window: &mut Window) {
-    window.rt.key(KeyEvent {
-        key: Key::Enter,
-        mods: Mods::default(),
-    });
-    window.frames(2);
+    press_key(window, Key::Enter);
 }
 
 #[test]
@@ -1905,7 +1901,10 @@ fn data(value: &serde_json::Value) -> Data {
     match value {
         serde_json::Value::Null => Data::Nil,
         serde_json::Value::Bool(b) => Data::Bool(*b),
-        serde_json::Value::Number(n) => Data::Number(n.as_f64().expect("a number")),
+        serde_json::Value::Number(n) => match n.as_i64() {
+            Some(whole) => Data::Integer(whole),
+            None => Data::Number(n.as_f64().expect("a number")),
+        },
         serde_json::Value::String(s) => Data::from(s.as_str()),
         serde_json::Value::Array(items) => Data::List(items.iter().map(data).collect()),
         serde_json::Value::Object(fields) => Data::Map(
@@ -1971,7 +1970,7 @@ fn example_step(
         .as_object()
         .and_then(|step| step.iter().next())
         .expect("a step names one thing the person does");
-    let id = on.as_str().or_else(|| on[0].as_str()).expect("a node");
+    let id = (on.as_str().or_else(|| on[0].as_str())).unwrap_or_default();
     let last = |ending: &str| format!("{lead}{id}{ending}");
     match what.as_str() {
         "pick" => {
@@ -1985,6 +1984,35 @@ fn example_step(
             press_at(window, &last(""));
             type_text(window, on[1].as_str().expect("text"));
         }
+        "retype" => {
+            press_at(window, &last(""));
+            end_of_line(window);
+            for _ in 0..20 {
+                press_key(window, Key::Backspace);
+            }
+            type_text(window, on[1].as_str().expect("text"));
+        }
+        "refuses" => {
+            let run = calls(window);
+            assert!(run.is_empty(), "nothing is sent: {run:?}");
+            let fields = on.as_object().expect("reasons by field");
+            for (id, why) in fields {
+                let shown = format!("{lead}{id}.error");
+                assert!(window.rt.find(&shown).is_some(), "{shown} shows");
+                assert!(said(window).contains(why.as_str().expect("a reason")));
+            }
+            let tree = window.tree();
+            let has_keyboard = |id: &String| {
+                let field = input(&tree, &format!("{lead}{id}"));
+                let states = field.and_then(|field| field["states"].as_array());
+                states.is_some_and(|states| states.iter().any(|state| state == "focused"))
+            };
+            assert!(
+                fields.keys().any(has_keyboard),
+                "a refused field has the keyboard"
+            );
+        }
+        "submit" if nodes[id]["k"] == "field" => press_return(window),
         "check" | "press" => press_at(window, &last("")),
         "keep" => press_at(window, &last(".next")),
         "skip" => press_at(window, &last(".skip")),
@@ -2036,7 +2064,9 @@ fn a_scripts_steps_send_the_answers_a_surfaces_steps_do() {
     .expect("the examples are JSON");
     let steps = |example: &&serde_json::Value| {
         let sender = example["sends"]["node_id"].as_str().expect("a node");
-        example["nodes"][sender]["k"] == "steps"
+        let typed = |node: &serde_json::Value| !node["p"]["type"].is_null();
+        let mut nodes = example["nodes"].as_object().expect("nodes by id").values();
+        example["nodes"][sender]["k"] == "steps" && !nodes.any(typed)
     };
     let examples = examples.as_array().expect("a list of examples");
     let mut compared = 0;

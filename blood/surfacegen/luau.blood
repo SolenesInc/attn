@@ -8,6 +8,7 @@ priv fn luau_type(type: Prop.Type) -> str {
         .Keys => "{ [string]: string }",
         .TextList => "{ string }",
         .Rows => "{ { string } }",
+        .Bound => "(number | string)",
     }
 }
 

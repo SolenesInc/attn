@@ -8,7 +8,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use attn_ui::Tokens;
-use attn_ui::blocks::{Apart, Card, Inline, Stack};
+use attn_ui::blocks::{Apart, Card, Field, Inline, Stack};
 use attn_ui::system::{
     Button, Check, FieldState, ListRow, Look, Radius, TextInput, Type, line_box, rounded,
     tinted_pill, words,
@@ -106,6 +106,13 @@ impl Props<'_> {
 /// The parts of a field the surface keeps outside its node: the text shown, where the person's
 /// edits go, and what leaving it does. Without a place for edits it takes no typing.
 pub(crate) struct FieldParts<S> {
+    /// What a screen reader calls it.
+    pub(crate) name: String,
+    /// Why its text was refused.
+    pub(crate) refused: Option<String>,
+    pub(crate) takes_typing: bool,
+    /// Whether it is drawn as the fields of a dialog are.
+    pub(crate) in_dialog: bool,
     pub(crate) shown: rune::TextEdit,
     pub(crate) edit: Option<Edit<S>>,
     pub(crate) changed: Option<Hook<S>>,
@@ -271,7 +278,8 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
         "field" => {
             let parts = field.ok_or("a field needs the surface's parts")?;
             let mut input = TextInput::new(&parts.shown)
-                .label(key.clone())
+                .key(key.clone())
+                .label(parts.name)
                 .placeholder(props.text("placeholder").unwrap_or_default().to_owned());
             if let Some(edit) = parts.edit.clone() {
                 let typing = edit.clone();
@@ -293,13 +301,43 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
                     }
                 });
             }
-            let field: El = line_box(input, FieldState::Ready, &t).into();
-            match props.text("label") {
-                Some(label) if !label.is_empty() => Stack::tight()
-                    .key(key)
-                    .child(words(label.to_owned(), Type::Label, t.text_secondary))
-                    .child(field),
-                _ => field.key(key),
+            let state = match parts.takes_typing {
+                true => FieldState::failed_if(parts.refused.is_some()),
+                false => FieldState::Disabled,
+            };
+            let field: El = line_box(input, state, &t).into();
+            let [label, hint] =
+                ["label", "hint"].map(|name| props.text(name).filter(|text| !text.is_empty()));
+            let note = |part: &str, text: String, color| {
+                words(text, Type::Small, color)
+                    .key(format!("{key}.{part}"))
+                    .wrap()
+            };
+            match (parts.in_dialog, label) {
+                (true, Some(label)) => {
+                    let drawn = Field::new(key, label.to_owned())
+                        .control(field)
+                        .error(parts.refused);
+                    match hint {
+                        Some(hint) => drawn.hint(hint.to_owned()),
+                        None => drawn,
+                    }
+                    .el(&t)
+                    .w_full()
+                }
+                _ => Stack::tight()
+                    .w_full()
+                    .key(format!("{key}.field"))
+                    .children(
+                        label.map(|label| words(label.to_owned(), Type::Label, t.text_secondary)),
+                    )
+                    .child(field)
+                    .children(
+                        parts.refused.map(|why| {
+                            note("error", why.clone(), t.error).role("alert").label(why)
+                        }),
+                    )
+                    .children(hint.map(|hint| note("hint", hint.to_owned(), t.text_tertiary))),
             }
         }
         "form" => {

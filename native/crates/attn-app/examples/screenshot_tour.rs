@@ -3188,6 +3188,10 @@ fn close_desktop(dark: bool) {
 }
 
 fn module_approves_pull_request(dark: bool) {
+    module_acts_on_pull_request(dark, "pr.approve", "module-approve-pull-request");
+}
+
+fn module_acts_on_pull_request(dark: bool, action: &str, name: &str) {
     let tile = json!({
         "type": "tile", "tile_id": "m", "tile_kind": "module",
         "tile_params": json!({"module": "reviews", "screen": "main"}).to_string(),
@@ -3208,12 +3212,13 @@ local ui = require("@rune/ui")
 return { render = function()
     return ui.col({ key = "root", pad = 16 }, {
         ui.button({ key = "approve", label = "Approve it", onPress = function()
-            attn.run("pr.approve", { id = "pr-77" })
+            attn.run("ACTION", { id = "pr-77" })
         end }),
     })
 end }
 "#;
-    let files = BTreeMap::from([("main.luau".to_owned(), script.to_owned())]);
+    let script = script.replace("ACTION", action);
+    let files = BTreeMap::from([("main.luau".to_owned(), script)]);
     let module = ModuleSourceEvent {
         built_in: None,
         ..built_in_screen("reviews", "main", files)
@@ -3222,7 +3227,149 @@ end }
     world.settle();
     click(&mut world, Target::role("button").name("Approve it"));
     world.settle();
-    snap(&mut world, "module-approve-pull-request", dark);
+    snap(&mut world, name, dark);
+}
+
+/// The dialogs that ask whether to merge a pull request, cancel a wait, remove a bot or delete a board.
+fn asks_before(dark: bool) {
+    module_acts_on_pull_request(dark, "pr.merge", "ask-merge-pull-request");
+
+    let mut waits = seeds();
+    let wait = attn_protocol::SeedWaitView {
+        note: "Merge once approved".into(),
+        deadline: "2026-11-14T09:30:00Z".into(),
+        set_at: "2026-11-13T09:00:00Z".into(),
+        wakes: attn_protocol::SeedWaitWakes::Member,
+        ..attn_protocol::SeedWaitView::default()
+    };
+    waits.push(Seed {
+        claimed: true,
+        wait: Some(wait),
+        ..seed("s-held", "Merge the readiness check", "growing", None)
+    });
+    let mut world = garden_world(dark, waits);
+    press(&mut world, Action::BoardOpen);
+    click(&mut world, Target::role("button").name("Expand the garden"));
+    click(&mut world, Target::key("garden.view.board"));
+    click(&mut world, Target::key("garden.board.wait.cancel.s-held"));
+    snap(&mut world, "ask-cancel-wait", dark);
+
+    let mut world = iris_chat().with_details().open(dark);
+    click(&mut world, Target::key("tile.details:tab.profile"));
+    click(&mut world, Target::key("tile.details:remove-bot"));
+    snap(&mut world, "ask-remove-bot", dark);
+
+    let mut world = start(notebook_daemon(dark, Some(notebook_tile_on("index.md"))));
+    let board = built_in_screen("draw", "board", BTreeMap::new());
+    let kept = json!({
+        "boards": { "plan": { "name": "Launch plan", "made": "2026-11-12T10:00:00Z" } },
+        "pages": { "plan": { "plan/2": { "place": 1 }, "plan/3": { "place": 2 } } },
+    });
+    world.daemon.emit(attn_protocol::ModuleSourcesEvent {
+        profile_id: ProfileID::new(PROFILE),
+        modules: vec![attn_protocol::ModuleLoaded {
+            built_in: board.built_in,
+            commands: vec![attn_protocol::ModulePersonCommand {
+                name: "open".into(),
+                title: "Open a board".into(),
+                screen: Some("board".into()),
+                ..attn_protocol::ModulePersonCommand::default()
+            }],
+            data: serde_json::from_value(kept).expect("data by name"),
+            files: board.files,
+            module: board.module,
+            screens: board.screens,
+            title: board.title,
+            ..attn_protocol::ModuleLoaded::default()
+        }],
+        ..attn_protocol::ModuleSourcesEvent::new()
+    });
+    world.settle();
+    click(&mut world, Target::key("notebook.tile.n.fold.tree"));
+    let row = Target::key("notebook.tile.n.board.plan");
+    let [x, y, w, h] = world.screen().bounds(row).expect("the board is listed");
+    world.gesture(|app| app.move_to((x + w / 2.0, y + h / 2.0)));
+    click(&mut world, Target::key("notebook.tile.n.board.plan.delete"));
+    snap(&mut world, "ask-delete-board", dark);
+}
+
+/// A module's dialogs that ask for one value, and for several, after a refusal.
+fn module_prompts(dark: bool) {
+    let prompt = r#"attn.prompt({
+        title = "Retry limit", text = "How often a failed job starts again.", yes = "Save",
+        label = "Retries", type = "integer", min = 1, max = 10, required = true,
+        hint = "From 1 to 10",
+    })"#;
+    let dialog = r#"attn.dialog({
+        title = "New worktree", yes = "Create", buttons = { { key = "defaults", label = "Use defaults" } },
+        body = {
+            { id = "branch", k = "field", p = { label = "Branch", required = true } },
+            { id = "memory", k = "field", p = { label = "Memory", type = "size", min = "1GB", placeholder = "No limit" } },
+        },
+    })"#;
+    for (name, asks, typed) in [
+        ("module-prompt-refused", prompt, "12"),
+        ("module-dialog-fields-refused", dialog, ""),
+    ] {
+        let tile = json!({
+            "type": "tile", "tile_id": "m", "tile_kind": "module",
+            "tile_params": json!({"module": "jobs", "screen": "main"}).to_string(),
+        });
+        let mut world = start(scripted().state(initial(dark, tile, Vec::new())));
+        let script = format!(
+            "local attn = require(\"@attn/attn\")\nlocal ui = require(\"@rune/ui\")\n\
+             return {{ render = function() return ui.col({{ key = \"root\", pad = 16 }}, {{\n\
+             ui.button({{ key = \"ask\", label = \"Ask\", onPress = function() {asks} end }}),\n\
+             }}) end }}"
+        );
+        let files = BTreeMap::from([("main.luau".to_owned(), script)]);
+        world.daemon.emit(ModuleSourceEvent {
+            built_in: None,
+            ..built_in_screen("jobs", "main", files)
+        });
+        world.settle();
+        click(&mut world, Target::role("button").name("Ask"));
+        world.gesture(|app| app.type_text(typed));
+        tap(&mut world, Key::Enter);
+        snap(&mut world, name, dark);
+    }
+}
+
+fn machines_limit_of_an_agent(dark: bool) {
+    let mut world = machines_world(dark, machines_typical(), None, Recorded::Hour, |_| {});
+    world.daemon.on("machine_processes", |r: &Request| {
+        let host = r["host"].as_str().unwrap_or_default();
+        let mut answer = machine_processes(host, r["filter"].as_str());
+        let groups = answer["processes"]["groups"].as_array_mut();
+        for group in groups.expect("the machine lists groups") {
+            if group["owner"]["id"].is_string() {
+                group["owner"]["memory_limit"] = json!(48_000_000_000_i64);
+            }
+        }
+        answer["processes"]["memory_limits"] = json!({
+            "agent": 48_000_000_000_i64, "shared": 57_600_000_000_i64, "memory": 64_000_000_000_i64,
+        });
+        answer
+    });
+    click(&mut world, Target::key("machines.card.oma"));
+    world.advance(std::time::Duration::from_secs(2));
+    let agent = "machines.group.oma.session-frames";
+    click(&mut world, Target::key(agent));
+    snap(&mut world, "machines-agent-details", dark);
+    click(
+        &mut world,
+        Target::key(format!("{agent}.details.set-limit")),
+    );
+    snap(&mut world, "machines-memory-limit", dark);
+    world.daemon.on("set_session_memory_limit", |r: &Request| {
+        json!({
+            "event": "session_memory_limit_result", "request_id": r["request_id"], "success": false,
+            "error": "90 GB is more than the 57.6 GB that all agents on that machine may use together",
+        })
+    });
+    world.gesture(|app| app.type_text("90GB"));
+    tap(&mut world, Key::Enter);
+    snap(&mut world, "machines-memory-limit-refused", dark);
 }
 
 fn palette(dark: bool) {
@@ -16984,6 +17131,9 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("machines_tile", || machines_earlier(dark));
         scene("machines_tile", || machines_processes(dark));
         scene("machines_limits", || machines_limits(dark));
+        scene("machines_limit_of_an_agent", || {
+            machines_limit_of_an_agent(dark)
+        });
         scene("machines_tile", || machines_routing(dark));
         scene("settings_machines_health", || {
             settings_machines_health(dark)
@@ -17061,6 +17211,8 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("opener_outposts", || opener_outposts(dark, false));
         scene("opener_outpost_scope", || opener_outposts(dark, true));
         scene("context_cap", || context_cap(dark));
+        scene("asks_before", || asks_before(dark));
+        scene("module_prompts", || module_prompts(dark));
         scene("sender_pairing", || sender_pairing(dark));
         scene("terminal_overlays", || terminal_overlays(dark));
         scene("terminal_filter", || terminal_filter(dark));

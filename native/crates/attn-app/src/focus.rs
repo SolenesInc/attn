@@ -40,19 +40,15 @@ pub(crate) enum Overlay {
     SessionMenu,
     CrewMenu,
     Rename,
-    ContextCap,
     SenderPairing,
     RoutePicker,
     GardenStateMenu,
-    GardenCancelWait,
     GardenBedForm,
     GardenBedPicker,
     ChatStash,
     ChatHistory,
     ChatPermission,
     ChatSheet,
-    PullRequestMerge,
-    DeleteBoard,
     Dialog,
     NotebookRootPicker,
     AutomationForm,
@@ -68,11 +64,9 @@ impl Overlay {
         matches!(
             self,
             Overlay::Snooze
-                | Overlay::GardenCancelWait
                 | Overlay::GardenBedForm
                 | Overlay::GardenBedPicker
                 | Overlay::Dialog
-                | Overlay::DeleteBoard
                 | Overlay::ChatSheet
         )
     }
@@ -120,8 +114,6 @@ impl Overlay {
                 | Overlay::Snooze
                 | Overlay::HarnessMenu
                 | Overlay::Rename
-                | Overlay::PullRequestMerge
-                | Overlay::DeleteBoard
         )
     }
 }

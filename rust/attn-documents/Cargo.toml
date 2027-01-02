@@ -13,6 +13,7 @@ attn-livedoc = { path = "../attn-livedoc" }
 attn-markdown = { path = "../attn-markdown" }
 attn-protocol = { path = "../cli/protocol", features = ["missing_as_zero"] }
 attn-rt = { path = "../attn-rt" }
+attn-values = { path = "../attn-values" }
 base64 = "0.23.1"
 bytes = "1.12.2"
 futures-util = { version = "0.3.34", default-features = false, features = ["alloc"] }

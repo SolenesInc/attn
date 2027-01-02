@@ -2,103 +2,70 @@
 //! the daemon applies by reloading the agent.
 
 use attn_protocol::{
-    SessionContextWindowCapResultMessage, SessionID, SetSessionContextWindowCapMessage,
+    Session, SessionContextWindowCapResultMessage, SessionID, SetSessionContextWindowCapMessage,
 };
-use attn_ui::blocks::{Actions, Field};
-use attn_ui::system::{Button, FieldState, Look, Part, Said, TextInput, line_box};
-use attn_ui::{Dialog, Tokens};
-use rune::{El, TextEdit, Tx};
+use attn_tile::Data;
+use rune::Tx;
 
 use crate::State;
+use crate::dialog::{self, Check, Dialog, Ticket};
+use crate::focus::FocusReturn;
 use crate::sidebar::model::display_name;
 
-const KEY: &str = "context-cap";
-
-pub(crate) struct ContextCap {
-    session: SessionID,
-    name: String,
-    current: i64,
-    edit: TextEdit,
-    refused: Option<String>,
-    saving: bool,
-}
-
 pub(crate) fn open(state: &mut State, session: &SessionID, tx: &mut Tx) {
-    let Some(found) = state.facts.sessions.iter().find(|s| &s.id == session) else {
+    let Some(current) = found(state, session).map(cap_of) else {
         return;
     };
-    let current = found.context_window_cap.unwrap_or(0);
-    let mut edit = TextEdit::new(if current > 0 {
-        current.to_string()
-    } else {
-        String::new()
-    });
-    edit.anchor = 0;
-    let ret = crate::focus::FocusReturn::from_tx(tx);
-    state.window.context_cap = Some(ContextCap {
-        session: session.clone(),
-        name: display_name(found, &state.facts.harnesses),
-        current,
-        edit,
-        refused: None,
-        saving: false,
-    });
-    state.window.open_overlay_focus(
-        crate::focus::Overlay::ContextCap,
-        format!("{KEY}.field"),
-        true,
-        ret,
+    let (asked, capped) = (session.clone(), session.clone());
+    dialog::open_checked(
+        state,
+        FocusReturn::from_tx(tx),
+        move |state| asks(state, &asked, current),
+        move |state, ticket, answer, tx| {
+            let cap = answer.value().as_f64().unwrap_or(0.0) as i64;
+            save(state, ticket, capped.clone(), cap, tx)
+        },
         tx,
     );
 }
 
-pub(crate) fn follow(state: &mut State) {
-    let gone = state
-        .window
-        .context_cap
-        .as_ref()
-        .is_some_and(|c| !state.facts.sessions.iter().any(|s| s.id == c.session));
-    if gone {
-        state.window.context_cap = None;
-        state
-            .window
-            .leave_overlay(crate::focus::Overlay::ContextCap);
-    }
+fn found<'a>(state: &'a State, session: &SessionID) -> Option<&'a Session> {
+    state.facts.sessions.iter().find(|s| &s.id == session)
 }
 
-fn close(state: &mut State, tx: &mut Tx) {
-    if state.window.context_cap.as_ref().is_some_and(|c| !c.saving) {
-        state.window.context_cap = None;
-        state
-            .window
-            .pop_overlay(crate::focus::Overlay::ContextCap, tx);
-    }
+fn cap_of(session: &Session) -> i64 {
+    session.context_window_cap.unwrap_or(0)
 }
 
-fn submit(state: &mut State, tx: &mut Tx) {
-    let Some(prompt) = state.window.context_cap.as_mut().filter(|c| !c.saving) else {
-        return;
+fn asks(state: &State, session: &SessionID, current: i64) -> Option<Dialog> {
+    let name = display_name(found(state, session)?, &state.facts.harnesses);
+    let value = match current {
+        0 => String::new(),
+        cap => cap.to_string(),
     };
-    let typed = prompt.edit.text.trim();
-    let Some(cap) = (if typed.is_empty() {
-        Some(0)
-    } else {
-        typed.parse::<i64>().ok().filter(|cap| *cap >= 0)
-    }) else {
-        prompt.refused = Some("Enter a whole number of tokens, or leave blank for no cap".into());
-        show_refused(tx);
-        return;
-    };
-    if cap == prompt.current {
-        state.window.context_cap = None;
-        state
-            .window
-            .pop_overlay(crate::focus::Overlay::ContextCap, tx);
-        return;
+    let text = format!(
+        "Cap the context window of “{name}” so it compacts at this many tokens. Blank means no cap. \
+         Saving reloads the agent to apply it: the conversation is resumed, but anything mid-turn \
+         is lost."
+    );
+    Some(
+        Dialog::confirm("Context window cap", "Save")
+            .text(text)
+            .busy("Saving…")
+            .field([
+                ("label", Data::from("Cap in tokens")),
+                ("placeholder", Data::from("e.g. 800000 — blank for no cap")),
+                ("value", Data::from(value)),
+                ("type", Data::from("integer")),
+                ("min", Data::Integer(0)),
+            ]),
+    )
+}
+
+fn save(state: &mut State, ticket: Ticket, session: SessionID, cap: i64, tx: &mut Tx) -> Check {
+    if found(state, &session).is_some_and(|found| cap_of(found) == cap) {
+        return Check::Accept;
     }
-    prompt.saving = true;
-    prompt.refused = None;
-    let session = prompt.session.clone();
     let command = SetSessionContextWindowCapMessage {
         session_id: session.clone(),
         cap,
@@ -108,115 +75,16 @@ fn submit(state: &mut State, tx: &mut Tx) {
         attn_client::context_cap_id(session.as_str()),
         &command,
         move |state, answer, tx| {
-            let refused = match answer.parse::<SessionContextWindowCapResultMessage>() {
-                Some(r) if r.success => None,
-                r => Some(
-                    r.and_then(|r| r.error)
-                        .filter(|e| !e.is_empty())
-                        .unwrap_or_else(|| "Setting the cap failed".into()),
-                ),
+            let made = match answer.parse::<SessionContextWindowCapResultMessage>() {
+                Some(made) if made.success => Ok(()),
+                refused => Err(refused
+                    .and_then(|refused| refused.error)
+                    .filter(|why| !why.is_empty())
+                    .unwrap_or_else(|| "Setting the cap failed".into())),
             };
-            let Some(prompt) = state
-                .window
-                .context_cap
-                .as_mut()
-                .filter(|c| c.session == session && c.saving)
-            else {
-                return;
-            };
-            match refused {
-                None => {
-                    state.window.context_cap = None;
-                    state
-                        .window
-                        .pop_overlay(crate::focus::Overlay::ContextCap, tx);
-                }
-                Some(why) => {
-                    prompt.saving = false;
-                    prompt.refused = Some(why);
-                    show_refused(tx);
-                }
-            }
+            dialog::reply(state, ticket, made, tx);
         },
         tx,
     );
-}
-
-fn show_refused(tx: &mut Tx) {
-    let at = tx.focused().map(str::to_owned);
-    attn_ui::blocks::show_refusal(
-        tx,
-        &format!("{KEY}.body"),
-        format!("{KEY}.field.error"),
-        at.as_deref(),
-    );
-}
-
-pub(crate) fn view(state: &State, t: &Tokens, layers: &mut Vec<El>) {
-    let Some(prompt) = &state.window.context_cap else {
-        return;
-    };
-    let lead = Said::parts([
-        Part::Text("Cap ".to_owned()),
-        Part::Code(prompt.name.clone()),
-        Part::Text(
-            "’s context window so it compacts at this many tokens. Blank means no cap. \
-             Saving reloads the agent to apply it: the conversation is resumed, but anything \
-             mid-turn is lost."
-                .to_owned(),
-        ),
-    ]);
-    let saving = prompt.saving;
-    let input = TextInput::new(&prompt.edit)
-        .key(format!("{KEY}.field"))
-        .label("Context window cap in tokens")
-        .placeholder("e.g. 800000 — blank for no cap")
-        .on_edit(|state: &mut State| {
-            &mut state
-                .window
-                .context_cap
-                .as_mut()
-                .expect("the cap field shows only while the prompt is open")
-                .edit
-        })
-        .on_change(|state: &mut State, _: &mut Tx| {
-            if let Some(prompt) = state.window.context_cap.as_mut() {
-                prompt.refused = None;
-            }
-        })
-        .on_submit(submit);
-    let field = if saving {
-        FieldState::Disabled
-    } else {
-        FieldState::failed_if(prompt.refused.is_some())
-    };
-    Dialog::new(KEY, "Context window cap")
-        .lead(lead)
-        .on_close_tx(close)
-        .push(
-            Field::new(format!("{KEY}.field"), "Cap in tokens")
-                .control(line_box(input, field, t))
-                .error(prompt.refused.clone())
-                .build(t),
-        )
-        .actions(
-            Actions::new(format!("{KEY}.actions"))
-                .then_end()
-                .push(
-                    Button::new("Cancel")
-                        .disabled(saving)
-                        .on_press(close)
-                        .build(t)
-                        .key(format!("{KEY}.cancel")),
-                )
-                .push(
-                    Button::new(if saving { "Saving…" } else { "Save" })
-                        .look(Look::Primary)
-                        .disabled(saving)
-                        .on_press(submit)
-                        .build(t)
-                        .key(format!("{KEY}.save")),
-                ),
-        )
-        .build(t, layers);
+    Check::Wait
 }

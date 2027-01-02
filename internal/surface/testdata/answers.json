@@ -482,5 +482,403 @@
         "values": {}
       }
     }
+  },
+  {
+    "name": "a form sends each field as its type",
+    "nodes": {
+      "f": {
+        "k": "form",
+        "p": {
+          "submit": "Save"
+        },
+        "parent": "",
+        "at": "a"
+      },
+      "cap": {
+        "k": "field",
+        "p": {
+          "label": "Cap",
+          "type": "integer",
+          "min": 0
+        },
+        "parent": "f",
+        "at": "a"
+      },
+      "ratio": {
+        "k": "field",
+        "p": {
+          "label": "Ratio",
+          "type": "number",
+          "value": "0.5"
+        },
+        "parent": "f",
+        "at": "b"
+      },
+      "memory": {
+        "k": "field",
+        "p": {
+          "label": "Memory",
+          "type": "size",
+          "min": "300MB",
+          "max": "1TB"
+        },
+        "parent": "f",
+        "at": "c"
+      },
+      "name": {
+        "k": "field",
+        "p": {
+          "label": "Name",
+          "required": true
+        },
+        "parent": "f",
+        "at": "d"
+      },
+      "none": {
+        "k": "field",
+        "p": {
+          "label": "None",
+          "type": "size"
+        },
+        "parent": "f",
+        "at": "e"
+      }
+    },
+    "does": [
+      {
+        "type": [
+          "cap",
+          "12"
+        ]
+      },
+      {
+        "type": [
+          "memory",
+          "60 GB"
+        ]
+      },
+      {
+        "type": [
+          "name",
+          "Ada"
+        ]
+      },
+      {
+        "submit": "f"
+      }
+    ],
+    "sends": {
+      "node_id": "f",
+      "action": "submit",
+      "args": {
+        "values": {
+          "cap": 12,
+          "ratio": 0.5,
+          "memory": 60000000000,
+          "name": "Ada",
+          "none": ""
+        }
+      }
+    }
+  },
+  {
+    "name": "a form sends nothing until each field fits",
+    "nodes": {
+      "f": {
+        "k": "form",
+        "p": {
+          "submit": "Save"
+        },
+        "parent": "",
+        "at": "a"
+      },
+      "cap": {
+        "k": "field",
+        "p": {
+          "label": "Cap",
+          "type": "integer",
+          "min": 10
+        },
+        "parent": "f",
+        "at": "a"
+      },
+      "name": {
+        "k": "field",
+        "p": {
+          "label": "Name",
+          "required": true
+        },
+        "parent": "f",
+        "at": "b"
+      }
+    },
+    "does": [
+      {
+        "type": [
+          "cap",
+          "2"
+        ]
+      },
+      {
+        "submit": "f"
+      },
+      {
+        "refuses": {
+          "cap": "Must be at least 10",
+          "name": "Enter a value"
+        }
+      },
+      {
+        "retype": [
+          "cap",
+          "12"
+        ]
+      },
+      {
+        "type": [
+          "name",
+          "Ada"
+        ]
+      },
+      {
+        "submit": "f"
+      }
+    ],
+    "sends": {
+      "node_id": "f",
+      "action": "submit",
+      "args": {
+        "values": {
+          "cap": 12,
+          "name": "Ada"
+        }
+      }
+    }
+  },
+  {
+    "name": "a button inside a form sends nothing until each field fits",
+    "nodes": {
+      "f": {
+        "k": "form",
+        "p": {},
+        "parent": "",
+        "at": "a"
+      },
+      "size": {
+        "k": "field",
+        "p": {
+          "label": "Size",
+          "type": "size"
+        },
+        "parent": "f",
+        "at": "a"
+      },
+      "go": {
+        "k": "button",
+        "p": {
+          "label": "Go",
+          "actions": {
+            "press": "go"
+          }
+        },
+        "parent": "f",
+        "at": "b"
+      }
+    },
+    "does": [
+      {
+        "type": [
+          "size",
+          "60"
+        ]
+      },
+      {
+        "press": "go"
+      },
+      {
+        "refuses": {
+          "size": "Enter a size, such as 60GB"
+        }
+      },
+      {
+        "retype": [
+          "size",
+          "60MB"
+        ]
+      },
+      {
+        "press": "go"
+      }
+    ],
+    "sends": {
+      "node_id": "go",
+      "action": "go",
+      "args": {
+        "values": {
+          "size": 60000000
+        }
+      }
+    }
+  },
+  {
+    "name": "a field alone sends its text and what was read from it",
+    "nodes": {
+      "size": {
+        "k": "field",
+        "p": {
+          "label": "Size",
+          "type": "size",
+          "max": "1GB",
+          "actions": {
+            "submit": "resize"
+          }
+        },
+        "parent": "",
+        "at": "a"
+      }
+    },
+    "does": [
+      {
+        "type": [
+          "size",
+          "2GB"
+        ]
+      },
+      {
+        "submit": "size"
+      },
+      {
+        "refuses": {
+          "size": "Must be at most 1 GB"
+        }
+      },
+      {
+        "retype": [
+          "size",
+          "400 mb"
+        ]
+      },
+      {
+        "submit": "size"
+      }
+    ],
+    "sends": {
+      "node_id": "size",
+      "action": "resize",
+      "args": {
+        "text": "400 mb",
+        "value": 400000000
+      }
+    }
+  },
+  {
+    "name": "steps go back to the item whose field does not fit, and ask nothing of a skipped one",
+    "nodes": {
+      "s": {
+        "k": "steps",
+        "p": {},
+        "parent": "",
+        "at": "a"
+      },
+      "who": {
+        "k": "col",
+        "p": {
+          "head": "Who"
+        },
+        "parent": "s",
+        "at": "a"
+      },
+      "age": {
+        "k": "field",
+        "p": {
+          "label": "Age",
+          "type": "integer"
+        },
+        "parent": "who",
+        "at": "a"
+      },
+      "many": {
+        "k": "col",
+        "p": {
+          "head": "How many"
+        },
+        "parent": "s",
+        "at": "b"
+      },
+      "count": {
+        "k": "field",
+        "p": {
+          "label": "Count",
+          "type": "integer",
+          "required": true
+        },
+        "parent": "many",
+        "at": "a"
+      }
+    },
+    "does": [
+      {
+        "type": [
+          "age",
+          "old"
+        ]
+      },
+      {
+        "skip": "s"
+      },
+      {
+        "type": [
+          "count",
+          "few"
+        ]
+      },
+      {
+        "keep": "s"
+      },
+      {
+        "submit": "s"
+      },
+      {
+        "refuses": {
+          "count": "Enter a whole number"
+        }
+      },
+      {
+        "retype": [
+          "count",
+          "3"
+        ]
+      },
+      {
+        "keep": "s"
+      },
+      {
+        "submit": "s"
+      }
+    ],
+    "sends": {
+      "node_id": "s",
+      "action": "submit",
+      "args": {
+        "items": {
+          "who": {
+            "verdict": "skipped",
+            "values": {
+              "age": ""
+            }
+          },
+          "many": {
+            "verdict": "kept",
+            "values": {
+              "count": 3
+            }
+          }
+        },
+        "values": {
+          "age": "",
+          "count": 3
+        }
+      }
+    }
   }
 ]

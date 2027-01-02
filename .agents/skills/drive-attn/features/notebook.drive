@@ -191,8 +191,8 @@ drive "The Notebook lists boards beside notes while the Board is on, and renames
   becomes Launch sh -c './attn module data get draw "[\"boards\",\"plan\",\"name\"]" --json 2> /dev/null | jq -r .value'
   hover notebook.board.plan
   press notebook.board.plan.delete
-  shows delete_board.confirm
-  press delete_board.confirm
+  shows tile.dialog:yes
+  press tile.dialog:yes
   hides notebook.board.plan
   becomes '{}' sh -c './attn module data get draw "[\"items\"]" --json 2> /dev/null | jq -c .value'
   setting board_enabled false

@@ -4,6 +4,7 @@ import type {
   HomeGatewayAskAnswerArtifact,
 } from '../homeGateway/generated'
 import { Schema } from 'effect'
+import { formatNumber, readValue } from '../values'
 
 export const QuestionKind = Schema.Literals(['one', 'any', 'text', 'file', 'number', 'unknown'])
 
@@ -388,26 +389,10 @@ export const activeQuestions = (
   return active
 }
 
-const decimalPattern = /^[+-]?(\d+(\.\d+)?|\.\d+)([eE][+-]?\d+)?$/
-
-const formatNumber = (value: number): string => String(Object.is(value, -0) ? 0 : value)
-
 export const validateNumber = (question: Question, raw: string): string | null => {
-  const trimmed = raw.trim()
-  if (trimmed === '') return null
-  const spec = question.number
-  const integer = spec?.integer ?? false
-  if (!decimalPattern.test(trimmed)) return integer ? 'Enter a whole number' : 'Enter a number'
-  const value = Number(trimmed)
-  if (!Number.isFinite(value)) return integer ? 'Enter a whole number' : 'Enter a number'
-  if (integer && !Number.isInteger(value)) return 'Enter a whole number'
-  const min = spec?.min ?? null
-  const max = spec?.max ?? null
-  if (min !== null && max !== null && (value < min || value > max))
-    return `Must be between ${formatNumber(min)} and ${formatNumber(max)}`
-  if (min !== null && value < min) return `Must be at least ${formatNumber(min)}`
-  if (max !== null && value > max) return `Must be at most ${formatNumber(max)}`
-  return null
+  const { integer = false, min = null, max = null } = question.number ?? {}
+  const read = readValue({ type: integer ? 'integer' : 'number', required: false, min, max }, raw)
+  return 'refused' in read ? read.refused : null
 }
 
 export const numberHint = (question: Question): string => {

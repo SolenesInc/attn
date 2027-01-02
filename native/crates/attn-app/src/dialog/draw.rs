@@ -3,7 +3,7 @@ use attn_tile::Fault;
 use attn_ui::Tokens;
 use rune::El;
 
-use super::{Dialog, cancel};
+use super::{Dialog, Open, cancel};
 use crate::State;
 use crate::module::{self, Screen};
 
@@ -71,15 +71,16 @@ pub(crate) fn layers(state: &State, t: &Tokens) -> Vec<El> {
         &format!("dialog.{}", open.id),
         dialog.title().to_owned(),
         dialog.said().to_owned(),
-        panel(state, open.id, &dialog, t),
+        panel(state, open, &dialog, t),
         cancel,
         t,
     )
 }
 
-fn panel(state: &State, id: u64, dialog: &Dialog, t: &Tokens) -> El {
+fn panel(state: &State, open: &Open, dialog: &Dialog, t: &Tokens) -> El {
+    let id = open.id;
     let draw = |screen: &Screen, place: &TileKey| {
-        let subject = dialog.subject();
+        let subject = dialog.subject(open);
         state.scripts.give_subject(place, &subject);
         screen.draw(state, place, module::DIALOG_DRAWING, subject, t)
     };

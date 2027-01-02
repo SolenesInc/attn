@@ -4,6 +4,7 @@ use rune::Tx;
 
 use crate::State;
 use crate::dialog::{self, Dialog};
+use crate::focus::FocusReturn;
 use crate::requests::Refused;
 use crate::sidebar::model;
 
@@ -58,6 +59,7 @@ pub(crate) fn request(state: &mut State, desktop_id: &str, tx: &mut Tx) {
     let (id, closes, revision) = (desktop.id.clone(), desktop.id.clone(), desktop.revision);
     dialog::open(
         state,
+        FocusReturn::Modal,
         move |state| closing(state, &id),
         move |state, answer, tx| {
             if answer.is_some() {

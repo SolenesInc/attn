@@ -5,12 +5,12 @@ use attn_protocol::{
     MergePRMessage, MuteAuthorMessage, MutePRMessage, MuteRepoMessage, PR, PRVisitedMessage,
     RefreshPRsMessage,
 };
-use attn_ui::blocks::Actions;
-use attn_ui::system::{Look, Spot};
-use attn_ui::{Dialog, Tokens};
-use rune::{El, Tx};
+use attn_ui::system::Spot;
+use rune::Tx;
 
 use crate::State;
+use crate::dialog::{self, Dialog};
+use crate::focus::FocusReturn;
 use crate::requests::Answer;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,11 +48,6 @@ impl Role {
             Role::Author => "Yours",
         }
     }
-}
-
-pub(crate) struct Merging {
-    pr: String,
-    number: i64,
 }
 
 #[derive(Default)]
@@ -113,36 +108,32 @@ pub(crate) fn mute(state: &mut State, pr: &str) {
     });
 }
 
-pub(crate) fn ask_merge(state: &mut State, pr: &str, number: i64, button: String) {
-    let ret = crate::focus::FocusReturn::Control {
-        key: button.clone(),
+pub(crate) fn ask_merge(state: &mut State, pr: &str, button: String, tx: &mut Tx) {
+    let back = FocusReturn::Control {
+        key: button,
         ring: true,
     };
-    state.window.ephemeral.merging = Some(Merging {
-        pr: pr.to_owned(),
-        number,
-    });
-    state
-        .window
-        .push_overlay(crate::focus::Overlay::PullRequestMerge, ret);
+    let (asked, pr) = (pr.to_owned(), pr.to_owned());
+    dialog::open(
+        state,
+        back,
+        move |state| merging(state, &asked),
+        move |state, answer, tx| {
+            if answer.is_some() {
+                merge(state, &pr, tx);
+            }
+        },
+        tx,
+    );
 }
 
-fn confirm_merge(state: &mut State, tx: &mut Tx) {
-    if let Some(pr) = end_merge(state, tx) {
-        merge(state, &pr, tx);
-    }
-}
-
-fn end_merge(state: &mut State, tx: &mut Tx) -> Option<String> {
-    let Merging { pr, .. } = state.window.ephemeral.merging.take()?;
-    state
-        .window
-        .pop_overlay(crate::focus::Overlay::PullRequestMerge, tx);
-    Some(pr)
-}
-
-fn cancel_merge(state: &mut State, tx: &mut Tx) {
-    end_merge(state, tx);
+fn merging(state: &State, id: &str) -> Option<Dialog> {
+    let pr = (state.facts.pull_requests.prs.iter())
+        .find(|pr| pr.id == id && !state.window.pull_requests.merged.contains(id))?;
+    Some(
+        Dialog::confirm(format!("Merge PR #{}?", pr.number), "Merge")
+            .text("This will merge the pull request and delete the branch."),
+    )
 }
 
 pub(crate) fn repo_name(repo: &str) -> &str {
@@ -198,33 +189,4 @@ pub(crate) fn mute_repo(state: &mut State, repo: &str) {
         repo: repo.to_owned(),
         ..MuteRepoMessage::new()
     });
-}
-
-pub(crate) fn merge_confirmation(state: &State, t: &Tokens) -> Vec<El> {
-    let Some(Merging { number, .. }) = &state.window.ephemeral.merging else {
-        return Vec::new();
-    };
-    let mut layer = Vec::new();
-    Dialog::new("home.prs.merge", format!("Merge PR #{number}?"))
-        .lead("This will merge the pull request and delete the branch.")
-        .on_close_tx(cancel_merge)
-        .actions(
-            Actions::new("home.prs.merge.actions")
-                .then_end()
-                .push(
-                    attn_ui::system::Button::new("Cancel")
-                        .on_press(cancel_merge)
-                        .build(t)
-                        .key("home.prs.merge.cancel"),
-                )
-                .push(
-                    attn_ui::system::Button::new("Merge")
-                        .look(Look::Primary)
-                        .on_press(confirm_merge)
-                        .build(t)
-                        .key("home.prs.merge.confirm"),
-                ),
-        )
-        .build(t, &mut layer);
-    layer
 }

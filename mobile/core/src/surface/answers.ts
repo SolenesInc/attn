@@ -1,3 +1,4 @@
+import { readValue, wantedBy } from '../values'
 import { actionOf, ancestorsOf, nodesUnder, same, textProp, type SurfaceNode, type SurfaceTree } from './tree'
 
 export type Verdict = 'kept' | 'skipped'
@@ -18,7 +19,7 @@ export type Draft = {
 
 export const emptyDraft: Draft = { typed: {}, picked: {}, checked: {}, steps: {} }
 
-export type Value = string | boolean | ReadonlyArray<string>
+export type Value = string | number | boolean | ReadonlyArray<string>
 type Values = Readonly<Record<string, Value>>
 
 export const typedIn = (draft: Draft, field: SurfaceNode): string =>
@@ -100,12 +101,19 @@ export const stepping = (draft: Draft, steps: SurfaceNode, move: StepMove): Draf
   return { ...emptyDraft, steps: { [steps.id]: next } }
 }
 
+const readIn = (draft: Draft, field: SurfaceNode) => readValue(wantedBy(field.props), typedIn(draft, field))
+
+const readValueIn = (draft: Draft, field: SurfaceNode): string | number => {
+  const read = readIn(draft, field)
+  return 'refused' in read ? '' : read.value
+}
+
 const valuesUnder = (draft: Draft, node: SurfaceNode): Values =>
   Object.fromEntries(
     nodesUnder(node).flatMap((input): ReadonlyArray<readonly [string, Value]> => {
       switch (input.kind) {
         case 'field':
-          return [[input.id, typedIn(draft, input)]]
+          return [[input.id, readValueIn(draft, input)]]
         case 'check':
           return [[input.id, checkedIn(draft, input)]]
         case 'choice': {
@@ -230,7 +238,8 @@ export const sendOf = (
         default: {
           const text = typedIn(draft, node)
           const gives = node.props['clears'] === true || node.props['value'] !== undefined
-          return send(actionOf(node, 'submit'), { text }, gives ? { takes: typing(id, text) } : {})
+          const read = node.props['type'] === undefined ? {} : { value: readValueIn(draft, node) }
+          return send(actionOf(node, 'submit'), { text, ...read }, gives ? { takes: typing(id, text) } : {})
         }
       }
     case 'check':
@@ -253,6 +262,48 @@ export const sendOf = (
         ...(event.before === null ? {} : { before: event.before }),
       })
   }
+}
+
+/** The fields whose text keeps an event from being sent. */
+export type Refusal = {
+  /** Why, by the id of the field. */
+  readonly reasons: Readonly<Record<string, string>>
+  readonly first: string
+  /** What brings the first of them into view. */
+  readonly change: Draft
+}
+
+const refusalUnder = (draft: Draft, node: SurfaceNode): Refusal | null => {
+  const wrong = nodesUnder(node).flatMap((input) => {
+    const read = input.kind === 'field' ? readIn(draft, input) : null
+    return read !== null && 'refused' in read ? [[input.id, read.refused] as const] : []
+  })
+  return wrong[0] === undefined
+    ? null
+    : { reasons: Object.fromEntries(wrong), first: wrong[0][0], change: emptyDraft }
+}
+
+/** Why an event on a node sends nothing yet, or null when each field it sends fits. */
+export const refusalOf = (
+  tree: SurfaceTree,
+  draft: Draft,
+  id: string,
+  event: SurfaceEvent,
+): Refusal | null => {
+  const node = tree.at.get(id)?.node
+  if (!node) return null
+  if (event.on === 'press') {
+    const form = node.kind === 'button' ? formAround(tree, id) : undefined
+    return form === undefined || actionOf(node, 'press') === undefined ? null : refusalUnder(draft, form)
+  }
+  if (event.on !== 'submit') return null
+  if (node.kind !== 'steps') return refusalUnder(draft, node)
+  const { verdicts } = stepIn(draft, node)
+  for (const [index, item] of node.children.entries()) {
+    const refusal = verdicts[item.id] === 'skipped' ? null : refusalUnder(draft, item)
+    if (refusal !== null) return { ...refusal, change: stepping(draft, node, { to: 'item', index }) }
+  }
+  return null
 }
 
 /** Whether the node `target` takes a drop of `dragged`: not onto itself or a node under it. */

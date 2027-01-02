@@ -6,15 +6,16 @@ use std::sync::Arc;
 use attn_client::{Desktop, Facts, ModuleData};
 use attn_protocol::ChangeModuleDataMessage;
 use attn_ui::Tokens;
-use attn_ui::blocks::{Actions, Block, Dialog, List};
+use attn_ui::blocks::{Block, List};
 use attn_ui::icon as icons;
-use attn_ui::system::{Button, IconSize, ListRow, Look, icon, icon_button};
+use attn_ui::system::{IconSize, ListRow, icon, icon_button};
 use rune::{El, Tx};
 
 use super::model::{Surface, SurfaceId};
 use super::view::{Part, key, pane_part};
 use crate::State;
-use crate::focus::{FocusReturn, Overlay};
+use crate::dialog::{self, Dialog};
+use crate::focus::FocusReturn;
 use crate::module::offered;
 use crate::sidebar::rename;
 
@@ -30,12 +31,6 @@ const NEW_BOARD: &str = "New board";
 pub(crate) struct Board {
     pub(super) id: String,
     pub(super) name: String,
-}
-
-pub(crate) struct Deleting {
-    id: String,
-    name: String,
-    profile: String,
 }
 
 /// Whether this profile runs the Board, so that its boards show.
@@ -182,8 +177,11 @@ fn row(id: &SurfaceId, board: Board, t: &Tokens) -> El {
         },
     );
     let (deleted, under) = (which.clone(), row_key.clone());
-    let delete = control("delete", format!("Delete {name}"), &icons::TRASH)
-        .on_press(move |state: &mut State| ask_delete(state, &deleted, under.clone()));
+    let delete = control("delete", format!("Delete {name}"), &icons::TRASH).on_press(
+        move |state: &mut State, tx: &mut Tx| {
+            ask_delete(state, &deleted, under.clone(), tx);
+        },
+    );
     let id = id.clone();
     ListRow::new(row_key, name.clone())
         .role("link")
@@ -220,37 +218,40 @@ fn show(
     }
 }
 
-fn ask_delete(state: &mut State, id: &str, under: String) {
-    let Some(name) = name(&state.facts, id) else {
-        return;
-    };
-    state.window.ephemeral.deleting_board = Some(Deleting {
-        id: id.to_owned(),
-        name,
-        profile: state.facts.profiles.selected.clone(),
-    });
+fn ask_delete(state: &mut State, id: &str, under: String, tx: &mut Tx) {
     let back = FocusReturn::Control {
         key: under,
         ring: true,
     };
-    state.window.push_overlay(Overlay::DeleteBoard, back);
+    let profile = state.facts.profiles.selected.clone();
+    let (asked, of, id) = (id.to_owned(), profile.clone(), id.to_owned());
+    dialog::open(
+        state,
+        back,
+        move |state| deleting(&state.facts, &of, &asked),
+        move |state, answer, tx| {
+            if answer.is_some() {
+                delete(state, id, profile, tx);
+            }
+        },
+        tx,
+    );
 }
 
-fn cancel(state: &mut State, tx: &mut Tx) {
-    state.window.ephemeral.deleting_board = None;
-    state.window.pop_overlay(Overlay::DeleteBoard, tx);
-}
-
-pub(crate) fn follow(state: &mut State) {
-    let is_gone = |d: &Deleting| {
-        d.profile != state.facts.profiles.selected
-            || !is_offered(&state.facts)
-            || name(&state.facts, &d.id).is_none()
-    };
-    if (state.window.ephemeral.deleting_board.as_ref()).is_some_and(is_gone) {
-        state.window.ephemeral.deleting_board = None;
-        state.window.leave_overlay(Overlay::DeleteBoard);
+fn deleting(facts: &Facts, profile: &str, id: &str) -> Option<Dialog> {
+    if profile != facts.profiles.selected || !is_offered(facts) {
+        return None;
     }
+    let name = name(facts, id)?;
+    let pages = match pages(facts, id).len() {
+        1 => "its page and everything on it".to_owned(),
+        n => format!("its {n} pages and everything on them"),
+    };
+    Some(
+        Dialog::confirm(format!("Delete “{name}”?"), "Delete board")
+            .text(format!("Deletes {pages}. This cannot be undone."))
+            .danger(),
+    )
 }
 
 fn change(profile: &str, path: Vec<String>, request_id: String) -> ChangeModuleDataMessage {
@@ -264,11 +265,10 @@ fn change(profile: &str, path: Vec<String>, request_id: String) -> ChangeModuleD
 }
 
 /// Removes the board itself first, so that every list and screen loses it at once, and then all that belonged to it.
-fn confirm(state: &mut State, tx: &mut Tx) {
-    let Some(Deleting { id, name, profile }) = state.window.ephemeral.deleting_board.take() else {
+fn delete(state: &mut State, id: String, profile: String, tx: &mut Tx) {
+    let Some(name) = name(&state.facts, &id) else {
         return;
     };
-    state.window.pop_overlay(Overlay::DeleteBoard, tx);
     let belongings = belongings(&state.facts, &id);
     let path = vec!["boards".to_owned(), id];
     let of = profile.clone();
@@ -304,40 +304,4 @@ fn remove_all(
             tx,
         );
     }
-}
-
-pub(crate) fn delete_confirmation(state: &State, t: &Tokens) -> Vec<El> {
-    let Some(Deleting { id, name, .. }) = &state.window.ephemeral.deleting_board else {
-        return Vec::new();
-    };
-    let pages = match pages(&state.facts, id).len() {
-        1 => "its page and everything on it".to_owned(),
-        n => format!("its {n} pages and everything on them"),
-    };
-    let mut layer = Vec::new();
-    Dialog::new("delete_board", format!("Delete “{name}”?"))
-        .lead(format!("Deletes {pages}. This cannot be undone."))
-        .on_close_tx(cancel)
-        .actions(
-            Actions::new("delete_board.actions")
-                .then_end()
-                .push(
-                    El::from(
-                        Button::new("Cancel")
-                            .on_press(cancel)
-                            .build(t)
-                            .key("delete_board.cancel"),
-                    )
-                    .autofocus(),
-                )
-                .push(
-                    Button::new("Delete board")
-                        .look(Look::Danger)
-                        .on_press(confirm)
-                        .build(t)
-                        .key("delete_board.confirm"),
-                ),
-        )
-        .build(t, &mut layer);
-    layer
 }

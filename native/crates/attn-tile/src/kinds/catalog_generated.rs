@@ -7,6 +7,7 @@ pub(crate) struct KindSpec {
     pub(crate) rune: bool,
 }
 
+#[rustfmt::skip]
 pub(crate) const KINDS: &[KindSpec] = &[
     KindSpec {
         name: "row",
@@ -58,7 +59,7 @@ pub(crate) const KINDS: &[KindSpec] = &[
     },
     KindSpec {
         name: "field",
-        props: &["label", "placeholder", "value", "clears"],
+        props: &["label", "placeholder", "value", "clears", "hint", "type", "required", "min", "max"],
         events: &["submit"],
         rune: true,
     },

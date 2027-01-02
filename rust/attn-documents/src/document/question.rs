@@ -5,9 +5,9 @@ use attn_foundation::protocol::parse_duration;
 use attn_protocol::{
     AskChoice, AskDefault, AskNumberSpec, AskQuestion, AskQuestionKind, AskWhen, AskWhenOp,
 };
-use attn_rt::gojson::{positional, scientific};
 use attn_rt::golang::quote;
 use attn_rt::golang::text::equal_fold;
+use attn_values::{Misfit, Type, Value, Wanted, format_number, is_whole, parse_number};
 
 use super::{Block, Fence, LineError, is_directive, stray_directive};
 
@@ -38,74 +38,35 @@ pub fn valid_question_key(key: &str) -> bool {
             .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'-'))
 }
 
-pub fn parse_number(raw: &str) -> Option<f64> {
-    let trimmed = raw.trim();
-    if !is_number(trimmed) {
-        return None;
-    }
-    let value: f64 = trimmed.parse().ok()?;
-    value.is_finite().then_some(value + 0.0)
-}
-
-fn is_number(text: &str) -> bool {
-    let unsigned = |text: &str| text.strip_prefix(['+', '-']).unwrap_or(text).to_owned();
-    let digits = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
-    let text = unsigned(text);
-    let (mantissa, exponent) = match text.split_once(['e', 'E']) {
-        Some((mantissa, exponent)) => (mantissa, Some(unsigned(exponent))),
-        None => (text.as_str(), None),
-    };
-    let mantissa = match mantissa.split_once('.') {
-        Some((whole, part)) => (whole.is_empty() || digits(whole)) && digits(part),
-        None => digits(mantissa),
-    };
-    mantissa && exponent.is_none_or(|exponent| digits(&exponent))
-}
-
-pub fn is_whole(value: f64) -> bool {
-    value.trunc() == value
-}
-
-pub fn format_number(value: f64) -> String {
-    let value = value + 0.0;
-    if value.abs() < 1e15 && (value == 0.0 || value.abs() >= 1e-6) {
-        return positional(value);
-    }
-    let text = scientific(value);
-    let Some((digits, exponent)) = text.split_once('e') else {
-        return text;
-    };
-    match exponent.strip_prefix('-') {
-        Some(exponent) => format!("{digits}e-{exponent:0>2}"),
-        None => format!("{digits}e+{exponent:0>2}"),
-    }
-}
-
 pub fn validate_number_answer(spec: Option<&AskNumberSpec>, raw: &str) -> Result<f64, String> {
     let integer = spec.is_some_and(|spec| spec.integer == Some(true));
-    let wanted = if integer {
+    let (min, max) = spec.map_or((None, None), |spec| (spec.min, spec.max));
+    let of = if integer { Type::Integer } else { Type::Number };
+    let wanted = Wanted {
+        of,
+        required: true,
+        min,
+        max,
+    };
+    let expected = if integer {
         "a whole number"
     } else {
         "a number"
     };
-    let value =
-        parse_number(raw).ok_or_else(|| format!("expects {wanted}, got {}", quote(raw.trim())))?;
-    let shown = format_number(value);
-    if integer && !is_whole(value) {
-        return Err(format!("expects a whole number, got {shown}"));
-    }
-    let (min, max) = spec.map_or((None, None), |spec| (spec.min, spec.max));
-    let (below, above) = (
-        min.is_some_and(|min| value < min),
-        max.is_some_and(|max| value > max),
-    );
-    match (min.map(format_number), max.map(format_number)) {
-        (Some(min), Some(max)) if below || above => {
-            Err(format!("must be between {min} and {max}, got {shown}"))
+    match wanted.read(raw) {
+        Ok(Value::Number(value)) => Ok(value),
+        Err(Misfit::NotWhole(value)) => {
+            Err(format!("expects {expected}, got {}", format_number(value)))
         }
-        (Some(min), _) if below => Err(format!("must be at least {min}, got {shown}")),
-        (_, Some(max)) if above => Err(format!("must be at most {max}, got {shown}")),
-        _ => Ok(value),
+        Err(Misfit::OutOfRange(value)) => {
+            let range = match (min.map(format_number), max.map(format_number)) {
+                (Some(min), Some(max)) => format!("between {min} and {max}"),
+                (min, None) => format!("at least {}", min.unwrap_or_default()),
+                (_, Some(max)) => format!("at most {max}"),
+            };
+            Err(format!("must be {range}, got {}", format_number(value)))
+        }
+        _ => Err(format!("expects {expected}, got {}", quote(raw.trim()))),
     }
 }
 

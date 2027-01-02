@@ -1425,11 +1425,11 @@ fn the_desktop_select_offers_the_desktops_the_daemon_reads_and_empty_slots_and_w
     assert_eq!(options.last().map(String::as_str), Some("Empty slot 9…"));
     choose_option(&mut world, "A new desktop…");
     assert_eq!(
-        named(&world, "launch-desktop.naming.hint").as_deref(),
+        named(&world, "dialog/dialog.body/value.hint").as_deref(),
         Some("No shortcut.")
     );
     press(&mut world, Key::Escape);
-    assert!(!shows(&world, "launch-desktop.naming.hint"));
+    assert!(!shows(&world, "dialog/dialog.body/value.hint"));
     assert!(is_open(&world), "Escape closes only the name dialog");
     assert!(world.daemon.sent_of("crew_set").is_empty());
 
@@ -1443,13 +1443,13 @@ fn the_desktop_select_offers_the_desktops_the_daemon_reads_and_empty_slots_and_w
     click(&mut world, DESKTOP_SELECT);
     choose_option(&mut world, "Empty slot 3…");
     assert_eq!(
-        named(&world, "launch-desktop.naming.hint").as_deref(),
+        named(&world, "dialog/dialog.body/value.hint").as_deref(),
         Some(format!("On {}.", slot_keys(3)).as_str())
     );
     assert_eq!(
         world
             .screen()
-            .get(Target::key("launch-desktop.name"))
+            .get(Target::role("text-input").name("Name"))
             .value
             .as_deref(),
         Some("Keel")
@@ -1489,7 +1489,7 @@ fn closing_manage_crew_lets_go_of_its_open_model_picker_desktop_select_and_unfin
     choose_option(&mut world, "A new desktop…");
     open_settings(&mut world);
     open(&mut world);
-    assert!(!shows(&world, "launch-desktop.naming.hint"));
+    assert!(!shows(&world, "dialog/dialog.body/value.hint"));
     assert!(
         world
             .screen()
@@ -1512,7 +1512,7 @@ fn a_new_desktop_named_while_a_save_is_out_is_kept_when_another_launch_field_cha
     click(&mut world, DESKTOP_SELECT);
     choose_option(&mut world, "Empty slot 2…");
     world.gesture(|app| app.type_text("Review"));
-    click(&mut world, "launch-desktop.naming.use");
+    click(&mut world, "tile.dialog:yes");
     assert_eq!(
         launch_desktops(&world),
         [json!({"desktop_id": "work/desktop_2", "desktop_name": "Review"})]

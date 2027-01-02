@@ -142,6 +142,7 @@ impl Screen {
                     subject,
                     reaches_out: in_title_bar || key.desktop == DIALOG,
                     hugs: key.desktop == DIALOG,
+                    body_held: (state.dialogs.body_held()).filter(|_| key.desktop == DIALOG),
                     bar_step: in_title_bar.then(|| crate::sidebar::crowding::step(state)),
                     fills_window: fill::may_fill(key).then(|| fill::fills(state, key)),
                     view_only: false,

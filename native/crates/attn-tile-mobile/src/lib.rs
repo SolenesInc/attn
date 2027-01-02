@@ -533,6 +533,7 @@ fn view(phone: &Phone, cx: &mut Cx<Phone>) -> El {
                 bar_step: None,
                 fills_window: None,
                 view_only: phone.view_only,
+                body_held: None,
                 hugs: false,
                 references: Some(Rc::new(OnPhone { ink })),
             },

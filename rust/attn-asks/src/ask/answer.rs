@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use attn_documents::document::{choice_label, format_number, validate_number_answer};
+use attn_documents::document::{choice_label, validate_number_answer};
 use attn_garden::inbox::file_lines;
 use attn_protocol::{
     Ask, AskAnswer, AskAnswerArtifact, AskCommand, AskCommandRun, AskPart, AskQuestion,
@@ -9,6 +9,7 @@ use attn_protocol::{
 use attn_rt::golang::text::equal_fold;
 use attn_rt::golang::{duration_string, quote};
 use attn_transcript::prompts::render_text;
+use attn_values::format_number;
 
 use super::plain::plain;
 use super::questions;

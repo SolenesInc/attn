@@ -504,6 +504,6 @@ drive "The Home desktop lists waiting seeds with the soonest deadline first and 
   key escape
   state window '.drawers == []'
   press "$WAIT.cancel"
-  shows garden.wait.cancel-dialog
-  press garden.wait.cancel.yes
+  shows tile.dialog:yes
+  press tile.dialog:yes
   hides "$WAIT"

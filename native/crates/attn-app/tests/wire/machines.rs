@@ -816,6 +816,100 @@ fn the_tile_shows_what_an_agent_uses_of_its_memory_limit() {
     assert_eq!(words(&world, &limit), "6.2 GB of 58 GB limit");
 }
 
+fn open_limit(world: &mut World, raised: bool) {
+    let listed = move |_: &_| {
+        let mut answer = limited(raised);
+        answer["processes"]["memory_limits"] = json!({ "agent": 48_000_000_000_i64, "shared": 57_600_000_000_i64, "memory": 64_000_000_000_i64 });
+        answer
+    };
+    world.daemon.on("machine_processes", listed);
+    world.advance(Duration::from_secs(2));
+    let agent = group_row("oma", "session-s-b");
+    let details = format!("{agent}.details.set-limit");
+    if world.screen().find(Target::key(&*details)).is_none() {
+        world.gesture(|app| app.click(Target::key(agent)));
+    }
+    world.gesture(|app| app.click(Target::key(details)));
+    world.settle();
+}
+
+#[test]
+fn the_tile_gives_an_agent_a_memory_limit_of_its_own_and_takes_it_back() {
+    const SET: &str = "set_session_memory_limit";
+    const TOO_MUCH: &str =
+        "90 GB is more than the 57.6 GB that all agents on that machine may use together";
+    let field = || Target::role("text-input").name("Limit");
+    let (mut world, _) = start(typical(), with_tile());
+    world.daemon.on(SET, |asked| {
+        let too_much = asked["limit"] == "90 GB";
+        json!({
+            "event": "session_memory_limit_result",
+            "request_id": asked["request_id"],
+            "success": !too_much,
+            "error": too_much.then_some(TOO_MUCH),
+        })
+    });
+    let limits = |world: &World| -> Vec<Value> {
+        let sent = world.daemon.sent_of(SET);
+        sent.iter()
+            .map(|asked| json!([asked["session_id"], asked["limit"]]))
+            .collect()
+    };
+    let asks = |world: &World| world.screen().find(Target::role("dialog")).is_some();
+
+    open_limit(&mut world, false);
+    assert_eq!(world.screen().get(field()).value.as_deref(), Some(""));
+    let shown = world.screen().to_string();
+    assert!(shown.contains("48 GB, the normal limit"), "{shown}");
+    world.gesture(|app| app.type_text("60GB"));
+    world.gesture(|app| app.press("escape"));
+    world.settle();
+    assert!(!asks(&world));
+    assert!(limits(&world).is_empty(), "a cancel changes nothing");
+
+    open_limit(&mut world, false);
+    world.gesture(|app| {
+        app.type_text("90gb");
+        app.press("enter");
+    });
+    world.settle();
+    let alert = world.screen().get(Target::role("alert"));
+    assert_eq!(alert.name.as_deref(), Some(TOO_MUCH));
+    assert_eq!(world.screen().get(field()).value.as_deref(), Some("90gb"));
+    world.gesture(|app| {
+        app.press("mod+a");
+        app.type_text("56.55 GB");
+        app.press("enter");
+    });
+    world.settle();
+    assert!(!asks(&world));
+    assert_eq!(
+        limits(&world),
+        [json!(["s-b", "90 GB"]), json!(["s-b", "56550 MB"])]
+    );
+
+    open_limit(&mut world, true);
+    assert_eq!(
+        world.screen().get(field()).value.as_deref(),
+        Some("57.6 GB")
+    );
+    world.gesture(|app| app.press("enter"));
+    world.settle();
+    assert!(!asks(&world));
+    assert_eq!(
+        limits(&world).len(),
+        2,
+        "what it has already is not set again"
+    );
+    open_limit(&mut world, true);
+    world.gesture(|app| {
+        app.press("backspace");
+        app.press("enter");
+    });
+    world.settle();
+    assert_eq!(limits(&world)[2], json!(["s-b", null]));
+}
+
 /// The machine's answer once what attn did not start is the busiest, and the largest.
 fn turned(mut answer: Value) -> Value {
     let rest = &mut answer["processes"]["groups"][1];

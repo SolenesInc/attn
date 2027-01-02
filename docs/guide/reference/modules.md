@@ -44,7 +44,7 @@ Attn ships with these modules out of the box:
 - **Video (`video`).** On macOS, plays MP4, MOV, and M4V recordings inside a
   tile or beside an ask. On Linux, recordings open in your system app.
 - **Dialogs (`dialogs`).** Draws the questions that modules ask you, and some of
-  Attn's own, such as the one before a desktop closes.
+  Attn's own, such as the ones before a desktop closes or a board is deleted.
 
 Built-in modules update with Attn automatically until you install your own
 version of one.

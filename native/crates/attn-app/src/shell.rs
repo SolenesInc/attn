@@ -44,12 +44,9 @@ pub struct WindowEphemeral {
     pub(crate) terminal_vis: Option<crate::visibility::TerminalVisibilityKey>,
     pub(crate) pane_vis: Option<crate::visibility::PaneVisibilityKey>,
     pub(crate) acting_override: Option<Holder>,
-    pub(crate) merging: Option<crate::home::pull_requests::Merging>,
     pub(crate) snooze: Option<crate::sidebar::snooze::Menu>,
     pub(crate) harness_menu: Option<crate::harness_menu::Open>,
     pub(crate) rename: Option<crate::sidebar::rename::Rename>,
-    pub(crate) deleting_board: Option<crate::notebook::boards::Deleting>,
-    pub(crate) removing_bot: Option<crate::sidebar::bots::Removing>,
 }
 
 #[derive(Default)]
@@ -122,7 +119,6 @@ pub struct Window {
     pub(crate) reorder: Option<crate::sidebar::reorder::Reorder>,
     pub(crate) session_menu: Option<crate::sidebar::session_menu::Menu>,
     pub(crate) context_menu: Option<rune::PopupMenuRequest>,
-    pub(crate) context_cap: Option<crate::context_cap::ContextCap>,
     pub(crate) sender_pairing: crate::sender_pairing::SenderPairing,
     pub(crate) tile: Option<crate::desktop::TileWindow>,
     pub(crate) garden: crate::garden::Garden,
@@ -176,7 +172,6 @@ pub enum Layer {
     Ledger,
     Notifications,
     ProfileSwitcher,
-    RemoveBot,
     WhatsNew,
     DiagnosticReport,
     Notebook,
@@ -334,7 +329,6 @@ impl Window {
         self.leave_overlay(crate::focus::Overlay::GardenBedForm);
         self.leave_overlay(crate::focus::Overlay::GardenBedPicker);
         self.leave_overlay(crate::focus::Overlay::GardenStateMenu);
-        self.leave_overlay(crate::focus::Overlay::GardenCancelWait);
         self.leave_overlay(crate::focus::Overlay::MachinesCard);
         self.leave_overlay(crate::focus::Overlay::Callout);
     }
@@ -1053,9 +1047,6 @@ fn over_tiles(state: &State, cx: &Cx<State>, t: &Tokens) -> Vec<El> {
             layers.extend(crate::ledger::row_menu(state, t));
         }
         Some(Layer::Notifications) => layers.push(crate::notifications::panel(state, t)),
-        Some(Layer::RemoveBot) => {
-            layers.extend(crate::sidebar::bots::remove_confirmation(state, t))
-        }
         Some(Layer::Settings) => crate::settings::dialog(state, t, scale, &mut layers),
         Some(Layer::Shortcuts) => shortcuts(state, t, &mut layers),
         Some(Layer::ShortcutEditor) => crate::shortcut_editor::view(state, t, &mut layers),
@@ -1077,8 +1068,6 @@ fn over_tiles(state: &State, cx: &Cx<State>, t: &Tokens) -> Vec<El> {
     }
     crate::garden::overlay(state, t, &mut layers);
     crate::machines::overlay(state, t, &mut layers);
-    layers.extend(crate::home::pull_requests::merge_confirmation(state, t));
-    layers.extend(crate::notebook::boards::delete_confirmation(state, t));
     crate::notebook::root_picker_overlay(state, t, &mut layers);
     crate::automations::form::overlay(state, t, &mut layers);
     layers.extend(crate::desktop::width_control_layer(state, t));
@@ -1094,7 +1083,6 @@ fn over_tiles(state: &State, cx: &Cx<State>, t: &Tokens) -> Vec<El> {
     layers.extend(crate::sidebar::crew::menu_view(state, t));
     crate::chief::setup::overlay(state, t, &mut layers);
     layers.extend(crate::sidebar::rename::view(state, cx, t));
-    crate::context_cap::view(state, t, &mut layers);
     layers.extend(crate::desktop::width_label(state, t));
     layers.extend(crate::desktop::drag_overlay(state, t));
     crate::chat::overlays(state, t, &mut layers);

@@ -12,6 +12,7 @@ attn-foundation = { path = "../attn-foundation" }
 attn-processes = { path = "../attn-processes" }
 attn-protocol = { path = "../cli/protocol", features = ["missing_as_zero"] }
 attn-rt = { path = "../attn-rt" }
+attn-values = { path = "../attn-values" }
 bytes = "1"
 flate2 = { version = "1.1.11", features = ["zlib-rs"] }
 http-body-util = "0.1.5"

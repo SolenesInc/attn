@@ -1,23 +1,22 @@
 use attn_client::Facts;
 use attn_protocol::{Ask, Bot, BotNewMessage, BotRemoveMessage, Session};
-use attn_ui::blocks::{Actions, BotFace, BotRow, BotSigns, NameCard};
-use attn_ui::system::{Button, GroupHead, IconSize, Look, Size, TextInput, icon_button};
-use attn_ui::{Dialog, Tokens};
+use attn_ui::Tokens;
+use attn_ui::blocks::{BotFace, BotRow, BotSigns, NameCard};
+use attn_ui::system::{GroupHead, IconSize, Size, TextInput, icon_button};
 use rune::{El, Key, KeyEvent, TextEdit, Tx, col};
 
 use super::model::AgentState;
 use crate::State;
 use crate::calendar;
+use crate::dialog::{self, Dialog};
+use crate::focus::FocusReturn;
 use crate::requests::Answer;
 use crate::setting;
-use crate::shell::Layer;
 
 pub(crate) const ENABLED: &str = "bots_enabled";
 pub(crate) const ADD_BUTTON: &str = "sidebar.bots.add";
 pub(crate) const NAME_FIELD: &str = "sidebar.bots.name";
 const MAKE_CARD: &str = "sidebar.bots";
-pub(crate) const REMOVE_CONFIRM: &str = "remove_bot.confirm";
-pub(crate) const REMOVE_CANCEL: &str = "remove_bot.cancel";
 
 pub(crate) fn enabled(facts: &Facts) -> bool {
     setting::on(&facts.settings, ENABLED) && setting::on(&facts.settings, "chat_agents_enabled")
@@ -147,13 +146,6 @@ pub(crate) struct MakeBox {
     pub(crate) draft: TextEdit,
     pub(crate) error: Option<String>,
     pub(crate) submitting: bool,
-}
-
-#[derive(Clone, Debug)]
-pub(crate) struct Removing {
-    pub(crate) bot_id: String,
-    pub(crate) name: String,
-    pub(crate) folder: String,
 }
 
 #[derive(Default)]
@@ -373,33 +365,41 @@ pub(crate) fn open_details(state: &mut State, bot_id: &str, tx: &mut Tx) -> Resu
     open_page(state, bot_id, busy.then_some("workers"), tx)
 }
 
-pub(crate) fn request_remove(state: &mut State, bot_ref: &str, _tx: &mut Tx) -> Result<(), String> {
-    let Some(bot) = resolve(&state.facts, bot_ref).cloned() else {
+pub(crate) fn request_remove(state: &mut State, bot_ref: &str, tx: &mut Tx) -> Result<(), String> {
+    let Some(bot_id) = resolve(&state.facts, bot_ref).map(|bot| bot.id.clone()) else {
         return Err(format!("No bot {bot_ref} in this profile"));
     };
-    state.window.ephemeral.removing_bot = Some(Removing {
-        bot_id: bot.id,
-        name: bot.name,
-        folder: bot.folder,
-    });
-    state.window.open_layer(Layer::RemoveBot);
+    let asked = bot_id.clone();
+    dialog::open(
+        state,
+        FocusReturn::Modal,
+        move |state| removing(&state.facts, &asked),
+        move |state, answer, tx| {
+            if answer.is_some() {
+                remove(state, bot_id, tx);
+            }
+        },
+        tx,
+    );
     Ok(())
 }
 
-fn cancel_remove(state: &mut State, tx: &mut Tx) {
-    state.window.ephemeral.removing_bot = None;
-    crate::focus::close_layer(state, Layer::RemoveBot, tx);
+fn removing(facts: &Facts, bot_id: &str) -> Option<Dialog> {
+    let Bot { name, folder, .. } = facts.bots.iter().find(|bot| bot.id == bot_id)?;
+    Some(
+        Dialog::confirm(format!("Remove {name}?"), "Remove bot")
+            .text(format!(
+                "Removes {name} and closes its chat. Its folder ({folder}) stays in your Notebook."
+            ))
+            .danger(),
+    )
 }
 
-fn confirm_remove(state: &mut State, tx: &mut Tx) {
-    let Some(removing) = state.window.ephemeral.removing_bot.take() else {
-        return;
-    };
-    crate::focus::close_layer(state, Layer::RemoveBot, tx);
-    let bot_id = removing.bot_id.clone();
+fn remove(state: &mut State, bot_id: String, tx: &mut Tx) {
+    let bot = bot_id.clone();
     state.ask(
         |request_id| BotRemoveMessage {
-            bot: removing.bot_id,
+            bot,
             request_id,
             ..BotRemoveMessage::new()
         },
@@ -460,51 +460,10 @@ fn close_bot_page_tiles(state: &mut State, bot_id: &str, tx: &mut Tx) {
     }
 }
 
-pub(crate) fn remove_confirmation(state: &State, t: &Tokens) -> Vec<El> {
-    let Some(removing) = state.window.ephemeral.removing_bot.as_ref() else {
-        return Vec::new();
-    };
-    let mut layer = Vec::new();
-    Dialog::new("remove_bot", format!("Remove {}?", removing.name))
-        .lead(format!(
-            "Removes {} and closes its chat. Its folder ({}) stays in your Notebook.",
-            removing.name, removing.folder
-        ))
-        .on_close_tx(cancel_remove)
-        .actions(
-            Actions::new("remove_bot.actions")
-                .then_end()
-                .push(
-                    El::from(
-                        Button::new("Cancel")
-                            .on_press(cancel_remove)
-                            .build(t)
-                            .key(REMOVE_CANCEL),
-                    )
-                    .autofocus(),
-                )
-                .push(
-                    Button::new("Remove bot")
-                        .look(Look::Danger)
-                        .on_press(confirm_remove)
-                        .build(t)
-                        .key(REMOVE_CONFIRM),
-                ),
-        )
-        .build(t, &mut layer);
-    layer
-}
-
 pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     open_pending(state, tx);
     if !enabled(&state.facts) && state.window.profile.bots.make.take().is_some() {
         state.window.profile.bots.bump();
-    }
-    if let Some(removing) = state.window.ephemeral.removing_bot.as_ref()
-        && !state.facts.bots.iter().any(|b| b.id == removing.bot_id)
-    {
-        state.window.ephemeral.removing_bot = None;
-        crate::focus::close_layer(state, Layer::RemoveBot, tx);
     }
 }
 

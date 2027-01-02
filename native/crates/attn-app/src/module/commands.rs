@@ -1,5 +1,3 @@
-use std::collections::BTreeMap;
-
 use attn_client::{REFRESH_PRS_ID, TileKey, pr_action_id};
 use attn_protocol::{
     ApprovePRMessage, BotMemoryKeepMessage, BotMemoryRemoveMessage, BotMemoryRevertMessage,
@@ -170,6 +168,7 @@ const COMMANDS: &[CommandSpec] = &[
     cmd(dialog::OPEN, Target::Dialog, On::Window),
     cmd(dialog::ANSWER, Target::Dialog, On::Window),
     cmd(dialog::CANCEL, Target::Dialog, On::Window),
+    cmd(dialog::REPLY, Target::Dialog, On::Attn),
 ];
 
 /// What ends the turn of the agent it names, now or once that agent works.
@@ -496,6 +495,11 @@ fn on_dialog(
 ) {
     let done = match command {
         dialog::OPEN => return ask_the_person(state, press.tile, args, outcome, tx),
+        dialog::REPLY => {
+            let args = Args(args);
+            let (ticket, reason) = (args.whole("ticket"), args.text("reason"));
+            return dialog::reply_from(state, press.tile, ticket, reason, outcome, tx);
+        }
         dialog::ANSWER => {
             let button = Args(args).text("button");
             dialog::answer(state, press.tile, button.as_deref(), tx)
@@ -519,19 +523,8 @@ fn ask_the_person(
         Ok(asked) => asked,
         Err(why) => return outcome.refused(why),
     };
-    dialog::open_for(
-        state,
-        tile,
-        move |_| Some(asked.clone()),
-        move |_, answer, _| match answer {
-            Some(button) => outcome.answered(Data::Map(BTreeMap::from([(
-                "button".to_owned(),
-                Data::from(button),
-            )]))),
-            None => outcome.ok(),
-        },
-        tx,
-    );
+    let checks = Args(options).flag("checks") == Some(true);
+    dialog::ask_for(state, tile, asked, checks, outcome, tx);
 }
 
 pub(super) fn drawing_name(tile: &TileKey) -> String {
@@ -710,8 +703,8 @@ fn on_pull_request(
                     crate::home::pull_requests::ask_merge(
                         state,
                         &pr.id,
-                        pr.number,
                         format!("tile.{}.render", press.tile.tile),
+                        tx,
                     );
                     outcome.ok();
                 }

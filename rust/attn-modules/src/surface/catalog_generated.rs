@@ -59,13 +59,18 @@ Prop { name: "label", kind: Type::Text, required: false, choices: &[], doc: "tex
 ], events: &[
 Event { name: "change", fields: "checked: the new boolean state", doc: "the person toggled the checkbox" },
 ] },
-Kind { name: "field", summary: "A single-line text input.", children: false, plain: "its label, then > and its text or placeholder", rune: true, props: &[
+Kind { name: "field", summary: "A single-line text input. With a `type` other than `text`, attn checks what the person entered when they submit it, shows under the field why it does not fit, and sends a number, or an empty string for an empty field. For `size`, an amount of memory in MB, GB or TB, such as 60GB, the number is in bytes.", children: false, plain: "its label, then > and its text or placeholder", rune: true, props: &[
 Prop { name: "label", kind: Type::Text, required: false, choices: &[], doc: "heading above the field" },
 Prop { name: "placeholder", kind: Type::Text, required: false, choices: &[], doc: "hint shown while empty" },
 Prop { name: "value", kind: Type::Text, required: false, choices: &[], doc: "text shown when unfocused and unedited" },
 Prop { name: "clears", kind: Type::Flag, required: false, choices: &[], doc: "clears the field once submit returns ok" },
+Prop { name: "hint", kind: Type::Text, required: false, choices: &[], doc: "note below the field" },
+Prop { name: "type", kind: Type::Choice, required: false, choices: &["text", "integer", "number", "size"], doc: "what the field takes, `text` by default" },
+Prop { name: "required", kind: Type::Flag, required: false, choices: &[], doc: "refuses an empty field" },
+Prop { name: "min", kind: Type::Bound, required: false, choices: &[], doc: "lowest value allowed, for every `type` but `text`: a number (bytes for `size`), or for `size` also text such as 300MB" },
+Prop { name: "max", kind: Type::Bound, required: false, choices: &[], doc: "highest value allowed, written as `min` is" },
 ], events: &[
-Event { name: "submit", fields: "text: the entered string", doc: "the person pressed Return" },
+Event { name: "submit", fields: "text: the entered string; with `type`, also value: what attn read from it", doc: "the person pressed Return" },
 ] },
 Kind { name: "button", summary: "A labeled button.", children: false, plain: "the label in parentheses", rune: true, props: &[
 Prop { name: "label", kind: Type::Text, required: true, choices: &[], doc: "button text" },
@@ -77,7 +82,7 @@ Kind { name: "form", summary: "Groups fields, checks, and choices into one submi
 Prop { name: "gap", kind: Type::Choice, required: false, choices: &["none", "small", "normal", "large"], doc: "space between children" },
 Prop { name: "submit", kind: Type::Text, required: false, choices: &[], doc: "submit button label; omit when an inner button submits" },
 ], events: &[
-Event { name: "submit", fields: "values: each input value under the form, keyed by node id", doc: "the person submitted the form" },
+Event { name: "submit", fields: "values: each input value under the form, keyed by node id; for a field with a `type`, what attn read from it", doc: "the person submitted the form" },
 ] },
 Kind { name: "choice", summary: "Single- or multi-select options.", children: false, plain: "its label, then numbered choices with (*) or [x] on picked ones", rune: false, props: &[
 Prop { name: "label", kind: Type::Text, required: false, choices: &[], doc: "question above the options" },

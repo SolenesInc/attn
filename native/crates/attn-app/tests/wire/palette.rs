@@ -971,8 +971,8 @@ pub(super) fn run_command(world: &mut World, query: &str) {
     press(world, Key::Enter);
 }
 
-fn retype_field(world: &mut World, key: &str, text: &str) {
-    let field = world.screen().get(Target::key(key));
+fn retype_field(world: &mut World, field: Target, text: &str) {
+    let field = world.screen().get(field);
     for _ in 0..field.value.unwrap_or_default().chars().count() {
         press(world, Key::Backspace);
     }
@@ -1002,14 +1002,16 @@ fn the_palette_caps_the_context_window_of_a_claude_agent_and_shows_the_daemons_r
     world.open_desktop();
 
     run_command(&mut world, "cap s1");
-    let field = world.screen().get(Target::key("context-cap.field"));
+    let field = world
+        .screen()
+        .get(Target::role("text-input").name("Cap in tokens"));
     assert_eq!(field.value.as_deref(), Some(""));
 
     world.gesture(|app| app.type_text("lots"));
     press(&mut world, Key::Enter);
     assert_eq!(
-        text_of(&world, "context-cap.field.error").as_deref(),
-        Some("Enter a whole number of tokens, or leave blank for no cap")
+        text_of(&world, "dialog/dialog.body/value.error").as_deref(),
+        Some("Enter a whole number")
     );
     assert!(
         world
@@ -1018,14 +1020,22 @@ fn the_palette_caps_the_context_window_of_a_claude_agent_and_shows_the_daemons_r
             .is_empty()
     );
 
-    retype_field(&mut world, "context-cap.field", "500");
+    retype_field(
+        &mut world,
+        Target::role("text-input").name("Cap in tokens"),
+        "500",
+    );
     press(&mut world, Key::Enter);
     assert_eq!(
-        text_of(&world, "context-cap.field.error").as_deref(),
+        text_of(&world, "dialog/dialog.body/value.error").as_deref(),
         Some("context window cap must be 0 or at least 10000; got 500")
     );
 
-    retype_field(&mut world, "context-cap.field", "800000");
+    retype_field(
+        &mut world,
+        Target::role("text-input").name("Cap in tokens"),
+        "800000",
+    );
     press(&mut world, Key::Enter);
     let caps: Vec<_> = world
         .daemon
@@ -1037,12 +1047,7 @@ fn the_palette_caps_the_context_window_of_a_claude_agent_and_shows_the_daemons_r
         caps,
         [(json!("s1"), json!(500)), (json!("s1"), json!(800000))]
     );
-    assert!(
-        world
-            .screen()
-            .find(Target::key("context-cap-dialog"))
-            .is_none()
-    );
+    assert!(world.screen().find(Target::role("dialog")).is_none());
     rest(&mut world);
 }
 
@@ -1085,7 +1090,11 @@ fn rename_from_the_palette_prefills_the_name_and_shows_the_daemons_refusal_until
     );
     assert!(world.screen().find(Target::key("session.rename")).is_some());
 
-    retype_field(&mut world, "session.rename.field", &"🙂".repeat(48));
+    retype_field(
+        &mut world,
+        Target::key("session.rename.field"),
+        &"🙂".repeat(48),
+    );
     press(&mut world, Key::Enter);
     let labels: Vec<_> = world
         .daemon

@@ -10,6 +10,7 @@ pub enum Type {
     Keys,
     TextList,
     Rows,
+    Bound,
 }
 
 #[derive(Debug)]

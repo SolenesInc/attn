@@ -101,6 +101,7 @@ pub fn arrange(
         cpu_window_ms: table.window.as_millis() as i64,
         groups: in_order(groups),
         total: total as i64,
+        memory_limits: None,
     }
 }
 
@@ -248,6 +249,7 @@ fn filter_redacted(
         cpu_window_ms: processes.cpu_window_ms,
         groups: in_order(groups),
         total: total as i64,
+        memory_limits: processes.memory_limits,
     }
 }
 

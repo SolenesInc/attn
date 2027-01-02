@@ -825,7 +825,7 @@ pub(crate) fn on_field_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> boo
 }
 
 fn question_waits(state: &State) -> bool {
-    state.window.sender_pairing.is_shown() || state.window.ephemeral.merging.is_some()
+    state.window.sender_pairing.is_shown() || state.dialogs.is_open()
 }
 
 fn modal(state: &State) -> bool {
@@ -833,7 +833,7 @@ fn modal(state: &State) -> bool {
         || state.window.ephemeral.focus.has_modal_overlay()
         || matches!(
             state.window.layer(),
-            Some(Layer::NewSession | Layer::RemoveBot | Layer::SharedCodex)
+            Some(Layer::NewSession | Layer::SharedCodex)
         )
 }
 
