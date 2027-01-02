@@ -225,6 +225,94 @@ drive "When a shared Codex server meets its limit, the agent that worked on it r
   run ./attn agent close --self --session "$A" -m "closed to take its limit back"
   becomes "of 400 MB" ./attn machine ps home --filter app-server
 
+drive "When the shared Attnx server meets its limit, the chat that worked on it reads so, and a limit of that chat's own is the server's"
+  cat > "$W/model" <<'J'
+#!/usr/bin/env python3
+import json, sys
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+def said(text):
+    item = {"type": "message", "role": "assistant", "id": "msg", "content": [{"type": "output_text", "text": text}]}
+    return {"type": "response.output_item.done", "item": item}
+
+def called(command):
+    arguments = json.dumps({"command": command})
+    return {"type": "response.output_item.done", "item": {"type": "function_call", "call_id": "grow", "name": "bash", "arguments": arguments}}
+
+class Model(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.answer(json.dumps({"data": []}))
+
+    def do_POST(self):
+        asked = json.loads(self.rfile.read(int(self.headers["content-length"])))
+        last = asked["input"][-1]
+        if last["type"] == "function_call_output":
+            event = said("the build ended")
+        elif "grow-past-it" in json.dumps(last):
+            event = called(sys.argv[2])
+        else:
+            event = said("still here")
+        usage = {"input_tokens": 1, "output_tokens": 1, "total_tokens": 2}
+        completed = {"type": "response.completed", "response": {"id": "response", "usage": usage}}
+        self.answer("".join(f"data: {json.dumps(event)}\n\n" for event in [event, completed]))
+
+    def answer(self, body):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(body.encode())
+
+    def log_message(self, *_):
+        pass
+
+server = ThreadingHTTPServer(("127.0.0.1", 0), Model)
+with open(sys.argv[1], "w") as address:
+    address.write(f"http://127.0.0.1:{server.server_port}\n")
+server.serve_forever()
+J
+  PINNED=$(source scripts/lib/testworld-programs.sh && provide_attnx && echo "$ATTN_TEST_ATTNX_BIN") || _fail "no attnx with a shared server"
+  python3 "$W/model" "$W/address" "python3 $W/grow 1500; echo \$? > $W/ended" &
+  MODEL=$!
+  trap 'kill $MODEL; ./attn daemon stop; ./attn daemon ensure' EXIT
+  _until test -s "$W/address" || _fail "the model does not serve"
+  run ./attn daemon stop
+  run env "ATTN_ATTNX_TEST_SERVER=$(cat "$W/address")" ./attn daemon ensure
+  exits 0
+  setting chat_agents_enabled true
+  setting attnx_chat_enabled true
+  setting attnx_server_enabled true
+  setting attnx_chat_executable "$PINNED"
+  setting attnx.openai_key sk-attnx
+  setting agent_memory_limit 400MB
+  setting agent_memory_limits_enabled true
+  attnx_chat() {
+    OUT=$(wsctl add-session --label "$1" --cwd "$W" --agent attnx --model openai/gpt-6.1-terra --chat 2>&1) || _fail "$1 did not start" "$OUT"
+    CHAT=$(id_in '[0-9a-f]{8}-[0-9a-f-]{27}')
+    closes "$CHAT"
+  }
+  tells() {
+    attn agent msg "$1" "$2" --as-user --session "$USER_SHELL"
+    exits 0
+    sees "$1" "$3"
+  }
+  USER_SHELL=$(shell mem-asks)
+  attnx_chat mem-attnx
+  A=$CHAT
+  attnx_chat mem-attnx-idle
+  B=$CHAT
+  tells "$B" hello "still here"
+  becomes "of 400 MB" ./attn machine ps home --filter attnx-server
+  rm -f "$W/ended"
+  tells "$A" grow-past-it "the build ended"
+  becomes 137 cat "$W/ended"
+  becomes "on your shared server: all agents on it" ./attn agent inbox --session "$A"
+  prints "400 MB"
+  attn agent inbox --session "$B"
+  lacks "Linux ended"
+  run ./attn session memory "$A" 2GB
+  becomes "of 2.0 GB +" ./attn machine ps home --filter attnx-server
+  run ./attn agent close --self --session "$A" -m "closed to take its limit back"
+  becomes "of 400 MB" ./attn machine ps home --filter attnx-server
+
 drive "A terminal that an agent opens has a limit of its own, and its agent reads what the limit ended there"
   setting agent_memory_limit 400MB
   setting agent_memory_limits_enabled true

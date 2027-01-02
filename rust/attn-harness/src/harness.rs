@@ -678,6 +678,8 @@ pub struct AdapterFacts {
     pub scroll_to_bottom: String,
     /// None for a harness with no server.
     pub server_terminal: Option<ServerTerminal>,
+    /// The terminal of the server that runs each of its chats without a process of its own. None when every chat has one.
+    pub shared_chat_server: Option<ServerTerminal>,
     /// The environment variables a server-backed harness sets for its tool callers.
     pub caller: CallerEnv,
 }

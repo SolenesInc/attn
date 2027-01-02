@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock, Weak};
 use std::time::Duration;
 
+use attn_adapters::chatdef::ATTNX_SERVER_TERMINAL_PREFIX;
 use attn_adapters::server::{
     self, Adopted, After, Config, EnsureOps, Instance, Probe, Server, ServerProcesses, Spec,
     Supervisor, Swapped, Waited, last_line, not_found, profile_key,
@@ -41,7 +42,6 @@ use crate::chat::{self, Acted, Tools, doing, exists, plugin_servers, remove_fold
 use crate::points;
 
 const NAME: &str = "attnx server";
-pub(super) const TERMINAL_PREFIX: &str = "attnx-server-";
 const SERVER_AGENT: &str = "attnx-server";
 const DATABASES: &str = "chat-databases";
 const DATABASE: &str = "attnx.db";
@@ -500,7 +500,7 @@ impl ProfileServers {
             have_chats_recovered: AtomicBool::default(),
             servers: Supervisor::new(Config {
                 name: NAME,
-                terminal_prefix: TERMINAL_PREFIX,
+                terminal_prefix: ATTNX_SERVER_TERMINAL_PREFIX,
                 host,
                 stop_grace: STOP_GRACE,
                 start_timeout: START_LIMIT,

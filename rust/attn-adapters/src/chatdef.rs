@@ -11,7 +11,7 @@ use attn_claude_sdk::claudesdk::{
 use attn_foundation::setting::{self, Setting};
 use attn_harness::harness::{
     AGENT_CREDENTIAL_ENV, APPROVED_AGENT_TOOLS, ATTN_SERVER, AdapterFacts, AgentTools, Executable,
-    Harness, ID, Options, Provider, Recovery, Signals, StateAuthority,
+    Harness, ID, Options, Provider, Recovery, ServerTerminal, Signals, StateAuthority, TerminalID,
 };
 use attn_network::acp::{TOOL_OTHER, ToolCall};
 use attn_ptyhost::harnesshost::Finish;
@@ -23,7 +23,7 @@ pub use downloads::Download;
 
 use crate::codex::CodexSetting;
 use crate::opencode::attn_server;
-use crate::{claude, codex, marks};
+use crate::{claude, codex, marks, server};
 
 type Env = fn(Option<&AgentTools>) -> Vec<String>;
 
@@ -122,6 +122,8 @@ pub struct Definition {
     pub answers_beside: bool,
     /// See [AdapterFacts::goes_on_after_close].
     pub goes_on_after_close: bool,
+    /// See [AdapterFacts::shared_chat_server].
+    pub shared_server: Option<fn(&str) -> TerminalID>,
     pub steers_by_prompt: bool,
     pub stop_drops_steers: bool,
     pub instructions_meta: Vec<&'static str>,
@@ -205,6 +207,7 @@ fn definition(protocol: Protocol, harness: Harness, executable: Executable) -> D
         plan_pool: None,
         answers_beside: false,
         goes_on_after_close: false,
+        shared_server: None,
         steers_by_prompt: false,
         stop_drops_steers: false,
         instructions_meta: Vec::new(),
@@ -508,6 +511,12 @@ fn pi() -> Definition {
     }
 }
 
+pub const ATTNX_SERVER_TERMINAL_PREFIX: &str = "attnx-server-";
+
+fn attnx_server_terminal(profile: &str) -> TerminalID {
+    server::terminal_id(ATTNX_SERVER_TERMINAL_PREFIX, profile)
+}
+
 /// attnx's modes say which tools attnx serve runs without asking: the ones for files, or every one.
 fn attnx() -> Definition {
     let executable = executable("attnx", "ATTN_ATTNX_CHAT_EXECUTABLE", "attnx");
@@ -519,6 +528,7 @@ fn attnx() -> Definition {
         goes_back: Some(GoesBack::InCopy),
         answers_beside: true,
         goes_on_after_close: true,
+        shared_server: Some(attnx_server_terminal),
         efforts: EffortSource::InDiscovery,
         modes: BTreeMap::from([(ACCEPT_EDITS, "files"), (YOLO, "*")]),
         ..definition(
@@ -646,6 +656,9 @@ impl Definition {
             activity: true,
             conversation_is_session: true,
             goes_on_after_close: self.goes_on_after_close,
+            shared_chat_server: self
+                .shared_server
+                .map(|terminal| Arc::new(terminal) as ServerTerminal),
             agent_tools: self.http_tools,
             ..AdapterFacts::default()
         }

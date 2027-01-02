@@ -8,8 +8,11 @@ use std::time::Duration;
 use attn_foundation::config;
 use attn_foundation::protocol::AGENT_SHELL;
 use attn_foundation::setting::{AGENT_MEMORY_LIMIT, AGENT_MEMORY_LIMITS_ENABLED, parse_bool};
+use attn_harness::harness::Kind;
 use attn_machine::agent_limits::{Agent, Applied, Asked, Failure, Limiter, Limits, check};
-use attn_protocol::{AgentMemoryLimits, AgentMemoryLimitsMessage, AgentMemoryLimitsSet, SessionID};
+use attn_protocol::{
+    AgentMemoryLimits, AgentMemoryLimitsMessage, AgentMemoryLimitsSet, SessionID, TerminalID,
+};
 use attn_rt::receive::PartError;
 use attn_rt::{CancelCtx, pausepoint};
 
@@ -223,13 +226,33 @@ impl Daemon {
                     continue;
                 }
             };
-            if let Some(server) = self.monitor_anchor(session.as_str()).await {
+            if let Some(server) = self.server_of(session.as_str()).await {
                 let of_server = given.entry(server.into_inner()).or_insert(limits.agent);
                 *of_server = limit.max(*of_server);
             }
             given.insert(session.into_inner(), limit);
         }
         given
+    }
+
+    /// The terminal of the server that the agent runs on with others.
+    async fn server_of(&self, session: &str) -> Option<TerminalID> {
+        let (agent, kind, _) = self.store.session_lifetime(session).await;
+        let kind = Kind::from_wire(&kind).unwrap_or(Kind::Terminal);
+        let facts = self.harnesses().adapter_of(&agent, kind).facts();
+        let Some(terminal) = facts.shared_chat_server else {
+            return self.monitor_anchor(session).await;
+        };
+        let chats = self.chat_agent_pids();
+        if chats.iter().any(|(chat, _)| chat == session) {
+            return None;
+        }
+        let session = self
+            .store
+            .across_profiles("read the profile whose server runs a chat")
+            .session(session)
+            .await?;
+        Some(terminal(session.profile_id.as_str()))
     }
 
     /// For a server, the agents that work on it now.
@@ -274,8 +297,8 @@ impl Daemon {
             .await;
         let mut working = Vec::new();
         for session in sessions {
-            let anchor = self.monitor_anchor(session.id.as_str()).await;
-            if anchor.is_some_and(|anchor| anchor.as_str() == server)
+            let on = self.server_of(session.id.as_str()).await;
+            if on.is_some_and(|on| on.as_str() == server)
                 && self.session_host(session.id.as_str()).await.is_empty()
             {
                 working.push(session.id.into_inner());
