@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "65d72a323e610a4813df1a52e365a172a5f72dda",
+  "head": "0683a1c91c8469d04c73090e2c6f9c16d2dfe9bb",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 48.676,
+    "ranOn": "0683a1c91c8469d04c73090e2c6f9c16d2dfe9bb"
+  },
+  "fixesBugs": [
+    "0d0208f"
+  ],
+  "noMediaReason": "The note shows the change in a diagram; no iPad or simulator is reachable from this machine",
+  "recordings": []
+}
