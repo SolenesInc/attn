@@ -7,7 +7,7 @@ use crate::wire_types::{wire_enum, wire_scalar};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "88f02c3710ce";
+pub const PROTOCOL_VERSION: &str = "cda2730cfd5d";
 pub const MODULE_API_OLDEST: i64 = 1;
 pub const MODULE_API_NEWEST: i64 = 5;
 
@@ -9847,11 +9847,13 @@ read_object!(DelegateWorktreeRequest requires [0] reads [0 "branch" branch requi
 pub struct DelegationChoice {
     pub id: String,
     pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub off: Option<bool>,
     pub selection: DelegationSelection,
     pub when: String,
 }
 
-read_object!(DelegationChoice requires [0, 1, 2, 3] reads [0 "id" id required, 1 "name" name required, 2 "selection" selection required, 3 "when" when required]);
+read_object!(DelegationChoice requires [0, 1, 3, 4] reads [0 "id" id required, 1 "name" name required, 2 "off" off plain, 3 "selection" selection required, 4 "when" when required]);
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct DelegationFailure {
     pub code: String,

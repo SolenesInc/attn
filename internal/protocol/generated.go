@@ -7587,6 +7587,9 @@ type DelegationChoice struct {
 	// Name corresponds to the JSON schema field "name".
 	Name string `json:"name"`
 
+	// Off corresponds to the JSON schema field "off".
+	Off *bool `json:"off,omitempty,omitzero"`
+
 	// Selection corresponds to the JSON schema field "selection".
 	Selection DelegationSelection `json:"selection"`
 

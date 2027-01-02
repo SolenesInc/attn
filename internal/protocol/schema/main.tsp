@@ -1541,6 +1541,7 @@ model DelegationChoice {
   name: string;
   when: string;
   selection: DelegationSelection;
+  off?: boolean;
 }
 
 model DelegationRole {

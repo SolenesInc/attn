@@ -437,6 +437,7 @@ gojson::from_json! {
         id: String,
         name: String,
         when: String,
+        off: Option<bool>,
         selection: TableSelection,
     }
 
@@ -494,6 +495,7 @@ impl From<TableChoice> for DelegationChoice {
             id: choice.id,
             name: choice.name,
             when: choice.when,
+            off: choice.off,
             selection: choice.selection.into(),
         }
     }
@@ -683,11 +685,17 @@ fn add_alternative(
     Ok(())
 }
 
-/// Without a role, the whole table.
-fn set_enabled(table: &mut DelegationPreferences, role: &str, enabled: bool) -> Edited {
-    match role {
-        "" => table.enabled = enabled,
-        role => find_role(table, role)?.enabled = enabled,
+/// Without a target, the whole table.
+fn set_enabled(table: &mut DelegationPreferences, target: &str, enabled: bool) -> Edited {
+    if target.is_empty() {
+        table.enabled = enabled;
+        return Ok(());
+    }
+    let (role, alternative) = role_target(target)?;
+    let role = find_role(table, role)?;
+    match alternative {
+        Some(id) => find_choice(role, id)?.off = (!enabled).then_some(true),
+        None => role.enabled = enabled,
     }
     Ok(())
 }
@@ -788,7 +796,10 @@ fn table_text(table: &DelegationPreferences) -> String {
                 format!("  /{}", choice.id),
                 choice.name.clone(),
                 describe_selection(&choice.selection),
-                format!("when: {when}"),
+                match choice.off {
+                    Some(true) => format!("off, when: {when}"),
+                    _ => format!("when: {when}"),
+                },
             ]
         }));
     }
@@ -844,8 +855,12 @@ fn role_text(role: &DelegationRole) -> String {
     let default = describe_selection(&default_selection(role));
     text += &format!("\ndefault ({}): {default}\n", role.default_choice_id);
     for choice in alternatives(role) {
+        let off = match choice.off {
+            Some(true) => " · off",
+            _ => "",
+        };
         text += &format!(
-            "\nalternative {}/{} {}: {}\nwhen: {}\n",
+            "\nalternative {}/{} {}: {}{off}\nwhen: {}\n",
             role.id,
             choice.id,
             quote(&choice.name),

@@ -83,6 +83,7 @@ fn choice(id: &str, name: &str, when: &str, selection: DelegationSelection) -> D
         id: id.into(),
         name: name.into(),
         when: when.into(),
+        off: None,
         selection,
     }
 }
@@ -932,6 +933,46 @@ fn making_an_alternative_the_default_keeps_the_former_default_as_an_alternative(
     assert_eq!(saves(&world).len(), 2);
     assert_eq!(server.preferences().roles[0].default_choice_id, "default");
     assert!(models_asked(&world).is_empty());
+    rest(&mut world);
+}
+
+#[test]
+fn an_alternative_turned_off_keeps_its_content_and_turns_on_again() {
+    let role = DelegationRole {
+        choices: vec![
+            choice("default", "Everyday", "", selection("codex", "model-a", "")),
+            choice(
+                "copywriter",
+                "Copywriter",
+                "Only words change.",
+                selection("codex", "model-b", "high"),
+            ),
+        ],
+        ..custom("Everyday", "Run relevant tests")
+    };
+    let (mut world, server) = on_delegation(with_builder(vec![role]));
+    let before = server.preferences().roles;
+    let row = "settings.delegation.alternative.build/copywriter";
+    let turn = format!("{row}.turn");
+    button(&mut world, "Build");
+    button(&mut world, "Copywriter");
+
+    click(&mut world, &turn);
+    let mut off = before.clone();
+    off[0].choices[1].off = Some(true);
+    assert_eq!(json!(last_saved(&world).roles), json!(off));
+    assert_eq!(described(&world, row), "Off · Only words change.");
+    assert_eq!(status(&world, &turn), "Turn on");
+    assert!(!has_button(&world, "Make default"));
+    assert!(status(&world, "settings.delegation.live").contains("1 alternative off."));
+
+    button(&mut world, "Build");
+    button(&mut world, "+1 alternative, 1 off");
+    button(&mut world, "Copywriter");
+    click(&mut world, &turn);
+    assert_eq!(json!(last_saved(&world).roles), json!(before));
+    assert_eq!(described(&world, row), "Only words change.");
+    assert!(has_button(&world, "Make default"));
     rest(&mut world);
 }
 

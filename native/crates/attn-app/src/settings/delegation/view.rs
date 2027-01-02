@@ -130,6 +130,10 @@ fn role_glyph(name: &str, which: &str, t: &Tokens) -> El {
     }
 }
 
+fn turn_said(on: bool) -> &'static str {
+    if on { "Turn off" } else { "Turn on" }
+}
+
 fn plural(n: usize, word: &str) -> String {
     format!("{n} {word}{}", if n == 1 { "" } else { "s" })
 }
@@ -365,7 +369,7 @@ fn role_row(
             runs_on,
             system::expander(
                 format!("{key}.alternatives"),
-                format!("+{}", plural(alts.len(), "alternative")),
+                alternatives_said(role, alts.len()),
                 false,
                 false,
                 t,
@@ -416,6 +420,14 @@ fn role_row(
     row.actions(role_actions(role, view, &key, t))
 }
 
+fn alternatives_said(role: &DelegationRole, alternatives: usize) -> String {
+    let all = format!("+{}", plural(alternatives, "alternative"));
+    match table::alternatives_off(role) {
+        0 => all,
+        off => format!("{all}, {off} off"),
+    }
+}
+
 fn role_actions(role: &DelegationRole, view: &DelegationRole, key: &str, t: &Tokens) -> Actions {
     let id = role.id.clone();
     let mut actions = Actions::new(format!("{key}.actions"));
@@ -440,14 +452,13 @@ fn role_actions(role: &DelegationRole, view: &DelegationRole, key: &str, t: &Tok
             .key(format!("{key}.copy")),
         );
     }
-    let turn = if role.enabled { "Turn off" } else { "Turn on" };
     let turned = id.clone();
     let name = view.name.clone();
     actions
         .then_end()
         .push(
             button(
-                turn,
+                turn_said(role.enabled),
                 Look::Quiet,
                 t,
                 move |state: &mut State, tx: &mut Tx| {
@@ -675,6 +686,10 @@ fn alternative_row(
                 .label(format!("Remove {name}")),
         )
         .open(open);
+    let off = table::is_off(alt);
+    if off {
+        sub = sub.off(OFF);
+    }
     if let Some(chip) = model_chip(
         state,
         Slot::Choice(role_id.clone(), alt_id.clone()),
@@ -702,6 +717,28 @@ fn alternative_row(
             close_alt(state, &alt_id);
         }
     };
+    let turn = {
+        let (role_id, alt_id) = (role_id.clone(), alt_id.clone());
+        move |state: &mut State, tx: &mut Tx| {
+            let Some(preferences) = page_state(state).preferences.clone() else {
+                return;
+            };
+            commit(
+                state,
+                table::toggled_alternative(&preferences, &role_id, &alt_id),
+                tx,
+            );
+        }
+    };
+    let mut actions = Actions::new(format!("{key}.actions"));
+    if !off {
+        actions = actions.push(
+            button("Make default", Look::Plain, t, make_default).key(format!("{key}.make-default")),
+        );
+    }
+    let actions = actions
+        .then_end()
+        .push(button(turn_said(!off), Look::Quiet, t, turn).key(format!("{key}.turn")));
     sub.details(text_field(
         state,
         table::Field::AlternativeName(role_id.clone(), alt_id.clone()),
@@ -718,11 +755,7 @@ fn alternative_row(
         Some(DESCRIPTION_HINT),
         t,
     ))
-    .details(
-        Actions::new(format!("{key}.actions"))
-            .push(button("Make default", Look::Plain, t, make_default).key(format!("{key}.make-default")))
-            .build(),
-    )
+    .details(actions.build())
 }
 
 fn toggle(key: String) -> impl Fn(&mut State, &mut Tx) + 'static {
@@ -893,6 +926,7 @@ fn foot(preferences: &DelegationPreferences, t: &Tokens) -> Block {
         .filter(|r| table::needs_model(r))
         .count();
     let off = preferences.roles.iter().filter(|r| !r.enabled).count();
+    let alternatives_off: usize = preferences.roles.iter().map(table::alternatives_off).sum();
     let said = if !preferences.enabled {
         "Off. Agents choose harness and model themselves. Your table is kept.".to_owned()
     } else {
@@ -913,6 +947,12 @@ fn foot(preferences: &DelegationPreferences, t: &Tokens) -> Block {
         }
         if off > 0 {
             s.push_str(&format!(" {off} off."));
+        }
+        if alternatives_off > 0 {
+            s.push_str(&format!(
+                " {} off.",
+                plural(alternatives_off, "alternative")
+            ));
         }
         s
     };

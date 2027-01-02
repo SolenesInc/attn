@@ -94,7 +94,7 @@ commands:
     effect: read
     upfront: true
     doc: |
-      Prints the roles agents choose from when delegating: each role that is turned on and has a complete default model, its alternatives with when to pick them, and the fallback for work no role fits.
+      Prints the roles agents choose from when delegating: each role that is turned on and has a complete default model, each of its alternatives that is turned on and when to pick it, and the fallback for work no role fits.
     args:
       - {name: render, type: bool, cli: internal, doc: "answer the text the CLI prints too"}
     result: DelegateRolesResult
@@ -106,7 +106,7 @@ commands:
     grant: full
     effect: read
     doc: |
-      Answers the whole saved table: roles turned off, roles that still need a model, alternatives and the fallback. With `role`, also answers that role with its full guidance and alternatives, a maintained role's included. The table in the result is what `delegate_roles_apply` takes.
+      Answers the whole saved table: every role with its alternatives, including those that are turned off or still need a model, and the fallback. With `role`, also answers that role with its full guidance and alternatives, a maintained role's included. The table in the result is what `delegate_roles_apply` takes.
     args:
       - {name: render, type: bool, cli: internal, doc: "answer the text the CLI prints too"}
       - {name: role, type: name, cli: pos, placeholder: "<role>", doc: "the role to read in full"}
@@ -242,39 +242,41 @@ commands:
       - {code: conflict, fix: "The table changed while the command ran; run it again."}
 
   - name: delegate roles enable
-    summary: turn a role on, or the whole table
+    summary: turn a role, one of its alternatives, or the whole table on
     runs: home
     anyone: true
     grant: full
     effect: act
     doc: |
-      Turns `role` on. Without a role, turns the whole table on.
+      Turns a role on, or one of its alternatives when `role` is role/alternative. Without a role, turns the whole table on.
     args:
       - {name: render, type: bool, cli: internal, doc: "answer the text the CLI prints too"}
-      - {name: role, type: name, cli: pos, placeholder: "<role>", doc: "the role to turn on"}
+      - {name: role, type: role_target, cli: pos, doc: "a role id, or role/alternative"}
       - {name: message, type: text, cli: "-m", doc: "the reason recorded in history"}
     result: DelegateRolesChangeResult
     receipt: [changes, installed, restores, preferences.revision, preferences.enabled]
     errors:
       - {code: no_role, fix: "Use a role id that delegate_roles_show lists."}
+      - {code: no_alternative, fix: "Use an alternative that delegate_roles_show lists for the role."}
       - {code: conflict, fix: "The table changed while the command ran; run it again."}
 
   - name: delegate roles disable
-    summary: turn a role off, or the whole table
+    summary: turn a role, one of its alternatives, or the whole table off
     runs: home
     anyone: true
     grant: full
     effect: act
     doc: |
-      Turns `role` off. Without a role, turns the whole table off, and agents choose harness and model themselves.
+      Turns a role off, or one of its alternatives when `role` is role/alternative. An alternative that is off keeps its name, model and condition, and agents are not offered it and cannot start it. The role's default cannot be turned off. Without a role, turns the whole table off, and agents choose harness and model themselves.
     args:
       - {name: render, type: bool, cli: internal, doc: "answer the text the CLI prints too"}
-      - {name: role, type: name, cli: pos, placeholder: "<role>", doc: "the role to turn off"}
+      - {name: role, type: role_target, cli: pos, doc: "a role id, or role/alternative"}
       - {name: message, type: text, cli: "-m", doc: "the reason recorded in history"}
     result: DelegateRolesChangeResult
     receipt: [changes, installed, restores, preferences.revision, preferences.enabled]
     errors:
       - {code: no_role, fix: "Use a role id that delegate_roles_show lists."}
+      - {code: no_alternative, fix: "Use an alternative that delegate_roles_show lists for the role."}
       - {code: conflict, fix: "The table changed while the command ran; run it again."}
 
   - name: delegate roles apply

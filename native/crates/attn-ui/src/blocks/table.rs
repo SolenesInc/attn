@@ -814,6 +814,7 @@ pub struct SubRow<S> {
     note_label: Said,
     note: Said,
     note_missing: bool,
+    off: Option<Said>,
     controls: Vec<(Column, El)>,
     trailing: Option<Control>,
     open: bool,
@@ -833,6 +834,7 @@ impl<S: 'static> SubRow<S> {
             note_label: Said::default(),
             note: Said::default(),
             note_missing: false,
+            off: None,
             controls: Vec::new(),
             trailing: None,
             open: false,
@@ -846,6 +848,12 @@ impl<S: 'static> SubRow<S> {
         self.note_label = label.into();
         self.note = said.into();
         self.note_missing = missing;
+        self
+    }
+
+    /// What the sub-row sets up is off: a tag with `said` after the title, and its words fade.
+    pub fn off(mut self, said: impl Into<Said>) -> Self {
+        self.off = Some(said.into());
         self
     }
 
@@ -890,24 +898,47 @@ impl<S: 'static> SubRow<S> {
                     .shrink()
                     .min_w(0.0),
             );
-        let said = door::gap(col().w_full().min_w(0.0).items_start(), Space::S2)
+        let tags = self.off.iter().map(|off| {
+            El::from(tag(
+                format!("{}.tag.{}", self.key, off.text()),
+                off,
+                Tone::Neutral,
+                t,
+            ))
+        });
+        let title = door::gap(row().w_full().min_w(0.0).items_center(), Space::S8)
             .child(
                 words(self.title.clone(), Type::Name, t.text_primary)
                     .truncate()
                     .min_w(0.0),
             )
+            .children(tags);
+        let said = door::gap(col().w_full().min_w(0.0).items_start(), Space::S2)
+            .child(title)
             .child(note)
             .a11y_hidden();
+        let said = door::on_band(said, Type::Name, Size::Regular);
+        let said = if self.off.is_some() || grid.dimmed {
+            door::faded(said)
+        } else {
+            said
+        };
+        let description: Vec<String> = self
+            .off
+            .iter()
+            .map(Said::text)
+            .chain([self.note.text()])
+            .collect();
         let who = El::from(press_area(
             self.key.clone(),
             &self.title.text(),
             self.open,
             false,
-            grid.dim(door::on_band(said, Type::Name, Size::Regular)),
+            said,
             t,
             move |s: &mut S, tx: &mut Tx| toggle(s, tx),
         ))
-        .description(self.note.text());
+        .description(description.join(" · "));
         let rail = door::on_rail(row().w_full().min_w(0.0), t.border_hover).child(who);
         let mut placed = grid.place(self.controls);
         let mut out = col()

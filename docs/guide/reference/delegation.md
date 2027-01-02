@@ -331,6 +331,13 @@ else" covers delegations no role fits. The switch at the top of **Settings →
 Delegation** turns the whole table off, and then agents pick harness and model on
 their own.
 
+To stop using one alternative for a while, open it and choose **Turn off**, or run
+`attn delegate roles disable <role>/<alternative>`. The alternative keeps its
+name, model and condition. Agents aren't offered it and can't start it. To use it
+again, choose **Turn on**, or run
+`attn delegate roles enable <role>/<alternative>`. You can't turn off a role's
+default. Turn off the whole role, or make another alternative the default first.
+
 Attn bundles its own delegation roles. Add them with **Add Attn roles** in
 **Settings → Delegation**, or with `attn delegate roles install`. Attn adds each role
 without a model, and agents can't pick a role until it has one, so pick a model
@@ -716,7 +723,7 @@ No. The delegate's first prompt gives the delegate's seed and tells the delegate
 <details>
 <summary>How does an agent pick a role, and what if no role fits?</summary>
 
-The agent reads your table with `attn delegate roles`. The command lists only the roles that are on and have a default model. The agent picks the role whose "When to choose this role" text fits the work.
+The agent reads your table with `attn delegate roles`. The command lists only the roles that are on and have a default model, without the alternatives you turned off. The agent picks the role whose "When to choose this role" text fits the work.
 
 Within that role, the agent takes the alternative whose condition fits, and otherwise the default. An alternative without a condition is never picked.
 

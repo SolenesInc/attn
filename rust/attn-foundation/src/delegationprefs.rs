@@ -74,6 +74,11 @@ fn validate_role(role: &DelegationRole, workflow_skill: bool) -> Result<(), Stri
         }
         validate_selection(&choice.selection, false)
             .map_err(|err| format!("role {id} choice {named}: {err}"))?;
+        if choice.id == role.default_choice_id && choice.off == Some(true) {
+            return Err(format!(
+                "role {id} cannot turn off its default choice {named}; turn the role off, or make another choice the default first"
+            ));
+        }
     }
     if !choices.contains(&role.default_choice_id) {
         return Err(format!(
@@ -204,6 +209,13 @@ fn chosen<'a>(
             quote(&role.id)
         )
     })?;
+    if choice.off == Some(true) {
+        return Err(format!(
+            "choice {} of role {} is turned off. Leave out the choice to use the role's default, or pick another one from attn delegate roles",
+            quote(id),
+            quote(&role.id)
+        ));
+    }
     if id != role.default_choice_id && choice.when.trim().is_empty() {
         return Err(format!(
             "choice {} needs a Use when condition in Settings > Delegation",
@@ -242,7 +254,7 @@ pub fn apply_overrides(
     }
 }
 
-/// The roles, choices and fallback that are ready to delegate to.
+/// The roles, choices and fallback that are turned on and ready to delegate to.
 pub fn active(c: &DelegationPreferences) -> DelegationRolesResult {
     let mut out = DelegationRolesResult::default();
     if !c.enabled {
@@ -253,7 +265,8 @@ pub fn active(c: &DelegationPreferences) -> DelegationRolesResult {
         let mut ready = role.clone();
         let default = &role.default_choice_id;
         ready.choices.retain(|choice| {
-            validate_selection(&choice.selection, true).is_ok()
+            choice.off != Some(true)
+                && validate_selection(&choice.selection, true).is_ok()
                 && (choice.id == *default || !choice.when.trim().is_empty())
         });
         if ready.choices.iter().any(|choice| choice.id == *default) {

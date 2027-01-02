@@ -37,6 +37,14 @@ pub(super) fn alternatives(role: &DelegationRole) -> Vec<&DelegationChoice> {
         .collect()
 }
 
+pub(super) fn is_off(choice: &DelegationChoice) -> bool {
+    choice.off == Some(true)
+}
+
+pub(super) fn alternatives_off(role: &DelegationRole) -> usize {
+    role.choices.iter().filter(|c| is_off(c)).count()
+}
+
 pub(super) fn needs_model(role: &DelegationRole) -> bool {
     role.enabled && !default_choice(role).is_some_and(|c| complete(&c.selection))
 }
@@ -247,6 +255,16 @@ pub(super) fn toggled(preferences: &DelegationPreferences, id: &str) -> Delegati
     with_role(preferences, id, |r| r.enabled = !r.enabled)
 }
 
+pub(super) fn toggled_alternative(
+    preferences: &DelegationPreferences,
+    role: &str,
+    choice: &str,
+) -> DelegationPreferences {
+    with_choice(preferences, role, choice, |c| {
+        c.off = (!is_off(c)).then_some(true)
+    })
+}
+
 pub(super) fn with_icon(
     preferences: &DelegationPreferences,
     id: &str,
@@ -284,8 +302,8 @@ pub(super) fn added_alternative(
     let choice = DelegationChoice {
         id: id.clone(),
         name: "Alternative".into(),
-        when: String::new(),
         selection,
+        ..DelegationChoice::default()
     };
     Some((with_role(preferences, role, |r| r.choices.push(choice)), id))
 }

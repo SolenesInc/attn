@@ -108,6 +108,10 @@ fn role_changes(before: &DelegationRole, after: &DelegationRole, changes: &mut V
             ));
             continue;
         };
+        let (was_off, is_off) = (old.off == Some(true), choice.off == Some(true));
+        if was_off != is_off {
+            changes.push(format!("{label}: turned {}", on_off(!is_off)));
+        }
         if !same(&old.selection, &choice.selection) {
             changes.push(format!(
                 "{label}: {} → {}",

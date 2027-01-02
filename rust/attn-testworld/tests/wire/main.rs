@@ -81,6 +81,7 @@ mod queue_order;
 mod queue_v2;
 mod removed_worktrees;
 mod returned_words;
+mod role_alternatives;
 mod seed_document;
 mod session_ledger_profile;
 mod session_messages;

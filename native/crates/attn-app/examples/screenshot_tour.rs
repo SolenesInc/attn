@@ -6273,6 +6273,7 @@ fn delegation_role(
                 id: id.into(),
                 name: name.into(),
                 when: when.into(),
+                off: None,
                 selection,
             })
             .collect(),
