@@ -86,7 +86,11 @@ appropriate for ASCII-8BIT` unless `LANG=en_US.UTF-8`.
   `dblclick` listener (`web/terminal/terminal.ts`); a listener on the terminal
   element alone never fires.
 - `patches/` adds `beside` to the kit's `StackSlide.slide`, which stands a wide
-  window's list at the left of what it opens, and works around five Effect UI
+  window's list at the left of what it opens, and `pages`, which stands a narrow
+  window's pages over the tab bar and lets `src/motion.ts` choose how one gives
+  way to the next. It adds `Keyboard.onChangeAtRest`, which holds a change until
+  the pages have stopped, so that a leaving page keeps its layout. It also works
+  around five Effect UI
   preview bugs (drop each once upstream ships it). Three are invisible to the
   test host: `RCTVirtualText` zero-rect hits on inline links, missing `text`
   prop echo preventing iOS multiline growth, and unblurred removed inputs
@@ -97,10 +101,6 @@ appropriate for ASCII-8BIT` unless `LANG=en_US.UTF-8`.
   waits a frame. The fifth is a page of the stack that is replaced before its
   slide begins: nothing moves, `animationEnd` never fires, and every covered
   page stays drawn. It now goes at once, which `Bots.play.test.ts` covers.
-  It also adds `pages` to `StackSlide.slide`, which stands pages over the tab bar
-  and lets `src/motion.ts` choose how one gives way to the next, and
-  `Keyboard.onChangeAtRest`, which holds a keyboard change until the pages have
-  stopped, so that a leaving page keeps its layout.
 - A render that React Native has not drawn yet is replaced by the next one. So a
   page's motion must stay the same in every render until it ends, or the page
   starts from elsewhere.
