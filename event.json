@@ -1,0 +1,14 @@
+{
+  "kind": "evidence",
+  "state": "info",
+  "title": "Timing measured again on the landed code",
+  "at": "2027-01-02T05:01:41.202Z",
+  "detail": "The note's table was measured before a last fix, which keeps a dialog inside a small window. On the landed code a module's dialog takes 2.1 to 2.3 ms longer than the old one, not 1 to 2 ms. Medians, old to new: close a desktop, first 3.5 to 5.7 ms, later 3.3 to 5.3 ms. Approve a pull request, first 3.8 to 6.0 ms, later 2.8 to 5.2 ms. The slowest of 864 took 8.0 ms, and every dialog still showed in the first frame. The picture shows the landed dialog in the light theme.\n\n![close-desktop-light](https://land-feed.caketroll.cloud/m/SolenesInc/attn/42f3f539827fbe9f1b4bf5a803df23f4353be94608295362596294438ee80388.png)\n",
+  "recordings": [
+    {
+      "sha256": "42f3f539827fbe9f1b4bf5a803df23f4353be94608295362596294438ee80388",
+      "ext": "png",
+      "bytes": 358046
+    }
+  ]
+}
