@@ -105,6 +105,22 @@ Once the problem is fixed, the card becomes a line. Press the line to see
 the error. The chat counts as failed until you send a message, or dismiss
 the card or line with **×** or Esc.
 
+### When Attnx cannot open its saved chats
+
+This applies while `attnx_server_enabled` is on, when the Attnx chats of a
+profile share one Attnx process and one saved file on each machine. Attn keeps
+its own copy of each chat, so what you can read in a chat stays there.
+
+- **The saved file is damaged.** Attn sets it aside and starts a new one, and
+  each chat continues from Attn's copy with your next message.
+- **The card says that a newer version of Attnx saved the chats.** Attn leaves
+  the file as it is. Update Attnx in **Settings → Chat**, then send your
+  message again.
+- **The card says that Attnx stopped before it responded, or did not respond in
+  time.** Send your message again, which starts Attnx again. If it still does
+  not start, update Attnx in **Settings → Chat**, and check the path under
+  **Advanced** there.
+
 ### When OpenCode Go reaches a limit
 
 If **Use balance** is on in OpenCode Console, OpenCode can charge your

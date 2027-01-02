@@ -2,9 +2,10 @@
 
 attnx is attn's own agent, a Rust program from SolenesInc/attnx. It runs in a
 chat, behind `chat_agents_enabled` and `attnx_chat_enabled`. Rules for adding
-claims: [Harness behavior](../harnesses.md). When `attnx_server_enabled` is on,
-chats share [one server per profile](#one-server-per-profile) instead of one
-attnx process per chat.
+claims: [Harness behavior](../harnesses.md). When `attnx_server_enabled` is on
+and the program has a server, chats share
+[one server per profile](#one-server-per-profile) instead of one attnx process
+per chat.
 
 ## Chat
 
@@ -26,9 +27,10 @@ the release binary in attn against a loopback OpenAI stand-in.
   for another latest release when the daemon starts and every six hours, and
   puts it in place. An open chat starts it with the next message that finds no
   run and no background command going. attn follows the latest release down too,
-  so marking a bad release as a pre-release on GitHub takes it back. It passes
-  over a release that speaks another protocol. `ATTN_ATTNX_LATEST_RELEASE`
-  names another address for `attnx.json`.
+  so marking a bad release as a pre-release on GitHub takes it back. It takes
+  releases that speak protocol 1, and those that speak protocol 2 only while
+  `attnx_server_enabled` is on. It passes over any other.
+  `ATTN_ATTNX_LATEST_RELEASE` names another address for `attnx.json`.
 - **The session file:** `chats/<session>/<agent session>.db` in the data
   folder, a SQLite database that attnx locks while it runs. attnx commits each
   step to it before it says so, except the text that still streams
@@ -201,10 +203,14 @@ When `attnx_server_enabled` is on, attn runs one `attnx serve --socket <socket>
 --session <database>` process (protocol 2) per profile on each machine. All
 claims in this section come from `[108b34d]`, which is not in any release yet.
 Tests build that revision with `scripts/lib/pinned-attnx.sh`. Live turn
-measured: no. Settings does not offer `attnx_server_enabled`. With an older
-attnx binary, chats tell the user to update Attnx or turn off
-`attnx_server_enabled`.
+measured: no. Settings does not offer `attnx_server_enabled`.
 
+- **Which attnx has a server:** attn reads `attnx serve --help` once for each
+  program and looks for `--socket`. A chat of an attnx without it, such as
+  0.1.13 `[d078fe0]`, keeps a process of its own while the setting is on. When
+  a newer attnx takes over, the chat continues from attn's own chat log. If the
+  program cannot print its help, the chat fails and attn asks again with the
+  next message.
 - **What it serves:** the server handles all of the profile's attnx chats over
   one connection, including bot chats and routine chats. The server shows attn's
   bot tools only to the chats of bots and routines that may use them, and attn

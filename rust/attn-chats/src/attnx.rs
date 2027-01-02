@@ -31,11 +31,11 @@ use attn_rt::CancelCtx;
 use futures_util::future::BoxFuture;
 use tokio::sync::Mutex;
 
-use crate::chat::{self, Chats, Deps, Program};
+use crate::chat::{self, Chats, Deps, Program, doing};
 use accounts::Account;
 use mapper::Mapper;
 use releases::newest;
-use server::ProfileServers;
+use server::{ProfileServers, fingerprint};
 use transport::Routed;
 
 /// The attnx of this machine, and what attn knows of it.
@@ -53,6 +53,13 @@ struct Attnx {
     checked: parking_lot::Mutex<Option<check::CheckedPlan>>,
     reading: Mutex<()>,
     servers: OnceLock<Weak<ProfileServers>>,
+    has_server: Mutex<Option<HasServer>>,
+}
+
+/// Whether the program of that fingerprint can run all chats of a profile.
+struct HasServer {
+    program: String,
+    answer: bool,
 }
 
 impl Attnx {
@@ -63,16 +70,31 @@ impl Attnx {
             .await
     }
 
-    async fn run(&self, ctx: &CancelCtx, command: &str) -> Result<(String, Vec<u8>), Error> {
+    async fn run(&self, ctx: &CancelCtx, args: &[&str]) -> Result<(String, Vec<u8>), Error> {
         let executable = self.executable().await?;
-        let args = match command {
-            "models" => vec![command, "--all"],
-            _ => vec![command],
-        };
         let env = self.environment()?;
-        let run = self.host.run_binary(ctx, &executable, &args, &env).await;
+        let run = self.host.run_binary(ctx, &executable, args, &env).await;
         run.ended?;
         Ok((executable, run.output))
+    }
+
+    /// Whether the program can run all chats of a profile on one server, as an attnx of protocol 2 does.
+    async fn has_server(&self, ctx: &CancelCtx) -> Result<bool, Error> {
+        let program = fingerprint(&self.executable().await?).await?;
+        let mut known = self.has_server.lock().await;
+        if let Some(known) = known.as_ref().filter(|known| known.program == program) {
+            return Ok(known.answer);
+        }
+        let unknown = "find out whether this Attnx can run a profile's chats on one server";
+        let said = self.run(ctx, &["serve", "--help"]).await;
+        let (_, said) = said.map_err(|err| doing(unknown, err))?;
+        let said = String::from_utf8_lossy(&said);
+        let answer = said.contains("--socket");
+        if !answer && !said.contains("--stdio") {
+            return Err(doing(unknown, "its help names neither way to serve a chat"));
+        }
+        *known = Some(HasServer { program, answer });
+        Ok(answer)
     }
 
     async fn forget_models(&self) {
@@ -125,7 +147,7 @@ pub fn new(def: Definition, host: Arc<dyn Host>, deps: Deps) -> Arc<dyn ChatAdap
 impl Harness {
     pub fn new(def: Definition, host: Arc<dyn Host>, deps: Deps) -> Harness {
         let attnx = Arc::new(Attnx {
-            program: Program::new(def.clone(), host.clone(), newest()),
+            program: Program::new(def.clone(), host.clone(), newest(host.clone())),
             def: def.clone(),
             host: host.clone(),
             known: Mutex::default(),
@@ -137,6 +159,7 @@ impl Harness {
             checked: parking_lot::Mutex::default(),
             reading: Mutex::default(),
             servers: OnceLock::new(),
+            has_server: Mutex::default(),
         });
         let runs = attnx.clone();
         let mappers: chat::Mappers =

@@ -224,7 +224,7 @@ impl Attnx {
 
     async fn read_models(&self, ctx: &CancelCtx) -> Result<Models, Error> {
         let _reading = self.reading.lock().await;
-        let (executable, said) = self.run(ctx, "models").await?;
+        let (executable, said) = self.run(ctx, &["models", "--all"]).await?;
         let offers: Vec<Offer> = gojson::parse(&said)
             .map_err(|err| doing(format!("read the models of {executable}"), err))?;
         let account = self.account(ctx, ReadAccount::Cached).await?;

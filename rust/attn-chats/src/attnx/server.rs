@@ -1157,6 +1157,11 @@ impl ProfileServers {
         setting::parse_bool(&self.host().setting(&ATTNX_SERVER_ENABLED).await)
     }
 
+    /// Whether chats start on the server of their profile. The attnx that is released has none.
+    pub(super) async fn take_chats(&self, ctx: &CancelCtx) -> Result<bool, Error> {
+        Ok(self.are_on().await && self.attnx.has_server(ctx).await?)
+    }
+
     /// Whether the process of the server runs, connected or not.
     pub(super) async fn is_live(&self, server: &Running) -> bool {
         let (ctx, terminals) = (self.host().life().ctx(), self.host().terminals());
@@ -1349,7 +1354,7 @@ impl ProfileServer {
 }
 
 /// Changes whenever another program is put at the path.
-async fn fingerprint(executable: &str) -> Result<String, Error> {
+pub(super) async fn fingerprint(executable: &str) -> Result<String, Error> {
     let path = executable.to_string();
     let found = files::run(move |fs| fs.metadata(&path)).await?;
     Ok(format!(
@@ -1449,6 +1454,10 @@ impl Server for ProfileServers {
     }
 
     async fn desired(&self, _profile: &str) -> Option<Spec> {
+        let has_server = self.attnx.has_server(self.host().life().ctx()).await;
+        if !has_server.ok()? {
+            return None;
+        }
         let binary = self.attnx.executable().await.ok()?;
         let version = fingerprint(&binary).await.ok()?;
         Some(Spec {

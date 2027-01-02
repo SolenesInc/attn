@@ -217,14 +217,15 @@ fn the_next_attn_replaces_a_server_that_hangs() {
 }
 
 #[test]
-fn an_attnx_that_has_no_server_says_what_to_do() {
+fn an_attnx_that_cannot_say_what_it_serves_fails_the_chat_and_is_asked_again() {
     let mut w = World::with_attnx_server();
     let app = with_server(&mut w);
-    let program = w.path("attnx-without-server");
-    fs::create_dir_all(&program).unwrap();
-    let program = program.join("attnx");
+    let folder = w.path("attnx-without-help");
+    fs::create_dir_all(&folder).unwrap();
+    let (program, helps) = (folder.join("attnx"), folder.join("helps"));
     let script = format!(
-        "#!/bin/sh\n[ \"$1\" = serve ] && exit 2\nexec '{}' \"$@\"\n",
+        "#!/bin/sh\n[ \"$2\" = --help ] && [ ! -e '{}' ] && echo 'out of memory' >&2 && exit 1\nexec '{}' \"$@\"\n",
+        helps.display(),
         pinned_attnx()
     );
     write_program(&program, script, 0o700);
@@ -233,8 +234,15 @@ fn an_attnx_that_has_no_server_says_what_to_do() {
         m.kind = Some(SessionKind::Chat);
         m.model = Some("openai/gpt-6.1-terra".into());
     });
-    let why = "This version of Attnx cannot run multiple chats on one server. Update Attnx, or turn off attnx_server_enabled.";
-    assert_eq!(refused.error.as_deref(), Some(why));
+    let why = refused.error.unwrap();
+    assert!(
+        why.contains("on one server") && why.ends_with("out of memory"),
+        "{why}"
+    );
+
+    fs::write(&helps, "").unwrap();
+    told(&app, &idle_attnx_chat(&w, &app), "and now?", "Fine.");
+    assert_eq!(w.attnx_servers().len(), 1);
 }
 
 #[test]

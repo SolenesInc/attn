@@ -12,6 +12,7 @@ use attn_features as _;
 
 mod agents;
 mod app;
+mod attnx_releases;
 mod attnx_servers;
 mod chat_screen;
 mod chats;
@@ -36,6 +37,7 @@ mod world;
 
 pub use agents::{CLAUDE, ChatRead, ChatTurn, HeldChatTurn, PLUG, Run, Transcript};
 pub use app::App;
+pub use attnx_releases::AttnxReleases;
 pub use attnx_servers::AttnxServer;
 pub use chat_screen::ChatScreen;
 pub use chats::{

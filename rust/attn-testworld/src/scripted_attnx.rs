@@ -35,7 +35,7 @@ impl World {
         std::fs::create_dir_all(&folder).unwrap();
         let (socket, program) = (folder.join("socket"), folder.join("attnx"));
         let script = format!(
-            "#!/bin/sh\n[ \"$1\" = serve ] || exec '{}' \"$@\"\nln -s '{}' \"$3\"\nexec sleep 100000\n",
+            "#!/bin/sh\n[ \"$1 $2\" = 'serve --socket' ] || exec '{}' \"$@\"\nln -s '{}' \"$3\"\nexec sleep 100000\n",
             pinned_attnx(),
             socket.display()
         );

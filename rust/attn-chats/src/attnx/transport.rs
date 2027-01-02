@@ -29,8 +29,8 @@ const ON_SERVER: &str = "server";
 const DECIDE: &str = "decide";
 const ASK_BESIDE: &str = "askBeside";
 
-/// Starts a chat on the server of its profile when that is on, and as an attnx of its own otherwise. An agent that runs
-/// stays where it was started.
+/// Starts a chat on the server of its profile when that is on and the program has one, and as an attnx of its own
+/// otherwise. An agent that runs stays where it was started.
 pub(super) struct Routed {
     pub(super) own: HarnessHostTransport,
     pub(super) servers: Arc<ProfileServers>,
@@ -48,7 +48,7 @@ impl AgentTransport for Routed {
         spawning: Spawning,
     ) -> BoxFuture<'a, Result<Started, Error>> {
         Box::pin(async move {
-            if !self.servers.are_on().await {
+            if !self.servers.take_chats(ctx).await? {
                 return self.own.start(ctx, chat, spawning).await;
             }
             let id = spawning.agent.clone();

@@ -59,7 +59,7 @@ impl Attnx {
         {
             return Ok(known.clone());
         }
-        let (executable, said) = self.run(ctx, "account").await?;
+        let (executable, said) = self.run(ctx, &["account"]).await?;
         let account: Account = gojson::parse(&said)
             .map_err(|err| doing(format!("read the account of {executable}"), err))?;
         let before = known.replace(account.clone());
@@ -75,7 +75,7 @@ impl Attnx {
     }
 
     async fn version(&self, ctx: &CancelCtx) -> Result<String, Error> {
-        let (_, said) = self.run(ctx, "--version").await?;
+        let (_, said) = self.run(ctx, &["--version"]).await?;
         let said = tolerant_text(&said);
         let said = said.trim();
         Ok(said.strip_prefix("attnx ").unwrap_or(said).into())

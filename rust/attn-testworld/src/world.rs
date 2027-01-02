@@ -23,6 +23,7 @@ use uuid::Uuid;
 
 use crate::agents::{self, Agents, ChatRead, ChatTurn, Dirs, HeldChatTurn, Run, Transcript};
 use crate::app::App;
+use crate::attnx_releases::AttnxReleases;
 use crate::client::Client;
 use crate::clock::Clock;
 use crate::cloud::Cloud;
@@ -202,6 +203,20 @@ impl World {
         let mut world = World::start_with(&harnesses, false, &[("ATTN_ATTNX_TEST_SERVER", &url)]);
         world.providers = Some(providers);
         world
+    }
+
+    /// A machine without an attnx, and the releases that attn can download one from.
+    pub fn with_attnx_releases() -> (World, AttnxReleases) {
+        let (providers, releases) = (Providers::serve(), AttnxReleases::serve(folder()));
+        let (models, newest) = (providers.url(), releases.address());
+        let vars = [
+            ("ATTN_ATTNX_TEST_SERVER", &models[..]),
+            ("ATTN_ATTNX_LATEST_RELEASE", &newest),
+            ("ATTN_ATTNX_CHAT_EXECUTABLE", "/nonexistent/attnx"),
+        ];
+        let mut world = World::start_with(&[], false, &vars);
+        world.providers = Some(providers);
+        (world, releases)
     }
 
     /// Attnx on a machine whose user has signed in with ChatGPT. Nothing there reaches the real one.

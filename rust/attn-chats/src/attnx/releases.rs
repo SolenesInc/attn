@@ -5,8 +5,9 @@ use std::time::Duration;
 
 use attn_adapters::chatdef::Download;
 use attn_foundation::http::Proxies;
+use attn_foundation::setting::{self, ATTNX_SERVER_ENABLED};
 use attn_harness::Error;
-use attn_harness::harness::Installation;
+use attn_harness::harness::{Host, Installation};
 use attn_network::download::Archive;
 use attn_network::http::{client, innermost, status_line, unanswered};
 use attn_network::json;
@@ -17,6 +18,7 @@ use parking_lot::Mutex;
 
 use super::Harness;
 use super::wire::PROTOCOL_VERSION;
+use super::wire_v2::PROTOCOL_V2;
 use crate::chat::{Newest, doing};
 
 const LATEST_RELEASE: &str =
@@ -31,6 +33,7 @@ const RELEASE_CHECK_KIND: &str = "attnx_release_check";
 const RELEASE_CHECK_EVERY: Duration = Duration::from_hours(6);
 
 from_json! {
+    #[derive(Clone)]
     struct Release {
         version: String,
         archives: BTreeMap<String, Archive>,
@@ -39,35 +42,40 @@ from_json! {
     }
 }
 
-/// Looks up the newest release, and keeps it for a caller that does not ask to look again.
-pub(super) fn newest() -> Newest {
-    let known: Arc<Mutex<Option<Download>>> = Arc::default();
+/// Looks up the newest release, and keeps one that attn can take for a caller that does not ask to look again.
+/// attn takes one of protocol 2 only while chats may run on a server.
+pub(super) fn newest(host: Arc<dyn Host>) -> Newest {
+    let known: Arc<Mutex<Option<Release>>> = Arc::default();
     Arc::new(move |ctx, look_again| {
-        let known = known.clone();
+        let (known, host) = (known.clone(), host.clone());
         Box::pin(async move {
-            let last = known.lock().clone();
-            if let Some(last) = last.filter(|_| !look_again) {
-                return Ok(last);
-            }
-            let address = std::env::var(LATEST_RELEASE_ENV).unwrap_or_default();
-            let address = match address.is_empty() {
-                true => LATEST_RELEASE,
-                false => &address,
+            let last = known.lock().clone().filter(|_| !look_again);
+            let latest = match last {
+                Some(last) => last,
+                None => {
+                    let address = std::env::var(LATEST_RELEASE_ENV).unwrap_or_default();
+                    let address = match address.is_empty() {
+                        true => LATEST_RELEASE,
+                        false => &address,
+                    };
+                    let (within, _limit) = ctx.with_timeout(RELEASE_LIMIT);
+                    let latest = look_up(&within, address).await;
+                    latest.map_err(|err| doing("look up the newest attnx", err))?
+                }
             };
-            let (within, _limit) = ctx.with_timeout(RELEASE_LIMIT);
-            let latest = look_up(&within, address).await;
-            let latest = latest.map_err(|err| doing("look up the newest attnx", err))?;
-            if latest.protocol != PROTOCOL_VERSION {
+            let has_server = setting::parse_bool(&host.setting(&ATTNX_SERVER_ENABLED).await);
+            if latest.protocol != PROTOCOL_VERSION
+                && !(has_server && latest.protocol == PROTOCOL_V2)
+            {
                 let version = latest.version;
                 return Err(format!("attnx {version} needs another version of attn").into());
             }
-            let download = Download {
+            *known.lock() = Some(latest.clone());
+            Ok(Download {
                 version: latest.version,
                 archives: latest.archives,
                 npm: latest.npm,
-            };
-            *known.lock() = Some(download.clone());
-            Ok(download)
+            })
         })
     })
 }

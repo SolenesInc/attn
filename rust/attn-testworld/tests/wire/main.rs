@@ -9,6 +9,7 @@ mod attnx_chat;
 mod attnx_crashes;
 mod attnx_keys;
 mod attnx_programs;
+mod attnx_releases;
 mod attnx_server;
 mod automations_after_stop;
 mod board_on_phone;
