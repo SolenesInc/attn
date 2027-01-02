@@ -51,6 +51,7 @@ mod home_desktop;
 mod home_move_wrap_up;
 mod idle_compaction;
 mod instruction_drift;
+mod kept_conversations;
 mod late_terminal_state;
 mod mcp;
 mod model_saves;

@@ -27,59 +27,6 @@ func awaitConversationsChanged(app *testworld.Peer) {
 	testworld.Await(app, protocol.EventKeptConversationsChanged, func(protocol.KeptConversationsChangedEvent) bool { return true })
 }
 
-func TestConversationPinCopiesUnreferencedClosedSessionAndUnkeepExpires(t *testing.T) {
-	t.Setenv("ATTN_CONVERSATION_KEEP_GRACE_DAYS", "0")
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	delegated := seedResumeDelegate(t, w, fakeagent.Claude, "api")
-	first := w.Launched(string(delegated.SessionID))
-	first.Prompted()
-	lifeMove(t, cli, string(delegated.SessionID), delegated.SeedID, "wither", "finished", "")
-	testworld.AwaitTaskDone(app, "conversation_keep")
-	closePane(app, sessionPane{session: string(delegated.SessionID)})
-	testworld.AwaitTaskDone(app, "conversation_keep")
-	if rows := conversationRows(t, cli, false); len(rows.Rows) != 0 {
-		t.Fatalf("unreferenced closed session was copied: %+v", rows)
-	}
-	pinEvents := w.App()
-	if err := cli.KeptConversationKeep(first.ConversationID, true); err != nil {
-		t.Fatal(err)
-	}
-	awaitConversationsChanged(pinEvents)
-	testworld.AwaitTaskDone(app, "conversation_keep")
-	awaitConversationsChanged(pinEvents)
-	pinned := conversationRows(t, cli, false)
-	archive := filepath.Join(w.Dir, "conversations", "claude", first.ConversationID+".tar.zst")
-	if _, err := os.Stat(archive); err != nil {
-		t.Fatalf("pinned archive: %v", err)
-	}
-	if len(pinned.Rows) != 1 || pinned.Rows[0].Kept.PinnedAt == nil || len(pinned.Rows[0].Seeds) != 0 || pinned.Rows[0].Kept.DeleteAfter != nil {
-		t.Fatalf("pinned copy: %+v", pinned)
-	}
-	if pinned.Count != 1 || pinned.StoredBytes != pinned.Rows[0].Kept.Bytes || pinned.NextDeleteAfter != nil {
-		t.Fatalf("pinned totals: %+v", pinned)
-	}
-	if err := cli.KeptConversationKeep(string(delegated.SessionID)[:8], false); err != nil {
-		t.Fatal(err)
-	}
-	testworld.AwaitTaskDone(app, "conversation_keep")
-	released := conversationRows(t, cli, false)
-	if released.Rows[0].Kept.PinnedAt != nil || released.Rows[0].Kept.DeleteAfter == nil || protocol.Deref(released.NextDeleteAfter) != *released.Rows[0].Kept.DeleteAfter {
-		t.Fatalf("unkeep grace: %+v", released)
-	}
-	keepPassAfterAnotherSessionCloses(t, w)
-	if rows := conversationRows(t, cli, false); rows.Count != 0 || len(rows.Rows) != 0 || rows.StoredBytes != 0 || rows.NextDeleteAfter != nil {
-		t.Fatalf("expired totals: %+v", rows)
-	}
-	deleted := conversationRows(t, cli, true)
-	if len(deleted.Rows) != 1 || protocol.Deref(deleted.Rows[0].Kept.DeletedBy) != protocol.KeptConversationDeletedBySweep {
-		t.Fatalf("sweep tombstone: %+v", deleted)
-	}
-	if _, err := os.Stat(archive); !os.IsNotExist(err) {
-		t.Fatalf("released archive survived sweep: %v", err)
-	}
-}
-
 func TestConversationPinSurvivesSeedWitherAndRestart(t *testing.T) {
 	t.Setenv("ATTN_CONVERSATION_KEEP_GRACE_DAYS", "0")
 	w := newWorld(t, fakeagent.Claude)
