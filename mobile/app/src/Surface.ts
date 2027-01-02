@@ -545,31 +545,44 @@ const drawings: { readonly [K in SurfaceKind]: Drawing<K> } = {
           : h.view.style({ flexShrink: 1 }).children(Words(h, palette.text, props.label)),
       )
   },
-  field: ({ h, look: { palette, live, says }, node, props, work, held, refused }) => {
+  field: ({ h, look: { palette, live, says, touched }, node, props, work, held, refused }) => {
     const sends = props.actions?.submit !== undefined
+    const lines = props.lines ?? 1
+    const isTall = lines > 1
     const input = Field(h, palette, {
       label: props.label ?? props.placeholder ?? 'Text',
       placeholder: props.placeholder ?? '',
       value: typedIn(work.draft, node),
       disabled: held,
       invalid: refused !== undefined,
-      lines: 1,
+      lines,
       onInput: (text) => AppMessage.TypedInSurface({ id: node.id, text }),
     })
       .key('input')
       .ref(InputRef.at(node.id))
-      .prop('returnKeyType', sends ? 'send' : 'done')
+      .prop('returnKeyType', isTall ? 'default' : sends ? 'send' : 'done')
     return h.view
       .style({ gap: 4, alignSelf: 'stretch' })
       .children(
         props.label === undefined ? null : Heading(h, palette, props.label, says).key('label'),
-        sends && live
+        sends && live && !isTall
           ? input
               .prop('submitBehavior', 'submit')
               .on('submit', () => AppMessage.SubmittedInSurface({ id: node.id }))
           : input,
         refused === undefined ? null : Alert(h, palette, refused).key('/refused'),
         props.hint === undefined ? null : Said(h, palette, props.hint, says).key('hint'),
+        sends && isTall
+          ? Button(
+              h,
+              palette,
+              held ? 'Sending…' : 'Send',
+              'plain',
+              AppMessage.SubmittedInSurface({ id: node.id }),
+              !live || held,
+              touched,
+            ).key('send')
+          : null,
       )
   },
   button: ({ h, look: { palette, live, touched }, node, props, held }) =>
@@ -764,6 +777,29 @@ const drawings: { readonly [K in SurfaceKind]: Drawing<K> } = {
           ),
       ),
     ),
+  items: ({ h, look: { palette, says, touch, touched }, props }) =>
+    h.view
+      .prop('accessibilityRole', 'list')
+      .prop('accessibilityLabel', props.label)
+      .style({ alignSelf: 'stretch', borderWidth: 1, borderColor: palette.line, borderRadius: 10 })
+      .children(
+        ...props.rows.map(([title = '', detail], index) =>
+          (touch === 'still' ? h.view : copiesIdsIn(h.view, `${title} ${detail ?? ''}`, touched))
+            .key(String(index))
+            .prop('accessible', true)
+            .style({
+              gap: 2,
+              paddingVertical: 8,
+              paddingHorizontal: 12,
+              borderTopWidth: index === 0 ? 0 : 1,
+              borderTopColor: palette.line,
+            })
+            .children(
+              Words(h, palette.text, title, 15, says).key('title'),
+              detail === undefined ? null : Said(h, palette, detail, says).key('detail'),
+            ),
+        ),
+      ),
   table: ({ h, look, node, props, upTo }) =>
     h.view.style({ gap: 6, alignSelf: 'stretch' }).children(
       props.caption === undefined ? null : Heading(h, look.palette, props.caption, look.says).key('caption'),
@@ -816,7 +852,7 @@ const labelsIn = (node: SurfaceNode): string =>
 const placed = (place: Place, node: SurfaceNode) =>
   place === 'column'
     ? {}
-    : node.kind === 'col' && node.props['grow'] === true
+    : node.kind === 'field' || (node.kind === 'col' && node.props['grow'] === true)
       ? { flexGrow: 1, flexBasis: 140, minWidth: 140 }
       : { flexShrink: 1, maxWidth: '100%' as const }
 

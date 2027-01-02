@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
+use attn_ui::system::LongText;
 use rune::{ClipboardImage, TextEdit, Tx};
 use rune_luau::Data;
 
@@ -71,7 +72,7 @@ impl Hash for Written {
 /// What holds a field's text: the one text there is of it.
 #[derive(Clone, Hash)]
 enum Held {
-    Plain(Box<TextEdit>),
+    Plain(Box<LongText>),
     Editor(Written),
 }
 
@@ -106,16 +107,21 @@ impl Field {
 
     /// The text as a `ui.field` draws it.
     pub(crate) fn edit(&self) -> TextEdit {
+        self.long_edit().into_edit()
+    }
+
+    /// The text as a field that a person can drag taller draws it.
+    pub(crate) fn long_edit(&self) -> LongText {
         match &self.held {
             Held::Plain(edit) => (**edit).clone(),
-            Held::Editor(written) => TextEdit::new(written.editor.text()),
+            Held::Editor(written) => LongText::new(written.editor.text()),
         }
     }
 
     /// The text for a `ui.field` to edit, which it takes from the host's editor when that held it.
-    pub(crate) fn edit_mut(&mut self) -> &mut TextEdit {
+    pub(crate) fn edit_mut(&mut self) -> &mut LongText {
         if let Held::Editor(_) = &self.held {
-            self.held = Held::Plain(Box::new(self.edit()));
+            self.held = Held::Plain(Box::new(self.long_edit()));
         }
         match &mut self.held {
             Held::Plain(edit) => edit,
@@ -128,7 +134,7 @@ impl Field {
         match &mut self.held {
             Held::Plain(held) => {
                 let focused = held.focused;
-                **held = edit;
+                ***held = edit;
                 held.focused = focused;
             }
             Held::Editor(written) => {
@@ -181,6 +187,10 @@ impl Fields {
         self.field(name, key).edit_mut()
     }
 
+    pub(crate) fn long_edit(&mut self, name: &str, key: &str) -> &mut LongText {
+        self.field(name, key).edit_mut()
+    }
+
     /// Gives the text of a field to the host's editor that `start` makes for it.
     pub(crate) fn start_editor(
         &mut self,
@@ -216,7 +226,7 @@ impl Fields {
     /// The field that has the keyboard.
     pub fn focused(&self) -> Option<&TextEdit> {
         self.0.values().find_map(|field| match &field.held {
-            Held::Plain(edit) if edit.focused => Some(&**edit),
+            Held::Plain(edit) if edit.focused => Some(&***edit),
             _ => None,
         })
     }

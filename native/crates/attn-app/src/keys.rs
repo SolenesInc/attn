@@ -831,10 +831,7 @@ fn question_waits(state: &State) -> bool {
 fn modal(state: &State) -> bool {
     question_waits(state)
         || state.window.ephemeral.focus.has_modal_overlay()
-        || matches!(
-            state.window.layer(),
-            Some(Layer::NewSession | Layer::SharedCodex)
-        )
+        || state.window.layer() == Some(Layer::NewSession)
 }
 
 fn run_chord(state: &mut State, action: Action, tx: &mut Tx) -> bool {

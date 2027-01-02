@@ -326,6 +326,10 @@ fn a_node_the_catalog_does_not_take_is_refused() {
         ),
         ("facts missing rows", r#""k":"facts","p":{}"#),
         ("facts non-list row", r#""k":"facts","p":{"rows":["bad"]}"#),
+        ("items missing label", r#""k":"items","p":{"rows":[["a"]]}"#),
+        ("items missing rows", r#""k":"items","p":{"label":"Parts"}"#),
+        ("field of no lines", r#""k":"field","p":{"lines":0}"#),
+        ("field of half a line", r#""k":"field","p":{"lines":1.5}"#),
         ("table missing head", r#""k":"table","p":{"rows":[["a"]]}"#),
         ("table missing rows", r#""k":"table","p":{"head":["A"]}"#),
         ("media missing src", r#""k":"media","p":{"alt":"x"}"#),
@@ -333,6 +337,15 @@ fn a_node_the_catalog_does_not_take_is_refused() {
         let (_, refused) = surface_of(&format!(r#"{{"nodes":[{{"id":"n",{node}}}]}}"#));
         assert!(!refused.is_empty(), "{name}");
     }
+}
+
+#[test]
+fn items_read_as_their_label_and_a_line_for_each_title_and_detail() {
+    let (s, refused) = surface_of(
+        r#"{"nodes":[{"id":"i","k":"items","p":{"label":"Parts","rows":[["Roof","Two people"],["Floor"]]}}]}"#,
+    );
+    assert_eq!(refused, []);
+    assert_eq!(surface::plain(&s), "Parts\n- Roof\n  Two people\n- Floor\n");
 }
 
 #[test]

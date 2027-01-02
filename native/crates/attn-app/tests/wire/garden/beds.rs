@@ -219,7 +219,7 @@ fn fullscreen_list_separates_automations_filters_beds_and_lenses_and_shows_pulse
 }
 
 #[test]
-fn inline_bed_form_creates_edits_and_deletes_beds_over_ws() {
+fn the_bed_dialog_creates_edits_and_removes_beds_over_ws() {
     let existing = bed("b-attn01", "attn", &["attn"]);
     let daemon = beds_daemon(
         vec![existing.clone()],
@@ -268,22 +268,17 @@ fn inline_bed_form_creates_edits_and_deletes_beds_over_ws() {
     let mut world = open_garden_on_now(daemon, TWO_COLUMNS);
     world.gesture(|app| app.key(board()));
     world.gesture(|app| app.click(Target::key("garden.beds.add")));
-    assert!(
-        world
-            .screen()
-            .find(Target::key("garden.bed-form"))
-            .is_some()
-    );
+    assert!(world.screen().find(Target::key("dialog")).is_some());
 
     world.gesture(|app| app.type_text("Relay"));
-    world.gesture(|app| app.click(Target::key("garden.bed-form.repos")));
+    world.gesture(|app| app.click(Target::key("dialog/dialog.body/repos")));
     world.gesture(|app| {
         app.type_text("cloud-relay");
         app.key(plain_key(Key::Enter));
         app.type_text("/work/payments,eu");
     });
     assert!(world.daemon.sent_of("garden_bed_save").is_empty());
-    world.gesture(|app| app.click(Target::key("garden.bed-form.save")));
+    world.gesture(|app| app.click(Target::key("tile.dialog:yes")));
 
     let sent = world.daemon.sent_of("garden_bed_save");
     assert_eq!(sent.len(), 1);
@@ -293,12 +288,7 @@ fn inline_bed_form_creates_edits_and_deletes_beds_over_ws() {
         sent[0]["repos"],
         serde_json::json!(["cloud-relay", "/work/payments,eu"])
     );
-    assert!(
-        world
-            .screen()
-            .find(Target::key("garden.bed-form"))
-            .is_none()
-    );
+    assert!(world.screen().find(Target::key("dialog")).is_none());
 
     world.daemon.emit(GardenBedsUpdatedMessage {
         profile_id: ProfileID::new(PROFILE),
@@ -325,7 +315,7 @@ fn inline_bed_form_creates_edits_and_deletes_beds_over_ws() {
     assert_eq!(
         world
             .screen()
-            .get(Target::key("garden.bed-form.name"))
+            .get(Target::role("text-input").name("Name"))
             .value
             .as_deref(),
         Some("Relay")
@@ -333,7 +323,7 @@ fn inline_bed_form_creates_edits_and_deletes_beds_over_ws() {
     assert_eq!(
         world
             .screen()
-            .get(Target::key("garden.bed-form.repos"))
+            .get(Target::role("multiline-text-input").name("Repositories (optional)"))
             .value
             .as_deref(),
         Some("cloud-relay\n/work/payments,eu")
@@ -341,38 +331,122 @@ fn inline_bed_form_creates_edits_and_deletes_beds_over_ws() {
     assert!(
         world
             .screen()
-            .find(Target::key("garden.bed-form.delete"))
+            .find(Target::key("tile.dialog:button.remove"))
             .is_some()
     );
 
     world.gesture(|app| app.type_text("Cloud Relay"));
-    world.gesture(|app| app.click(Target::key("garden.bed-form.save")));
+    world.gesture(|app| app.click(Target::key("tile.dialog:yes")));
     let saves = world.daemon.sent_of("garden_bed_save");
     assert_eq!(saves.len(), 2);
     assert_eq!(saves[1]["id"], "b-new001");
     assert_eq!(saves[1]["name"], "Cloud Relay");
     assert_eq!(saves[1]["repos"], sent[0]["repos"]);
-    assert!(
-        world
-            .screen()
-            .find(Target::key("garden.bed-form"))
-            .is_none()
-    );
+    assert!(world.screen().find(Target::key("dialog")).is_none());
 
     world.gesture(|app| app.move_to((x + w * 0.5, y + h * 0.5)));
     world.gesture(|app| app.click(Target::key("garden.bed.b-new001.edit")));
-    world.gesture(|app| app.click(Target::key("garden.bed-form.delete")));
+    world.gesture(|app| app.click(Target::key("tile.dialog:button.remove")));
 
     let deleted = world.daemon.sent_of("garden_bed_delete");
     assert_eq!(deleted.len(), 1);
     assert_eq!(deleted[0]["id"], "b-new001");
-    assert!(
-        world
-            .screen()
-            .find(Target::key("garden.bed-form"))
-            .is_none()
-    );
+    assert!(world.screen().find(Target::key("dialog")).is_none());
     assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn the_bed_dialog_waits_for_the_home_and_shows_why_it_refused() {
+    let held = bed("b-attn01", "attn", &["attn"]);
+    let daemon = beds_daemon(
+        vec![held.clone()],
+        vec![seed("s-one001", "Seed one")],
+        Vec::new(),
+        Vec::new(),
+    );
+    daemon.answer_in_turn("garden_bed_save", [attn_testkit::Answer::Hold]);
+    daemon.answer_in_turn("garden_bed_delete", [attn_testkit::Answer::Hold]);
+    let mut world = open_garden_on_now(daemon, TWO_COLUMNS);
+    world.gesture(|app| app.key(board()));
+    let [x, y, w, h] = (world.screen())
+        .bounds(Target::key("garden.bed.b-attn01"))
+        .unwrap();
+    world.gesture(|app| app.move_to((x + w * 0.5, y + h * 0.5)));
+    world.gesture(|app| app.click(Target::key("garden.bed.b-attn01.edit")));
+    let said = |world: &World| world.screen().find(Target::role("alert"))?.name;
+    let is_disabled = |world: &World, key: &str| {
+        let states = world.screen().get(Target::key(key)).states;
+        states.iter().any(|state| state == "disabled")
+    };
+    let name = |world: &World| {
+        (world.screen())
+            .get(Target::role("text-input").name("Name"))
+            .value
+    };
+
+    world.gesture(|app| {
+        app.key(KeyEvent {
+            key: Key::Backspace,
+            mods: Mods::default(),
+        });
+        app.click(Target::key("tile.dialog:yes"));
+    });
+    assert_eq!(said(&world).as_deref(), Some("Enter a value"));
+    assert!(world.daemon.sent_of("garden_bed_save").is_empty());
+
+    world.gesture(|app| app.type_text("Payments"));
+    world.gesture(|app| app.click(Target::key("tile.dialog:yes")));
+    for key in [
+        "tile.dialog:yes",
+        "tile.dialog:button.remove",
+        "tile.dialog:cancel",
+    ] {
+        assert!(is_disabled(&world, key), "{key} waits for the home");
+    }
+    world.gesture(|app| app.click(Target::key("tile.dialog:button.remove")));
+    assert!(
+        world.daemon.sent_of("garden_bed_delete").is_empty(),
+        "one answer at a time"
+    );
+    let save = world.daemon.sent_of("garden_bed_save").remove(0);
+    world.daemon.reply_to(
+        &save,
+        GardenBedSaveResultMessage {
+            request_id: save["request_id"].as_str().unwrap().into(),
+            success: false,
+            error: Some("a bed named Payments exists".into()),
+            ..GardenBedSaveResultMessage::new()
+        },
+    );
+    world.settle();
+    assert_eq!(said(&world).as_deref(), Some("a bed named Payments exists"));
+    assert_eq!(name(&world).as_deref(), Some("Payments"));
+
+    world.gesture(|app| app.click(Target::key("tile.dialog:button.remove")));
+    let remove = world.daemon.sent_of("garden_bed_delete").remove(0);
+    world.daemon.reply_to(
+        &remove,
+        GardenBedDeleteResultMessage {
+            request_id: remove["request_id"].as_str().unwrap().into(),
+            success: false,
+            error: Some("the store is busy".into()),
+            ..GardenBedDeleteResultMessage::new()
+        },
+    );
+    world.settle();
+    assert_eq!(said(&world).as_deref(), Some("the store is busy"));
+    assert_eq!(name(&world).as_deref(), Some("Payments"));
+
+    world.daemon.emit(GardenBedsUpdatedMessage {
+        profile_id: ProfileID::new(PROFILE),
+        beds: Vec::new(),
+        ..GardenBedsUpdatedMessage::new()
+    });
+    world.settle();
+    assert!(
+        world.screen().find(Target::key("dialog")).is_none(),
+        "a bed removed elsewhere takes its dialog with it"
+    );
 }
 
 #[test]

@@ -24,7 +24,7 @@ pub(crate) const CANCEL: &str = "dialog.cancel";
 pub(crate) const OPEN: &str = "dialog.open";
 pub(crate) const REPLY: &str = "dialog.reply";
 
-/// What the person answered: the key of the button, and with yes what the body's fields hold.
+/// What the person answered: the key of the button, and what the body's inputs hold.
 #[derive(Clone)]
 pub(crate) struct Answer {
     pub(crate) button: String,
@@ -38,7 +38,7 @@ impl Answer {
     }
 }
 
-/// What an asker makes of a yes. The dialog stays busy while it waits for [`reply`].
+/// What an asker makes of an answer. The dialog stays busy while it waits for [`reply`].
 pub(crate) enum Check {
     Accept,
     Wait,
@@ -92,9 +92,9 @@ struct Open {
     answered: Answered,
     back: FocusReturn,
     hears: Option<Hears>,
-    /// The yes that the asker checks.
+    /// The answer that the asker checks.
     checked: Option<Answer>,
-    /// Why the asker refused the last yes, where no field of the body shows it.
+    /// Why the asker refused the last answer, where no field of the body shows it.
     reason: Option<String>,
     body: Option<Body>,
     /// The screen in which the body took the keyboard.
@@ -126,7 +126,8 @@ pub(crate) fn open(
     push(state, opening(None, back, asks, answered), tx);
 }
 
-/// [`open`] for a dialog that closes with yes only once [`reply`] took what `check` made of it.
+/// [`open`] for a dialog that closes with an answer only once [`reply`] took what `check` made of
+/// it.
 pub(crate) fn open_checked(
     state: &mut State,
     back: FocusReturn,
@@ -157,7 +158,7 @@ pub(crate) fn open_for(
 }
 
 /// Asks `dialog` for the script at `place`, whose call `outcome` gets the answer. When the script
-/// `checks` a yes, the dialog stays until the script replies to it.
+/// `checks` an answer, the dialog stays until the script replies to it.
 pub(crate) fn ask_for(
     state: &mut State,
     place: &TileKey,
@@ -325,23 +326,18 @@ pub(crate) fn answer(
         return Ok(());
     }
     let button = button.to_owned();
-    if button != asked::YES {
-        let values = BTreeMap::new();
-        close(state, Some(Answer { button, values }), tx);
-        return Ok(());
-    }
     let values = match asked.body() {
         None => BTreeMap::new(),
-        Some(_) => match state.scripts.answers(place, tx) {
+        Some(_) => match (state.scripts).answers(place, button == asked::YES, tx) {
             Ok(values) => values,
             Err(_) => return Ok(()),
         },
     };
-    say_yes(state, Answer { button, values }, tx);
+    settle(state, Answer { button, values }, tx);
     Ok(())
 }
 
-fn say_yes(state: &mut State, answer: Answer, tx: &mut Tx) {
+fn settle(state: &mut State, answer: Answer, tx: &mut Tx) {
     let Some(open) = &mut state.dialogs.open else {
         return;
     };
@@ -357,8 +353,9 @@ fn say_yes(state: &mut State, answer: Answer, tx: &mut Tx) {
     }
 }
 
-/// Closes the dialog whose yes an asker checked, or keeps it open and says why it was refused:
-/// under the field when the body is one field, which takes the keyboard. Nothing once it closed.
+/// Closes the dialog whose answer an asker checked, or keeps it open and says why it was refused:
+/// under the field when that is all the body asks for, and else above the buttons. The keyboard
+/// stays in the body, or goes to its first input. Nothing once the dialog closed.
 pub(crate) fn reply(
     state: &mut State,
     ticket: Ticket,
@@ -379,20 +376,25 @@ pub(crate) fn reply(
         }
         Err(why) => why,
     };
-    let field = (open.body.as_ref()).and_then(|body| body.only_field().map(str::to_owned));
-    let id = open.id;
-    match field.zip(draw::drawer(state, id)) {
-        Some((field, place)) => state.scripts.refuse_answer(&place, &field, &why, tx),
-        None => {
-            if let Some(open) = &mut state.dialogs.open {
-                open.reason = Some(why);
-            }
-        }
+    let (id, body) = (open.id, open.body.clone());
+    let field = body.as_ref().and_then(Body::only_field);
+    let place = draw::drawer(state, id);
+    if let Some((field, place)) = field.zip(place.as_ref()) {
+        state.scripts.refuse_answer(place, field, &why, tx);
+        return true;
+    }
+    if let Some(open) = &mut state.dialogs.open {
+        open.reason = Some(why);
+    }
+    if let Some((place, body)) = place.zip(body)
+        && !state.scripts.writes_in_body(&place, tx)
+    {
+        state.scripts.start_in_body(&place, &body);
     }
     true
 }
 
-/// What the script at `place` made of the yes it got with `ticket`. With a `reason` its call waits
+/// What the script at `place` made of the answer it got with `ticket`. With a `reason` its call waits
 /// for the person's next answer.
 pub(crate) fn reply_from(
     state: &mut State,

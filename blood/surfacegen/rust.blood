@@ -45,6 +45,7 @@ priv fn rust_type(type: Prop.Type) -> str {
         .TextList => "TextList",
         .Rows => "Rows",
         .Bound => "Bound",
+        .Count => "Count",
     }
 }
 

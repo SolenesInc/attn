@@ -3,10 +3,10 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use attn_markdown::json::{Map, Value};
 use attn_markdown::nested::{Nested, deep};
 use attn_rt::golang::quote;
-use attn_values::{Bound, Options};
+use attn_values::surface::Given;
 use serde::Serialize;
 
-use super::catalog::{self, Kind, Prop, Type};
+use super::catalog::{self, Kind};
 use super::order::{between, spread};
 use super::read::{self, Json, mismatch};
 use crate::modules::Change;
@@ -236,150 +236,29 @@ fn check(node: &In, seen: &mut HashSet<String>) -> Result<(), String> {
 }
 
 fn check_props(kind: &Kind, props: Option<&Map>) -> Result<(), String> {
-    for prop in kind.props {
-        if prop.required && !props.is_some_and(|props| props.contains_key(prop.name)) {
-            return Err(format!("a {} needs {}", kind.name, prop.name));
-        }
-    }
-    for (name, value) in props.into_iter().flat_map(|props| props.iter()) {
-        if name == "actions" {
-            check_actions(kind, value)?;
-            continue;
-        }
-        let prop = prop_named(kind, name)
-            .ok_or_else(|| format!("a {} takes no prop {name}", kind.name))?;
-        check_value(prop, value).map_err(|err| format!("{name}: {err}"))?;
-    }
-    match (kind.name, props) {
-        ("field", Some(props)) => check_typed(props),
-        _ => Ok(()),
-    }
+    let props: Vec<(&str, Given)> = (props.into_iter().flat_map(|props| props.iter()))
+        .map(|(name, value)| (name.as_str(), given(value)))
+        .collect();
+    attn_values::surface::check(kind, &props)
 }
 
-/// Refuses a field whose props make no sense together.
-fn check_typed(props: &Map) -> Result<(), String> {
-    let bound = |name| {
-        let given = props.get(name)?;
-        let text = given.as_str().map(Bound::Text);
-        text.or_else(|| given.as_f64().map(Bound::Number))
-    };
-    let options = Options {
-        of: props.get("type").and_then(Value::as_str),
-        required: false,
-        min: bound("min"),
-        max: bound("max"),
-        value: props.get("value").and_then(Value::as_str),
-    };
-    options.wanted().map(|_| ())
-}
-
-fn prop_named(kind: &Kind, name: &str) -> Option<&'static Prop> {
-    let props: &'static [Prop] = kind.props;
-    props
-        .iter()
-        .chain(catalog::COMMON)
-        .find(|prop| prop.name == name)
-}
-
-fn filled(value: &Value) -> bool {
-    value.as_str().is_some_and(|text| !text.is_empty())
-}
-
-fn check_value(prop: &Prop, value: &Value) -> Result<(), String> {
-    let refuse = |why: &str| Err(why.to_string());
-    match prop.kind {
-        Type::Flag if value.as_bool().is_none() => refuse("is true or false"),
-        Type::Text if value.as_str().is_none() => refuse("is text"),
-        Type::Bound if value.as_f64().is_none() && value.as_str().is_none() => {
-            refuse("is a number, or a size such as 300MB")
-        }
-        Type::Action if !filled(value) => refuse("names an action"),
-        Type::Date if !value.as_str().is_some_and(is_day) => refuse("is a day as YYYY-MM-DD"),
-        Type::Choice
-            if !value
-                .as_str()
-                .is_some_and(|text| prop.choices.contains(&text)) =>
-        {
-            Err(format!("is one of {}", prop.choices.join(", ")))
-        }
-        Type::Keys
-            if !value.as_object().is_some_and(|keys| {
-                keys.iter()
-                    .all(|(key, action)| filled(action) && !key.is_empty())
-            }) =>
-        {
-            refuse("maps each key to the action it runs, such as {\"Backspace\": \"delete\"}")
-        }
-        Type::TextList => match value.as_array() {
-            Some(items) if prop.required && items.is_empty() => refuse("needs at least one entry"),
-            Some(items) if items.iter().all(|item| item.as_str().is_some()) => Ok(()),
-            _ => refuse("is a list of text"),
-        },
-        Type::Rows => {
-            let texts = |row: &Value| {
-                row.as_array()
-                    .is_some_and(|cells| cells.iter().all(|cell| cell.as_str().is_some()))
-            };
-            match value.as_array() {
-                Some(rows) if rows.iter().all(texts) => Ok(()),
-                _ => refuse("is a list of rows, each a list of text"),
-            }
-        }
-        _ => Ok(()),
+fn given(value: &Value) -> Given<'_> {
+    match value {
+        Value::Null => Given::Nothing,
+        Value::Bool(_) => Given::Flag,
+        Value::Number(_) => value.as_f64().map_or(Given::Nothing, Given::Number),
+        Value::String(text) => Given::Text(text),
+        Value::Array(items) => Given::List(items.iter().map(|item| deep(|| given(item))).collect()),
+        Value::Object(fields) => Given::Map(
+            (fields.iter())
+                .map(|(name, value)| (name.as_str(), deep(|| given(value))))
+                .collect(),
+        ),
     }
-}
-
-fn check_actions(kind: &Kind, value: &Value) -> Result<(), String> {
-    let actions = value
-        .as_object()
-        .ok_or_else(|| "actions maps each event to the action it runs".to_string())?;
-    for (event, action) in actions {
-        if !kind.events.iter().any(|known| known.name == event) {
-            let names: Vec<&str> = kind.events.iter().map(|event| event.name).collect();
-            if names.is_empty() {
-                return Err(format!("a {} has no events", kind.name));
-            }
-            return Err(format!(
-                "a {} has no event {event}: its events are {}",
-                kind.name,
-                names.join(", ")
-            ));
-        }
-        if !filled(action) {
-            return Err(format!("actions.{event} names an action"));
-        }
-    }
-    Ok(())
 }
 
 fn non_empty(props: Option<&Map>) -> Option<Map> {
     props.filter(|props| !props.is_empty()).cloned()
-}
-
-fn is_day(text: &str) -> bool {
-    let bytes = text.as_bytes();
-    let number = |from: usize, to: usize| {
-        let part = bytes.get(from..to)?;
-        part.iter().try_fold(0_u32, |sum, byte| {
-            byte.is_ascii_digit()
-                .then(|| sum * 10 + u32::from(byte - b'0'))
-        })
-    };
-    if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
-        return false;
-    }
-    let (Some(year), Some(month), Some(day)) = (number(0, 4), number(5, 7), number(8, 10)) else {
-        return false;
-    };
-    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
-    let days = match month {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        2 if leap => 29,
-        2 => 28,
-        _ => return false,
-    };
-    (1..=days).contains(&day)
 }
 
 /// Marks the longest run, in order, of present positions that already sort upward: the siblings that keep their position.
@@ -809,7 +688,7 @@ impl Surface {
             .nodes
             .get(id)
             .ok_or_else(|| format!("text: no node {id}"))?;
-        if prop_named(kind_of(&node.kind), "text").is_none() {
+        if kind_of(&node.kind).prop("text").is_none() {
             return Err(format!("text {id}: a {} has no text", node.kind));
         }
         let value = match mode {

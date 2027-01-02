@@ -6219,7 +6219,7 @@
    "refused": [
     {
      "op": 0,
-     "reason": "add a: node a: \"\" is not a kind attn draws: one of row, col, card, text, md, badge, date, check, field, button, form, choice, steps, facts, table, media"
+     "reason": "add a: node a: \"\" is not a kind attn draws: one of row, col, card, text, md, badge, date, check, field, button, form, choice, steps, facts, items, table, media"
     },
     {
      "op": 1,
@@ -6458,7 +6458,7 @@
    "refused": [
     {
      "op": 0,
-     "reason": "add a: node a: \"\" is not a kind attn draws: one of row, col, card, text, md, badge, date, check, field, button, form, choice, steps, facts, table, media"
+     "reason": "add a: node a: \"\" is not a kind attn draws: one of row, col, card, text, md, badge, date, check, field, button, form, choice, steps, facts, items, table, media"
     },
     {
      "op": 1,
@@ -6534,7 +6534,7 @@
    "refused": [
     {
      "op": 0,
-     "reason": "add a: node a: \"\" is not a kind attn draws: one of row, col, card, text, md, badge, date, check, field, button, form, choice, steps, facts, table, media"
+     "reason": "add a: node a: \"\" is not a kind attn draws: one of row, col, card, text, md, badge, date, check, field, button, form, choice, steps, facts, items, table, media"
     },
     {
      "op": 1,
@@ -6562,7 +6562,7 @@
    "refused": [
     {
      "op": 0,
-     "reason": "add a: node a: \"\" is not a kind attn draws: one of row, col, card, text, md, badge, date, check, field, button, form, choice, steps, facts, table, media"
+     "reason": "add a: node a: \"\" is not a kind attn draws: one of row, col, card, text, md, badge, date, check, field, button, form, choice, steps, facts, items, table, media"
     },
     {
      "op": 1,
@@ -7360,7 +7360,7 @@
     },
     {
      "id": "facts",
-     "reason": "node facts: \"\" is not a kind attn draws: one of row, col, card, text, md, badge, date, check, field, button, form, choice, steps, facts, table, media"
+     "reason": "node facts: \"\" is not a kind attn draws: one of row, col, card, text, md, badge, date, check, field, button, form, choice, steps, facts, items, table, media"
     }
    ],
    "text": "{\"nodes\":[{\"id\":\"a\",\"k\":\"card\",\"p\":[],\"c\":[\"facts\"]},{\"c\":null,\"ID\":\"facts\"}]}",
@@ -7469,7 +7469,7 @@
    "refused": [
     {
      "id": "b",
-     "reason": "node b: \"éext\" is not a kind attn draws: one of row, col, card, text, md, badge, date, check, field, button, form, choice, steps, facts, table, media"
+     "reason": "node b: \"éext\" is not a kind attn draws: one of row, col, card, text, md, badge, date, check, field, button, form, choice, steps, facts, items, table, media"
     }
    ],
    "text": "{\"title\":\"T\",\"hello\":1,\"nodes\":[{\"id\":\"a\",\"k\":\"col\",\"c\":[{\"id\":\"b\",\"k\":\"éext\",\"p\":{\"text\":\"x\\n\",\"drag\":true}}]}]}",
@@ -8433,7 +8433,7 @@
      "refused": [
       {
        "op": 0,
-       "reason": "add a: node a: \"\" is not a kind attn draws: one of row, col, card, text, md, badge, date, check, field, button, form, choice, steps, facts, table, media"
+       "reason": "add a: node a: \"\" is not a kind attn draws: one of row, col, card, text, md, badge, date, check, field, button, form, choice, steps, facts, items, table, media"
       }
      ]
     }
@@ -8613,7 +8613,7 @@
      "refused": [
       {
        "op": 0,
-       "reason": "add a: node a: \"\" is not a kind attn draws: one of row, col, card, text, md, badge, date, check, field, button, form, choice, steps, facts, table, media"
+       "reason": "add a: node a: \"\" is not a kind attn draws: one of row, col, card, text, md, badge, date, check, field, button, form, choice, steps, facts, items, table, media"
       }
      ]
     }
@@ -10393,7 +10393,7 @@
      "refused": [
       {
        "op": 0,
-       "reason": "add d: node h: \"nope\" is not a kind attn draws: one of row, col, card, text, md, badge, date, check, field, button, form, choice, steps, facts, table, media"
+       "reason": "add d: node h: \"nope\" is not a kind attn draws: one of row, col, card, text, md, badge, date, check, field, button, form, choice, steps, facts, items, table, media"
       },
       {
        "op": 1,
@@ -11096,7 +11096,7 @@
       },
       {
        "id": "a",
-       "reason": "node a: \"nope\" is not a kind attn draws: one of row, col, card, text, md, badge, date, check, field, button, form, choice, steps, facts, table, media"
+       "reason": "node a: \"nope\" is not a kind attn draws: one of row, col, card, text, md, badge, date, check, field, button, form, choice, steps, facts, items, table, media"
       },
       {
        "id": "a",
@@ -15261,7 +15261,7 @@
       },
       {
        "op": 5,
-       "reason": "add a: node a: \"\" is not a kind attn draws: one of row, col, card, text, md, badge, date, check, field, button, form, choice, steps, facts, table, media"
+       "reason": "add a: node a: \"\" is not a kind attn draws: one of row, col, card, text, md, badge, date, check, field, button, form, choice, steps, facts, items, table, media"
       },
       {
        "op": 6,
@@ -15581,7 +15581,7 @@
       },
       {
        "id": "g",
-       "reason": "node g: \"\" is not a kind attn draws: one of row, col, card, text, md, badge, date, check, field, button, form, choice, steps, facts, table, media"
+       "reason": "node g: \"\" is not a kind attn draws: one of row, col, card, text, md, badge, date, check, field, button, form, choice, steps, facts, items, table, media"
       },
       {
        "id": "c",
@@ -16798,7 +16798,7 @@
       },
       {
        "op": 3,
-       "reason": "add d: node d: \"Col\" is not a kind attn draws: one of row, col, card, text, md, badge, date, check, field, button, form, choice, steps, facts, table, media"
+       "reason": "add d: node d: \"Col\" is not a kind attn draws: one of row, col, card, text, md, badge, date, check, field, button, form, choice, steps, facts, items, table, media"
       }
      ]
     },
@@ -17241,7 +17241,7 @@
       },
       {
        "op": 1,
-       "reason": "add a: node a: \"\" is not a kind attn draws: one of row, col, card, text, md, badge, date, check, field, button, form, choice, steps, facts, table, media"
+       "reason": "add a: node a: \"\" is not a kind attn draws: one of row, col, card, text, md, badge, date, check, field, button, form, choice, steps, facts, items, table, media"
       },
       {
        "op": 2,
@@ -17703,7 +17703,7 @@
       },
       {
        "op": 1,
-       "reason": "add f: node f: \"nope\" is not a kind attn draws: one of row, col, card, text, md, badge, date, check, field, button, form, choice, steps, facts, table, media"
+       "reason": "add f: node f: \"nope\" is not a kind attn draws: one of row, col, card, text, md, badge, date, check, field, button, form, choice, steps, facts, items, table, media"
       }
      ]
     }
@@ -18170,7 +18170,7 @@
      "refused": [
       {
        "id": "d",
-       "reason": "node d: \"Col\" is not a kind attn draws: one of row, col, card, text, md, badge, date, check, field, button, form, choice, steps, facts, table, media"
+       "reason": "node d: \"Col\" is not a kind attn draws: one of row, col, card, text, md, badge, date, check, field, button, form, choice, steps, facts, items, table, media"
       }
      ],
      "replace": "[{\"id\":\"d\",\"k\":\"Col\",\"p\":{\"alt\":\"\",\"src\":\"\"}},{\"id\":\"g\",\"k\":\"row\"},{\"ID\":\"h\",\"k\":\"button\",\"p\":{\"label\":\"<&>\"}},{\"id\":\"c\",\"k\":\"row\",\"p\":{\"drag\":true,\"file\":\"<&>\"},\"c\":[]},{\"id\":\"f\",\"k\":\"text\",\"p\":{\"text\":\"a\\nb\"}}]"
@@ -18604,7 +18604,7 @@
       },
       {
        "id": "c",
-       "reason": "node c: \"\" is not a kind attn draws: one of row, col, card, text, md, badge, date, check, field, button, form, choice, steps, facts, table, media"
+       "reason": "node c: \"\" is not a kind attn draws: one of row, col, card, text, md, badge, date, check, field, button, form, choice, steps, facts, items, table, media"
       }
      ],
      "replace": "[{\"ID\":\"b\",\"k\":\"card\",\"c\":[{\"ID\":\"e\",\"k\":\"form\",\"p\":{\"actions\":{},\"drag\":false,\"file\":\"<&>\"}},{\"id\":\"d\",\"k\":\"col\",\"p\":{\"gap\":\"none\",\"list\":false,\"well\":true},\"c\":[{\"id\":\"a\",\"k\":\"media\",\"p\":{\"caption\":\"héllo ✓\",\"src\":\"  \"}},{\"K\":\"col\",\"p\":{\"file\":\"one\",\"list\":true,\"well\":false}},{\"id\":\"g\",\"k\":\"col\",\"p\":{\"head\":\"two words\"}}]}]},{\"id\":\"c\",\"k\":\"\",\"p\":{\"actions\":{\"press\":1},\"label\":\"<&>\"}}]"
@@ -20138,7 +20138,7 @@
       },
       {
        "op": 4,
-       "reason": "add b: node b: \"Col\" is not a kind attn draws: one of row, col, card, text, md, badge, date, check, field, button, form, choice, steps, facts, table, media"
+       "reason": "add b: node b: \"Col\" is not a kind attn draws: one of row, col, card, text, md, badge, date, check, field, button, form, choice, steps, facts, items, table, media"
       },
       {
        "op": 5,
@@ -20580,7 +20580,7 @@
       },
       {
        "id": "c",
-       "reason": "node c: \"Col\" is not a kind attn draws: one of row, col, card, text, md, badge, date, check, field, button, form, choice, steps, facts, table, media"
+       "reason": "node c: \"Col\" is not a kind attn draws: one of row, col, card, text, md, badge, date, check, field, button, form, choice, steps, facts, items, table, media"
       },
       {
        "id": "x/y",
@@ -21286,7 +21286,7 @@
       },
       {
        "op": 2,
-       "reason": "add d: node d: \"\" is not a kind attn draws: one of row, col, card, text, md, badge, date, check, field, button, form, choice, steps, facts, table, media"
+       "reason": "add d: node d: \"\" is not a kind attn draws: one of row, col, card, text, md, badge, date, check, field, button, form, choice, steps, facts, items, table, media"
       },
       {
        "op": 3,
@@ -21389,7 +21389,7 @@
       },
       {
        "op": 3,
-       "reason": "add é: node e: \"\" is not a kind attn draws: one of row, col, card, text, md, badge, date, check, field, button, form, choice, steps, facts, table, media"
+       "reason": "add é: node e: \"\" is not a kind attn draws: one of row, col, card, text, md, badge, date, check, field, button, form, choice, steps, facts, items, table, media"
       },
       {
        "op": 4,

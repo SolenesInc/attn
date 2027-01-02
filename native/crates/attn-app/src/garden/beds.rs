@@ -7,27 +7,24 @@ use attn_protocol::{
     GardenBedSaveResultMessage, GardenClosedCounts, Seed, SeedBedSetMessage,
     SeedBedSetResultMessage, Session,
 };
+use attn_tile::Data;
 use attn_ui::Tokens;
-use attn_ui::blocks::{
-    Actions, Bar, Block, Card, Dialog, Field, Inline, Pane, Popover, Refusal, Stack,
-};
-use attn_ui::system::LongText;
+use attn_ui::blocks::{Bar, Block, Card, Inline, Pane, Popover, Refusal, Stack};
 use attn_ui::system::{
-    Button, DotShape, DotSize, FieldState, GroupHead, IconSize, ListRow, Look, Segment, Segmented,
-    Size, TextInput, Type, area_box, dot, icon_button, line_box, over_window, words,
+    Button, DotShape, DotSize, GroupHead, IconSize, ListRow, Look, Segment, Segmented, Size, Type,
+    dot, icon_button, over_window, words,
 };
-use rune::{Color, El, Key, KeyEvent, TextEdit, Tx};
+use rune::{Color, El, Key, KeyEvent, Tx};
 
 use super::model::{self, Index};
 use crate::State;
+use crate::dialog::{self, Check, Dialog, Ticket};
+use crate::focus::FocusReturn;
 use crate::requests::Scope;
 use crate::sidebar::model::AgentState;
 use crate::sidebar::queue;
 
 pub(crate) const BED_RAIL_WIDTH: f32 = 180.0;
-const FORM_NAME: &str = "garden.bed-form.name";
-const FORM_NOTE: &str = "garden.bed-form.note";
-const FORM_REPOS: &str = "garden.bed-form.repos";
 const PICKER_PREFIX: &str = "garden.bed-picker.item.";
 const PICKER_CLEAR: &str = "garden.bed-picker.clear";
 const PICKER_NEW: &str = "garden.bed-picker.new";
@@ -727,114 +724,124 @@ pub(crate) fn dock_lens_button(state: &State, t: &Tokens) -> El {
         .into()
 }
 
-pub(crate) struct BedForm {
-    id: Option<String>,
-    name: TextEdit,
-    note: TextEdit,
-    repos: LongText,
-    error: Option<String>,
-    saving: bool,
-}
+const REMOVE: &str = "remove";
 
 pub(crate) fn open_new_bed(state: &mut State, return_focus: Option<String>, tx: &mut Tx) {
-    state.window.profile.garden.bed_picker = None;
-    state
-        .window
-        .leave_overlay(crate::focus::Overlay::GardenBedPicker);
-    let ret = return_focus.map_or(crate::focus::FocusReturn::None, |key| {
-        crate::focus::FocusReturn::Control { key, ring: false }
-    });
-    state
-        .window
-        .push_overlay(crate::focus::Overlay::GardenBedForm, ret);
-    state.window.profile.garden.bed_form = Some(BedForm {
-        id: None,
-        name: TextEdit::default(),
-        note: TextEdit::default(),
-        repos: LongText::default(),
-        error: None,
-        saving: false,
-    });
-    tx.focus_and_reveal(FORM_NAME, true);
+    ask_bed(state, None, return_focus, tx);
 }
 
 pub(crate) fn open_edit_bed(state: &mut State, bed: GardenBed, tx: &mut Tx) {
+    ask_bed(state, Some(bed), None, tx);
+}
+
+fn ask_bed(state: &mut State, bed: Option<GardenBed>, return_focus: Option<String>, tx: &mut Tx) {
     state.window.profile.garden.bed_picker = None;
     state
         .window
         .leave_overlay(crate::focus::Overlay::GardenBedPicker);
-    state.window.push_overlay(
-        crate::focus::Overlay::GardenBedForm,
-        crate::focus::FocusReturn::None,
-    );
-    let mut name = TextEdit::new(bed.name);
-    name.anchor = 0;
-    state.window.profile.garden.bed_form = Some(BedForm {
-        id: Some(bed.id),
-        name,
-        note: TextEdit::new(bed.note.unwrap_or_default()),
-        repos: LongText::new(bed.repos.join("\n")),
-        error: None,
-        saving: false,
-    });
-    tx.focus_and_reveal(FORM_NAME, true);
-}
-
-pub(crate) fn close_bed_form(state: &mut State, tx: &mut Tx) {
-    if state
-        .window
-        .profile
-        .garden
-        .bed_form
-        .as_ref()
-        .is_some_and(|f| f.saving)
-    {
-        return;
-    }
-    state.window.profile.garden.bed_form = None;
-    pop_garden_overlay(state, crate::focus::Overlay::GardenBedForm, tx);
-}
-
-fn pop_garden_overlay(state: &mut State, overlay: crate::focus::Overlay, tx: &mut Tx) {
-    let popped = state.window.pop_overlay(overlay, tx);
-    if matches!(popped, None | Some(crate::focus::FocusReturn::None)) && state.window.tile.is_none()
-    {
-        super::focus_frame(state, tx);
-    }
-}
-
-fn submit_bed_form(state: &mut State, tx: &mut Tx) {
-    let Some(form) = state.window.profile.garden.bed_form.as_mut() else {
-        return;
+    let back = match return_focus {
+        Some(key) => FocusReturn::Control { key, ring: false },
+        None if state.window.tile.is_none() => FocusReturn::Control {
+            key: super::frame_focus(state).to_owned(),
+            ring: false,
+        },
+        None => FocusReturn::None,
     };
-    if form.saving {
-        return;
+    let profile = state.current_profile_gen();
+    let id = bed.as_ref().map(|bed| bed.id.clone());
+    dialog::open_checked(
+        state,
+        back,
+        move |state| {
+            let stands =
+                (bed.as_ref()).is_none_or(|bed| beds(state).iter().any(|other| other.id == bed.id));
+            let asks = stands && state.current_profile_gen() == profile;
+            asks.then(|| bed_dialog(bed.as_ref()))
+        },
+        move |state, ticket, answer, tx| {
+            match id.clone() {
+                Some(id) if answer.button == REMOVE => remove_bed(state, ticket, id, tx),
+                id => save_bed(state, ticket, id, answer, tx),
+            }
+            Check::Wait
+        },
+        tx,
+    );
+}
+
+fn bed_dialog(bed: Option<&GardenBed>) -> Dialog {
+    let asks = match bed {
+        Some(_) => Dialog::confirm("Edit bed", "Save").button(REMOVE, "Remove", "danger"),
+        None => Dialog::confirm("New bed", "Save"),
+    };
+    let text = |of: fn(&GardenBed) -> String| Data::from(bed.map(of).unwrap_or_default());
+    asks.node(
+        "name",
+        "field",
+        [
+            ("label", Data::from("Name")),
+            ("placeholder", Data::from("Payments")),
+            ("value", text(|bed| bed.name.clone())),
+            ("required", Data::Bool(true)),
+        ],
+    )
+    .node(
+        "note",
+        "field",
+        [
+            ("label", Data::from("Note (optional)")),
+            (
+                "placeholder",
+                Data::from("Short description of what belongs here"),
+            ),
+            ("value", text(|bed| bed.note.clone().unwrap_or_default())),
+        ],
+    )
+    .node(
+        "repos",
+        "field",
+        [
+            ("label", Data::from("Repositories (optional)")),
+            ("placeholder", Data::from("payments-api\n~/code/billing")),
+            ("value", text(|bed| bed.repos.join("\n"))),
+            ("lines", Data::Integer(2)),
+            (
+                "hint",
+                Data::from(
+                    "One repository per line. Use a name to share across machines, or build:/work/repo for an outpost.",
+                ),
+            ),
+        ],
+    )
+}
+
+fn in_this_profile(state: &State) -> Scope {
+    Scope {
+        profile: Some(state.current_profile_gen()),
+        slot: None,
     }
-    let name = form.name.text.trim().to_owned();
-    if name.is_empty() {
-        form.error = Some("Give this bed a name.".to_owned());
-        tx.focus_and_reveal(FORM_NAME, true);
-        return;
-    }
-    let id = form.id.clone();
-    let note_raw = form.note.text.trim().to_owned();
-    let note = (!note_raw.is_empty()).then_some(note_raw);
-    let repos = form
-        .repos
-        .text
-        .lines()
+}
+
+fn save_bed(
+    state: &mut State,
+    ticket: Ticket,
+    id: Option<String>,
+    answer: &dialog::Answer,
+    tx: &mut Tx,
+) {
+    let text = |id: &str| {
+        let typed = answer.values.get(id).and_then(Data::as_str);
+        typed.unwrap_or_default().trim().to_owned()
+    };
+    let (name, note) = (text("name"), text("note"));
+    let note = (!note.is_empty()).then_some(note);
+    let repos = (text("repos").lines())
         .map(str::trim)
         .filter(|repo| !repo.is_empty())
         .map(str::to_owned)
         .collect();
-    form.saving = true;
-    form.error = None;
-    let scope = Scope {
-        profile: Some(state.current_profile_gen()),
-        slot: None,
-    };
     state.ask_scoped(
-        scope,
+        in_this_profile(state),
         |request_id| GardenBedSaveMessage {
             id,
             name,
@@ -843,219 +850,52 @@ fn submit_bed_form(state: &mut State, tx: &mut Tx) {
             request_id,
             ..GardenBedSaveMessage::new()
         },
-        |state, answer, tx| {
-            let outcome = answer.outcome().and_then(|reply| {
+        move |state, answer, tx| {
+            let made = answer.outcome().and_then(|reply| {
                 reply
                     .parse::<GardenBedSaveResultMessage>()
                     .and_then(|r| r.bed)
+                    .map(|_| ())
                     .ok_or_else(|| "Could not save bed.".to_owned())
             });
-            match outcome {
-                Ok(_) => {
-                    state.window.profile.garden.bed_form = None;
-                    pop_garden_overlay(state, crate::focus::Overlay::GardenBedForm, tx);
-                }
-                Err(reason) => {
-                    if let Some(form) = state.window.profile.garden.bed_form.as_mut() {
-                        form.saving = false;
-                        form.error = Some(reason);
-                    }
-                    tx.focus_and_reveal(FORM_NAME, true);
-                }
-            }
+            dialog::reply(state, ticket, made, tx);
         },
         tx,
     );
 }
 
-fn delete_bed_form(state: &mut State, tx: &mut Tx) {
-    let Some(form) = state.window.profile.garden.bed_form.as_mut() else {
-        return;
-    };
-    if form.saving {
-        return;
-    }
-    let Some(id) = form.id.clone() else {
-        return;
-    };
-    form.saving = true;
-    form.error = None;
-    let deleted_id = id.clone();
-    let scope = Scope {
-        profile: Some(state.current_profile_gen()),
-        slot: None,
-    };
+fn remove_bed(state: &mut State, ticket: Ticket, id: String, tx: &mut Tx) {
+    let removed = id.clone();
     state.ask_scoped(
-        scope,
+        in_this_profile(state),
         |request_id| GardenBedDeleteMessage {
             id,
             request_id,
             ..GardenBedDeleteMessage::new()
         },
         move |state, answer, tx| {
-            let outcome = answer.outcome().and_then(|reply| {
+            let made = answer.outcome().and_then(|reply| {
                 reply
                     .parse::<GardenBedDeleteResultMessage>()
                     .map(|_| ())
                     .ok_or_else(|| "Could not remove bed.".to_owned())
             });
-            match outcome {
-                Ok(()) => {
-                    state.window.profile.garden.bed_form = None;
-                    if state.window.profile.garden.bed == BedFilter::Bed(deleted_id.clone()) {
-                        state.window.profile.garden.bed = BedFilter::All;
-                    }
-                    pop_garden_overlay(state, crate::focus::Overlay::GardenBedForm, tx);
-                }
-                Err(reason) => {
-                    if let Some(form) = state.window.profile.garden.bed_form.as_mut() {
-                        form.saving = false;
-                        form.error = Some(reason);
-                    }
-                    tx.focus_and_reveal(FORM_NAME, true);
-                }
+            let garden = &mut state.window.profile.garden;
+            if made.is_ok() && garden.bed == BedFilter::Bed(removed) {
+                garden.bed = BedFilter::All;
             }
+            dialog::reply(state, ticket, made, tx);
         },
         tx,
     );
 }
 
-fn form_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    match ev.key {
-        Key::Enter => {
-            submit_bed_form(state, tx);
-            true
-        }
-        _ => false,
+fn pop_garden_overlay(state: &mut State, overlay: crate::focus::Overlay, tx: &mut Tx) {
+    let popped = state.window.pop_overlay(overlay, tx);
+    if matches!(popped, None | Some(crate::focus::FocusReturn::None)) && state.window.tile.is_none()
+    {
+        super::focus_frame(state, tx);
     }
-}
-
-fn bed_form_dialog(form: &BedForm, t: &Tokens, layers: &mut Vec<El>) {
-    let editing = form.id.is_some();
-    let title = if editing { "Edit bed" } else { "New bed" };
-    let name_state = if form.saving {
-        FieldState::Disabled
-    } else if form.error.is_some() && form.name.text.trim().is_empty() {
-        FieldState::Failed
-    } else {
-        FieldState::Ready
-    };
-    let field_state = if form.saving {
-        FieldState::Disabled
-    } else {
-        FieldState::Ready
-    };
-    let name_field = Field::new("garden.bed-form.name-field", "Name")
-        .control(line_box(
-            TextInput::new(&form.name)
-                .key(FORM_NAME)
-                .label("Bed name")
-                .placeholder("Payments")
-                .on_edit(|state: &mut State| {
-                    &mut state
-                        .window
-                        .profile
-                        .garden
-                        .bed_form
-                        .as_mut()
-                        .expect("bed form open while editing name")
-                        .name
-                })
-                .on_key(form_key),
-            name_state,
-            t,
-        ))
-        .build(t);
-    let note_field = Field::new("garden.bed-form.note-field", "Note (optional)")
-        .control(line_box(
-            TextInput::new(&form.note)
-                .key(FORM_NOTE)
-                .label("Bed note")
-                .placeholder("Short description of what belongs here")
-                .on_edit(|state: &mut State| {
-                    &mut state
-                        .window
-                        .profile
-                        .garden
-                        .bed_form
-                        .as_mut()
-                        .expect("bed form open while editing note")
-                        .note
-                })
-                .on_key(form_key),
-            field_state,
-            t,
-        ))
-        .build(t);
-    let repos_field = Field::new("garden.bed-form.repos-field", "Repositories (optional)")
-        .hint("One repository per line. Use a name to share across machines, or build:/work/repo for an outpost.")
-        .control(area_box(
-            attn_ui::system::resizable_text_area(&form.repos, |state: &mut State| {
-                    &mut state
-                        .window
-                        .profile
-                        .garden
-                        .bed_form
-                        .as_mut()
-                        .expect("bed form open while editing repos")
-                        .repos
-                })
-                .key(FORM_REPOS)
-                .rows(2)
-                .label("Bed repositories")
-                .placeholder("payments-api\n~/code/billing")
-                ,
-            field_state,
-            t,
-        ))
-        .build(t);
-    let refused = form.error.as_deref().map(|why| {
-        Block::custom(
-            "garden.bed-form.why",
-            Refusal::new("garden.bed-form.error", why.to_owned()).build(t),
-        )
-    });
-    let mut actions = Actions::new("garden.bed-form.actions");
-    if editing {
-        actions = actions.push(
-            Button::new("Remove")
-                .look(Look::Danger)
-                .disabled(form.saving)
-                .on_press(delete_bed_form)
-                .build(t)
-                .key("garden.bed-form.delete"),
-        );
-    }
-    actions = actions
-        .then_end()
-        .push(
-            Button::new("Cancel")
-                .disabled(form.saving)
-                .on_press(close_bed_form)
-                .build(t)
-                .key("garden.bed-form.cancel"),
-        )
-        .push(
-            Button::new("Save")
-                .look(Look::Primary)
-                .disabled(form.saving)
-                .on_press(submit_bed_form)
-                .build(t)
-                .key("garden.bed-form.save"),
-        );
-    Dialog::new("garden.bed-form", title)
-        .surface_keys(
-            "garden.bed-form-layer",
-            "garden.bed-form",
-            "garden.bed-form-scrim",
-        )
-        .on_close_tx(close_bed_form)
-        .push(name_field)
-        .push(note_field)
-        .push(repos_field)
-        .push_all(refused)
-        .actions(actions)
-        .build(t, layers);
 }
 
 pub(crate) struct BedPicker {
@@ -1090,10 +930,6 @@ pub(crate) fn open_bed_picker(
         root.title.clone(),
         root.bed_id.clone().filter(|id| !id.is_empty()),
     );
-    state.window.profile.garden.bed_form = None;
-    state
-        .window
-        .leave_overlay(crate::focus::Overlay::GardenBedForm);
     let ret = return_focus.map_or(crate::focus::FocusReturn::None, |key| {
         crate::focus::FocusReturn::Control { key, ring: false }
     });
@@ -1321,9 +1157,7 @@ fn bed_picker_popover(state: &State, picker: &BedPicker, t: &Tokens) -> El {
 }
 
 pub(crate) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
-    if let Some(form) = &state.window.profile.garden.bed_form {
-        bed_form_dialog(form, t, layers);
-    } else if let Some(picker) = &state.window.profile.garden.bed_picker {
+    if let Some(picker) = &state.window.profile.garden.bed_picker {
         layers.push(bed_picker_popover(state, picker, t));
     }
 }

@@ -15,7 +15,6 @@ use rune::{Key, KeyEvent, Mods};
 use serde_json::Value;
 
 const BAND: &str = "codex-updates";
-const CONFIRM: &str = "shared-codex-confirm";
 const FAILURE: &str = "approval_policy = \"untrusted\" is no longer supported";
 
 fn codex() -> SharedCodexState {
@@ -238,16 +237,13 @@ fn press(world: &mut World, key: Key) {
 }
 
 fn dialog(world: &World) -> Option<String> {
-    world
-        .screen()
-        .find(Target::key(format!("{CONFIRM}-dialog")))?
-        .name
+    world.screen().find(Target::role("dialog"))?.name
 }
 
 fn listed(world: &World) -> Vec<String> {
     world
         .screen()
-        .children(Target::key(format!("{CONFIRM}.list")))
+        .children(Target::key("dialog/dialog.body/tiles"))
         .into_iter()
         .filter_map(|n| n.name)
         .collect()
@@ -516,7 +512,7 @@ fn restart_now_asks_first_listing_what_each_blocker_loses() {
     assert_eq!(dialog(&world).as_deref(), Some("Restart shared Codex now?"));
     let description = world
         .screen()
-        .descendants(Target::key(format!("{CONFIRM}-dialog")))
+        .descendants(Target::role("dialog"))
         .into_iter()
         .filter_map(|n| n.name)
         .any(|n| {
@@ -534,18 +530,36 @@ fn restart_now_asks_first_listing_what_each_blocker_loses() {
     );
     assert_eq!(
         world.screen().focused().and_then(|n| n.key).as_deref(),
-        Some("shared-codex-confirm.cancel")
+        Some("tile.dialog:cancel")
+    );
+
+    change(
+        &mut world,
+        "work",
+        Some(blocked(
+            installed("0.163.0", "pending"),
+            &[("plan-cache", "turn")],
+        )),
+    );
+    assert_eq!(
+        listed(&world),
+        ["plan-cache · Turn running. Gets up to 60s to finish, then it is stopped."],
+        "the list follows the agents while the dialog stands open"
+    );
+    assert_eq!(
+        world.screen().focused().and_then(|n| n.key).as_deref(),
+        Some("tile.dialog:cancel")
     );
 
     press(&mut world, Key::Escape);
     assert_eq!(dialog(&world), None);
     click_button(&mut world, "Restart now");
-    click(&mut world, "shared-codex-confirm.cancel");
+    click(&mut world, "tile.dialog:cancel");
     assert_eq!(dialog(&world), None);
     assert_eq!(restarts(&world), Vec::<bool>::new());
 
     click_button(&mut world, "Restart now");
-    click(&mut world, "shared-codex-confirm.confirm");
+    click(&mut world, "tile.dialog:yes");
     assert_eq!(dialog(&world), None);
     let sent = sent(&world, "restart_shared_codex");
     assert_eq!(sent.len(), 1);
@@ -709,7 +723,7 @@ fn reload_tiles_reloads_each_old_tile_after_the_confirm() {
     assert_eq!(dialog(&world).as_deref(), Some("Reload 2 Codex tiles?"));
     let description = world
         .screen()
-        .descendants(Target::key(format!("{CONFIRM}-dialog")))
+        .descendants(Target::role("dialog"))
         .into_iter()
         .filter_map(|n| n.name)
         .any(|n| {
@@ -717,11 +731,11 @@ fn reload_tiles_reloads_each_old_tile_after_the_confirm() {
         });
     assert!(description, "{}", world.screen());
     assert_eq!(listed(&world), ["docs-sweep", "fix-auth"]);
-    click(&mut world, "shared-codex-confirm.cancel");
+    click(&mut world, "tile.dialog:cancel");
     assert_eq!(reloads(&world), Vec::<String>::new());
 
     click_button(&mut world, "Reload tiles");
-    click(&mut world, "shared-codex-confirm.confirm");
+    click(&mut world, "tile.dialog:yes");
     assert_eq!(dialog(&world), None);
     assert_eq!(reloads(&world), ["docs-sweep", "fix-auth"]);
 }

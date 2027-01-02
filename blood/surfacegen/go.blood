@@ -13,6 +13,7 @@ priv fn go_type(kind: Kind, prop: Prop) -> str {
         .TextList => "[]string",
         .Rows => "[][]string",
         .Bound => "any",
+        .Count => "int",
     }
 }
 
@@ -123,6 +124,7 @@ priv fn go_prop(prop: Prop) -> str {
         .TextList => out.push("TextList"),
         .Rows => out.push("Rows"),
         .Bound => out.push("Bound"),
+        .Count => out.push("Count"),
     }
     if prop.required { out.push(", Required: true") }
     out.push("}")

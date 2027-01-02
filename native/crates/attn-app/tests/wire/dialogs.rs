@@ -739,9 +739,76 @@ fn the_askers_check_keeps_the_dialog_open_with_its_reason_until_an_answer_passes
     click(&mut world, "Any");
     assert_eq!(
         last_said(&world),
-        "Both=any nil nil",
-        "only yes reads the fields"
+        "Both=any  ",
+        "a field that does not fit is empty for another button"
     );
+}
+
+#[test]
+fn a_dialog_gives_what_every_input_holds_whichever_button_answers_and_the_next_starts_over() {
+    let call = r#"(function()
+        local asked = 0
+        local a = attn.dialog({ title = "Post it?", yes = "Post", buttons = { { key = "later", label = "Later" } },
+            body = {
+                { id = "about", k = "md", p = { text = "**Two** letters" } },
+                { id = "facts", k = "facts", p = { rows = { { "To", "Ada" } } } },
+                { id = "parts", k = "items", p = { label = "Letters", rows = { { "First", "Two pages" }, { "Second" } } } },
+                { id = "card", k = "card", c = {
+                    { id = "ink", k = "choice", p = { label = "Ink", options = { "Red", "Blue" } } },
+                    { id = "stamps", k = "choice", p = { label = "Stamps", options = { "A", "B", "C" }, multiple = true } },
+                    { id = "seal", k = "check", p = { label = "Seal it" } },
+                } },
+                { id = "note", k = "field", p = { label = "Note", lines = 3 } },
+                { id = "copies", k = "field", p = { label = "Copies", type = "integer" } },
+            },
+            check = function(v, button)
+                asked += 1
+                return if asked == 1 then `Not {button} yet` else nil
+            end })
+        local v = a.values
+        return `{a.button} {v.ink} {table.concat(v.stamps, "+")} {v.seal} [{v.note}] [{v.copies}]`
+    end)()"#;
+    let mut world = asked_by(&[("Ask", call)]);
+    for (button, copies, given) in [("Post", "2", "yes"), ("Later", "many", "later")] {
+        click(&mut world, "Ask");
+        assert!(words(&world).contains("Two letters"), "{}", words(&world));
+        let letters = world
+            .screen()
+            .children(Target::role("list").name("Letters"));
+        let letters: Vec<_> = letters.into_iter().filter_map(|item| item.name).collect();
+        assert_eq!(letters, ["First · Two pages", "Second"]);
+        for (role, name) in [
+            ("radio-button", "Blue"),
+            ("check-box", "A"),
+            ("check-box", "C"),
+            ("check-box", "Seal it"),
+            ("multiline-text-input", "Note"),
+        ] {
+            world.gesture(|app| app.click(Target::role(role).name(name)));
+        }
+        world.gesture(|app| app.type_text("one"));
+        tap(&mut world, Key::Enter);
+        world.gesture(|app| {
+            app.type_text("two");
+            app.click(Target::role("text-input").name("Copies"));
+            app.type_text("many");
+        });
+        click(&mut world, "Post");
+        assert_eq!(refused(&world).as_deref(), Some("Enter a whole number"));
+        retype(&mut world, copies);
+        click(&mut world, button);
+        assert_eq!(
+            refused(&world),
+            Some(format!("Not {given} yet")),
+            "the asker's check runs for {button}"
+        );
+        click(&mut world, button);
+        let copies = if given == "yes" { copies } else { "" };
+        assert_eq!(
+            last_said(&world),
+            format!("Ask={given} Blue A+C true [one\ntwo] [{copies}]")
+        );
+    }
 }
 
 #[test]
@@ -775,6 +842,23 @@ fn a_wrong_option_of_a_field_is_refused_at_once_by_its_name() {
         (
             body("actions = { submit = \"x\" }"),
             "attn.dialog: body: n: actions:",
+        ),
+        (body("lines = 0"), "attn.dialog: body: n: lines:"),
+        (
+            "attn.dialog({ title = \"T\", body = { { id = \"all\", k = \"col\", c = { { id = \"n\", k = \"card\", p = { actions = { press = \"x\" } } } } } } })".into(),
+            "attn.dialog: body: n: actions:",
+        ),
+        (
+            "attn.dialog({ title = \"T\", body = { { id = \"n\", k = \"button\", p = { label = \"Go\" } } } })".into(),
+            "attn.dialog: body: n: a button",
+        ),
+        (
+            "attn.dialog({ title = \"T\", body = { { id = \"n\", k = \"choice\" } } })".into(),
+            "attn.dialog: body: n: a choice needs options",
+        ),
+        (
+            "attn.dialog({ title = \"T\", body = { { id = \"n\", k = \"field\", c = { { id = \"m\", k = \"field\" } } } } })".into(),
+            "attn.dialog: body: n: a field holds no children",
         ),
         (
             "attn.dialog({ title = \"T\", body = { { id = \"n\", k = \"markdown\" } } })".into(),

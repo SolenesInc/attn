@@ -1,6 +1,6 @@
 local run = ...
 
-local FIELD = { "label", "placeholder", "value", "hint", "type", "required", "min", "max" }
+local FIELD = { "label", "placeholder", "value", "hint", "type", "required", "min", "max", "lines" }
 
 local function answered(call, answer)
 	if answer.outcome == "refused" then
@@ -11,7 +11,7 @@ end
 
 local function checked(call, result, check, value_of)
 	while result and result.ticket do
-		local ran, reason = pcall(check, value_of(result))
+		local ran, reason = pcall(check, value_of(result), result.button)
 		if ran and reason ~= nil and type(reason) ~= "string" then
 			ran, reason = false, `{call}: check returns why the answer does not fit, or nothing when it does`
 		end

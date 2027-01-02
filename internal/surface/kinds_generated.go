@@ -129,11 +129,12 @@ type CheckActions struct {
 	Change string `json:"change,omitempty"`
 }
 
-// FieldProps are the props of a field node. A single-line text input. With a `type` other than `text`, attn checks what the person entered when they submit it, shows under the field why it does not fit, and sends a number, or an empty string for an empty field. For `size`, an amount of memory in MB, GB or TB, such as 60GB, the number is in bytes.
+// FieldProps are the props of a field node. A text input. With a `type` other than `text`, attn checks what the person entered when they submit it, shows under the field why it does not fit, and sends a number, or an empty string for an empty field. For `size`, an amount of memory in MB, GB or TB, such as 60GB, the number is in bytes.
 type FieldProps struct {
 	Label       string            `json:"label,omitempty"`
 	Placeholder string            `json:"placeholder,omitempty"`
 	Value       string            `json:"value,omitempty"`
+	Lines       int               `json:"lines,omitempty"`
 	Clears      bool              `json:"clears,omitempty"`
 	Hint        string            `json:"hint,omitempty"`
 	Type        Type              `json:"type,omitempty"`
@@ -222,6 +223,16 @@ type FactsProps struct {
 	Keys map[string]string `json:"keys,omitempty"`
 }
 
+// ItemsProps are the props of a items node. A bordered list of things, each with an optional line of detail under it.
+type ItemsProps struct {
+	Label string            `json:"label"`
+	Rows  [][]string        `json:"rows"`
+	Drag  bool              `json:"drag,omitempty"`
+	File  string            `json:"file,omitempty"`
+	Drop  string            `json:"drop,omitempty"`
+	Keys  map[string]string `json:"keys,omitempty"`
+}
+
 // TableProps are the props of a table node. Rows of cells under column headings.
 type TableProps struct {
 	Caption string            `json:"caption,omitempty"`
@@ -245,7 +256,7 @@ type MediaProps struct {
 }
 
 // Kinds are the kinds attn draws, in the catalog's order.
-var Kinds = []string{"row", "col", "card", "text", "md", "badge", "date", "check", "field", "button", "form", "choice", "steps", "facts", "table", "media"}
+var Kinds = []string{"row", "col", "card", "text", "md", "badge", "date", "check", "field", "button", "form", "choice", "steps", "facts", "items", "table", "media"}
 
 // NewProps is an empty props value of kind, to decode a node's props into.
 func NewProps(kind string) (any, bool) {
@@ -278,6 +289,8 @@ func NewProps(kind string) (any, bool) {
 		return &StepsProps{}, true
 	case "facts":
 		return &FactsProps{}, true
+	case "items":
+		return &ItemsProps{}, true
 	case "table":
 		return &TableProps{}, true
 	case "media":

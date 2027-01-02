@@ -43,7 +43,6 @@ pub(crate) enum Overlay {
     SenderPairing,
     RoutePicker,
     GardenStateMenu,
-    GardenBedForm,
     GardenBedPicker,
     ChatStash,
     ChatHistory,
@@ -63,11 +62,7 @@ impl Overlay {
     pub(crate) fn is_modal(self) -> bool {
         matches!(
             self,
-            Overlay::Snooze
-                | Overlay::GardenBedForm
-                | Overlay::GardenBedPicker
-                | Overlay::Dialog
-                | Overlay::ChatSheet
+            Overlay::Snooze | Overlay::GardenBedPicker | Overlay::Dialog | Overlay::ChatSheet
         )
     }
 
@@ -103,7 +98,6 @@ impl Overlay {
                 | Overlay::HeaderPopInSheet
                 | Overlay::RoutePicker
                 | Overlay::GardenStateMenu
-                | Overlay::GardenBedForm
                 | Overlay::GardenBedPicker
                 | Overlay::ChatStash
                 | Overlay::ChatHistory

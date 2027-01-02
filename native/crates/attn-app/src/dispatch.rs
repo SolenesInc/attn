@@ -225,10 +225,10 @@ fn dispatch_global(state: &mut State, action: Action, tx: &mut Tx) -> Outcome {
         }
         Action::RetrySharedCodex => crate::harness::codex::retry(state, tx),
         Action::ConfirmSharedCodexRestart => {
-            crate::harness::codex::open_confirm(state, crate::harness::codex::Confirm::Restart)
+            crate::harness::codex::open_confirm(state, crate::harness::codex::Confirm::Restart, tx)
         }
         Action::ConfirmReloadCodexTiles => {
-            crate::harness::codex::open_confirm(state, crate::harness::codex::Confirm::Reload)
+            crate::harness::codex::open_confirm(state, crate::harness::codex::Confirm::Reload, tx)
         }
         Action::UiShowShortcuts => crate::focus::toggle_layer(state, Layer::Shortcuts, tx),
         Action::OpenShortcutEditor => crate::shortcut_editor::open(state, tx),

@@ -45,6 +45,7 @@ export interface SurfaceKinds {
     readonly label?: string
     readonly placeholder?: string
     readonly value?: string
+    readonly lines?: number
     readonly clears?: boolean
     readonly hint?: string
     readonly type?: 'text' | 'integer' | 'number' | 'size'
@@ -76,6 +77,10 @@ export interface SurfaceKinds {
     readonly actions?: Readonly<Partial<Record<'submit', string>>>
   }
   readonly facts: CommonProps & {
+    readonly rows: readonly (readonly string[])[]
+  }
+  readonly items: CommonProps & {
+    readonly label: string
     readonly rows: readonly (readonly string[])[]
   }
   readonly table: CommonProps & {

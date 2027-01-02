@@ -595,14 +595,9 @@ fn profile_switch_clears_search_query_results_overlays_and_in_flight_requests() 
         .clone();
 
     world.gesture(|app| app.click(Target::key("garden.beds.add")));
-    assert!(
-        world
-            .screen()
-            .find(Target::key("garden.bed-form"))
-            .is_some()
-    );
+    assert!(world.screen().find(Target::key("dialog")).is_some());
     world.gesture(|app| app.type_text("Work Bed"));
-    world.gesture(|app| app.click(Target::key("garden.bed-form.save")));
+    world.gesture(|app| app.click(Target::key("tile.dialog:yes")));
     let held_bed_save = world
         .daemon
         .sent_of("garden_bed_save")
@@ -613,10 +608,7 @@ fn profile_switch_clears_search_query_results_overlays_and_in_flight_requests() 
     switch_profile(&mut world, "side", side_seeds);
 
     assert!(
-        world
-            .screen()
-            .find(Target::key("garden.bed-form"))
-            .is_none(),
+        world.screen().find(Target::key("dialog")).is_none(),
         "Garden overlay must close on profile switch"
     );
     assert_eq!(
@@ -675,12 +667,7 @@ fn profile_switch_clears_search_query_results_overlays_and_in_flight_requests() 
     assert!(!has_row(&world, "Work alpha ledger"));
     assert!(!has_row(&world, "Work archived secret"));
     assert!(!shows(&world, "stale work error"));
-    assert!(
-        world
-            .screen()
-            .find(Target::key("garden.bed-form"))
-            .is_none()
-    );
+    assert!(world.screen().find(Target::key("dialog")).is_none());
 
     ask(&mut world, "beta");
     assert_eq!(field(&world).as_deref(), Some("beta"));

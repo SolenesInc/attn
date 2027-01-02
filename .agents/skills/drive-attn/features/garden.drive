@@ -1111,8 +1111,8 @@ drive "The user makes a bed in the garden, puts a seed in it with b, sees only t
   root list
   press garden.beds.add
   text "Tulip $N"
-  press garden.bed-form.save
-  hides garden.bed-form
+  press tile.dialog:yes
+  hides dialog
   BED=$(beds "select(.name == \"Tulip $N\") | .id")
   shows "garden.bed.$BED"
   press "garden.row.$S"
@@ -1133,17 +1133,17 @@ drive "The user makes a bed in the garden, puts a seed in it with b, sees only t
   hides "garden.row.$OTHER"
   hover "garden.bed.$BED"
   press "garden.bed.$BED.edit"
-  is garden.bed-form.name focused
+  is dialog/dialog.body/name focused
   key mod+a
   text "Orchid $N"
   key enter
-  hides garden.bed-form
+  hides dialog
   becomes "Orchid $N" beds .name
   named "garden.bed.$BED" "Orchid $N*"
   hover "garden.bed.$BED"
   press "garden.bed.$BED.edit"
-  press garden.bed-form.delete
-  hides garden.bed-form
+  press tile.dialog:button.remove
+  hides dialog
   hides "garden.bed.$BED"
   [ "$(seed "$S" .status)" = planted ] || _fail "the seed went with its bed" "$(seed "$S" .status)"
   attn seed ls --bed unassigned

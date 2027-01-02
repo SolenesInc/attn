@@ -74,18 +74,19 @@ A checkbox.
 
 ## field
 
-A single-line text input. With a `type` other than `text`, attn checks what the person entered when they submit it, shows under the field why it does not fit, and sends a number, or an empty string for an empty field. For `size`, an amount of memory in MB, GB or TB, such as 60GB, the number is in bytes.
+A text input. With a `type` other than `text`, attn checks what the person entered when they submit it, shows under the field why it does not fit, and sends a number, or an empty string for an empty field. For `size`, an amount of memory in MB, GB or TB, such as 60GB, the number is in bytes.
 
 - `label`: heading above the field.
 - `placeholder`: hint shown while empty.
 - `value`: text shown when unfocused and unedited.
+- `lines`: how many lines tall the field is, one by default. In a taller one, Return adds a line, and Cmd or Ctrl with Return submits.
 - `clears`: clears the field once submit returns ok.
 - `hint`: note below the field.
 - `type`: what the field takes, `text` by default: one of `text`, `integer`, `number`, `size`.
 - `required`: refuses an empty field.
 - `min`: lowest value allowed, for every `type` but `text`: a number (bytes for `size`), or for `size` also text such as 300MB.
 - `max`: highest value allowed, written as `min` is.
-- event `submit`: the person pressed Return. It hears text: the entered string; with `type`, also value: what attn read from it.
+- event `submit`: the person submitted the field. It hears text: the entered string; with `type`, also value: what attn read from it.
 
 ## button
 
@@ -126,6 +127,13 @@ Shows children one item at a time with progress, Keep/Skip keys (Enter, s, Left,
 Aligned two-column label and value pairs.
 
 - `rows`, required: list of [label, value] string pairs.
+
+## items
+
+A bordered list of things, each with an optional line of detail under it.
+
+- `label`, required: what the list is of, for screen readers and plain text; attn does not draw it.
+- `rows`, required: list of [title, detail] string pairs; leave the detail out where there is none.
 
 ## table
 

@@ -59,7 +59,7 @@ pub(crate) const KINDS: &[KindSpec] = &[
     },
     KindSpec {
         name: "field",
-        props: &["label", "placeholder", "value", "clears", "hint", "type", "required", "min", "max"],
+        props: &["label", "placeholder", "value", "lines", "clears", "hint", "type", "required", "min", "max"],
         events: &["submit"],
         rune: true,
     },
@@ -90,6 +90,12 @@ pub(crate) const KINDS: &[KindSpec] = &[
     KindSpec {
         name: "facts",
         props: &["rows"],
+        events: &[],
+        rune: false,
+    },
+    KindSpec {
+        name: "items",
+        props: &["label", "rows"],
         events: &[],
         rune: false,
     },

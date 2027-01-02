@@ -146,7 +146,7 @@ impl Failure {
 }
 
 /// How a dialog's body is shown now.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Shown {
     /// Whether attn checks the person's answer, so that its fields take no typing.
     pub(crate) is_held: bool,

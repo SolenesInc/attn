@@ -177,7 +177,6 @@ pub enum Layer {
     Notebook,
     Crew,
     Asks,
-    SharedCodex,
     BannerDetails(Band, u64),
 }
 
@@ -326,7 +325,6 @@ impl Window {
     }
 
     pub(crate) fn leave_profile_overlays(&mut self) {
-        self.leave_overlay(crate::focus::Overlay::GardenBedForm);
         self.leave_overlay(crate::focus::Overlay::GardenBedPicker);
         self.leave_overlay(crate::focus::Overlay::GardenStateMenu);
         self.leave_overlay(crate::focus::Overlay::MachinesCard);
@@ -1055,7 +1053,6 @@ fn over_tiles(state: &State, cx: &Cx<State>, t: &Tokens) -> Vec<El> {
         Some(Layer::DiagnosticReport) => crate::diagnostic_report::dialog(state, t, &mut layers),
         Some(Layer::Notebook) => layers.push(crate::notebook::fullscreen(state, t)),
         Some(Layer::Crew) => crate::crew::overlays(state, t, scale, &mut layers),
-        Some(Layer::SharedCodex) => crate::harness::codex::confirm(state, t, &mut layers),
         Some(Layer::Asks) => {
             layers.push(crate::asks::sheet(state, t, scale));
             layers.extend(over_asks);

@@ -11,6 +11,7 @@ pub enum Type {
     TextList,
     Rows,
     Bound,
+    Count,
 }
 
 #[derive(Debug)]
@@ -43,6 +44,13 @@ pub struct Kind {
 }
 
 include!("catalog_generated.rs");
+
+impl Kind {
+    pub fn prop(&self, name: &str) -> Option<&'static Prop> {
+        let props: &'static [Prop] = self.props;
+        props.iter().chain(COMMON).find(|prop| prop.name == name)
+    }
+}
 
 pub fn named(name: &str) -> Option<&'static Kind> {
     KINDS.iter().find(|kind| kind.name == name)

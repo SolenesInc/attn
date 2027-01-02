@@ -206,9 +206,9 @@ drive "The band offers a newer Codex, installs the update in a tile, and reloads
       says "old tiles cx-a"
       pick "reload old codex" reload-old-codex-tiles
     fi
-    named shared-codex-confirm-dialog "Reload 1 Codex tile?*"
-    holds shared-codex-confirm-dialog cx-a
-    press shared-codex-confirm.confirm
+    named dialog "Reload 1 Codex tile?*"
+    holds dialog cx-a
+    press tile.dialog:yes
     omits_status "old tiles"
     hides codex-updates
     sees "$A" "• hello back"
@@ -285,15 +285,15 @@ drive "A restart waits for the running turn and names its session, unless you co
     echo "$NEXT" > "$X/version"
     attn codex restart
     says "restart pending, waiting on cx-$way (turn)"
-    for answer in cancel confirm; do
+    for answer in cancel yes; do
       [ "$way" != shell ] || break
       if [ "$way" = band ]; then press codex-updates.restart; else pick "restart shared codex now" restart-shared-codex-now; fi
-      named shared-codex-confirm-dialog "Restart shared Codex now?*"
-      holds shared-codex-confirm-dialog "Turn running."
+      named dialog "Restart shared Codex now?*"
+      holds dialog "Turn running."
       says "server $RUNNING"
-      press "shared-codex-confirm.$answer"
-      hides shared-codex-confirm-dialog
-      [ "$answer" = confirm ] || says "restart pending, waiting on cx-$way (turn)"
+      press "tile.dialog:$answer"
+      hides dialog
+      [ "$answer" = yes ] || says "restart pending, waiting on cx-$way (turn)"
     done
     if [ "$way" = shell ]; then
       attn codex restart --now

@@ -20,6 +20,8 @@ pub struct World {
     pub screens: Vec<(String, String, ScreenFiles)>,
     pub pictures: Option<Pictures>,
     pub subjects: BTreeMap<String, Data>,
+    /// As [`Given::body_held`].
+    pub body_held: Option<bool>,
     pub shown: HashSet<String>,
     pub update_ms: f64,
     /// Follows the scripts twice in the next frame, as the app's window sometimes does before it draws.
@@ -96,6 +98,7 @@ fn grid(world: &World, _: &mut Cx<World>) -> El {
                         Given {
                             dark: true,
                             subject: world.subjects.get(key).cloned().unwrap_or(Data::Nil),
+                            body_held: world.body_held,
                             ..Given::default()
                         },
                     )),
@@ -157,6 +160,7 @@ impl Window {
                 .collect(),
             pictures: None,
             subjects: BTreeMap::new(),
+            body_held: None,
             update_ms: 0.0,
             follows_twice: false,
             called: Vec::new(),

@@ -78,11 +78,32 @@ impl Dialog {
         self
     }
 
+    /// A button at the start of the row, which answers with `key`.
+    pub(crate) fn button(mut self, key: &str, label: &str, look: &str) -> Dialog {
+        self.buttons.push(Extra {
+            key: key.to_owned(),
+            label: label.to_owned(),
+            look: Some(look.to_owned()),
+        });
+        self
+    }
+
     /// Asks for one value too, in a field with these `props`.
-    pub(crate) fn field<const N: usize>(mut self, props: [(&str, Data); N]) -> Dialog {
+    pub(crate) fn field<const N: usize>(self, props: [(&str, Data); N]) -> Dialog {
+        self.node(VALUE, "field", props)
+    }
+
+    /// Puts one more node of ASP in the body.
+    pub(crate) fn node<const N: usize>(
+        mut self,
+        id: &str,
+        kind: &str,
+        props: [(&str, Data); N],
+    ) -> Dialog {
         let props = props.map(|(name, value)| (name.to_owned(), value));
-        let body = Body::field(VALUE, &props.into());
-        self.body = Some(body.expect("attn gives its own dialogs fields that fit"));
+        let body = self.body.take().unwrap_or_default();
+        let body = body.with(id, kind, &props.into());
+        self.body = Some(body.expect("attn gives its own dialogs nodes that fit"));
         self
     }
 
@@ -109,7 +130,7 @@ impl Dialog {
             }
             Some(field) => {
                 let props = fields(field).ok_or("field is a table of props")?;
-                Some(Body::field(VALUE, props)?)
+                Some(Body::default().with(VALUE, "field", props)?)
             }
         };
         Ok(Dialog {
@@ -130,7 +151,7 @@ impl Dialog {
     }
 
     pub(super) fn starts_in_body(&self) -> bool {
-        self.body.is_some()
+        self.body.as_ref().is_some_and(Body::has_input)
     }
 
     pub(super) fn title(&self) -> &str {
@@ -148,13 +169,14 @@ impl Dialog {
     /// What `attn.subject()` gives the screen that draws it.
     pub(super) fn subject(&self, open: &Open) -> Data {
         let is_busy = open.checked.is_some();
+        let says_yes = (open.checked.as_ref()).is_some_and(|answer| answer.button == YES);
         let yes = (self.busy.as_ref())
-            .filter(|_| is_busy)
+            .filter(|_| says_yes)
             .unwrap_or(&self.yes);
-        let starts = match (&self.body, self.starts_on_yes) {
-            (Some(_), _) => "body",
-            (None, true) => "yes",
-            (None, false) => "no",
+        let starts = match (self.starts_in_body(), self.starts_on_yes) {
+            (true, _) => "body",
+            (false, true) => "yes",
+            (false, false) => "no",
         };
         let buttons = self.buttons.iter().map(Extra::data).collect();
         map([

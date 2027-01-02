@@ -804,7 +804,8 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         self.apply(vec![change]);
     }
 
-    /// Hands the keyboard to the first field of `body` in the dialog drawn at `key`, its text chosen.
+    /// Hands the keyboard to the first input of `body` in the dialog drawn at `key`, a field's text
+    /// chosen.
     pub fn start_in_body(&self, key: &K, body: &Body) {
         if let Some((tile, first)) = self.tiles.borrow().get(key).zip(body.first()) {
             let mut doors = tile.doors.borrow_mut();
@@ -813,15 +814,30 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         }
     }
 
-    /// What the person put in the body of the dialog drawn at `key`, or why attn refused a field,
-    /// which shows the reason and takes the keyboard.
-    pub fn answers(&self, key: &K, tx: &mut Tx) -> Result<BTreeMap<String, Data>, String> {
+    /// Whether the keyboard is in the body of the dialog drawn at `key`.
+    pub fn writes_in_body(&self, key: &K, tx: &Tx) -> bool {
+        let tiles = self.tiles.borrow();
+        let body = (tiles.get(key))
+            .map(|tile| format!("{}/{}/", tile.doors.borrow().name, crate::body::DRAWN_FROM));
+        body.zip(tx.focused())
+            .is_some_and(|(body, focused)| focused.starts_with(&body))
+    }
+
+    /// What the person put in the body of the dialog drawn at `key`, with nothing for a field that
+    /// does not fit. Where `all_must_fit`, attn refuses such a field instead, which shows the
+    /// reason and takes the keyboard.
+    pub fn answers(
+        &self,
+        key: &K,
+        all_must_fit: bool,
+        tx: &mut Tx,
+    ) -> Result<BTreeMap<String, Data>, String> {
         let tile = self.tiles.borrow().get(key).cloned();
         let Some(tile) = tile.filter(|tile| tile.running()) else {
             return Ok(BTreeMap::new());
         };
         let typed = self.fields.of(&tile.name.borrow());
-        let answers = crate::surface::answers(&tile.screen, &tile.doors, &typed);
+        let answers = crate::surface::answers(&tile.screen, &tile.doors, &typed, all_must_fit);
         if answers.is_err() {
             flush_doors_focus(&tile.doors, &tile.screen, tx);
         }
@@ -2177,6 +2193,7 @@ fn surface<S: 'static, K>(
         (
             tile.doors.borrow().bar_step,
             tile.doors.borrow().fills_window,
+            tile.doors.borrow().body,
         ),
     )
         .hash(&mut h);

@@ -620,11 +620,12 @@ export type Confirm = {
 	yes: string?, -- the yes button; "OK" when absent
 	no: string?, -- the button that cancels; "Cancel" when absent
 	danger: boolean?, -- true draws the yes button in the color of destructive actions
-	check: ((values: { [string]: FieldValue }) -> string?)?, -- runs when the person presses yes, before the dialog closes, with what
-	                                                         -- they typed in the fields of body. Return why it does not fit, and the dialog
-	                                                         -- stays open with that reason; return nothing, and it closes. It may call
-	                                                         -- attn.run: the yes button waits for it, and no still cancels.
-	busy: string?, -- what the yes button says while check runs, such as "Saving…"
+	check: ((values: { [string]: InputValue }, button: string) -> string?)?, -- runs when the person presses a button other than no, before the
+	                                                         -- dialog closes, with the values and button of DialogAnswer. Return why
+	                                                         -- they do not fit, and the dialog stays open with that reason; return
+	                                                         -- nothing, and it closes. It may call attn.run: the other buttons wait
+	                                                         -- for it, and no still cancels.
+	busy: string?, -- what the yes button says while check runs on yes, such as "Saving…"
 }
 
 export type DialogButton = {
@@ -634,16 +635,23 @@ export type DialogButton = {
 }
 
 export type DialogAsks = Confirm & {
-	buttons: { DialogButton }?, -- the buttons besides yes and no; each closes the dialog at once, without a check and with empty values
-	body: { { [string]: any } }?, -- fields under the text: { { id = "branch", k = "field", p = { label = "Branch" } } }. k is "field", and
-	                              -- p takes the eight options that Prompt lists for its field
+	buttons: { DialogButton }?, -- the buttons besides yes and no
+	body: { BodyNode }?, -- what to draw under the text, such as { { id = "branch", k = "field", p = { label = "Branch" } } }
 }
 
--- A pressed button, and what the person typed in the body's fields.
+-- A node of a surface (attn surface guide), of any kind but button, form and steps, and without actions, keys or drop.
+export type BodyNode = { id: string, k: string, p: { [string]: any }?, c: { BodyNode }? }
+
+-- A pressed button, and what the person entered in the body.
 export type DialogAnswer = {
 	button: string, -- "yes", or the key of one of buttons
-	values: { [string]: FieldValue }, -- by the id of each field; empty without a body, and when button is not "yes"
+	values: { [string]: InputValue }, -- by the id of each field, choice and check in body, whichever button was pressed. A field that does not fit
+	                                  -- type, required, min or max refuses only yes, and gives "" for another button
 }
+
+-- A field gives its FieldValue, a check true or false, and a choice the picked option, absent until one is picked. With
+-- multiple, a choice gives a list of the picked options.
+export type InputValue = FieldValue | boolean | { string }
 
 -- A number for a field of type integer or number, bytes for size, text for text, and "" for a field left empty.
 export type FieldValue = string | number
@@ -656,10 +664,11 @@ export type Prompt = {
 	danger: boolean?,
 	check: ((value: FieldValue) -> string?)?, -- as in Confirm, with the value
 	busy: string?,
-	label: string?, -- these eight are the field's, as in a surface
+	label: string?, -- these nine are the field's, as in a surface
 	placeholder: string?,
 	value: string?, -- the text that the field holds at first
 	hint: string?,
+	lines: number?, -- how many lines tall the field is, 1 when absent. In a taller one Return adds a line, and Cmd or Ctrl with Return answers yes
 	type: string?, -- "text" (the default), "integer", "number" or "size" (an amount of memory in MB, GB or TB, such as 60GB)
 	required: boolean?, -- true refuses an empty field
 	min: FieldValue?, -- the smallest and largest value allowed, for any type but text: a number (bytes for size), or for size also text such as "1GB"
@@ -670,11 +679,11 @@ export type Prompt = {
 export type Dialog = {
 	title: string,
 	text: string?,
-	yes: string, -- already the busy text while the answer is checked
+	yes: string, -- already the busy text while yes is checked
 	no: string,
 	danger: boolean,
 	buttons: { DialogButton },
-	body: boolean, -- true when there are fields to draw, with ui.surface({ from = "body" })
+	body: boolean, -- true when there is a body to draw, with ui.surface({ from = "body" })
 	starts: string, -- where the keyboard starts: "body", "yes" or "no"
 	busy: boolean, -- true while the answer is checked: disable yes and buttons
 	held: boolean, -- true while the dialog cannot be cancelled either: disable no
@@ -807,7 +816,7 @@ declare attn: {
 	-- empty, and nil where confirm returns false. A value that does not fit type, required, min or max
 	-- keeps the dialog open with the reason under the field, and check runs only on one that fits.
 	prompt: (asks: Prompt) -> FieldValue?,
-	-- Since api 6: as confirm, with more buttons, fields, or both. Returns the answer, and nil where confirm
+	-- Since api 6: as confirm, with more buttons, a body, or both. Returns the answer, and nil where confirm
 	-- returns false.
 	dialog: (asks: DialogAsks) -> DialogAnswer?,
 	now: () -> string, -- the time as RFC 3339, to the second, for a handler to stamp what it writes
@@ -963,6 +972,7 @@ declare ui: {
 	badge: (props: { text: string, tone: string?, [string]: any }) -> any, -- a short label in a pill, such as a tag
 	date: (props: { value: string, tone: string?, [string]: any }) -> any, -- a day, as YYYY-MM-DD, drawn short, such as Mar 1
 	facts: (props: { rows: { { string } }, [string]: any }) -> any, -- label and value pairs, aligned in two columns
+	items: (props: { label: string, rows: { { string } }, [string]: any }) -> any, -- since api 6: a bordered list of { title, detail? } rows; label names it for screen readers and is not drawn
 	table: (props: { caption: string?, head: { string }, rows: { { string } }, [string]: any }) -> any, -- rows of cells under column headings
 	-- A mark that stays as checked says. To let the person change it, store event.checked in onChange and pass
 	-- it back as checked.

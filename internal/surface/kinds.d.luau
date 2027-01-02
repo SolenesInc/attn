@@ -20,6 +20,8 @@ export type Kinds = {
 	steps: (props: { submit: string?, onSubmit: ((event: { [string]: any }) -> ())? }, children: { any }?) -> any,
 	-- Aligned two-column label and value pairs.
 	facts: (props: { rows: { { string } } }) -> any,
+	-- A bordered list of things, each with an optional line of detail under it.
+	items: (props: { label: string, rows: { { string } } }) -> any,
 	-- Rows of cells under column headings.
 	table: (props: { caption: string?, head: { string }, rows: { { string } } }) -> any,
 	-- An image or audio clip from a file path.

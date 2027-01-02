@@ -8,10 +8,10 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use attn_ui::Tokens;
-use attn_ui::blocks::{Apart, Card, Field, Inline, Stack};
+use attn_ui::blocks::{Apart, Block, Card, Field, Inline, List, Stack};
 use attn_ui::system::{
-    Button, Check, FieldState, ListRow, Look, Radius, TextInput, Type, line_box, rounded,
-    tinted_pill, words,
+    Button, Check, FieldState, ListRow, LongText, Look, Radius, TextInput, Type, area_box,
+    line_box, resizable_text_area, rounded, text_area, tinted_pill, words,
 };
 use rune::{Color, DragPayload, El, KeyEvent, Tx};
 use rune_luau::{Data, HostNode, NodeArgs};
@@ -19,6 +19,7 @@ use rune_luau::{Data, HostNode, NodeArgs};
 use crate::choice::{self, Choice};
 use crate::doors::SharedDoors;
 use crate::form::{self, Input};
+use crate::nodes::{Editor, each};
 use crate::pictures::Shown as MediaShown;
 use crate::screen::Screen;
 use crate::steps::{self, Act, Move, Verdict};
@@ -26,7 +27,7 @@ pub(crate) use catalog_generated as catalog;
 
 /// What one node's event runs, with the event's fields.
 pub(crate) type On<S> = Rc<dyn Fn(&mut S, &mut Tx, Vec<(&'static str, Data)>)>;
-pub(crate) type Edit<S> = Rc<dyn Fn(&mut S) -> &mut rune::TextEdit>;
+pub(crate) type Edit<S> = Rc<dyn Fn(&mut S) -> &mut LongText>;
 pub(crate) type Hook<S> = Rc<dyn Fn(&mut S)>;
 pub(crate) type Pick<S> = Rc<dyn Fn(&mut S, &mut Tx, String)>;
 pub(crate) type Step<S> = Rc<dyn Fn(&mut S, &mut Tx, Move)>;
@@ -66,6 +67,14 @@ impl Props<'_> {
             Props::Luau(args) => args.flag(name),
             Props::Data(props) => matches!(props.and_then(|p| p.get(name)), Some(Data::Bool(true))),
         }
+    }
+
+    fn count(&self, name: &str) -> Option<usize> {
+        let count = match self {
+            Props::Luau(args) => args.number(name),
+            Props::Data(props) => props.and_then(|p| p.get(name)).and_then(Data::as_f64),
+        };
+        count.map(|count| count as usize)
     }
 
     pub(crate) fn list(&self, name: &str) -> Vec<String> {
@@ -113,14 +122,15 @@ pub(crate) struct FieldParts<S> {
     pub(crate) takes_typing: bool,
     /// Whether it is drawn as the fields of a dialog are.
     pub(crate) in_dialog: bool,
-    pub(crate) shown: rune::TextEdit,
+    pub(crate) shown: LongText,
     pub(crate) edit: Option<Edit<S>>,
     pub(crate) changed: Option<Hook<S>>,
     pub(crate) left: Option<Hook<S>>,
 }
 
 /// One node to build: its element key, props, built children, and the handler of each of its
-/// events. A busy node runs no event until its last one's outcome; `said` is why it was refused.
+/// events. A busy node runs no event until its last one's outcome, and a held
+/// one runs none while its dialog's asker checks; `said` is why it was refused.
 pub(crate) struct Node<'a, S> {
     pub(crate) key: String,
     pub(crate) props: Props<'a>,
@@ -128,6 +138,7 @@ pub(crate) struct Node<'a, S> {
     pub(crate) t: Tokens,
     pub(crate) on: &'a dyn Fn(&str) -> Option<On<S>>,
     pub(crate) busy: bool,
+    pub(crate) held: bool,
     pub(crate) said: Option<String>,
     pub(crate) field: Option<FieldParts<S>>,
     pub(crate) choice: Option<ChoiceParts<S>>,
@@ -186,6 +197,7 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
         children,
         on,
         busy,
+        held,
         said,
         field,
         choice,
@@ -194,6 +206,7 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
         doors,
         ..
     } = node;
+    let inert = busy || held;
     let el: El = match kind {
         "row" => Inline::spaced(apart(&props))
             .items_start()
@@ -219,7 +232,7 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
         }
         "card" => {
             let card = Card::new(key).push_all(children).build(&t);
-            press(card, on("press"), busy)
+            press(card, on("press"), inert)
         }
         "text" => words(
             props.text("text").unwrap_or_default().to_owned(),
@@ -250,7 +263,7 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
         .key(key),
         "check" => {
             let checked = props.flag("checked");
-            let change = on("change").filter(|_| !busy);
+            let change = on("change").filter(|_| !inert);
             Check::new(key, props.text("label").unwrap_or_default().to_owned())
                 .checked(checked)
                 .build(&t, move |s: &mut S, tx: &mut Tx| {
@@ -269,7 +282,7 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
             };
             let mut button =
                 Button::new(props.text("label").unwrap_or_default().to_owned()).look(look);
-            if let Some(pressed) = on("press").filter(|_| !busy) {
+            if let Some(pressed) = on("press").filter(|_| !inert) {
                 button = button.on_press(move |s: &mut S, tx: &mut Tx| pressed(s, tx, Vec::new()));
             }
             let button: El = button.build(&t).into();
@@ -277,35 +290,62 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
         }
         "field" => {
             let parts = field.ok_or("a field needs the surface's parts")?;
-            let mut input = TextInput::new(&parts.shown)
-                .key(key.clone())
-                .label(parts.name)
-                .placeholder(props.text("placeholder").unwrap_or_default().to_owned());
-            if let Some(edit) = parts.edit.clone() {
-                let typing = edit.clone();
-                input = input.on_edit(move |s: &mut S| typing(s));
-                if let Some(submit) = on("submit").filter(|_| !busy) {
-                    input = input.on_submit(move |s: &mut S, tx: &mut Tx| {
+            let (named, hinted) = (
+                parts.name,
+                props.text("placeholder").unwrap_or_default().to_owned(),
+            );
+            let mut input = match (props.count("lines"), parts.edit.clone()) {
+                (None | Some(1), _) => Editor::Line(
+                    TextInput::new(&parts.shown)
+                        .key(key.clone())
+                        .label(named)
+                        .placeholder(hinted),
+                ),
+                (Some(lines), edit) => {
+                    let area = match edit {
+                        Some(edit) => resizable_text_area(&parts.shown, move |s: &mut S| edit(s)),
+                        None => text_area(&parts.shown),
+                    };
+                    Editor::Lines(
+                        area.key(key.clone())
+                            .rows(lines)
+                            .label(named)
+                            .placeholder(hinted),
+                    )
+                }
+            };
+            if let Some(edit) = parts.edit {
+                if let Editor::Line(line) = input {
+                    let typing = edit.clone();
+                    input = Editor::Line(line.on_edit(move |s: &mut S| &mut **typing(s)));
+                }
+                if let Some(submit) = on("submit").filter(|_| !inert) {
+                    input = each!(input, e => e.on_submit(move |s: &mut S, tx: &mut Tx| {
                         let text = edit(s).text.clone();
                         submit(s, tx, vec![("text", Data::from(text))]);
-                    });
+                    }));
                 }
             }
             if let Some(changed) = parts.changed {
-                input = input.on_change(move |s: &mut S, _: &mut Tx| changed(s));
+                input = each!(input, e => e.on_change(move |s: &mut S, _: &mut Tx| changed(s)));
             }
             if let Some(left) = parts.left {
-                input = input.on_focus_change(move |s: &mut S, focused: bool, _: &mut Tx| {
-                    if !focused {
-                        left(s);
-                    }
-                });
+                input = each!(input, e => e.on_focus_change(
+                    move |s: &mut S, focused: bool, _: &mut Tx| {
+                        if !focused {
+                            left(s);
+                        }
+                    },
+                ));
             }
             let state = match parts.takes_typing {
                 true => FieldState::failed_if(parts.refused.is_some()),
                 false => FieldState::Disabled,
             };
-            let field: El = line_box(input, state, &t).into();
+            let field: El = match input {
+                Editor::Line(line) => line_box(line, state, &t).into(),
+                Editor::Lines(lines) => area_box(lines, state, &t).into(),
+            };
             let [label, hint] =
                 ["label", "hint"].map(|name| props.text(name).filter(|text| !text.is_empty()));
             let note = |part: &str, text: String, color| {
@@ -346,7 +386,7 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
                 .children(children);
             if let Some(submit_label) = props.text("submit").filter(|s| !s.is_empty()) {
                 let mut btn = Button::new(submit_label.to_owned()).look(Look::Primary);
-                if let Some(submit) = on("submit").filter(|_| !busy) {
+                if let Some(submit) = on("submit").filter(|_| !inert) {
                     btn = btn.on_press(move |s: &mut S, tx: &mut Tx| submit(s, tx, Vec::new()));
                 }
                 let submit_el: El = btn.build(&t).into();
@@ -415,13 +455,13 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
                 if is_picked {
                     row = row.fill(t.bg_selected).checked(true);
                 }
-                if let Some(pick) = on_pick.clone().filter(|_| !busy) {
+                if let Some(pick) = on_pick.clone().filter(|_| !inert) {
                     let value = opt.clone();
                     row = row.on_press(move |s: &mut S, tx: &mut Tx| pick(s, tx, value.clone()));
                 }
                 stack = stack.child(row);
             }
-            if let Some(on_key) = choice.map(|c| c.on_key).filter(|_| !busy) {
+            if let Some(on_key) = choice.map(|c| c.on_key).filter(|_| !inert) {
                 stack
                     .focusable(true)
                     .on_key(move |s: &mut S, k: &KeyEvent, tx: &mut Tx| on_key(s, k, tx))
@@ -498,14 +538,14 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
             };
 
             let mut back_btn = Button::new("Back".to_owned()).look(Look::Quiet);
-            if idx > 0 && !busy {
+            if idx > 0 && !inert {
                 back_btn = back_btn.on_press(moves(Move::Back));
             }
             let footer = if at_summary {
                 let submit_label = props.text("submit").unwrap_or("Send answers").to_owned();
                 let submit_on = parts.on_submit.clone();
                 let mut send_btn = Button::new(submit_label).look(Look::Primary);
-                if !busy {
+                if !inert {
                     send_btn = send_btn
                         .on_press(move |s: &mut S, tx: &mut Tx| submit_on(s, tx, Vec::new()));
                 }
@@ -525,7 +565,7 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
                     .to_owned(),
                 )
                 .look(Look::Primary);
-                if !busy {
+                if !inert {
                     skip_btn = skip_btn.on_press(moves(Move::Decide(Verdict::Skipped)));
                     next_btn = next_btn.on_press(moves(Move::Decide(Verdict::Kept)));
                 }
@@ -565,6 +605,27 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
                 );
             }
             stack
+        }
+        "items" => {
+            let list = List::new(
+                key.clone(),
+                props.text("label").unwrap_or_default().to_owned(),
+            )
+            .card();
+            let rows = props.rows("rows").into_iter().enumerate();
+            rows.fold(list, |list, (i, row)| {
+                let key = format!("{key}.item.{i}");
+                let said = row[..row.len().min(2)].join(" · ");
+                let mut row = row.into_iter();
+                let title = row.next().unwrap_or_default();
+                let detail = row.next().map(|detail| {
+                    let words = words(detail, Type::Small, t.text_tertiary).wrap();
+                    Block::custom(format!("{key}.detail"), words.a11y_hidden())
+                });
+                let item = ListRow::new(key, said).still().wrap().title(title);
+                list.row_with(item, detail.into_iter().collect())
+            })
+            .el(&t)
         }
         "table" => {
             let mut stack = Stack::tight().key(key.clone());
@@ -659,6 +720,8 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
     };
     let el = if busy {
         el.opacity(0.6).on_press(|_: &mut S, _: &mut Tx| {})
+    } else if held && matches!(kind, "check" | "choice") {
+        el.opacity(0.6)
     } else {
         el
     };
@@ -1009,6 +1072,7 @@ pub(crate) fn nodes<S: 'static>(doors: &SharedDoors, screen: &Rc<Screen>) -> Vec
                         t: doors.borrow().tokens(args.dark()),
                         on: &on,
                         busy: false,
+                        held: false,
                         said: None,
                         field: None,
                         choice: (choice.clone()).map(|choice| picking(choice, &screen, &doors)),

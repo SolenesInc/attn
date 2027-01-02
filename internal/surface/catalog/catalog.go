@@ -12,6 +12,7 @@ const (
 	TextList
 	Rows
 	Bound
+	Count
 )
 
 type Prop struct {

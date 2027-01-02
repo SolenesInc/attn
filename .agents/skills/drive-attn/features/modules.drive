@@ -156,6 +156,23 @@ return {
 				})
 				table.insert(said, type(count) .. " " .. tostring(count))
 			end }),
+			ui.button({ key = "order", label = "Order", onPress = function()
+				local order = attn.dialog({
+					title = "Order ferns", yes = "Order", buttons = { { key = "later", label = "Later" } },
+					body = {
+						{ id = "about", k = "md", p = { text = "For the **north** bed." } },
+						{ id = "beds", k = "items", p = { label = "Beds", rows = { { "North", "Shade all day" }, { "West" } } } },
+						{ id = "kind", k = "choice", p = { label = "Kind", options = { "Lady fern", "Sword fern" } } },
+						{ id = "pots", k = "check", p = { label = "In pots" } },
+						{ id = "note", k = "field", p = { label = "Note", lines = 3 } },
+					},
+					check = function(values, button)
+						return if values.note == "" then `No note, no {button}` else nil
+					end,
+				})
+				local got = order and order.values
+				table.insert(said, if got then `{order.button}, {got.kind}, {got.pots}, {string.gsub(got.note, "\n", "/")}` else "no order")
+			end }),
 			ui.text("Said " .. table.concat(said, " "), { key = "said" }),
 		})
 	end,
@@ -508,6 +525,24 @@ drive "A module asks for a number, and the dialog refuses what does not fit unde
   key escape
   hides dialog
   named "$ASKS:said" "Said number 12 nil nil"
+
+drive "A module's dialog shows several parts, keeps what was entered when it refuses an answer, and gives every value with either button"
+  asks
+  for button in yes button.later; do
+    press "$ASKS:order"
+    is dialog/dialog.body/kind focused
+    press dialog/dialog.body/kind.opt.1
+    press dialog/dialog.body/pots
+    press "tile.dialog:$button"
+    holds dialog "No note, no ${button#button.}"
+    press dialog/dialog.body/note
+    text two
+    key enter
+    text lines
+    press "tile.dialog:$button"
+    hides dialog
+    named "$ASKS:said" "*${button#button.}, Sword fern, true, two/lines*"
+  done
 
 drive "The built-in dialogs module, a changed copy of it or another module's screen draws every dialog, and attn draws the ones that a broken screen cannot"
   asks

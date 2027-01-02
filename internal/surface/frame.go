@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"math"
 	"reflect"
 	"slices"
 	"sort"
@@ -514,6 +515,10 @@ func checkValue(prop catalog.Prop, value any) error {
 		default:
 			return fmt.Errorf("is a number, or a size such as 300MB")
 		}
+	case catalog.Count:
+		if number, ok := countOf(value); !ok || number < 1 || number != math.Trunc(number) {
+			return fmt.Errorf("is a whole number above 0")
+		}
 	case catalog.Action:
 		if text, ok := value.(string); !ok || text == "" {
 			return fmt.Errorf("names an action")
@@ -567,6 +572,17 @@ func checkValue(prop catalog.Prop, value any) error {
 		}
 	}
 	return nil
+}
+
+func countOf(value any) (float64, bool) {
+	switch value := value.(type) {
+	case json.Number:
+		number, err := value.Float64()
+		return number, err == nil
+	case float64:
+		return value, true
+	}
+	return 0, false
 }
 
 func checkActions(kind catalog.Kind, value any) error {

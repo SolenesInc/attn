@@ -247,6 +247,20 @@ describe('a surface an ask links', () => {
     ),
   )
 
+  it.effect('lets a tall field take lines of text, and sends them with its own button', () =>
+    onAsk((w) =>
+      Effect.gen(function* () {
+        yield* shows(w, {
+          note: node('field', '', 'a', { label: 'Summary', lines: 3, actions: { submit: 'note' } }),
+        })
+        assert.strictEqual(yield* w.prop(textbox('Summary'), 'multiline'), true)
+        yield* w.type(textbox('Summary'), 'one\ntwo')
+        yield* w.press(inSurface(button('Send')))
+        assert.deepStrictEqual(ran(w)[0]?.args, { text: 'one\ntwo' })
+      }),
+    ),
+  )
+
   it.effect('steps go back to the item whose field does not fit, and give that field the keyboard', () =>
     onAsk((w) =>
       Effect.gen(function* () {
@@ -455,6 +469,7 @@ describe('a surface an ask links', () => {
           said: node('text', '', 'a', { text: 'Now s-4n8r2k' }),
           badge: node('badge', '', 'a', { text: 's-4n8r2k' }),
           facts: node('facts', '', 'a', { rows: [['Seed', 's-4n8r2k']] }),
+          items: node('items', '', 'a', { label: 'Seeds', rows: [['s-4n8r2k', 'Ready to ship']] }),
           table: node('table', '', 'a', { head: ['Seed'], rows: [['s-4n8r2k']] }),
           media: node('media', '', 'a', { src: '/tmp/a.png', caption: 'From s-4n8r2k' }),
         }

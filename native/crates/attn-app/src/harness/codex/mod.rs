@@ -4,14 +4,16 @@ use attn_protocol::{
     InstallCodexUpdateMessage, ProfileID, RestartSharedCodexMessage, SessionID, SharedCodexBlocker,
     SharedCodexBlockerReason, SharedCodexRestart, SharedCodexState,
 };
-use attn_ui::blocks::{Actions, Banner, BannerTone, Block, List};
-use attn_ui::system::{Button, ListRow, Look, Type, words};
-use attn_ui::{Dialog, Tokens};
+use attn_tile::Data;
+use attn_ui::Tokens;
+use attn_ui::blocks::{Banner, BannerTone};
+use attn_ui::system::Button;
 use rune::{Cx, El, Tx};
 use serde::{Deserialize, Serialize};
 
 use crate::State;
-use crate::shell::Layer;
+use crate::dialog::{self, Dialog};
+use crate::focus::FocusReturn;
 
 /// The Tauri app's keys, so a dismissal carries over from it.
 const UPDATE_PREF: &str = "attn.codex_update_banner.dismissed_version";
@@ -30,7 +32,6 @@ pub(crate) struct SharedCodex {
     installing: bool,
     install_error: Option<String>,
     versions: Option<(Option<String>, Option<String>)>,
-    confirm: Option<Confirm>,
     dismissed: Option<Dismissed>,
     now_ms: i64,
 }
@@ -63,10 +64,6 @@ fn current(state: &State) -> Option<&SharedCodexState> {
     (shared.profile_id == state.facts.profiles.selected)
         .then_some(shared.state.as_ref())
         .flatten()
-}
-
-pub(crate) fn is_confirming(state: &State) -> bool {
-    state.window.shared_codex.confirm.is_some() && current(state).is_some()
 }
 
 fn semver(version: &str) -> Option<(u64, u64, u64)> {
@@ -201,17 +198,6 @@ pub(crate) fn poll(state: &mut State, tx: &mut Tx) -> bool {
         window.install_error = None;
         changed = true;
     }
-    let applies = match (window.confirm, codex.as_ref()) {
-        (Some(Confirm::Restart), Some(c)) => can_restart_now(c),
-        (Some(Confirm::Reload), Some(c)) => !stale(c).is_empty(),
-        (Some(_), None) => false,
-        (None, _) => true,
-    };
-    if !applies {
-        window.confirm = None;
-        state.window.leave_layer(Layer::SharedCodex);
-        changed = true;
-    }
     if let Some(at) = codex
         .as_ref()
         .filter(|c| c.restart == SharedCodexRestart::Restarting)
@@ -296,7 +282,6 @@ fn request_install(state: &mut State, machine: Option<String>, notify: bool, tx:
 }
 
 fn restart(state: &mut State, now: bool, tx: &mut Tx) {
-    close_confirm(state, tx);
     let profile_id = state.facts.profiles.selected.clone();
     if profile_id.is_empty() {
         return;
@@ -323,18 +308,91 @@ pub(crate) fn retry(state: &mut State, tx: &mut Tx) {
     restart(state, false, tx);
 }
 
-pub(crate) fn open_confirm(state: &mut State, confirm: Confirm) {
-    state.window.shared_codex.confirm = Some(confirm);
-    state.window.open_layer(Layer::SharedCodex);
+pub(crate) fn open_confirm(state: &mut State, confirm: Confirm, tx: &mut Tx) {
+    if let Some(layer) = state.window.layer() {
+        crate::focus::close_layer(state, layer, tx);
+    }
+    let profile = state.facts.profiles.selected.clone();
+    dialog::open(
+        state,
+        FocusReturn::Modal,
+        move |state| {
+            let codex = current(state).filter(|_| state.facts.profiles.selected == profile)?;
+            match confirm {
+                Confirm::Restart => restarting(state, codex),
+                Confirm::Reload => reloading(state, codex),
+            }
+        },
+        move |state, answer, tx| match confirm {
+            _ if answer.is_none() => {}
+            Confirm::Restart => restart(state, true, tx),
+            Confirm::Reload => reload_old_tiles(state, tx),
+        },
+        tx,
+    );
 }
 
-fn close_confirm(state: &mut State, tx: &mut Tx) {
-    state.window.shared_codex.confirm = None;
-    crate::focus::close_layer(state, Layer::SharedCodex, tx);
+fn restarting(state: &State, codex: &SharedCodexState) -> Option<Dialog> {
+    if !can_restart_now(codex) {
+        return None;
+    }
+    let installed = codex.installed_version.as_deref().unwrap_or_default();
+    let blockers = codex.blockers.iter().flatten().map(|blocker| {
+        let (name, hidden) = name_of(state, &blocker.session_id);
+        let name = if hidden {
+            format!("{name} (hidden)")
+        } else {
+            name
+        };
+        vec![name, blocker_loss(blocker).to_owned()]
+    });
+    let asks = Dialog::confirm("Restart shared Codex now?", "Restart now").text(format!(
+        "Every Codex tile in this profile goes offline until {installed} is up. What you typed stays."
+    ));
+    Some(listing(asks, blockers.collect()))
+}
+
+fn reloading(state: &State, codex: &SharedCodexState) -> Option<Dialog> {
+    let running = codex.running_version.as_deref().unwrap_or_default();
+    let sessions = stale(codex);
+    let (title, yes, restarts, them) = match sessions.len() {
+        0 => return None,
+        1 => (
+            "Reload 1 Codex tile?".to_owned(),
+            "Reload tile",
+            "The tile restarts",
+            "it",
+        ),
+        count => (
+            format!("Reload {count} Codex tiles?"),
+            "Reload tiles",
+            "Each tile restarts",
+            "them",
+        ),
+    };
+    let asks = Dialog::confirm(title, yes).text(format!(
+        "{restarts} its Codex on {running} and resumes its conversation. Text you typed and haven’t sent in {them} is lost."
+    ));
+    let tiles = sessions.iter().map(|id| vec![name_of(state, id).0]);
+    Some(listing(asks, tiles.collect()))
+}
+
+fn listing(asks: Dialog, tiles: Vec<Vec<String>>) -> Dialog {
+    if tiles.is_empty() {
+        return asks;
+    }
+    let row = |row: Vec<String>| Data::List(row.into_iter().map(Data::from).collect());
+    asks.node(
+        "tiles",
+        "items",
+        [
+            ("label", Data::from("Affected tiles")),
+            ("rows", Data::List(tiles.into_iter().map(row).collect())),
+        ],
+    )
 }
 
 fn reload_old_tiles(state: &mut State, tx: &mut Tx) {
-    close_confirm(state, tx);
     let sessions = current(state)
         .map(|c| stale(c).to_vec())
         .unwrap_or_default();
@@ -575,7 +633,7 @@ pub(crate) fn said(state: &State) -> Option<Banner> {
                 waiting_on(state, &blockers, banner).action(
                     format!("{BAND}.restart"),
                     Button::new("Restart now"),
-                    |state: &mut State, _: &mut Tx| open_confirm(state, Confirm::Restart),
+                    |state: &mut State, tx: &mut Tx| open_confirm(state, Confirm::Restart, tx),
                 )
             }
         }
@@ -617,7 +675,7 @@ pub(crate) fn said(state: &State) -> Option<Banner> {
             .action(
                 format!("{BAND}.reload"),
                 Button::new("Reload tiles"),
-                |state: &mut State, _: &mut Tx| open_confirm(state, Confirm::Reload),
+                |state: &mut State, tx: &mut Tx| open_confirm(state, Confirm::Reload, tx),
             )
             .dismiss(
                 format!("{BAND}.dismiss-old-tiles"),
@@ -627,129 +685,4 @@ pub(crate) fn said(state: &State) -> Option<Banner> {
         }
     };
     Some(banner)
-}
-
-fn affected(
-    session: &SessionID,
-    name: String,
-    loses: Option<&'static str>,
-    t: &Tokens,
-) -> Affected {
-    let key = format!("shared-codex-confirm.item.{session}");
-    let label = match loses {
-        Some(loses) => format!("{name} · {loses}"),
-        None => name.clone(),
-    };
-    let row = ListRow::new(key.clone(), label).still().wrap().title(name);
-    let under = loses
-        .map(|loses| {
-            Block::custom(
-                format!("{key}.loses.block"),
-                words(loses, Type::Small, t.text_tertiary)
-                    .key(format!("{key}.loses"))
-                    .wrap()
-                    .a11y_hidden(),
-            )
-        })
-        .into_iter()
-        .collect();
-    (row, under)
-}
-
-type Affected = (ListRow, Vec<Block>);
-
-pub(crate) fn confirm(state: &State, t: &Tokens, layers: &mut Vec<El>) {
-    let (Some(confirm), Some(codex)) = (state.window.shared_codex.confirm, current(state)) else {
-        return;
-    };
-    let (key, title, said, items, action): (&str, String, String, Vec<Affected>, String) =
-        match confirm {
-            Confirm::Restart => {
-                let installed = codex.installed_version.clone().unwrap_or_default();
-                let items = codex
-                    .blockers
-                    .iter()
-                    .flatten()
-                    .map(|b| {
-                        let (name, hidden) = name_of(state, &b.session_id);
-                        let name = if hidden {
-                            format!("{name} (hidden)")
-                        } else {
-                            name
-                        };
-                        affected(&b.session_id, name, Some(blocker_loss(b)), t)
-                    })
-                    .collect();
-                (
-                    "shared-codex-confirm",
-                    "Restart shared Codex now?".to_owned(),
-                    format!(
-                        "Every Codex tile in this profile goes offline until {installed} is up. What you typed stays."
-                    ),
-                    items,
-                    "Restart now".to_owned(),
-                )
-            }
-            Confirm::Reload => {
-                let running = codex.running_version.clone().unwrap_or_default();
-                let sessions = stale(codex);
-                let one = sessions.len() == 1;
-                let items = sessions
-                    .iter()
-                    .map(|s| affected(s, name_of(state, s).0, None, t))
-                    .collect();
-                (
-                    "shared-codex-confirm",
-                    if one {
-                        "Reload 1 Codex tile?".to_owned()
-                    } else {
-                        format!("Reload {} Codex tiles?", sessions.len())
-                    },
-                    format!(
-                        "{} its Codex on {running} and resumes its conversation. Text you typed and haven’t sent in {} is lost.",
-                        if one {
-                            "The tile restarts"
-                        } else {
-                            "Each tile restarts"
-                        },
-                        if one { "it" } else { "them" },
-                    ),
-                    items,
-                    if one { "Reload tile" } else { "Reload tiles" }.to_owned(),
-                )
-            }
-        };
-    let close = |state: &mut State, tx: &mut Tx| close_confirm(state, tx);
-    let cancel = Button::new("Cancel")
-        .on_press(close)
-        .build(t)
-        .key(format!("{key}.cancel"));
-    let confirm = Button::new(action)
-        .look(Look::Primary)
-        .on_press(move |state: &mut State, tx: &mut Tx| match confirm {
-            Confirm::Restart => restart(state, true, tx),
-            Confirm::Reload => reload_old_tiles(state, tx),
-        })
-        .build(t)
-        .key(format!("{key}.confirm"));
-    let listed = !items.is_empty();
-    Dialog::new(key, title)
-        .lead(said)
-        .push_all(listed.then(|| {
-            items
-                .into_iter()
-                .fold(
-                    List::new("shared-codex-confirm.list", "Affected tiles").card(),
-                    |list, (row, under)| list.row_with(row, under),
-                )
-                .build(t)
-        }))
-        .actions(
-            Actions::new("shared-codex-confirm.actions")
-                .then_end()
-                .push(El::from(cancel).autofocus())
-                .push(confirm),
-        )
-        .on_close_tx(close)
-        .build(t, layers);
 }

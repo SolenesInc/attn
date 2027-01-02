@@ -313,7 +313,6 @@ pub(crate) struct ProfileState {
     pub(super) check_focus: Option<CheckFocus>,
     pub(crate) board_walk: board::Board,
     pub(crate) bed: beds::BedFilter,
-    pub(crate) bed_form: Option<beds::BedForm>,
     pub(crate) bed_picker: Option<beds::BedPicker>,
     state_menu: Option<state_menu::Open>,
     pub(super) pages: HashMap<PageKey, PageBucket>,
@@ -323,7 +322,6 @@ pub(crate) struct ProfileState {
 
 impl ProfileState {
     pub(crate) fn clear_overlays(&mut self) {
-        self.bed_form = None;
         self.bed_picker = None;
         self.state_menu = None;
     }
@@ -412,7 +410,6 @@ pub(crate) fn sync_shared(state: &mut State) -> bool {
 
 fn clear_all_overlays(window: &mut crate::shell::Window) {
     window.profile.garden.clear_overlays();
-    window.leave_overlay(crate::focus::Overlay::GardenBedForm);
     window.leave_overlay(crate::focus::Overlay::GardenBedPicker);
     window.leave_overlay(crate::focus::Overlay::GardenStateMenu);
 }
@@ -474,14 +471,15 @@ pub(crate) fn choose_board(state: &mut State, board: bool, tx: &mut Tx) {
 }
 
 fn focus_frame(state: &State, tx: &mut Tx) {
-    tx.focus_and_reveal(
-        if shows_board(state) {
-            board::BOARD
-        } else {
-            BODY
-        },
-        false,
-    );
+    tx.focus_and_reveal(frame_focus(state), false);
+}
+
+/// The part of the garden that takes the keyboard when nothing in it has it.
+fn frame_focus(state: &State) -> &'static str {
+    match shows_board(state) {
+        true => board::BOARD,
+        false => BODY,
+    }
 }
 
 fn show(state: &mut State, frame: Mode, tx: &mut Tx) {
@@ -1906,9 +1904,6 @@ mod tests {
         state.window.open_drawer(Drawer::Garden);
         state
             .window
-            .push_overlay(Overlay::GardenBedForm, FocusReturn::None);
-        state
-            .window
             .push_overlay(Overlay::GardenBedPicker, FocusReturn::None);
         state
             .window
@@ -1920,13 +1915,6 @@ mod tests {
 
         assert!(!state.window.ephemeral.focus.has_modal_overlay());
         assert!(!state.window.ephemeral.focus.has_covering_overlay());
-        assert!(
-            !state
-                .window
-                .ephemeral
-                .focus
-                .has_overlay(Overlay::GardenBedForm)
-        );
         assert!(
             !state
                 .window

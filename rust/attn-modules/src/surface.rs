@@ -1,6 +1,6 @@
 //! The nodes of a surface, what a frame changes in them, and their plain form.
 
-pub mod catalog;
+pub use attn_values::surface::catalog;
 mod frame;
 mod order;
 mod plain;

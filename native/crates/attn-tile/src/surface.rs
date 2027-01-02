@@ -12,7 +12,7 @@ use std::borrow::Cow;
 
 use attn_ui::Tokens;
 use attn_ui::blocks::{Apart, Stack};
-use attn_ui::system::{Type, words};
+use attn_ui::system::{NUMBER_WIDTH, Type, words};
 
 use rune::{El, GrowthSpec, ScrollSpec, Tx, col};
 use rune_luau::{Data, HostNode, input_tag};
@@ -36,7 +36,7 @@ const ROOT: &str = "";
 /// The deepest nesting a surface draws. Matches `surface.MaxDepth` in Go and `FROZEN_DEPTH`
 /// in `screen.rs`: the Kanban board peaks at depth 6, and debug frames overflow an 8 MiB stack
 /// around depth 1,000 (2026-12-20).
-const MAX_DEPTH: usize = 64;
+pub(crate) const MAX_DEPTH: usize = 64;
 
 /// The height a list's row is taken to have until it is first drawn: the 98.5 points a board's
 /// card of a check, a text, a badge and a date measures (`measure -- surface`, 2026-12-20).
@@ -668,6 +668,8 @@ impl<S: 'static> Walk<'_, S> {
             && props
                 .as_ref()
                 .is_some_and(|p| matches!(p.get("list"), Some(Data::Bool(true))));
+        let holds_field =
+            kind == "row" && self.children(id).iter().any(|child| self.is_field(child));
         let children = if list {
             vec![self.list(id, depth, &Props::Data(props.as_ref()), drop.clone())]
         } else {
@@ -679,10 +681,20 @@ impl<S: 'static> Walk<'_, S> {
                     (child, el)
                 })
                 .collect();
-            match &drop {
+            let fields: Vec<bool> = (children.iter())
+                .map(|(child, _)| holds_field && self.is_field(child))
+                .collect();
+            let children = match &drop {
                 Some(on) => kinds::drop_children(children, &self.place.carried, on),
                 None => children.into_iter().map(|(_, el)| el).collect(),
-            }
+            };
+            let children = children.into_iter().zip(fields);
+            children
+                .map(|(child, is_field)| match is_field {
+                    true => child.grow(1.0).flex_basis(0.0).min_w(NUMBER_WIDTH),
+                    false => child,
+                })
+                .collect()
         };
         let clears = props
             .as_ref()
@@ -764,6 +776,7 @@ impl<S: 'static> Walk<'_, S> {
                 t: self.place.t,
                 on: &on,
                 busy: matches!(run, Some(Run::Busy(..))),
+                held: self.place.look.3,
                 said: match run {
                     Some(Run::Refused(reason)) => Some(reason.clone()),
                     _ => None,
@@ -776,6 +789,7 @@ impl<S: 'static> Walk<'_, S> {
             },
         );
         let el = match built {
+            Ok(el) if holds_field => in_words(el, &self.place.doors).flex_wrap(),
             Ok(el) if keeps_its_words(kind) => el,
             Ok(el) => in_words(el, &self.place.doors),
             Err(error) => words(error, Type::Small, self.place.t.error),
@@ -801,6 +815,7 @@ impl<S: 'static> Walk<'_, S> {
             (Some(h), None) | (None, Some(h)) => Some(h),
             (None, None) => None,
         };
+        let combined_handler = combined_handler.filter(|_| !self.place.look.3);
         self.surfaces
             .set_key_handler(&self.place.surface, id, combined_handler);
         let mut el = el;
@@ -820,6 +835,11 @@ impl<S: 'static> Walk<'_, S> {
         }
     }
 
+    fn is_field(&self, id: &str) -> bool {
+        let node = self.store.get_child(&self.tree.nodes, id);
+        matches!(node, Some(Data::Map(node)) if node.get("k").and_then(Data::as_str) == Some("field"))
+    }
+
     /// The field `id`: the program's `value` while the person is not in the field and has not
     /// typed in it, else their text (D17). A new value reaches the field as `attn.setText` does.
     fn field(&self, id: &str, value: String, name: Option<String>) -> FieldParts<S> {
@@ -830,11 +850,11 @@ impl<S: 'static> Walk<'_, S> {
             let mut chosen = rune::TextEdit::new(value.clone());
             chosen.anchor = 0;
             doors.texts.push((key.clone(), chosen));
-            let edit = rune::TextEdit::new(value);
-            (doors.fields.entry(key.clone()).or_default()).put(edit.clone());
-            edit
+            let field = doors.fields.entry(key.clone()).or_default();
+            field.put(rune::TextEdit::new(value));
+            field.long_edit()
         } else {
-            held.edit()
+            held.long_edit()
         };
         let refused = (self.surfaces.refused)
             .get(&(self.place.surface.clone(), id.to_owned()))
@@ -846,7 +866,7 @@ impl<S: 'static> Walk<'_, S> {
         let doors = self.place.doors.clone();
         let edit = fields.map(|fields| -> Edit<S> {
             let (tile, key) = (tile.clone(), key.clone());
-            Rc::new(move |s: &mut S| fields(s).edit(&tile, &key))
+            Rc::new(move |s: &mut S| fields(s).long_edit(&tile, &key))
         });
         let changed = fields.map(|fields| -> Hook<S> {
             let (tile, key) = (tile.clone(), key.clone());
@@ -1677,16 +1697,17 @@ fn refuse(
     screen.surface_moved();
 }
 
-/// What the person put in the dialog's body, or why the first field that does not fit was refused,
-/// which shows under it.
+/// What the person put in the dialog's body. Where `all_must_fit`, a field that does not fit is
+/// refused instead: why shows under it, and the first one's is returned.
 pub(crate) fn answers(
     screen: &Rc<Screen>,
     doors: &SharedDoors,
     typed: &BTreeMap<String, Field>,
+    all_must_fit: bool,
 ) -> Result<BTreeMap<String, Data>, String> {
     let (surface, from) = (body::path(), body::DRAWN_FROM);
     let gathered = gather(screen, typed, &surface, from, ROOT);
-    match refuses(screen, doors, &surface, from, &gathered) {
+    match all_must_fit && refuses(screen, doors, &surface, from, &gathered) {
         true => Err(gathered.misfits[0].1.clone()),
         false => Ok(gathered.values),
     }

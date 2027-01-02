@@ -329,6 +329,17 @@ fn plain_node(s: &Surface, id: &str) -> String {
                 .collect();
             lines.join("\n")
         }
+        "items" => {
+            let mut lines = vec![text("label").to_string()];
+            for row in string_rows(prop("rows")) {
+                let marked = |(i, line): (usize, &&str)| match i {
+                    0 => format!("- {line}"),
+                    _ => format!("  {line}"),
+                };
+                lines.extend(row.iter().enumerate().map(marked));
+            }
+            lines.join("\n")
+        }
         "table" => plain_table(
             text("caption"),
             &string_list(prop("head")),

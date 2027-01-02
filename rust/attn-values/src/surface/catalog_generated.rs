@@ -6,7 +6,7 @@ pub const TONES: &[&str] = &["normal", "muted", "accent", "success", "warning", 
 #[rustfmt::skip]
 pub const GAPS: &[&str] = &["none", "small", "normal", "large"];
 #[rustfmt::skip]
-pub const KIND_NAMES: &[&str] = &["row", "col", "card", "text", "md", "badge", "date", "check", "field", "button", "form", "choice", "steps", "facts", "table", "media"];
+pub const KIND_NAMES: &[&str] = &["row", "col", "card", "text", "md", "badge", "date", "check", "field", "button", "form", "choice", "steps", "facts", "items", "table", "media"];
 pub const KEY_FIELDS: &str = "`key`, the key's name as `keys` gives it";
 pub const DROP_FIELDS: &str = "`dragged`, the dropped node's id, and `before`, the id of the child it landed before, absent at the end";
 #[rustfmt::skip]
@@ -59,10 +59,11 @@ Prop { name: "label", kind: Type::Text, required: false, choices: &[], doc: "tex
 ], events: &[
 Event { name: "change", fields: "checked: the new boolean state", doc: "the person toggled the checkbox" },
 ] },
-Kind { name: "field", summary: "A single-line text input. With a `type` other than `text`, attn checks what the person entered when they submit it, shows under the field why it does not fit, and sends a number, or an empty string for an empty field. For `size`, an amount of memory in MB, GB or TB, such as 60GB, the number is in bytes.", children: false, plain: "its label, then > and its text or placeholder", rune: true, props: &[
+Kind { name: "field", summary: "A text input. With a `type` other than `text`, attn checks what the person entered when they submit it, shows under the field why it does not fit, and sends a number, or an empty string for an empty field. For `size`, an amount of memory in MB, GB or TB, such as 60GB, the number is in bytes.", children: false, plain: "its label, then > and its text or placeholder", rune: true, props: &[
 Prop { name: "label", kind: Type::Text, required: false, choices: &[], doc: "heading above the field" },
 Prop { name: "placeholder", kind: Type::Text, required: false, choices: &[], doc: "hint shown while empty" },
 Prop { name: "value", kind: Type::Text, required: false, choices: &[], doc: "text shown when unfocused and unedited" },
+Prop { name: "lines", kind: Type::Count, required: false, choices: &[], doc: "how many lines tall the field is, one by default. In a taller one, Return adds a line, and Cmd or Ctrl with Return submits" },
 Prop { name: "clears", kind: Type::Flag, required: false, choices: &[], doc: "clears the field once submit returns ok" },
 Prop { name: "hint", kind: Type::Text, required: false, choices: &[], doc: "note below the field" },
 Prop { name: "type", kind: Type::Choice, required: false, choices: &["text", "integer", "number", "size"], doc: "what the field takes, `text` by default" },
@@ -70,7 +71,7 @@ Prop { name: "required", kind: Type::Flag, required: false, choices: &[], doc: "
 Prop { name: "min", kind: Type::Bound, required: false, choices: &[], doc: "lowest value allowed, for every `type` but `text`: a number (bytes for `size`), or for `size` also text such as 300MB" },
 Prop { name: "max", kind: Type::Bound, required: false, choices: &[], doc: "highest value allowed, written as `min` is" },
 ], events: &[
-Event { name: "submit", fields: "text: the entered string; with `type`, also value: what attn read from it", doc: "the person pressed Return" },
+Event { name: "submit", fields: "text: the entered string; with `type`, also value: what attn read from it", doc: "the person submitted the field" },
 ] },
 Kind { name: "button", summary: "A labeled button.", children: false, plain: "the label in parentheses", rune: true, props: &[
 Prop { name: "label", kind: Type::Text, required: true, choices: &[], doc: "button text" },
@@ -100,6 +101,11 @@ Event { name: "submit", fields: "items: each child's verdict (kept, skipped, or 
 ] },
 Kind { name: "facts", summary: "Aligned two-column label and value pairs.", children: false, plain: "each label: value on its own line", rune: false, props: &[
 Prop { name: "rows", kind: Type::Rows, required: true, choices: &[], doc: "list of [label, value] string pairs" },
+], events: &[
+] },
+Kind { name: "items", summary: "A bordered list of things, each with an optional line of detail under it.", children: false, plain: "its label, then - and each title, with its detail indented under it", rune: false, props: &[
+Prop { name: "label", kind: Type::Text, required: true, choices: &[], doc: "what the list is of, for screen readers and plain text; attn does not draw it" },
+Prop { name: "rows", kind: Type::Rows, required: true, choices: &[], doc: "list of [title, detail] string pairs; leave the detail out where there is none" },
 ], events: &[
 ] },
 Kind { name: "table", summary: "Rows of cells under column headings.", children: false, plain: "an aligned table of its headings and rows", rune: false, props: &[

@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::sync::{Mutex, MutexGuard};
 
 use attn_tile::store::Change;
-use attn_tile::{Data, Fields};
+use attn_tile::{Body, Data, Fields};
 use rune::{Key, KeyEvent, Mods};
 use world::{Window, World};
 
@@ -2330,4 +2330,120 @@ fn a_surface_draws_again_in_the_scheme_its_host_changes_to() {
     window.frames(2);
     assert_ne!(ink(&window), before);
     assert_eq!(ink(&window), Some(tokyo.colors(true).ui.text_primary));
+}
+
+/// A node as an asker writes it, its props in `props` and its children in `children`.
+fn part(id: &str, kind: &str, props: &[(&str, Data)], children: Vec<Data>) -> Data {
+    map(&[
+        ("id", Data::from(id)),
+        ("k", Data::from(kind)),
+        ("p", map(props)),
+        ("c", Data::List(children)),
+    ])
+}
+
+#[test]
+fn what_a_person_put_in_a_dialog_outlasts_a_change_of_its_body_and_stays_while_attn_checks() {
+    let _turn = pointer();
+    const DIALOG: &str = r#"
+local ui = require("@rune/ui")
+return { render = function() return ui.surface({ from = "body" }) end }
+"#;
+    let body = |lead: &str| {
+        let label = |text: &str| ("label", Data::from(text));
+        let options = ["Red", "Blue"].map(Data::from).to_vec();
+        let inputs = vec![
+            part("name", "field", &[label("Name")], Vec::new()),
+            part(
+                "ink",
+                "choice",
+                &[label("Ink"), ("options", Data::List(options))],
+                Vec::new(),
+            ),
+            part("seal", "check", &[label("Seal it")], Vec::new()),
+        ];
+        let lead = part("lead", "text", &[("text", Data::from(lead))], Vec::new());
+        Body::of(&[lead, part("all", "col", &[], inputs)]).expect("a body that fits")
+    };
+    let mut window = Window::module_screens("asks", &[("ask", DIALOG)], (400.0, 300.0), |world| {
+        world.scripts.keep_fields(fields);
+        world.body_held = Some(false);
+    });
+    let put = |window: &mut Window, body: &Body| {
+        window.update(|world| world.scripts.put_body(Some(body)));
+        window.frames(3);
+    };
+    let answers = |window: &mut Window| {
+        let mut given = None;
+        window.update_tx(|world, tx| {
+            given = Some(world.scripts.answers(&"ask".to_owned(), true, tx));
+        });
+        given.expect("the update ran").expect("everything fits")
+    };
+    let wanted = |name: &str, ink: &str, seal: bool| {
+        BTreeMap::from([
+            ("name".to_owned(), Data::from(name)),
+            ("ink".to_owned(), Data::from(ink)),
+            ("seal".to_owned(), Data::Bool(seal)),
+        ])
+    };
+    put(&mut window, &body("Two letters wait."));
+    press_at(&mut window, "ask/dialog.body/name");
+    type_text(&mut window, "Ada");
+    press_at(&mut window, "ask/dialog.body/ink.opt.1");
+    press_at(&mut window, "ask/dialog.body/seal");
+    assert_eq!(answers(&mut window), wanted("Ada", "Blue", true));
+
+    put(&mut window, &body("Three letters wait."));
+    assert!(said(&window).contains("Three letters wait."));
+    assert_eq!(answers(&mut window), wanted("Ada", "Blue", true));
+
+    window.update(|world| world.body_held = Some(true));
+    window.frames(3);
+    press_at(&mut window, "ask/dialog.body/ink.opt.0");
+    press_at(&mut window, "ask/dialog.body/seal");
+    assert_eq!(
+        answers(&mut window),
+        wanted("Ada", "Blue", true),
+        "nothing changes while the asker checks"
+    );
+}
+
+#[test]
+fn the_fields_of_a_row_share_the_width_that_its_other_parts_leave_and_go_below_what_leaves_none() {
+    let _turn = pointer();
+    let drawn = |width: f32, lead: &str, props: &[(&str, Data)]| {
+        let mut window = boards_sized(&["board"], (width, 300.0));
+        let lead = map(&[("text", Data::from(lead))]);
+        let send = map(&[("label", Data::from("Send"))]);
+        apply(
+            &mut window,
+            vec![
+                node("line", "row", "", "a", map(&[])),
+                node("lead", "text", "line", "a", lead),
+                node("from", "field", "line", "b", map(props)),
+                node("to", "field", "line", "c", map(props)),
+                node("send", "button", "line", "d", send),
+            ],
+        );
+        ["from", "to", "send"].map(|id| {
+            let at = bounds(&window, &format!("board/kanban.board/{id}"));
+            assert!(at.0 >= 0.0 && at.0 + at.2 < width + 1.0, "{id}: {at:?}");
+            at
+        })
+    };
+    let named = [("label", Data::from("Name"))];
+    for props in [&[][..], &named] {
+        let [from, to, send] = drawn(400.0, "By", props);
+        assert!((from.2 - to.2).abs() < 1.0, "{from:?} {to:?}");
+        assert!(from.0 + from.2 <= to.0 && to.0 + to.2 <= send.0);
+        assert!(from.2 > 130.0 && send.2 > 20.0, "{from:?} {send:?}");
+
+        let asks = "Which branch should the agent rebase this change onto before it lands on main?";
+        for (width, lead) in [(300.0, asks), (160.0, "By")] {
+            let [from, to, send] = drawn(width, lead, props);
+            assert!(from.2 > 100.0 && to.2 > 100.0, "{from:?} {to:?}");
+            assert!(send.2 > 20.0, "{send:?}");
+        }
+    }
 }

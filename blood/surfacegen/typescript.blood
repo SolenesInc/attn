@@ -13,6 +13,7 @@ priv fn typescript_type(type: Prop.Type) -> str {
         .TextList => "readonly string[]",
         .Rows => "readonly (readonly string[])[]",
         .Bound => "number | string",
+        .Count => "number",
     }
 }
 

@@ -276,6 +276,14 @@ func plainNode(s *Surface, id string) string {
 			}
 		}
 		return strings.Join(lines, "\n")
+	case "items":
+		lines := []string{str("label")}
+		for _, row := range stringRows(node.Props["rows"]) {
+			for i, line := range row {
+				lines = append(lines, []string{"- ", "  "}[min(i, 1)]+line)
+			}
+		}
+		return strings.Join(lines, "\n")
 	case "table":
 		return plainTable(str("caption"), stringList(node.Props["head"]), stringRows(node.Props["rows"]))
 	case "media":

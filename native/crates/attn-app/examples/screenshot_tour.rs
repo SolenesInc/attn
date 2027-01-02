@@ -3293,6 +3293,47 @@ fn asks_before(dark: bool) {
     snap(&mut world, "ask-delete-board", dark);
 }
 
+/// The dialogs that restart or reload Codex, and make or edit a bed.
+fn asks_with_parts(dark: bool) {
+    let mut world = popover_world(
+        dark,
+        |state| {
+            let session = |id: &str| attn_protocol::SessionID::new(id);
+            state.shared_codex = Some(SharedCodexState {
+                running_version: Some("0.163.0".into()),
+                installed_version: Some("0.163.0".into()),
+                latest_version: Some("0.163.0".into()),
+                stale_sessions: Some(vec![session("s0"), session("s2")]),
+                ..SharedCodexState::default()
+            });
+        },
+        |_| {},
+    );
+    click(&mut world, Target::role("button").name("Reload tiles"));
+    snap(&mut world, "ask-reload-codex", dark);
+
+    let on_the_beds = || {
+        let mut world = garden_beds_world(dark);
+        press(&mut world, Action::BoardOpen);
+        click(&mut world, Target::role("button").name("Expand the garden"));
+        world
+    };
+    let mut world = on_the_beds();
+    click(&mut world, Target::key("garden.beds.add"));
+    snap(&mut world, "ask-new-bed", dark);
+    click(&mut world, Target::role("button").name("Save"));
+    snap(&mut world, "ask-new-bed-refused", dark);
+
+    let mut world = on_the_beds();
+    let row = Target::key("garden.bed.b-rel001");
+    let [x, y, w, h] = world.screen().bounds(row).expect("the bed is listed");
+    world.gesture(|app| app.move_to((x + w / 2.0, y + h / 2.0)));
+    click(&mut world, Target::key("garden.bed.b-rel001.edit"));
+    snap(&mut world, "ask-edit-bed", dark);
+    click(&mut world, Target::role("button").name("Save"));
+    snap(&mut world, "ask-edit-bed-saving", dark);
+}
+
 /// A module's dialogs that ask for one value, and for several, after a refusal.
 fn module_prompts(dark: bool) {
     let prompt = r#"attn.prompt({
@@ -3307,9 +3348,23 @@ fn module_prompts(dark: bool) {
             { id = "memory", k = "field", p = { label = "Memory", type = "size", min = "1GB", placeholder = "No limit" } },
         },
     })"#;
+    let parts = r#"attn.dialog({
+        title = "Release 2.4", yes = "Release", buttons = { { key = "later", label = "Later" } },
+        body = {
+            { id = "about", k = "md", p = { text = "Two changes wait since **Tuesday**." } },
+            { id = "facts", k = "facts", p = { rows = { { "Branch", "main" }, { "Tests", "Passed" } } } },
+            { id = "changes", k = "items", p = { label = "Changes", rows = {
+                { "Retry a failed upload", "Gives up after three tries." }, { "Sort the list by date" } } } },
+            { id = "to", k = "choice", p = { label = "Release to", options = { "Testers", "Everyone" } } },
+            { id = "tell", k = "check", p = { label = "Tell the channel" } },
+            { id = "note", k = "field", p = { label = "Release note", lines = 3 } },
+        },
+        check = function() return "Write a release note first." end,
+    })"#;
     for (name, asks, typed) in [
         ("module-prompt-refused", prompt, "12"),
         ("module-dialog-fields-refused", dialog, ""),
+        ("module-dialog-parts-refused", parts, "2"),
     ] {
         let tile = json!({
             "type": "tile", "tile_id": "m", "tile_kind": "module",
@@ -3330,7 +3385,7 @@ fn module_prompts(dark: bool) {
         world.settle();
         click(&mut world, Target::role("button").name("Ask"));
         world.gesture(|app| app.type_text(typed));
-        tap(&mut world, Key::Enter);
+        click(&mut world, Target::key("tile.dialog:yes"));
         snap(&mut world, name, dark);
     }
 }
@@ -17212,6 +17267,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("opener_outpost_scope", || opener_outposts(dark, true));
         scene("context_cap", || context_cap(dark));
         scene("asks_before", || asks_before(dark));
+        scene("asks_with_parts", || asks_with_parts(dark));
         scene("module_prompts", || module_prompts(dark));
         scene("sender_pairing", || sender_pairing(dark));
         scene("terminal_overlays", || terminal_overlays(dark));

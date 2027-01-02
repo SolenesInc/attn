@@ -1,7 +1,9 @@
-//! Reads what a person types where a value of a certain type is wanted, and says why it does not fit.
+//! Reads what a person types where a value of a certain type is wanted, and says why it does not fit. Says the same of
+//! what an asker gives a node of a surface.
 
 mod number;
 mod size;
+pub mod surface;
 
 pub use number::{format_number, is_whole, parse_number, positional, scientific};
 pub use size::{parse_size, said, said_at_least};

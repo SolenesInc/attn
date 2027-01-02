@@ -767,7 +767,7 @@ fn snooze_menu<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
 }
 
 /// A field's editor: one line, or the lines a script's `lines` asks for.
-enum Editor {
+pub(crate) enum Editor {
     Line(TextInput),
     Lines(TextArea),
 }
@@ -781,6 +781,7 @@ macro_rules! each {
         }
     };
 }
+pub(crate) use each;
 
 /// A script's `ui.field({ key = "note", placeholder = "Add a note", onSubmit = f })`: a one-line
 /// text field whose text, selection and undo the host keeps under the screen's name and `key`,

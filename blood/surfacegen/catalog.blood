@@ -10,6 +10,7 @@ pub enum Prop.Type {
     TextList
     Rows
     Bound
+    Count
 }
 
 pub struct Prop {
@@ -146,13 +147,14 @@ pub const KINDS: Vec<Kind> = [
     },
     Kind {
         name: "field",
-        summary: "A single-line text input. With a `type` other than `text`, attn checks what the person entered when they submit it, shows under the field why it does not fit, and sends a number, or an empty string for an empty field. For `size`, an amount of memory in MB, GB or TB, such as 60GB, the number is in bytes.",
+        summary: "A text input. With a `type` other than `text`, attn checks what the person entered when they submit it, shows under the field why it does not fit, and sends a number, or an empty string for an empty field. For `size`, an amount of memory in MB, GB or TB, such as 60GB, the number is in bytes.",
         plain: "its label, then > and its text or placeholder",
         rune: true,
         props: [
             Prop { name: "label", type: .Text, doc: "heading above the field" },
             Prop { name: "placeholder", type: .Text, doc: "hint shown while empty" },
             Prop { name: "value", type: .Text, doc: "text shown when unfocused and unedited" },
+            Prop { name: "lines", type: .Count, doc: "how many lines tall the field is, one by default. In a taller one, Return adds a line, and Cmd or Ctrl with Return submits" },
             Prop { name: "clears", type: .Flag, doc: "clears the field once submit returns ok" },
             Prop { name: "hint", type: .Text, doc: "note below the field" },
             Prop { name: "type", type: .Choice(["text", "integer", "number", "size"]), doc: "what the field takes, `text` by default" },
@@ -161,7 +163,7 @@ pub const KINDS: Vec<Kind> = [
             Prop { name: "max", type: .Bound, doc: "highest value allowed, written as `min` is" },
         ],
         events: [
-            Event { name: "submit", fields: "text: the entered string; with `type`, also value: what attn read from it", doc: "the person pressed Return" },
+            Event { name: "submit", fields: "text: the entered string; with `type`, also value: what attn read from it", doc: "the person submitted the field" },
         ],
     },
     Kind {
@@ -223,6 +225,15 @@ pub const KINDS: Vec<Kind> = [
         plain: "each label: value on its own line",
         props: [
             Prop { name: "rows", type: .Rows, required: true, doc: "list of [label, value] string pairs" },
+        ],
+    },
+    Kind {
+        name: "items",
+        summary: "A bordered list of things, each with an optional line of detail under it.",
+        plain: "its label, then - and each title, with its detail indented under it",
+        props: [
+            Prop { name: "label", type: .Text, required: true, doc: "what the list is of, for screen readers and plain text; attn does not draw it" },
+            Prop { name: "rows", type: .Rows, required: true, doc: "list of [title, detail] string pairs; leave the detail out where there is none" },
         ],
     },
     Kind {

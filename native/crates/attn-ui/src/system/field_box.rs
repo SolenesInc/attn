@@ -6,7 +6,7 @@ use crate::Tokens;
 
 /// The width every number field takes. It holds eight digits beside the arrows: a context cap of 1,000,000 measures 54.5pt in body
 /// type, and the arrows and insets leave 66pt.
-const NUMBER_WIDTH: f32 = 112.0;
+pub const NUMBER_WIDTH: f32 = 112.0;
 
 /// What the kit's single-line box, which sets its words 8 in from its leading edge, needs to
 /// bring them to a regular control's inset.

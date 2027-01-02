@@ -220,6 +220,11 @@ impl List {
         Block::new(Kind::List, list)
     }
 
+    /// The list on its own, outside a page's blocks.
+    pub fn el(self, t: &Tokens) -> El {
+        self.build(t).el
+    }
+
     /// The list as a column of its own that scrolls, filling the height it is given, as beside
     /// an inspector. Its key, role and name sit on the node that scrolls, with its heading and
     /// find field above it, staying while the rows scroll.

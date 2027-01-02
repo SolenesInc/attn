@@ -18,6 +18,10 @@ impl LongText {
         TextEdit::new(text).into()
     }
 
+    pub fn into_edit(self) -> TextEdit {
+        self.edit
+    }
+
     pub fn dragged_height(&self) -> Option<f32> {
         self.height.map(|Points(bits)| f32::from_bits(bits))
     }
