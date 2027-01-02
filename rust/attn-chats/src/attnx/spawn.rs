@@ -195,6 +195,8 @@ impl Mapper {
             own.push(format!("{MCP_SERVERS_ENV}={}", golang::json(&servers)?));
         }
         let host = &self.attnx.host;
+        let environment = self.attnx.environment()?;
+        own.extend(environment.into_iter().filter(|set| set.contains('=')));
         let in_attn = Agent {
             name: self.attnx.def.id().clone(),
             caller: chat_anchor(self.main.chat.id()).to_string(),

@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use attn_harness::Error;
 use attn_harness::harness::{Accounts, Installation, SignInAnswer};
 use attn_protocol::{ChatInstallResult, ChatProvider, ChatProviderStatus, ChatSignIn};
@@ -167,9 +169,23 @@ impl Harness {
         Ok(provider)
     }
 
-    async fn command(&self, command: &str) -> Result<Vec<String>, Error> {
+    async fn in_terminal(
+        &self,
+        command: &str,
+        with: impl FnOnce(&chat::Harness, Vec<String>) -> ChatSignIn,
+    ) -> Result<ChatSignIn, Error> {
         self.chats.off().await?;
-        Ok(vec![self.attnx.executable().await?, command.into()])
+        let command = vec![self.attnx.executable().await?, command.into()];
+        let environment = self.attnx.environment()?.into_iter();
+        let set = environment.filter_map(|set| {
+            let (name, value) = set.split_once('=')?;
+            Some((name.into(), value.into()))
+        });
+        let env: BTreeMap<String, String> = set.collect();
+        Ok(ChatSignIn {
+            env: Some(env).filter(|env| !env.is_empty()),
+            ..with(&self.chats, command)
+        })
     }
 }
 
@@ -200,7 +216,7 @@ impl Accounts for Harness {
     }
 
     fn sign_in<'a>(&'a self, _: &'a CancelCtx) -> BoxFuture<'a, Result<ChatSignIn, Error>> {
-        Box::pin(async move { Ok(self.chats.sign_in_with(self.command(SIGN_IN).await?)) })
+        Box::pin(self.in_terminal(SIGN_IN, chat::Harness::sign_in_with))
     }
 
     fn sign_in_answer<'a>(
@@ -217,11 +233,8 @@ impl Accounts for Harness {
         &'a self,
         _: &'a CancelCtx,
     ) -> BoxFuture<'a, Result<Option<ChatSignIn>, Error>> {
-        Box::pin(async move {
-            Ok(Some(
-                self.chats.sign_out_with(self.command(SIGN_OUT).await?),
-            ))
-        })
+        let signing_out = self.in_terminal(SIGN_OUT, chat::Harness::sign_out_with);
+        Box::pin(async move { signing_out.await.map(Some) })
     }
 
     fn install<'a>(

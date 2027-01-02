@@ -55,4 +55,4 @@ pub use steps::{
     await_successor, branches, git, git_repository, queried_session, register_sessions,
     settle_turn, snooze_until,
 };
-pub use world::{Ran, World, pinned_attnx};
+pub use world::{Ran, World, pinned_attnx, released_attnx};

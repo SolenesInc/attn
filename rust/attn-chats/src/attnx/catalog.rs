@@ -11,7 +11,7 @@ use serde::Deserialize;
 use super::accounts::ReadAccount;
 use super::check::Problem;
 use super::keys::KeyState::{Accepted, Refused};
-use super::keys::{self, GO, OPEN_AI, OPEN_CODE, PROVIDERS, Provider};
+use super::keys::{GO, OPEN_AI, OPEN_CODE, PROVIDERS, Provider};
 use super::wire::Offer;
 use super::{Attnx, Harness};
 use crate::chat::{Snapshot, doing, millis_of};
@@ -87,7 +87,7 @@ impl Attnx {
         let last_failure = self.standing.lock().last_failure;
         let executable = self.executable().await?;
         let mut keys = Vec::new();
-        let mut env: Vec<_> = keys::environment()?;
+        let mut env: Vec<_> = self.environment()?;
         for p in &PROVIDERS {
             let value = self.host.secret(ctx, p.key).await?;
             if value.is_empty() {

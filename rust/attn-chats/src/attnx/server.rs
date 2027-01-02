@@ -28,7 +28,7 @@ use super::Attnx;
 use super::accounts::ReadAccount;
 use super::agents::conversation_name;
 use super::caller::subject_of;
-use super::keys::{self, OPEN_AI, OPEN_CODE, PROVIDERS};
+use super::keys::{OPEN_AI, OPEN_CODE, PROVIDERS};
 use super::link::Link;
 use super::registry::Registry;
 use super::spawn::mcp_servers;
@@ -670,7 +670,7 @@ impl ProfileServers {
             )?)
         })
         .await?;
-        let environment = keys::environment()?;
+        let environment = self.attnx.environment()?;
         let (own, away): (Vec<_>, Vec<_>) =
             environment.into_iter().partition(|set| set.contains('='));
         let unset = format!("unset {}\n{LAUNCH}", away.join(" "));

@@ -69,7 +69,7 @@ impl Attnx {
             "models" => vec![command, "--all"],
             _ => vec![command],
         };
-        let env = keys::environment()?;
+        let env = self.environment()?;
         let run = self.host.run_binary(ctx, &executable, &args, &env).await;
         run.ended?;
         Ok((executable, run.output))

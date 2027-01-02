@@ -123,6 +123,11 @@ pub fn pinned_attnx() -> String {
     std::env::var("ATTN_TEST_ATTNX_BIN").expect("ATTN_TEST_ATTNX_BIN")
 }
 
+/// The newest attnx that is released, which runs each chat in a process of its own.
+pub fn released_attnx() -> String {
+    std::env::var("ATTN_TEST_RELEASED_ATTNX_BIN").expect("ATTN_TEST_RELEASED_ATTNX_BIN")
+}
+
 impl World {
     /// A world whose terminals run stand-ins of the harnesses. The start of any other agent fails the test.
     pub fn new(harnesses: &[&str]) -> World {
@@ -197,6 +202,36 @@ impl World {
         let mut world = World::start_with(&harnesses, false, &[("ATTN_ATTNX_TEST_SERVER", &url)]);
         world.providers = Some(providers);
         world
+    }
+
+    /// Attnx on a machine whose user has signed in with ChatGPT. Nothing there reaches the real one.
+    pub fn with_attnx_signed_in() -> World {
+        let providers = Providers::serve();
+        let url = providers.url();
+        let mut world = World::prepare(
+            &["attnx"],
+            false,
+            &[("ATTN_ATTNX_TEST_SERVER", &url), ("HTTPS_PROXY", NOWHERE)],
+        );
+        world.providers = Some(providers);
+        let sign_in = world.chatgpt_sign_in();
+        fs::create_dir_all(sign_in.parent().unwrap()).unwrap();
+        let account = json!({
+            "machine": "machine",
+            "account": {
+                "client": {"id": "client", "email": "person@example.com"},
+                "tokens": {"access": "sign-in", "refresh": "sign-in", "ends": u64::MAX / 2},
+                "models": [],
+            },
+        });
+        fs::write(&sign_in, account.to_string()).unwrap();
+        world.start();
+        world
+    }
+
+    /// Where attnx keeps who has signed in with ChatGPT on this machine.
+    pub fn chatgpt_sign_in(&self) -> PathBuf {
+        self.home().join(".config/attnx/chatgpt.json")
     }
 
     /// Attnx, of which [`pinned_attnx`] is the real one, and a model that answers as the test says.

@@ -13,13 +13,14 @@ use attn_protocol::{
 };
 use attn_test_programs::write_program;
 use attn_testworld::{
-    App, CLAUDE, ChatScreen, PairedOutpost, Reply, ScriptedAttnx, World, called, pinned_attnx, said,
+    App, CLAUDE, ChatScreen, PairedOutpost, Reply, ScriptedAttnx, World, called, pinned_attnx,
+    released_attnx, said,
 };
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
 use crate::bot_worker_rules::{closes, reopens};
-use crate::connections::{OPEN_AI, enable_attnx, idle_attnx_chat};
+use crate::connections::{OPEN_AI, connections, enable_attnx, idle_attnx_chat};
 use crate::mcp::{mcp_response, served};
 use crate::session_ledger_profile::{create_profile, delete_profile, select_profile};
 
@@ -84,6 +85,25 @@ pub(crate) fn told(app: &App, chat: &Session, words: &str, answer: &str) -> Sess
     let rested = rests(app, &working);
     assert!(rested.failure.is_none(), "{:?}", rested.failure);
     rested
+}
+
+#[test]
+fn a_test_server_keeps_the_sign_in_of_the_person_unused() {
+    let mut w = World::with_attnx_signed_in();
+    let before = fs::read(w.chatgpt_sign_in()).unwrap();
+    let app = with_server(&mut w);
+
+    told(&app, &idle_attnx_chat(&w, &app), "on the server", "Fine.");
+    app.set("attnx_server_enabled", "false");
+    app.set("attnx_chat_executable", &released_attnx());
+    told(&app, &idle_attnx_chat(&w, &app), "on its own", "Fine.");
+
+    for words in ["on the server", "on its own"] {
+        assert_eq!(w.model().await_asked(words, 1).key, "sk-attnx");
+    }
+    let accounts = connections(&app).into_iter().filter_map(|c| c.account);
+    assert_eq!(accounts.collect::<Vec<_>>(), Vec::<String>::new());
+    assert_eq!(fs::read(w.chatgpt_sign_in()).unwrap(), before);
 }
 
 #[test]

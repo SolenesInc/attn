@@ -6,6 +6,7 @@ use attn_foundation::setting::{
 use attn_harness::Error;
 use attn_harness::chatlog::{Failure, FailureKind};
 use attn_protocol::{ChatConnection, ChatLimit, ChatPayer};
+use attn_rt::golang::filepath;
 use attn_rt::{CancelCtx, golang};
 use std::collections::{HashMap, HashSet};
 use std::time::SystemTime;
@@ -18,6 +19,7 @@ use super::wire::ModelRef;
 pub(super) const OPEN_AI: &str = "openai";
 pub(super) const OPEN_CODE: &str = "opencode";
 pub(super) const GO: &str = "opencode-go";
+const CHATGPT_URL: &str = "ATTNX_CHATGPT_URL";
 const NO_GO: &str = "This OpenCode key has no Go subscription.";
 
 #[derive(Clone, Copy)]
@@ -427,27 +429,34 @@ impl Attnx {
 pub(super) fn only_from_attn() -> Vec<&'static str> {
     let own = PROVIDERS.iter();
     let own = own.flat_map(|provider| [provider.env, provider.address]);
-    [MCP_SERVERS_ENV, "ATTNX_CHATGPT_URL", "ATTNX_MODELS_URL"]
+    [MCP_SERVERS_ENV, CHATGPT_URL, "ATTNX_MODELS_URL"]
         .into_iter()
         .chain(own)
         .collect()
 }
 
-/// What attn puts into the environment of attnx instead of what the person's shell has there: the name alone for what is
-/// taken away.
-pub(super) fn environment() -> Result<Vec<String>, Error> {
-    let own = only_from_attn().into_iter();
-    let Some(stand_in) = tested_with()? else {
-        return Ok(own.map(String::from).collect());
-    };
-    let own = own.map(|name| match name {
-        "OPENAI_BASE_URL" => format!("{name}={stand_in}/v1"),
-        "ANTHROPIC_BASE_URL" => format!("{name}={stand_in}"),
-        "ATTNX_OPENCODE_URL" => format!("{name}={stand_in}"),
-        "ATTNX_MODELS_URL" => format!("{name}={stand_in}/catalog"),
-        _ => name.into(),
-    });
-    Ok(own.collect())
+impl Attnx {
+    /// What attn puts into the environment of attnx instead of what the person's shell has there: the name alone for what
+    /// is taken away. A test's attnx has folders of its own, so it never finds the person's sign-in with ChatGPT.
+    pub(super) fn environment(&self) -> Result<Vec<String>, Error> {
+        let own = only_from_attn().into_iter();
+        let Some(stand_in) = tested_with()? else {
+            return Ok(own.map(String::from).collect());
+        };
+        let own = own.map(|name| match name {
+            "OPENAI_BASE_URL" => format!("{name}={stand_in}/v1"),
+            "ANTHROPIC_BASE_URL" | "ATTNX_OPENCODE_URL" | CHATGPT_URL => {
+                format!("{name}={stand_in}")
+            }
+            "ATTNX_MODELS_URL" => format!("{name}={stand_in}/catalog"),
+            _ => name.into(),
+        });
+        let folders = ["XDG_CONFIG_HOME", "XDG_CACHE_HOME"].map(|name| {
+            let folder = filepath::join(&[self.host.data_dir(), "attnx-test", name]);
+            format!("{name}={folder}")
+        });
+        Ok(own.chain(folders).collect())
+    }
 }
 
 fn limit_message(limits: &[ChatLimit], now: i64) -> Option<String> {
