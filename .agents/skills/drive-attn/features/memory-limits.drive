@@ -15,6 +15,12 @@ held = []
 for _ in range(int(sys.argv[1])):
     held.append(bytearray(b"x") * 1_000_000)
     time.sleep(0.02)
+time.sleep(12)
+J
+cat > "$W/grow-slowly-in" <<J
+#!/usr/bin/env bash
+python3 "$W/grow-slowly" \$2
+echo \$? > "$W/ended-\$1"
 J
 cat > "$W/grow-and-hold" <<J
 #!/usr/bin/env python3
@@ -33,7 +39,7 @@ cat > "$W/grow-in" <<J
 python3 "$W/grow" 1500
 echo \$? > "$W/ended-\$1"
 J
-chmod +x "$W/restart" "$W/grow-in"
+chmod +x "$W/restart" "$W/grow-in" "$W/grow-slowly-in"
 cat > "$W/.attn-mock-agent.json" <<J
 {"version": 1, "resumable": true, "turns": [
   {"includes": "restart-terminals-too", "actions": [{"type": "exec", "cmd": "bash", "args": ["-c", "setsid nohup $W/restart --terminals > $W/restart--terminals.out 2>&1 &"]}]},
@@ -41,7 +47,7 @@ cat > "$W/.attn-mock-agent.json" <<J
   {"includes": "grow-past-it", "actions": [{"type": "exec", "cmd": "bash", "args": ["-c", "python3 $W/grow 1500; echo \$? > $W/ended"]}, {"type": "reply", "text": "the build ended"}]},
   {"includes": "twenty-at-once", "actions": [{"type": "exec", "cmd": "bash", "args": ["-c", "for i in \$(seq 20); do python3 $W/grow-and-hold > /dev/null 2>&1 & done"]}, {"type": "reply", "text": "the twenty ended"}]},
   {"includes": "grow-slowly-past-it", "actions": [{"type": "exec", "cmd": "bash", "args": ["-c", "python3 $W/grow-slowly 1500; echo \$? > $W/ended"]}, {"type": "reply", "text": "the slow build ended"}]},
-  {"includes": "grow-slowly-to-600", "actions": [{"type": "exec", "cmd": "bash", "args": ["-c", "python3 $W/grow-slowly 600; echo \$? > $W/ended"]}, {"type": "reply", "text": "the slow build ended"}]},
+  {"includes": "grow-slowly-to-450", "actions": [{"type": "exec", "cmd": "bash", "args": ["-c", "python3 $W/grow-slowly 450; echo \$? > $W/ended"]}, {"type": "reply", "text": "the slow build ended"}]},
   {"includes": "unread items", "actions": [{"type": "attn", "args": ["agent", "inbox"]}]},
   {"includes": "are-you-there", "actions": [{"type": "reply", "text": "still here"}]}
 ]}
@@ -62,6 +68,10 @@ opened_from() {
   closes "$OPENED"
 }
 short_of() { ./attn session memory "$1" --clear 2> /dev/null | cut -d' ' -f1; }
+without_systemd() {
+  run ./attn daemon stop
+  run env -u DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR="$W" ./attn daemon ensure
+}
 grows_in() {
   rm -f "$W/ended-$1"
   sees "$1" "state: idle"
@@ -328,8 +338,7 @@ drive "Where the kernel limits no agent, attn ends the largest program of one th
   WITHIN=60
   setting agent_memory_limit 400MB
   setting agent_memory_limits_enabled true
-  run ./attn daemon stop
-  run env -u DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR="$W" ./attn daemon ensure
+  without_systemd
   slow_build() {
     rm -f "$W/ended"
     local began=$SECONDS
@@ -351,14 +360,33 @@ drive "Where the kernel limits no agent, attn ends the largest program of one th
   [ "$(root_of "$A")" = "$P" ] || _fail "the agent was started again"
   say "$B" are-you-there
   sees "$B" "still here"
-  run ./attn session memory "$A" 2GB
-  becomes "of 2.0 GB +" limits
-  slow_build "$A" grow-slowly-to-600
+  run ./attn session memory "$A" 600MB
+  becomes "of 600 MB +" limits
+  slow_build "$A" grow-slowly-to-450
   becomes 0 cat "$W/ended"
   run ./attn session memory "$A" 500MB
   becomes "of 500 MB +" limits
   slow_build "$A" grow-slowly-past-it
   becomes 137 cat "$W/ended"
   sees "$A" "at most 500 MB"
+  run ./attn daemon stop
+  run ./attn daemon ensure
+
+drive "Where the kernel limits no agent, a terminal that an agent opens has a limit, and the user's has none"
+  WITHIN=60
+  setting agent_memory_limit 400MB
+  setting agent_memory_limits_enabled true
+  without_systemd
+  A=$(agent mem-opens "$W")
+  opened_from "$A"
+  T=$OPENED
+  USERS=$(agent mem-users "$W" shell)
+  sees "$T" "state: idle"
+  wsctl input --id "$T" --text "$W/grow-slowly-in $T 1500" --enter > /dev/null
+  wsctl input --id "$USERS" --text "$W/grow-slowly-in $USERS 450" --enter > /dev/null
+  becomes 137 cat "$W/ended-$T"
+  becomes 0 cat "$W/ended-$USERS"
+  sees "$A" "attn ended \`python3\` ("
+  sees "$A" "in your terminal \`$(short_of "$T")\`"
   run ./attn daemon stop
   run ./attn daemon ensure
