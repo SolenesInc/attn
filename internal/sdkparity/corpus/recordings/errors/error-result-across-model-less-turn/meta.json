@@ -1,9 +1,9 @@
 {
   "scenario": "errors/error-result-across-model-less-turn",
-  "scenario_sha256": "7c0512b34db4ff4d8370280b25be98e755eb71df9df54a8536fb84353e1b45a2",
+  "scenario_sha256": "b3b48d92e4527340e3f1e4aa83591b1e473e74125043678c1316697a7a3f01b3",
   "sdk": "0.3.356",
   "cli": "2.1.356",
-  "platform": "darwin-arm64",
-  "duration_ms": 496,
+  "platform": "linux-amd64",
+  "duration_ms": 101,
   "identical_runs": 2
 }

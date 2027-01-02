@@ -1,9 +1,9 @@
 {
   "scenario": "errors/error-result-cleared-by-next-turn",
-  "scenario_sha256": "e05f277e00dd3bd860cba027e58fe65e62540f7cac5343a8496ba5f25b4f0e86",
+  "scenario_sha256": "300200175c4f0b1b6988d1075578b24e15144f2f923ca853ca2a98ca4bfdad90",
   "sdk": "0.3.356",
   "cli": "2.1.356",
-  "platform": "darwin-arm64",
-  "duration_ms": 504,
+  "platform": "linux-amd64",
+  "duration_ms": 100,
   "identical_runs": 2
 }

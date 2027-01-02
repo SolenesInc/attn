@@ -48,6 +48,9 @@
       "declared": "wire.stdout:result/error_during_execution"
     },
     {
+      "expect": "stdin_end"
+    },
+    {
       "emit": {
         "type": "assistant",
         "message": {

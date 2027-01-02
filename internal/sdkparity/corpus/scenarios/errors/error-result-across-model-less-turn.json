@@ -48,6 +48,9 @@
       "declared": "wire.stdout:result/error_during_execution"
     },
     {
+      "expect": "stdin_end"
+    },
+    {
       "emit": {
         "duration_api_ms": 0,
         "duration_ms": 0,
