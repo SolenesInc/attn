@@ -115,6 +115,7 @@ mod wire {
     mod desktop_order;
     mod desktops;
     mod diagnostic_report;
+    mod dialogs;
     mod document_places;
     mod drafts;
     mod dropped_files;

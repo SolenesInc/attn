@@ -592,7 +592,6 @@ pub(crate) fn view(state: &State, cx: &mut rune::Cx<State>) -> El {
         layers.extend(crate::sidebar::bots::remove_confirmation(state, &t));
     }
     layers.extend(crate::home::pull_requests::merge_confirmation(state, &t));
-    layers.extend(crate::module::confirmation(state, &t));
     layers.extend(crate::notebook::boards::delete_confirmation(state, &t));
     if super::shows_card_in_tile_window(state) {
         layers.extend(super::header_popover(state, &t));
@@ -601,6 +600,7 @@ pub(crate) fn view(state: &State, cx: &mut rune::Cx<State>) -> El {
     layers.extend(crate::sidebar::snooze::view(state, cx, &t));
     layers.extend(crate::harness_menu::view(state, cx, &t));
     layers.extend(crate::sidebar::rename::view(state, cx, &t));
+    layers.extend(crate::dialog::layers(state, &t));
     layers.extend(crate::shell::chrome_overlays(state, &t));
     crate::markdown::with_image_preview(root, layers, state, cx, &t)
         .children(crate::hints::words_layers(state, &t))

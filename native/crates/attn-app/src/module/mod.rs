@@ -51,7 +51,6 @@ pub(crate) fn escape_order(drawn: El, place: TileKey, leave_tile: bool) -> El {
     )
 }
 pub(crate) mod commands;
-pub(crate) use commands::confirmation;
 mod pastes;
 use crate::sidebar::bar_peek::{self, Peek};
 use crate::sidebar::{actions, snooze};
@@ -64,6 +63,14 @@ pub(crate) const SHELF_SETTING: &str = "shelf.screen";
 const TITLE_BAR: &str = "module.title-bar";
 const SHELF: &str = "module.shelf";
 const CHAT: &str = "module.chat";
+pub(crate) const DIALOG_SETTING: &str = "dialog.screen";
+pub(crate) const DIALOG: &str = "module.dialog";
+/// The name a dialog is drawn under, whichever screen draws it.
+pub(crate) const DIALOG_DRAWING: &str = "dialog";
+const SHIPPED_DIALOG: (&str, &str) = (
+    "dialog.luau",
+    include_str!("../../../../../internal/modules/builtin/dialogs/dialog.luau"),
+);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum At {
@@ -115,7 +122,14 @@ impl Screen {
         self.opens_in_a_tile() && !self.opens_files
     }
 
-    fn draw(&self, state: &State, key: &TileKey, name: &str, subject: Data, t: &Tokens) -> El {
+    pub(crate) fn draw(
+        &self,
+        state: &State,
+        key: &TileKey,
+        name: &str,
+        subject: Data,
+        t: &Tokens,
+    ) -> El {
         let scripts = &state.scripts;
         let references = crate::references::of_screen(state, key, t);
         match &self.draws {
@@ -126,7 +140,8 @@ impl Screen {
                 let given = attn_tile::Given {
                     dark: t.dark,
                     subject,
-                    reaches_out: in_title_bar,
+                    reaches_out: in_title_bar || key.desktop == DIALOG,
+                    hugs: key.desktop == DIALOG,
                     bar_step: in_title_bar.then(|| crate::sidebar::crowding::step(state)),
                     fills_window: fill::may_fill(key).then(|| fill::fills(state, key)),
                     view_only: false,
@@ -197,6 +212,30 @@ pub(crate) fn sidebar_screen(facts: &Facts) -> Option<Screen> {
 pub(crate) fn shelf_screen(facts: &Facts) -> Option<Screen> {
     let named = facts.settings.get(SHELF_SETTING)?;
     screen(facts, named.trim()).filter(|s| s.place == ModulePlace::Shelf)
+}
+
+/// The module screen that draws dialogs: the one the person picked, else the built-in one.
+pub(crate) fn dialog_screen(facts: &Facts) -> Option<Screen> {
+    let picked = (facts.settings.get(DIALOG_SETTING)).map_or("", |named| named.trim());
+    [picked, "dialogs/dialog"]
+        .into_iter()
+        .filter_map(|named| screen(facts, named))
+        .find(|s| s.place == ModulePlace::Dialog)
+}
+
+/// The built-in screen for dialogs as the app carries it, for when no module's screen draws one.
+pub(crate) fn shipped_dialog_screen() -> Screen {
+    let (script, text) = SHIPPED_DIALOG;
+    Screen {
+        module: "dialogs".to_owned(),
+        name: "dialog".to_owned(),
+        title: "Dialogs".to_owned(),
+        place: ModulePlace::Dialog,
+        at: At::End,
+        opens_files: false,
+        draws: Draws::Script(script.to_owned()),
+        files: Arc::new(BTreeMap::from([(script.to_owned(), text.to_owned())])),
+    }
 }
 
 fn shelf_key(screen: &Screen) -> TileKey {
@@ -828,6 +867,7 @@ pub(crate) fn places(state: &State) -> Vec<TileKey> {
         .chain(crate::chat::cards_in_view(state))
         .chain(crate::surface::tiles(facts).map(|(key, _)| key))
         .chain(crate::asks::panel::surface_places(state))
+        .chain(crate::dialog::keys(state))
         .collect()
 }
 
@@ -894,6 +934,7 @@ pub(crate) fn running_at(state: &State, key: &TileKey) -> Option<(Screen, i64)> 
     let facts = &state.facts;
     let screen = match key.desktop.as_str() {
         SIDEBAR | TITLE_BAR | SHELF => screen(facts, &key.tile)?,
+        DIALOG => screen(facts, key.tile.split_once('#')?.0)?,
         CHAT => screen(facts, &crate::chat::card_screen_at(state, key)?)
             .filter(|s| s.place == ModulePlace::Chat)?,
         _ => opened_at(state, key)?,
@@ -920,6 +961,9 @@ pub(crate) fn shown(state: &State, vis: &crate::visibility::SurfaceVisibility) -
                 .filter(|(key, _)| key.desktop == desktop.id && leaves.contains(&key.tile))
                 .map(|(key, _)| key),
         );
+    }
+    if vis.window_visible {
+        shown.extend(crate::dialog::keys(state));
     }
     if vis.window_visible
         && let Some((place, _)) = crate::asks::panel::shown_screen(state)
@@ -2090,7 +2134,7 @@ fn show_desktop(state: &mut State, id: &str, tx: &mut Tx) -> Result<(), String> 
 }
 
 fn module_of(state: &State, key: &TileKey) -> Option<String> {
-    if key.desktop == SIDEBAR || in_title_bar(key) {
+    if key.desktop == SIDEBAR || key.desktop == DIALOG || in_title_bar(key) {
         return key
             .tile
             .split_once('/')

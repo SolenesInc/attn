@@ -490,6 +490,7 @@ impl Daemon {
         for stored in [
             &setting::SIDEBAR_SCREEN,
             &setting::SHELF_SCREEN,
+            &setting::DIALOG_SCREEN,
             &setting::FILE_OPENERS,
             &setting::MODULE_KEYS,
             &setting::BROWSER_FAVORITES,

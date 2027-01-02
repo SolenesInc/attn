@@ -856,18 +856,17 @@ drive "A desktop is renamed from the sidebar, and closing it asks first"
   state desktops "any(.[]; .id == \"$D\" and .name == \"Drive\")"
   hover "sidebar.desktop.$D"
   press "sidebar.desktop.$D.close"
-  named close_desktop-dialog "Close Drive[?]"
-  state window '.layer == "CloseDesktop"'
+  named dialog "Close Drive[?]"
   key session.close
   key escape
-  hides close_desktop-dialog
+  hides dialog
   desktop_has "$D" "$left"
   desktop_has "$D" "$right"
   pick "Close desktop" close-desktop
-  press close_desktop.cancel
-  hides close_desktop-dialog
+  press tile.dialog:cancel
+  hides dialog
   pick "Close desktop" close-desktop
-  press close_desktop.confirm
+  press tile.dialog:yes
   state desktops "all(.[]; .name != \"Drive\")"
   run wsctl list
   lacks "$left_id"
@@ -909,7 +908,7 @@ drive "The close key closes an empty desktop without asking"
   go "$NINE"
   key session.close
   state desktops 'all(.[]; .shortcut_slot != 9)'
-  hides close_desktop-dialog
+  hides dialog
 
 drive "A desktop that holds a crew member's session does not close"
   attn crew create Deskhand --agent claude
@@ -926,7 +925,7 @@ drive "A desktop that holds a crew member's session does not close"
   hover "sidebar.desktop.$EIGHT"
   press "sidebar.desktop.$EIGHT.close"
   named notice.text "Cannot close desktop: * Deskhand."
-  hides close_desktop-dialog
+  hides dialog
   state desktops 'any(.[]; .shortcut_slot == 8)'
   press "sidebar.session.$MEMBER"
   onscreen "$MEMBER"

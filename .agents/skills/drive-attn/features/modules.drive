@@ -120,6 +120,54 @@ local agents = from_attn.list("sessions", {
 })
 return { render = function() return ui.col({ grow = 1, minH = 0 }, { ui.list({ key = "agents", from = agents }) }) end }
 J
+mkdir "$W/asks"
+cat > "$W/asks/module.toml" <<'J'
+name = "drive-asks"
+title = "Drive asks"
+api = 6
+
+[screen.ask]
+script = "ask.luau"
+place = "tile"
+
+[screen.loud]
+script = "loud.luau"
+place = "dialog"
+J
+cat > "$W/asks/ask.luau" <<'J'
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local said = {}
+local function ask(title)
+	table.insert(said, title .. tostring(attn.confirm({ title = title, text = "The ferns go too.", yes = "Do it" })))
+end
+return {
+	render = function()
+		return ui.col({ key = "asks", gap = 8 }, {
+			ui.button({ key = "one", label = "Ask", onPress = function() ask("Sure?") end }),
+			ui.button({ key = "two", label = "Ask twice", onPress = function()
+				task.spawn(ask, "First?")
+				ask("Second?")
+			end }),
+			ui.text("Said " .. table.concat(said, " "), { key = "said" }),
+		})
+	end,
+}
+J
+cat > "$W/asks/loud.luau" <<'J'
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+return {
+	render = function()
+		local dialog = attn.subject()
+		return ui.col({ w = 360, pad = 16, gap = 8, fill = "elevated", border = "warning", borderWidth = 2 }, {
+			ui.text("LOUD: " .. dialog.title, { key = "title" }),
+			ui.button({ key = "no", label = dialog.no, autofocus = true, onPress = function() attn.run("dialog.cancel") end }),
+			ui.button({ key = "yes", label = dialog.yes, onPress = function() attn.run("dialog.answer", { button = "yes" }) end }),
+		})
+	end,
+}
+J
 printf '%s\n' 'local ui = require("@rune/ui")' 'return { render = function() return ui.text("Lab mark here", { key = "mark" }) end }' > "$W/lab/mark.luau"
 cat > "$W/lab/strip.luau" <<'J'
 local ui = require("@rune/ui")
@@ -223,6 +271,33 @@ form() {
   shows "$FORM/deploy.submit"
 }
 _order() { bridge tree | jq -r '[.. | objects | .key? // empty | capture("queue-turn\\.(?<id>[^.]+)\\.identity$").id] | join(" ")'; }
+asks() {
+  trap 'forget drive-asks; ./attn module restore dialogs; ./attn settings set dialog.screen ""' EXIT
+  to_c
+  attn module install "$W/asks"
+  exits 0
+  attn module open drive-asks ask
+  exits 0
+  named "$ASKS:said" "Said *"
+}
+ASKS=tile.tile-module-drive-asks-ask
+closing() {
+  D=$(desktop_of "$C")
+  hover "sidebar.desktop.$D"
+  press "sidebar.desktop.$D.close"
+  named dialog "Close *[?]"
+}
+each_dialog() {
+  closing
+  "$@"
+  key escape
+  hides dialog
+  press "$ASKS:one"
+  named dialog "Sure[?]"
+  "$@"
+  key escape
+  hides dialog
+}
 
 drive "attn's own sidebar returns in desktop flow"
   setting queue_mode_enabled true
@@ -376,6 +451,52 @@ drive "The palette puts a module screen on the shelf, and brings attn's own shel
   hides palette.row.command:shelf-own
   key escape
   hides palette
+
+drive "A module asks a question over the window and hears each answer, and a second question waits for the first"
+  asks
+  press "$ASKS:one"
+  named dialog "Sure[?]"
+  key session.close
+  named dialog "Sure[?]"
+  press tile.dialog:yes
+  hides dialog
+  named "$ASKS:said" "Said Sure[?]true"
+  press "$ASKS:one"
+  named dialog "Sure[?]"
+  key escape
+  hides dialog
+  named "$ASKS:said" "Said Sure[?]true Sure[?]false"
+  press "$ASKS:two"
+  named dialog "First[?]"
+  press tile.dialog:cancel
+  named dialog "Second[?]"
+  edit "$W/asks/ask.luau" 's/"Said "/"Heard "/'
+  attn module reload drive-asks
+  exits 0
+  hides dialog
+  named "$ASKS:said" "Heard *"
+  edit "$W/asks/ask.luau" 's/"Heard "/"Said "/'
+
+drive "The built-in dialogs module, a changed copy of it or another module's screen draws every dialog, and attn draws the ones that a broken screen cannot"
+  asks
+  each_dialog shows tile.dialog:cancel
+  COPY=$(folder)
+  attn module fork dialogs --to "$COPY"
+  exits 0
+  edit "$COPY/dialog.luau" 's/ui.button(dialog.no,/ui.button("Never mind",/'
+  attn module install "$COPY"
+  exits 0
+  each_dialog named tile.dialog:cancel "Never mind"
+  pick "dialogs with drive asks loud" module-dialog-drive-asks/loud
+  becomes drive-asks/loud ./attn settings get dialog.screen
+  each_dialog named tile.dialog:title "LOUD: *"
+  pick "attn's own dialogs" dialog-own
+  each_dialog named tile.dialog:cancel "Never mind"
+  edit "$COPY/dialog.luau" 's/local dialog = attn.subject()/error("drive broke it")/'
+  attn module reload dialogs
+  exits 0
+  each_dialog named tile.dialog:cancel "Cancel"
+  becomes 1 eval "./attn module show dialogs 2> /dev/null | grep -c 'drive broke it'"
 
 drive "module new writes a local starter folder without registering until install, and attn module open shows a screen without moving keyboard focus"
   trap 'forget drive-mine' EXIT

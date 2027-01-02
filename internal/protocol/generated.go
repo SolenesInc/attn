@@ -14347,6 +14347,7 @@ type ModulePersonCommand struct {
 type ModulePlace string
 
 const ModulePlaceChat ModulePlace = "chat"
+const ModulePlaceDialog ModulePlace = "dialog"
 const ModulePlaceShelf ModulePlace = "shelf"
 const ModulePlaceSidebar ModulePlace = "sidebar"
 const ModulePlaceTile ModulePlace = "tile"

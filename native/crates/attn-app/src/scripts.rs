@@ -132,6 +132,7 @@ pub(crate) fn follow(
     for called in called {
         crate::module::carry_out(state, called, tx);
     }
+    let asked = crate::dialog::follow(state, tx);
     let fed = crate::module::feed(state, vis, ran_attns);
     if fed && ran_attns {
         tx.animated();
@@ -157,7 +158,7 @@ pub(crate) fn follow(
         crate::chat::follow(state, tx);
     }
     report(state);
-    let changed = fed || follow.changed || ran || filled;
+    let changed = asked || fed || follow.changed || ran || filled;
     if changed && state.window.desk.header_pop.open.is_some() {
         tx.wake_after(std::time::Duration::ZERO);
     }
@@ -167,6 +168,9 @@ pub(crate) fn follow(
 fn report(state: &mut State) {
     let window = state.window.tile.as_ref().map(TileWindow::key);
     for report in state.scripts.reports() {
+        if crate::dialog::is_shipped(&report.tile) {
+            continue;
+        }
         let running = crate::module::running_at(state, &report.tile);
         if running.is_none() && report.runs {
             continue;

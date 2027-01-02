@@ -1,0 +1,8 @@
+name  = "dialogs"
+title = "Dialogs"
+api   = 6
+
+[screen.dialog]
+title  = "Dialogs"
+script = "dialog.luau"
+place  = "dialog"

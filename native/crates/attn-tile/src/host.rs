@@ -38,6 +38,9 @@ pub struct Given {
     /// Whether what stands at the screen's edge, such as a focus ring or the count on a chip's
     /// corner, may draw past it. The host leaves room for it.
     pub reaches_out: bool,
+    /// Whether the drawing is as large as what the screen draws and shrinks to the host's room,
+    /// rather than filling that room.
+    pub hugs: bool,
     /// The step the title bar draws at, for a screen in it.
     pub bar_step: Option<u32>,
     /// Whether the host draws the screen over the whole window now, none where it lets no screen
@@ -69,6 +72,13 @@ pub struct Raised {
     pub closes: bool,
     pub file: Option<String>,
     pub line: Option<u32>,
+}
+
+/// Why what a screen last drew is not fit to show.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Fault {
+    Broke(String),
+    DrawsNothing,
 }
 
 #[derive(Debug)]
@@ -748,6 +758,58 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             .is_some_and(|tile| tile.running() && tile.doors.borrow().returned_nil)
     }
 
+    /// What stands in the way of showing the screen drawn at `key` as it was last drawn: its script
+    /// failed, was stopped or cut short, raised an error, or draws nothing.
+    pub fn fault(&self, key: &K) -> Option<Fault> {
+        let tiles = self.tiles.borrow();
+        let tile = tiles.get(key)?;
+        if let Some(problem) = tile.problem() {
+            return Some(Fault::Broke(problem));
+        }
+        let doors = tile.doors.borrow();
+        if doors.was_cut {
+            let hit = doors.fence_hits.last().cloned();
+            return Some(Fault::Broke(
+                hit.unwrap_or_else(|| "It went past a limit".to_owned()),
+            ));
+        }
+        let empty = doors.laid_out && doors.size.contains(&0.0);
+        (doors.returned_nil || empty).then_some(Fault::DrawsNothing)
+    }
+
+    /// Ends the script of the screen drawn at `key` for `why`, which [`Scripts::reports`] says.
+    pub fn give_up(&self, key: &K, why: String) {
+        if let Some(tile) = (self.tiles.borrow().get(key)).filter(|tile| tile.running()) {
+            tile.end(Life::Failed(why));
+        }
+    }
+
+    /// Changes what the screen drawn at `key` was opened for, which draws it again.
+    pub fn give_subject(&self, key: &K, subject: &Data) {
+        let tiles = self.tiles.borrow();
+        let Some(tile) = tiles.get(key) else { return };
+        if tile.doors.borrow().subject != *subject {
+            tile.doors.borrow_mut().subject = subject.clone();
+            tile.screen.moved();
+        }
+    }
+
+    /// The start of the script that runs at `key`, which no other start in this window shares.
+    pub fn start_at(&self, key: &K) -> Option<u64> {
+        let tiles = self.tiles.borrow();
+        let tile = tiles.get(key).filter(|tile| tile.running())?;
+        Some(tile.start.get())
+    }
+
+    /// Where the script that started as `start` runs now, if it still does.
+    pub fn running_since(&self, start: u64) -> Option<K> {
+        let tiles = self.tiles.borrow();
+        let mut running = tiles.iter().filter(|(_, tile)| tile.running());
+        running
+            .find(|(_, tile)| tile.start.get() == start)
+            .map(|(key, _)| key.clone())
+    }
+
     /// How the title-bar screen drawn at `key` gives way, as it was last drawn.
     pub fn gives_way(&self, key: &K) -> GivesWay {
         (self.tiles.borrow().get(key))
@@ -832,6 +894,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         given: Given,
     ) -> El {
         let clips = !given.reaches_out;
+        let hugs = given.hugs;
         let (bar_step, fills_window) = (given.bar_step, given.fills_window);
         let references = given.references.clone();
         let tile = self.tile(key, name, source, given);
@@ -896,9 +959,12 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         let mount_screen = tile.screen.clone();
         let frame = col()
             .key(format!("tile.{}.script", tile.name.borrow()))
-            .w_full()
-            .grow(1.0)
             .min_h(0.0);
+        let frame = if hugs {
+            frame.min_w(0.0).shrink()
+        } else {
+            frame.w_full().grow(1.0)
+        };
         let frame = if clips { frame.clip_soft(0.0) } else { frame };
         stirs::<S>(frame, &tile.doors)
             .on_mount(move |_: &mut S, tx: &mut Tx| {
@@ -907,8 +973,9 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             .on_layout_any(move |[_, _, w, h], tx| {
                 let mut doors = doors.borrow_mut();
                 let resized = [w, h] != std::mem::replace(&mut doors.size, [w, h]);
+                let first = !std::mem::replace(&mut doors.laid_out, true);
                 let draws_anyway = doors.animate;
-                if resized && !draws_anyway {
+                if (resized || first) && !draws_anyway {
                     tx.request_poll();
                 }
             })
@@ -937,6 +1004,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             name: name.to_owned(),
             subject: given.subject,
             view_only: given.view_only,
+            hugs: given.hugs,
             unseen: self.unseen.contains(key),
             no_videos: self.no_videos.clone(),
             fields: self.fields.of(name),
@@ -1808,6 +1876,22 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         });
     }
 
+    /// Forgets the tile at `key` alone, as [`Scripts::forget`] does.
+    pub fn forget_at(&mut self, key: &K) {
+        let Some(tile) = self.tiles.borrow_mut().remove(key) else {
+            return;
+        };
+        if matches!(*tile.reported.borrow(), Some((true, ..))) {
+            self.forgotten.push(key.clone());
+        }
+        self.fields.forget(&tile.name.borrow());
+    }
+
+    /// Whether a screen is drawn at `key`, running or not.
+    pub fn has(&self, key: &K) -> bool {
+        self.tiles.borrow().contains_key(key)
+    }
+
     /// Carries the VM of each tile in `moves` from where it was to where it is now. The next
     /// [`Scripts::reports`] says the tile runs no more where it was, and once it shows where it
     /// is, that it runs there, as of a tile that just started.
@@ -2001,6 +2085,7 @@ pub(crate) fn options<S: 'static>(
         .on_log(move |level, line| {
             if let Ok(mut d) = logged.try_borrow_mut() {
                 if fences::is_fence(line) {
+                    d.was_cut = true;
                     d.fence_hits
                         .push(line.lines().next().unwrap_or_default().to_owned());
                 } else if level == LogLevel::Error {
@@ -2106,6 +2191,11 @@ fn surface<S: 'static, K>(
             doors.root = root;
         }
         let el = el.key(id);
+        let el = if tile.doors.borrow().hugs {
+            el.max_w_frac(1.0).min_h(0.0).shrink()
+        } else {
+            el
+        };
         let failed = std::mem::replace(&mut tile.doors.borrow_mut().error, outside);
         let mut account = tile.account.borrow_mut();
         account.worst_entry_ms = account.worst_entry_ms.max(cpu_ms);

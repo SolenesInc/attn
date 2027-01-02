@@ -46,8 +46,8 @@ pub use files::{
     read_located_json,
 };
 pub use host::{
-    AGENT_MESSAGE, Called, Follow, Given, MESSAGE_NEEDS_A_PRESS, MESSAGE_OUT_OF_VIEW, Outcome,
-    Raised, Report, Scripts, Stats, drags, part_key, screen_names, touches,
+    AGENT_MESSAGE, Called, Fault, Follow, Given, MESSAGE_NEEDS_A_PRESS, MESSAGE_OUT_OF_VIEW,
+    Outcome, Raised, Report, Scripts, Stats, drags, part_key, screen_names, touches,
 };
 pub use nodes::{Escape, PEN, TileKeys};
 pub use pictures::{Drawn, Pictures, load_across, load_across_still};

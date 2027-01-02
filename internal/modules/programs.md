@@ -11,7 +11,7 @@ A module program (`[program.<name>]`) reads and writes module data, emits events
 - **Run modes**:
   - `when = "always"`: stays running at the home and restarts on crash (`crashed` after repeated crashes).
   - `when = "on-call"`: starts on a command call and closes stdin when idle (at most one process per machine).
-  - `every = "<duration>"`: runs periodically at the home only; cannot handle `[command]`. Add `when = "shown"` to run only while a desktop window shows the module (tile, sidebar, chat card, or linked file in the Asks panel; not title bar, shelf, or phone). A due run starts once shown, and an active run finishes.
+  - `every = "<duration>"`: runs periodically at the home only; cannot handle `[command]`. Add `when = "shown"` to run only while a desktop window shows the module (tile, sidebar, chat card, or linked file in the Asks panel; not title bar, shelf, dialog, or phone). A due run starts once shown, and an active run finishes.
 - **Status**: `attn module programs [<module>]` shows each machine's state, pid, and stderr log path. Screens read home state at `store.of("attn").read.value("programs", "<module>/<program>", "state")`: `stopped`, `changed`, `crashed`, or `started`.
 
 ## Files and pictures

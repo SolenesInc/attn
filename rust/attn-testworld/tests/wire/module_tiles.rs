@@ -179,7 +179,8 @@ fn decoded(picture: &str) -> Vec<u8> {
 }
 
 #[test]
-fn a_module_screen_opens_in_a_tile_and_each_profile_picks_its_own_sidebar_and_shelf_screen() {
+fn a_module_screen_opens_in_a_tile_and_each_profile_picks_its_own_sidebar_shelf_and_dialog_screen()
+{
     let mut w = World::new(&[]);
     let app = w.app();
     register_sessions(&w, &w.client(), &["s1"]);
@@ -229,7 +230,7 @@ fn a_module_screen_opens_in_a_tile_and_each_profile_picks_its_own_sidebar_and_sh
     };
     act(&other_app, &serde_json::to_value(select).unwrap());
 
-    for key in ["sidebar.screen", "shelf.screen"] {
+    for key in ["sidebar.screen", "shelf.screen", "dialog.screen"] {
         let refused = app.try_set(key, "sessions");
         assert!(
             refused.success != Some(true)
@@ -287,13 +288,14 @@ fn tile_of<'a>(node: &'a Value, tile: &str) -> Option<&'a Value> {
 }
 
 #[test]
-fn the_attn_and_pull_requests_modules_are_built_in() {
+fn the_attn_pull_requests_and_dialogs_modules_are_built_in() {
     let mut w = World::new(&[]);
     let app = w.app();
     let sources: ModuleSourcesEvent = app.await_event("module_sources", |_| true);
     for (module, title, screen) in [
         ("about", "attn", "attn"),
         ("pull-requests", "Pull requests", "pull-requests"),
+        ("dialogs", "Dialogs", "dialog"),
     ] {
         let loaded = sources
             .modules

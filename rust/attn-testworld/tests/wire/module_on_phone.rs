@@ -83,14 +83,14 @@ fn draws(phone: &Phone) -> bool {
 fn a_phone_keeps_the_text_of_a_card_while_the_home_refuses_the_api_of_its_module() {
     let mut w = World::with_cloud(&[]);
     let app = w.app();
-    link(&w, &app, 6);
+    link(&w, &app, 7);
     let phone = watch(w.phone(&app));
     assert!(!draws(&phone), "on connecting");
 
     reload(&w, &app, 1);
     assert!(draws(&phone), "once the home supports the module");
 
-    reload(&w, &app, 6);
+    reload(&w, &app, 7);
     assert!(!draws(&phone), "once the home refuses it again");
     assert!(!draws(&watch(w.phone(&app))), "on connecting again");
 }
@@ -103,9 +103,13 @@ fn a_phone_older_than_the_api_of_a_module_keeps_the_text_of_its_card() {
     let old = watch(w.phone_of_api(&app, 54));
     assert!(draws(&old), "module API 1 at phone 54");
 
-    for (module_api, last_without, first_with) in
-        [(2, 54, 55), (3, 61, 62), (4, 63, 64), (5, 67, 68)]
-    {
+    for (module_api, last_without, first_with) in [
+        (2, 54, 55),
+        (3, 61, 62),
+        (4, 63, 64),
+        (5, 67, 68),
+        (6, 70, 71),
+    ] {
         reload(&w, &app, module_api);
         let without = watch(w.phone_of_api(&app, last_without));
         assert!(!draws(&without), "API {module_api} at {last_without}");

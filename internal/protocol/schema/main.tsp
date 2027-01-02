@@ -6,7 +6,7 @@ using TypeSpec.JsonSchema;
 namespace Protocol;
 
 const MODULE_API_OLDEST = 1;
-const MODULE_API_NEWEST = 5;
+const MODULE_API_NEWEST = 6;
 
 scalar SessionID extends string;
 scalar TerminalID extends string;
@@ -5214,7 +5214,7 @@ model MachineLoad {
   owners: MachineOwnerLoad[]; // By CPU over the readings, largest first
 }
 
-enum ModulePlace { tile, sidebar, title_bar: "title-bar", shelf, chat }
+enum ModulePlace { tile, sidebar, title_bar: "title-bar", shelf, chat, dialog }
 enum ModuleAt { start, middle, end }
 enum ModuleOriginKind { built_in, plugin, git, folder }
 

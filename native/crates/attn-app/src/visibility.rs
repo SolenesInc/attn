@@ -265,11 +265,12 @@ pub(crate) fn title_bar_covered(state: &State) -> bool {
     !matches!(
         state.window.layer(),
         None | Some(Layer::Notifications | Layer::Overview | Layer::Arrange)
-    ) || crate::garden::mode(state) == crate::garden::Mode::Full
+    ) || state.dialogs.asked_by_attn()
+        || crate::garden::mode(state) == crate::garden::Mode::Full
 }
 
 pub(crate) fn callout_blocked(state: &State) -> bool {
-    state.window.layer().is_some()
+    state.window.layer().is_some() || state.dialogs.asked_by_attn()
 }
 
 pub(crate) fn tiles_show(state: &State, window_visible: bool) -> bool {
@@ -406,7 +407,6 @@ fn layer_cover(state: &State) -> LayerCover {
         | Some(Layer::WhatsNew)
         | Some(Layer::DiagnosticReport) => LayerCover::Modal,
         Some(Layer::NewSession) => bool_modal(window.launching.dialog.is_some()),
-        Some(Layer::CloseDesktop) => bool_modal(window.closing_desktop.is_some()),
         Some(Layer::RemoveBot) => bool_modal(window.ephemeral.removing_bot.is_some()),
         Some(Layer::SharedCodex) => bool_modal(crate::harness::codex::is_confirming(state)),
         Some(Layer::BannerDetails(band, shown)) => {

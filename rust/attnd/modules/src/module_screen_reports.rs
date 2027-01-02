@@ -11,10 +11,12 @@ use attnd_state::daemon::Daemon;
 use attnd_state::daemon::features::Features;
 use attnd_state::modules::module_screen_reports::{ModuleScreenReports, Place, Report, ScreenRun};
 
-/// The desktop_ids of a report for a module's screen in the title bar and in its shelf.
+/// The desktop_ids of a report for a module's screen in the title bar, in its shelf and in a dialog.
 const MODULE_TITLE_BAR: &str = "module.title-bar";
 
 const MODULE_SHELF: &str = "module.shelf";
+
+const MODULE_DIALOG: &str = "module.dialog";
 
 /// What the apps said about one screen of the version that runs.
 #[derive(Default)]
@@ -27,13 +29,14 @@ pub struct ScreenState {
 #[methods]
 impl ModuleScreenReports {
     /// Whether an app shows a screen of the module in a tile or in the sidebar. A screen in the title
-    /// bar or its shelf shows whenever its window does, so it does not count.
+    /// bar or its shelf shows whenever its window does, and one in a dialog for one answer, so neither counts.
     pub fn shows_module(&self, profile: &str, module: &str) -> bool {
         let clients = self.0.lock();
         let mut reports = clients.values().flatten();
         reports.any(|(place, report)| {
             place.desktop != MODULE_TITLE_BAR
                 && place.desktop != MODULE_SHELF
+                && place.desktop != MODULE_DIALOG
                 && report.profile == profile
                 && report.screen.module == module
         })

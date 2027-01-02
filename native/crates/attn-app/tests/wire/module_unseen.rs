@@ -501,6 +501,7 @@ const OUT_OF_VIEW: &str = "refused: The person does not see this screen, so it c
 #[test]
 fn a_command_that_confirms_is_refused_out_of_view_and_asks_the_person_who_sees_its_tile() {
     for command in [
+        r#""dialog.open", { title = "Go on?" }"#,
         r#""pr.approve", { id = "pr-1" }"#,
         r#""pr.merge", { id = "pr-1" }"#,
         r#""seed.cancelWait", { id = "s-later" }"#,

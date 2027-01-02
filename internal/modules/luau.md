@@ -41,6 +41,7 @@ return {
 - Use `attn.size()` for layout size (treat `0, 0` before first layout as wide). Per-frame motion uses `attn.everyFrame(true)` with `frame(dt)`: return `true` only when parts must rebuild (`nil` or `false` updates canvases and `ui.live` values without rebuilding). Use `task.wait(seconds)` and `task.delay(seconds, fn)` to wait.
 - `attn.run(command, args)`, `store.put(...parts, value)`, and `store.remove(...parts)` run from any handler, timer, or task and return `{ outcome, result, reason, run }` (except `agent.message`, below). Wrap them in `task.spawn` inside `frame`, `disappear` and `reappear`, which cannot wait. None of them runs during `render`, `order`, or `row`.
 - `attn.run("agent.message", { id = agent, text = text, picture = true })` sends the person's message to an agent (with a screenshot of the tile when `picture = true`). It runs only from the person's direct press handler on a visible screen (`onPress`, `onKey`, `onSubmit`, or `onPick`) before that handler first waits. To message two agents, start one `task.spawn` per agent. Canvas `onPointer`, drags, sliders, `onChange`, `onFocus`, `onPaste`, `onText`, `onDismiss`, timers, and agent presses cannot send it. On `unknown`, the message may have arrived.
+- Since api 6, `attn.confirm({ title = "Delete board?", text = "Its pages go too.", yes = "Delete", danger = true })` asks the person a yes-or-no question in a dialog over the window, and `attn.dialog` asks one with more buttons (`attn module guide types`).
 - Bind `Escape` only while the screen has an inner view to dismiss, so `Escape` still leaves the tile.
 - Keys are scoped per drawing (`attn.focus`, `attn.scrollIntoView`, and overlay `anchor` act only on the calling drawing). A `ui.list` row's key is `<list key>/<item key>`. Give every `ui.keys` a `key` (required by the checker). `attn.focus(key)` on a `ui.list` shows its cursor (on row 1 unless already on a row). Since api 5, `attn.focus` also takes a row's key and puts the cursor on that row.
 - `ui.keys` hears unbound typing in `onText({ text, paste })`, including while an inner `ui.list` holds focus, so typing on a list can feed a field with `attn.appendText(key, text)` and `attn.focus(key)`. Space on a focused control presses it instead. Neither `attn.setText` nor `attn.appendText` triggers `onChange`; read `attn.text(key)` for the current text.
@@ -115,6 +116,15 @@ Theme palette colors: `bg`, `panel`, `tile`, `elevated`, `selected`, `input`, `b
   - `ui.dragFile` takes `file` (a `File` from attn or a full path on the home) and drags a regular file on this computer out to another app. Put `onPress` on `ui.dragFile`, not a child.
   - `ui.ask({ key, ask })` draws an open ask inline (or an answered ask when the screen's subject names it).
 
+## Draw dialogs
+
+Since api 6, a screen with `place = "dialog"` that the user picks draws the panel of every dialog that a module asks, and of some of attn's own, such as the one before a desktop closes. `attn.subject()` is the `Dialog` to draw. attn dims the window behind it, holds the keyboard inside the panel, cancels on Escape or a press outside, and gives the keyboard back after the dialog closes.
+
+- Give the panel its own `w` in points, `fill` and `border`. attn centers it, and narrows it in a window that is smaller. Put the text in a `ui.col({ scrollY = true, shrink = true, minH = 0 })`, so that a long one scrolls and the buttons stay in view.
+- Draw `title`, `text` when there is one, `yes` (with `look = "danger"` when `danger` is true), `no`, and every one of `buttons`. `yes` runs `attn.run("dialog.answer", { button = "yes" })`, each of `buttons` the same with its own `key`, and `no` runs `attn.run("dialog.cancel")`. Set `autofocus = true` on the button that the keyboard starts on.
+- When the script fails to load, raises an error, goes past a limit or draws nothing, attn draws that dialog with its own copy of the built-in screen, and `attn module show` lists the problem.
+- To change how attn's own dialogs look, fork the built-in module `dialogs`.
+
 ## Module data
 
 Declare `[data.<name>]` in `module.toml`. All module data lives at the home, shared by programs, screens, people, and agents. Values stay in memory until the home restarts unless `saved = true`.
@@ -126,7 +136,7 @@ Keep drawing-only state (such as an open menu) in local variables, which reset o
 ## When it goes wrong
 
 - Install, update, and reload validate files before switching; on error, nothing changes and each problem lists its file and line. When a running module fails to load, `attn module show <module>` lists the problems.
-- Runtime errors in a handler or `order` leave the screen drawn; tiles and the sidebar show the error above the screen (title bar, shelf, and chat cards do not). `order` errors omit the failing item and report once.
+- Runtime errors in a handler or `order` leave the screen drawn, except in a dialog, which attn then draws itself; tiles and the sidebar show the error above the screen (title bar, shelf, and chat cards do not). `order` errors omit the failing item and report once.
 - `attn module show <module>` reports script errors and warnings (ignored props or colors, or `warn(...)`) only while a desktop window shows the screen.
 - Scripts run under strict CPU and memory limits (8 MB per screen, including the data rows it holds). Keep heavy work out of `render`, `order`, and `row`.
 

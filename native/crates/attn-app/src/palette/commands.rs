@@ -655,7 +655,7 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
             );
         }
     }
-    commands.extend(shelf_commands(facts));
+    commands.extend(place_commands(facts));
     for offer in offers {
         if offer.command.screen.is_some() && facts.current_desktop().is_none() {
             continue;
@@ -1343,37 +1343,87 @@ pub(super) fn module_command_id(module: &str, command: &str) -> String {
     format!("module-command-{module}/{command}")
 }
 
-/// Which module screen the title bar shows as its shelf, in either flow. A pick can be taken back
-/// also once its screen is gone.
-fn shelf_commands(facts: &attn_client::Facts) -> Vec<Command> {
-    let words = ["module", "screen", "shelf", "title", "bar"];
+/// A place of attn's that one module screen fills, which the person picks.
+struct Place {
+    setting: &'static str,
+    is: attn_protocol::ModulePlace,
+    /// What leads the ids of its commands that pick a screen.
+    id: &'static str,
+    shown: fn(&attn_client::Facts) -> Option<crate::module::Screen>,
+    words: &'static [&'static str],
+    title: fn(&str) -> String,
+    description: &'static str,
+    /// The id, title and description of the command that takes the pick back.
+    own: [&'static str; 3],
+}
+
+const PLACES: [Place; 2] = [
+    Place {
+        setting: crate::module::SHELF_SETTING,
+        is: attn_protocol::ModulePlace::Shelf,
+        id: "module-shelf",
+        shown: crate::module::shelf_screen,
+        words: &["module", "screen", "shelf", "title", "bar"],
+        title: |screen| format!("Show {screen} as the shelf"),
+        description: "Show the module's screen in the title bar in place of attn's own shelf",
+        own: [
+            "shelf-own",
+            "Show attn's own shelf",
+            "Put attn's own shelf back in the title bar",
+        ],
+    },
+    Place {
+        setting: crate::module::DIALOG_SETTING,
+        is: attn_protocol::ModulePlace::Dialog,
+        id: "module-dialog",
+        shown: crate::module::dialog_screen,
+        words: &["module", "screen", "dialog", "question", "confirm"],
+        title: |screen| format!("Show dialogs with {screen}"),
+        description: "Use the module's screen for dialogs in this profile",
+        own: [
+            "dialog-own",
+            "Show attn's own dialogs",
+            "Use the built-in dialogs module again",
+        ],
+    },
+];
+
+/// Which module screens fill the places that take one, in either flow. A pick can be taken back also
+/// once its screen is gone.
+fn place_commands(facts: &attn_client::Facts) -> Vec<Command> {
+    let screens = crate::module::screens(facts);
+    (PLACES.iter())
+        .flat_map(|place| picks(facts, &screens, place))
+        .collect()
+}
+
+fn picks(
+    facts: &attn_client::Facts,
+    screens: &[crate::module::Screen],
+    place: &Place,
+) -> Vec<Command> {
     let pick = |id: &str, title: &str, words: &[&str], value: String| {
         let action = Action::SetSetting {
-            key: crate::module::SHELF_SETTING.to_owned(),
+            key: place.setting.to_owned(),
             value,
         };
         Command::new(id, title, words, action)
     };
-    let shown = crate::module::shelf_screen(facts).map(|screen| screen.named());
-    let set = (facts.settings.get(crate::module::SHELF_SETTING))
-        .is_some_and(|named| !named.trim().is_empty());
-    let own = set.then(|| {
-        pick("shelf-own", "Show attn's own shelf", &words, String::new())
-            .describe("Put attn's own shelf back in the title bar")
-    });
-    (crate::module::screens(facts).into_iter())
-        .filter(|screen| {
-            screen.place == attn_protocol::ModulePlace::Shelf
-                && shown.as_ref() != Some(&screen.named())
-        })
+    let shown = (place.shown)(facts).map(|screen| screen.named());
+    let set = (facts.settings.get(place.setting)).is_some_and(|named| !named.trim().is_empty());
+    let [own_id, own_title, own_description] = place.own;
+    let own =
+        set.then(|| pick(own_id, own_title, place.words, String::new()).describe(own_description));
+    (screens.iter())
+        .filter(|screen| screen.place == place.is && shown.as_ref() != Some(&screen.named()))
         .map(|screen| {
             pick(
-                &format!("module-shelf-{}", screen.named()),
-                &format!("Show {} as the shelf", screen.title),
-                &[&words[..], &[&screen.module, &screen.name]].concat(),
+                &format!("{}-{}", place.id, screen.named()),
+                &(place.title)(&screen.title),
+                &[place.words, &[&screen.module, &screen.name]].concat(),
                 screen.named(),
             )
-            .describe("Show the module's screen in the title bar in place of attn's own shelf")
+            .describe(place.description)
         })
         .chain(own)
         .collect()

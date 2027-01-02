@@ -400,6 +400,7 @@ impl Daemon {
             Place::TitleBar => "in the title bar",
             Place::Shelf => "as the title bar's shelf",
             Place::Chat => "in a chat card",
+            Place::Dialog => "while a dialog is open",
             Place::Tile | Place::Sidebar => {
                 let reason = format!(
                     "no tile shows {target}; put it in one with {{attn module open}}, then try again"

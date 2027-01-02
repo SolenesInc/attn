@@ -12,7 +12,7 @@ use attn_foundation::command::{
 };
 use attn_foundation::config;
 use attn_foundation::setting::{
-    BOARD_ENABLED, BOTS_ENABLED, CHAT_AGENTS_ENABLED, SHELF_SCREEN, SIDEBAR_SCREEN,
+    BOARD_ENABLED, BOTS_ENABLED, CHAT_AGENTS_ENABLED, DIALOG_SCREEN, SHELF_SCREEN, SIDEBAR_SCREEN,
 };
 use attn_garden::profiles;
 use attn_modules::modules::{
@@ -1153,7 +1153,7 @@ pub fn register(f: &mut Features) {
         d.start_saved_module_programs().await;
         Ok(())
     });
-    for picked in [&SIDEBAR_SCREEN, &SHELF_SCREEN] {
+    for picked in [&SIDEBAR_SCREEN, &SHELF_SCREEN, &DIALOG_SCREEN] {
         f.setting_check(picked, |_, _, value| async move {
             match value.trim() {
                 "" => Ok(()),

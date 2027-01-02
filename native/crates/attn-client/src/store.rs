@@ -143,6 +143,7 @@ const PROFILE_SETTINGS: &[&str] = &[
     "sidebar.screen",
     "queue.fold",
     "shelf.screen",
+    "dialog.screen",
     "file_openers",
     "file_openers.effective",
     "module.keys",

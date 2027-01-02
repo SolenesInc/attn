@@ -3187,6 +3187,44 @@ fn close_desktop(dark: bool) {
     snap(&mut world, "close-desktop", dark);
 }
 
+fn module_approves_pull_request(dark: bool) {
+    let tile = json!({
+        "type": "tile", "tile_id": "m", "tile_kind": "module",
+        "tile_params": json!({"module": "reviews", "screen": "main"}).to_string(),
+    });
+    let mut state = initial(dark, tile, Vec::new());
+    state.prs = Some(vec![PR {
+        id: "pr-77".into(),
+        repo: "acme/web".into(),
+        number: 77,
+        title: "Ship home modules".into(),
+        host: "github.com".into(),
+        ..PR::default()
+    }]);
+    let mut world = start(scripted().state(state));
+    let script = r#"
+local attn = require("@attn/attn")
+local ui = require("@rune/ui")
+return { render = function()
+    return ui.col({ key = "root", pad = 16 }, {
+        ui.button({ key = "approve", label = "Approve it", onPress = function()
+            attn.run("pr.approve", { id = "pr-77" })
+        end }),
+    })
+end }
+"#;
+    let files = BTreeMap::from([("main.luau".to_owned(), script.to_owned())]);
+    let module = ModuleSourceEvent {
+        built_in: None,
+        ..built_in_screen("reviews", "main", files)
+    };
+    world.daemon.emit(module);
+    world.settle();
+    click(&mut world, Target::role("button").name("Approve it"));
+    world.settle();
+    snap(&mut world, "module-approve-pull-request", dark);
+}
+
 fn palette(dark: bool) {
     let mut world = with_document(dark);
     press(&mut world, Action::UiCommandPalette);
@@ -17013,6 +17051,9 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         });
         scene("shortcut_editor", || shortcut_editor(dark));
         scene("close_desktop", || close_desktop(dark));
+        scene("module_approves_pull_request", || {
+            module_approves_pull_request(dark)
+        });
         scene("palette", || palette(dark));
         scene("palette_no_match", || palette_no_match(dark));
         scene("module_rows", || module_rows(dark));

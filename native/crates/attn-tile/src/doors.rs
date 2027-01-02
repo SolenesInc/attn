@@ -25,6 +25,8 @@ pub(crate) struct Doors {
     pub(crate) fills_window: Option<bool>,
     /// Whether the screen may show things but change nothing.
     pub(crate) view_only: bool,
+    /// Whether the drawing is as large as what the screen draws.
+    pub(crate) hugs: bool,
     /// Whether the script asked to fill the window, or to stop, until the host takes it.
     pub(crate) asks_to_fill: Option<bool>,
     pub(crate) idle: crate::idle::Idle,
@@ -102,6 +104,10 @@ pub(crate) struct Doors {
     /// own drawing.
     pub(crate) lead: String,
     pub(crate) fence_hits: Vec<String>,
+    /// Whether a fence ever cut an entry of this VM short.
+    pub(crate) was_cut: bool,
+    /// Whether the window laid the drawing out since this VM started.
+    pub(crate) laid_out: bool,
     pub(crate) cleared: Vec<(String, String)>,
     pub(crate) settled: Vec<crate::fields::Submitted>,
     pub(crate) error: Option<Failure>,
@@ -418,6 +424,7 @@ impl Doors {
             dark: self.dark,
             fills_window: self.fills_window,
             view_only: self.view_only,
+            hugs: self.hugs,
             inks: self.inks.clone(),
             references: self.references.clone(),
             unseen: self.unseen,
@@ -445,7 +452,8 @@ impl Doors {
 /// `attn.fillWindow(on)` asks the host to let the screen fill its window, which it does for a screen
 /// that the person sees, `attn.fillsWindow()` is whether it does, and `attn.screenIdle(seconds)` is whether
 /// the person has left the screen alone for that long: a render that reads either draws again when it
-/// changes.
+/// changes; `attn.dialog(options)` and `attn.confirm(options)` ask the person in a dialog of the
+/// window and return the answer.
 pub(crate) fn bind(
     host: &Host<'_>,
     doors: SharedDoors,
@@ -680,7 +688,15 @@ pub(crate) fn bind(
         });
         Ok(())
     })?;
-    m.raw_set("run", run)?;
+    m.raw_set("run", run.clone())?;
+    let questions: mlua::Table = (host.lua())
+        .load(include_str!("questions.luau"))
+        .set_name("=@attn/attn")
+        .call(run)?;
+    for question in questions.pairs::<String, mlua::Function>() {
+        let (name, ask) = question?;
+        m.raw_set(name, ask)?;
+    }
     m.set_readonly(true);
     host.register_module("@attn/attn", m)?;
     Ok(typed_then)

@@ -614,6 +614,34 @@ export type BarSteps = {
 	pillWord: number, -- 70: the waiting pill keeps only its number
 }
 
+export type Confirm = {
+	title: string, -- the question, such as "Delete board?"
+	text: string?, -- what happens on yes, under the title
+	yes: string?, -- the yes button; "OK" when absent
+	no: string?, -- the button that cancels; "Cancel" when absent
+	danger: boolean?, -- true draws the yes button in the color of destructive actions
+}
+
+export type DialogButton = {
+	key: string, -- returned in { button = key } when it is pressed; each its own, and not "yes"
+	label: string,
+	look: string?, -- "primary", "quiet" or "danger"
+}
+
+export type DialogAsks = Confirm & {
+	buttons: { DialogButton }?, -- the buttons besides yes and no
+}
+
+-- What attn.subject() returns in a screen with place = "dialog", with every default filled in.
+export type Dialog = {
+	title: string,
+	text: string?,
+	yes: string,
+	no: string,
+	danger: boolean,
+	buttons: { DialogButton },
+}
+
 -- local attn = require("@attn/attn")
 declare attn: {
 	-- Runs a command and returns how it ended. `attn module guide luau` says when a screen may run one.
@@ -713,6 +741,9 @@ declare attn: {
 	--   routine.remove           { routine, revision? }
 	--   routine.run              { routine }      runs it now
 	--   routine.revert           { routine, revision? }  takes back its newest change, a removal included
+	-- On the open dialog, since api 6 and only from the screen that draws it:
+	--   dialog.answer            { button }       closes the dialog with that button: "yes", or the key of one of buttons
+	--   dialog.cancel            {}               closes the dialog with no answer, as Escape does
 	-- These run as their keys would: session.new, crew.manage, chief.setup, notifications.toggle,
 	-- automations.toggle, session.goToDashboard, session.jumpToWaiting, session.nextRun,
 	-- sidebar.agentList, desktop.overview, ui.actionMenu, ui.openSettings, whatsNew.open,
@@ -726,6 +757,15 @@ declare attn: {
 	-- change and leaves the window as it is.
 	-- Any other name runs the module's own [command.<name>] with args as given.
 	run: (command: string, args: { [string]: any }?) -> Outcome,
+	-- Since api 6: asks the person a yes-or-no question in a dialog over the window, and returns true only
+	-- when they press the yes button. Escape, a press outside the dialog and the no button return false.
+	-- The dialog closes when this screen closes or reloads. Dialogs show one at a time: one asked while
+	-- another is open waits for it. Call it where attn.run may run. It raises an error in a screen
+	-- that the person does not see, and on a phone.
+	confirm: (asks: Confirm) -> boolean,
+	-- Since api 6: as confirm, with more buttons. Returns nil where confirm returns false, else
+	-- { button = key } for the pressed button, where the yes button's key is "yes".
+	dialog: (asks: DialogAsks) -> { button: string }?,
 	now: () -> string, -- the time as RFC 3339, to the second, for a handler to stamp what it writes
 	size: () -> { w: number, h: number }, -- the size of the screen's drawing, 0, 0 before its first layout; a render that reads it draws again when it changes
 	-- What a title-bar or shelf screen gives up while the title bar's parts would overlap. Call it in render: it
@@ -754,7 +794,8 @@ declare attn: {
 	scrollIntoView: (key: string) -> (), -- scrolls the part keyed key into view, inside the screen's own drawing; for a ui.virtualList's row, key is what its rowKey returns
 	focus: (key: string) -> (), -- hands the keyboard to the ui.field, ui.editor, ui.list, ui.choice, ui.steps or ui.keys keyed key; since api 5, "<list key>/<item key>" puts a ui.list's cursor on that row
 	-- Returns what the tile, chat card, or linked-file ask panel was opened for, or nil when
-	-- opened for nothing. The subject never changes for that drawing. When module.toml declares
+	-- opened for nothing. A screen that draws dialogs gets the Dialog to draw, and draws again when it
+	-- changes. Any other subject never changes for that drawing. When module.toml declares
 	-- subject (or opens, which implies subject = "file"), attn passes a value of that type
 	-- (File or Folder for "file" or "folder"). Pass a File or Folder on as it is to ui.video,
 	-- ui.dragFile, attn.run, module.showScreen, or store.put.
@@ -792,7 +833,7 @@ declare ui: {
 	box: (props: Props?, children: { Child }?) -> any, -- a row whose pinned children sit on top, out of the flow
 	spacer: () -> any, -- takes the free room in a row or a column
 	text: (content: string | number, props: Props?) -> any, -- one run of text
-	words: (content: string | number, props: Props?) -> any, -- { type, color, truncate }: text in one of attn's type roles (page-title, heading, name, body, small, label, tag, mono, control, compose; "body" when absent); truncate keeps it on one line with an ellipsis
+	words: (content: string | number, props: Props?) -> any, -- { type, color, truncate, wrap }: text in one of attn's type roles (page-title, heading, name, body, small, label, tag, mono, control, compose; "body" when absent); truncate keeps it on one line with an ellipsis; since api 6, wrap = true breaks it into lines
 	rich: (
 		items: {
 			string
@@ -832,7 +873,7 @@ declare ui: {
 	keys: (props: Props, children: { Child }?) -> any, -- { key, keys, onKey = fn({ name, shift }), onText = fn({ text, paste }), onPaste, autofocus }: each entry in keys is "Up", { "Down", "next row" }, or { { "Left", "Right" }, "5 s" }. Key names: Up, Down, Left, Right, Enter, Escape, Home, End, PageUp, PageDown, Backspace, Delete, Space, or one lower-case character
 	keyHints: (props: Props) -> any, -- { key, keys }: what the keys of a ui.keys do, from the same list, on one line. A hint that does not fit is left out whole, and an entry without words shows no hint
 	spinner: (props: Props) -> any, -- { key }: attn's spinner, as tall as a line of text
-	button: (props: Props) -> any, -- { label, look, disabled, onPress }, or { icon, key, label, size, disabled, onPress } for an icon button; size = "large" makes the icon larger and gives it the text color, as in attn's video player
+	button: (props: Props) -> any, -- { label, look, disabled, onPress, autofocus }, or { icon, key, label, size, disabled, onPress } for an icon button; size = "large" makes the icon larger and gives it the text color, as in attn's video player. Since api 6, autofocus = true gives the button the keyboard when it first shows
 	switch: (props: Props) -> any, -- { label, hideLabel, on, onToggle, name, disabled }; with hideLabel, only assistive technology reads the label
 	slider: (props: Props) -> any, -- { key, label, value, onChange = fn({ value }), video, look, disabled }: label is read only by assistive technology. value is 0 to 1. Dragging moves the thumb directly, and onChange runs once on release or key press. With video set to a ui.video key instead of value and onChange, the slider follows and seeks that video and runs no script. look = "quiet" draws a thin line without a thumb
 	drag: (props: Props, children: { Child }?) -> any, -- { onDrag = fn(e) }: makes its child draggable

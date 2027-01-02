@@ -7,9 +7,9 @@ use crate::wire_types::{wire_enum, wire_scalar};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "cda2730cfd5d";
+pub const PROTOCOL_VERSION: &str = "1d1ed8b553de";
 pub const MODULE_API_OLDEST: i64 = 1;
-pub const MODULE_API_NEWEST: i64 = 5;
+pub const MODULE_API_NEWEST: i64 = 6;
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -19250,6 +19250,7 @@ wire_enum!(ModulePlace {
     TitleBar => "title-bar",
     Shelf => "shelf",
     Chat => "chat",
+    Dialog => "dialog",
 });
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ModuleProblem {

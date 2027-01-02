@@ -136,7 +136,7 @@ pub use crew_pill::{ActivePill, ChiefSetup, RestingDoes, RestingPill, SetupPill}
 pub use desktop_chip::{
     BADGE_OVERHANG, DesktopChip, DesktopMark, MoreDesktops, chip_strip, cut_past_badge, waiting_dot,
 };
-pub use dialog::{Dialog, DialogSize, TOUR_DRAWING};
+pub use dialog::{Dialog, DialogSize, TOUR_DRAWING, drawn_dialog};
 pub use disclosure::Disclosure;
 pub use drag_marks::{drag_ghost, drop_target};
 pub use entry::{Entry, entries, entry_row, entry_rows, rail};

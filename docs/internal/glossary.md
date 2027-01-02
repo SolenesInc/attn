@@ -73,11 +73,12 @@ module                  an extension to one profile, declared by module.toml
 ├─ module screen (0..n) what a module shows: drawn by a Luau script, or
 │  │                    by attn from a surface
 │  ├─ screen place (1)  where attn shows the module screen: a tile, the
-│  │                    sidebar, the title bar, the shelf or a chat; like a
-│  │                    mount point
-│  ├─ screen subject (at most 1 per tile, chat card or ask panel)  what a
-│  │                    module screen is open for, such as one file or agent;
-│  │                    like the file in an editor tab
+│  │                    sidebar, the title bar, the shelf, a chat or a
+│  │                    dialog; like a mount point
+│  ├─ screen subject (at most 1 per tile, chat card, ask panel or dialog)
+│  │                    what a module screen is open for, such as one file,
+│  │                    one agent or the question of a dialog; like the file
+│  │                    in an editor tab
 │  └─ surface (0..1)    a surface written by a module program to module data
 ├─ module data (0..n)   values of any shape that attn keeps for the module;
 │  │                    like a document

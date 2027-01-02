@@ -407,21 +407,58 @@ impl Dialog {
             None => panel,
         };
         let panel = modal(panel).modal_click_outside(self.outside);
-        layer.push(
-            Backdrop::modal(t)
-                .draw(scrim_key)
-                .token_motion(k.motion.overlay),
-        );
-        layer.push(
-            layer_box
-                .key(layer_key)
-                .absolute(0.0, 0.0)
-                .w_full()
-                .h_full()
-                .center()
-                .child(panel),
-        );
+        layer.extend(over_window(panel, layer_box, layer_key, scrim_key, t));
     }
+}
+
+/// `panel` in the middle of the window, over the dimmed rest of it.
+fn over_window(
+    panel: El,
+    layer_box: El,
+    layer_key: String,
+    scrim_key: String,
+    t: &Tokens,
+) -> [El; 2] {
+    [
+        Backdrop::modal(t)
+            .draw(scrim_key)
+            .token_motion(crate::kit(t).motion.overlay),
+        layer_box
+            .key(layer_key)
+            .absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .center()
+            .child(panel),
+    ]
+}
+
+/// A modal dialog whose panel is `drawn` elsewhere, as wide and tall as it is, and read out by
+/// `title` and `text`. `layer` tells it from the dialog before it. Escape and a click outside run
+/// `close`.
+pub fn drawn_dialog<S: 'static>(
+    layer: &str,
+    title: String,
+    text: String,
+    drawn: El,
+    close: impl Fn(&mut S, &mut Tx) + Clone + 'static,
+    t: &Tokens,
+) -> Vec<El> {
+    let panel = col()
+        .key("dialog")
+        .role("dialog")
+        .label(title)
+        .description(text)
+        .shrink()
+        .max_w_frac(1.0)
+        .min_h(0.0)
+        .child(drawn)
+        .token_motion(crate::kit(t).motion.overlay)
+        .modal_tx(true, close)
+        .modal_click_outside(true);
+    let layer_box = door::inset(col(), Space::S16, Space::S16);
+    let (layer_key, scrim_key) = (format!("{layer}-layer"), format!("{layer}-scrim"));
+    over_window(panel, layer_box, layer_key, scrim_key, t).into()
 }
 
 /// The dialog's head: its title and lead, then what goes beside the title, each centred on the

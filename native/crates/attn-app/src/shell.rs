@@ -117,7 +117,6 @@ pub struct Window {
     pub(crate) bar_peek: crate::sidebar::bar_peek::Hover,
     pub(crate) queue_bar_room: std::cell::RefCell<crate::sidebar::crowding::Room>,
     pub(crate) launching: crate::picker::Launching,
-    pub(crate) closing_desktop: Option<crate::desktop::Closing>,
     pub(crate) links: Vec<crate::deep_link::Link>,
     pub(crate) width: crate::sidebar::width::Width,
     pub(crate) reorder: Option<crate::sidebar::reorder::Reorder>,
@@ -177,7 +176,6 @@ pub enum Layer {
     Ledger,
     Notifications,
     ProfileSwitcher,
-    CloseDesktop,
     RemoveBot,
     WhatsNew,
     DiagnosticReport,
@@ -1055,7 +1053,6 @@ fn over_tiles(state: &State, cx: &Cx<State>, t: &Tokens) -> Vec<El> {
             layers.extend(crate::ledger::row_menu(state, t));
         }
         Some(Layer::Notifications) => layers.push(crate::notifications::panel(state, t)),
-        Some(Layer::CloseDesktop) => layers.extend(crate::desktop::close_confirmation(state, t)),
         Some(Layer::RemoveBot) => {
             layers.extend(crate::sidebar::bots::remove_confirmation(state, t))
         }
@@ -1081,7 +1078,6 @@ fn over_tiles(state: &State, cx: &Cx<State>, t: &Tokens) -> Vec<El> {
     crate::garden::overlay(state, t, &mut layers);
     crate::machines::overlay(state, t, &mut layers);
     layers.extend(crate::home::pull_requests::merge_confirmation(state, t));
-    layers.extend(crate::module::confirmation(state, t));
     layers.extend(crate::notebook::boards::delete_confirmation(state, t));
     crate::notebook::root_picker_overlay(state, t, &mut layers);
     crate::automations::form::overlay(state, t, &mut layers);
@@ -1102,6 +1098,7 @@ fn over_tiles(state: &State, cx: &Cx<State>, t: &Tokens) -> Vec<El> {
     layers.extend(crate::desktop::width_label(state, t));
     layers.extend(crate::desktop::drag_overlay(state, t));
     crate::chat::overlays(state, t, &mut layers);
+    layers.extend(crate::dialog::layers(state, t));
     crate::sender_pairing::view(state, t, &mut layers);
     layers
 }

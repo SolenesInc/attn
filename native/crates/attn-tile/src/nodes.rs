@@ -215,12 +215,13 @@ fn words(doors: SharedDoors) -> HostNode {
             .color("color")
             .unwrap_or_else(|| doors.borrow().tokens(args.dark()).text_primary);
         let said = attn_ui::system::words(said, kind, ink);
-        Ok(match args.flag("truncate") {
-            true => said.single_line().truncate().shrink(),
-            false => said,
+        Ok(match (args.flag("truncate"), args.flag("wrap")) {
+            (true, _) => said.single_line().truncate().shrink(),
+            (false, true) => said.wrap(),
+            (false, false) => said,
         })
     })
-    .props(|n| matches!(n, "text" | "type" | "color" | "truncate"))
+    .props(|n| matches!(n, "text" | "type" | "color" | "truncate" | "wrap"))
 }
 
 pub(crate) fn glyph_named(name: &str) -> Result<&'static rune::Icon, String> {
@@ -1609,6 +1610,14 @@ fn canvas<S: 'static>(doors: SharedDoors) -> HostNode {
     .props(|n| n == "onPointer")
 }
 
+/// `control`, which takes the keyboard as it first shows when `autofocus`.
+fn focused_first(control: El, autofocus: bool) -> El {
+    match autofocus {
+        true => control.autofocus(),
+        false => control,
+    }
+}
+
 fn button<S: 'static>(doors: SharedDoors) -> HostNode {
     attn_part("button", &["size"], move |args| {
         let t = doors.borrow().tokens(args.dark());
@@ -1633,7 +1642,7 @@ fn button<S: 'static>(doors: SharedDoors) -> HostNode {
             if let Some(p) = args.press_later("onPress") {
                 b = b.on_press(move |s: &mut S, tx: &mut Tx| p.run(s, tx, vec![]));
             }
-            return Ok(b.build(&t).into());
+            return Ok(focused_first(b.build(&t).into(), args.flag("autofocus")));
         }
         if args.get("size").is_some() {
             return Err("only a button with an icon takes size".into());
@@ -1650,12 +1659,12 @@ fn button<S: 'static>(doors: SharedDoors) -> HostNode {
         if let Some(p) = args.press_later("onPress") {
             b = b.on_press(move |s: &mut S, tx: &mut Tx| p.run(s, tx, vec![]));
         }
-        Ok(b.build(&t).into())
+        Ok(focused_first(b.build(&t).into(), args.flag("autofocus")))
     })
     .props(|n| {
         matches!(
             n,
-            "label" | "look" | "disabled" | "onPress" | "icon" | "size"
+            "label" | "look" | "disabled" | "onPress" | "icon" | "size" | "autofocus"
         )
     })
 }

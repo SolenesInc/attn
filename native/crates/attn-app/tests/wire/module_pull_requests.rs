@@ -591,10 +591,7 @@ fn pr_approve_runs_directly_from_shipped_builtin_and_asks_confirmation_from_edit
     press_key(&mut world, "j");
     press_key(&mut world, "a");
     assert!(
-        world
-            .screen()
-            .find(Target::key("module.confirm-dialog"))
-            .is_none(),
+        world.screen().find(Target::key("dialog")).is_none(),
         "shipped unchanged built-in must approve with one press and no confirmation dialog"
     );
     assert_eq!(world.daemon.sent_of("approve_pr").len(), 1);
@@ -608,10 +605,7 @@ fn pr_approve_runs_directly_from_shipped_builtin_and_asks_confirmation_from_edit
     press_key(&mut world, "j");
     press_key(&mut world, "a");
     assert!(
-        world
-            .screen()
-            .find(Target::key("module.confirm-dialog"))
-            .is_some(),
+        world.screen().find(Target::key("dialog")).is_some(),
         "edited copy of pull-requests must ask attn's confirmation before approving"
     );
     assert_eq!(
@@ -619,7 +613,7 @@ fn pr_approve_runs_directly_from_shipped_builtin_and_asks_confirmation_from_edit
         1,
         "approve_pr must not be sent before the user confirms"
     );
-    let dialog_words = super::drawn_words(&world, "module.confirm-dialog").unwrap_or_default();
+    let dialog_words = super::drawn_words(&world, "dialog").unwrap_or_default();
     assert!(
         dialog_words.contains("Approve PR #42?")
             && dialog_words.contains(
@@ -629,7 +623,7 @@ fn pr_approve_runs_directly_from_shipped_builtin_and_asks_confirmation_from_edit
     );
     assert_eq!(
         world.screen().focused().and_then(|n| n.key),
-        Some("module.confirm.cancel".to_owned()),
+        Some("tile.dialog:cancel".to_owned()),
         "Cancel must be autofocused so stray Enter/Space cannot approve unexpectedly"
     );
 
@@ -637,20 +631,14 @@ fn pr_approve_runs_directly_from_shipped_builtin_and_asks_confirmation_from_edit
     world.settle();
     assert!(
         (world.runtime().elements().iter()).all(|e| e.key.as_deref() != Some("palette.dialog"))
-            && world
-                .screen()
-                .find(Target::key("module.confirm-dialog"))
-                .is_some(),
+            && world.screen().find(Target::key("dialog")).is_some(),
         "bound app shortcuts must not fire behind the confirmation dialog"
     );
 
-    world.gesture(|app| app.click(Target::key("module.confirm.cancel")));
+    world.gesture(|app| app.click(Target::key("tile.dialog:cancel")));
     world.settle();
     assert!(
-        world
-            .screen()
-            .find(Target::key("module.confirm-dialog"))
-            .is_none(),
+        world.screen().find(Target::key("dialog")).is_none(),
         "clicking Cancel must close the confirmation dialog"
     );
     assert_eq!(
@@ -666,10 +654,7 @@ fn pr_approve_runs_directly_from_shipped_builtin_and_asks_confirmation_from_edit
 
     press_key(&mut world, "a");
     assert!(
-        world
-            .screen()
-            .find(Target::key("module.confirm-dialog"))
-            .is_some(),
+        world.screen().find(Target::key("dialog")).is_some(),
         "cancelling must clear the screen's busy state so a second press opens the dialog again"
     );
     world.gesture(|app| {
@@ -680,22 +665,16 @@ fn pr_approve_runs_directly_from_shipped_builtin_and_asks_confirmation_from_edit
     });
     world.settle();
     assert!(
-        world
-            .screen()
-            .find(Target::key("module.confirm-dialog"))
-            .is_none(),
+        world.screen().find(Target::key("dialog")).is_none(),
         "pressing Escape must cancel the confirmation dialog"
     );
     assert_eq!(world.daemon.sent_of("approve_pr").len(), 1);
 
     press_key(&mut world, "a");
-    world.gesture(|app| app.click(Target::key("module.confirm.confirm")));
+    world.gesture(|app| app.click(Target::key("tile.dialog:yes")));
     world.settle();
     assert!(
-        world
-            .screen()
-            .find(Target::key("module.confirm-dialog"))
-            .is_none(),
+        world.screen().find(Target::key("dialog")).is_none(),
         "confirming must close the dialog"
     );
     assert_eq!(
@@ -783,10 +762,7 @@ return {
     plugin_world.gesture(|app| app.click(Target::role("button").name("Missing")));
     plugin_world.settle();
     assert!(
-        plugin_world
-            .screen()
-            .find(Target::key("module.confirm-dialog"))
-            .is_none(),
+        plugin_world.screen().find(Target::key("dialog")).is_none(),
         "unknown PR id must refuse immediately without opening a dialog"
     );
     let missing_words = super::drawn_words(&plugin_world, "tile.tile-plugin").unwrap_or_default();
@@ -798,14 +774,11 @@ return {
     plugin_world.gesture(|app| app.click(Target::role("button").name("Refresh")));
     plugin_world.settle();
     assert!(
-        plugin_world
-            .screen()
-            .find(Target::key("module.confirm-dialog"))
-            .is_some(),
+        plugin_world.screen().find(Target::key("dialog")).is_some(),
         "plugin module at version 0 without built_in must still ask confirmation"
     );
     assert!(plugin_world.daemon.sent_of("approve_pr").is_empty());
-    let ent_words = super::drawn_words(&plugin_world, "module.confirm-dialog").unwrap_or_default();
+    let ent_words = super::drawn_words(&plugin_world, "dialog").unwrap_or_default();
     assert!(
         ent_words.contains("Approve PR #77?")
             && ent_words.contains(
@@ -814,7 +787,7 @@ return {
         "enterprise PR dialog must include lowercased host: {ent_words}"
     );
 
-    plugin_world.gesture(|app| app.click(Target::key("module.confirm.confirm")));
+    plugin_world.gesture(|app| app.click(Target::key("tile.dialog:yes")));
     plugin_world.settle();
     assert_eq!(plugin_world.daemon.sent_of("approve_pr").len(), 1);
     let done_words = super::drawn_words(&plugin_world, "tile.tile-plugin").unwrap_or_default();
@@ -837,9 +810,7 @@ fn agent_presses(world: &mut World, id: &str, request: TileRequestMessage) {
 }
 
 fn asks_to_approve(world: &World) -> bool {
-    (world.screen())
-        .find(Target::key("module.confirm-dialog"))
-        .is_some()
+    (world.screen()).find(Target::key("dialog")).is_some()
 }
 
 #[test]
@@ -885,7 +856,7 @@ fn an_agents_button_or_key_approves_as_the_persons_and_an_edited_copy_asks_the_p
             assert_eq!(asks_to_approve(&world), asks, "{copy} {way}");
             if asks {
                 assert_eq!(world.daemon.sent_of("approve_pr").len(), approved);
-                world.gesture(|app| app.click(Target::key("module.confirm.confirm")));
+                world.gesture(|app| app.click(Target::key("tile.dialog:yes")));
                 world.settle();
             }
             approved += 1;

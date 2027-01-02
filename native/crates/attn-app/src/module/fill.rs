@@ -15,7 +15,7 @@ const LAYER: &str = "module.fill";
 pub(super) fn may_fill(place: &TileKey) -> bool {
     !matches!(
         place.desktop.as_str(),
-        super::SIDEBAR | super::TITLE_BAR | super::SHELF | super::CHAT
+        super::SIDEBAR | super::TITLE_BAR | super::SHELF | super::CHAT | super::DIALOG
     )
 }
 

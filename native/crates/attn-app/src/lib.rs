@@ -31,6 +31,7 @@ pub mod daemon;
 mod deep_link;
 pub mod desktop;
 mod diagnostic_report;
+mod dialog;
 mod dispatch;
 mod draft_keeping;
 mod draft_local;
@@ -208,7 +209,7 @@ pub struct State {
     module_pastes: module::Pastes,
     awaited_action: Option<module::AwaitedAction>,
     module_starts: module::Refusals,
-    module_confirm: Option<module::commands::Confirming>,
+    dialogs: dialog::Dialogs,
 }
 
 pub type Menus = Arc<dyn Fn(&Keymap) + Send + Sync>;
@@ -338,7 +339,7 @@ impl State {
         self.drafts.reset_shared_rev();
         self.readings.reset_shared_rev();
         self.window.garden.reset_shared_rev();
-        crate::module::commands::clear(self);
+        crate::dialog::clear(self, tx);
     }
 
     fn tick(&mut self, tx: &mut Tx) {

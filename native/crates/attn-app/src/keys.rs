@@ -833,7 +833,7 @@ fn modal(state: &State) -> bool {
         || state.window.ephemeral.focus.has_modal_overlay()
         || matches!(
             state.window.layer(),
-            Some(Layer::NewSession | Layer::CloseDesktop | Layer::RemoveBot | Layer::SharedCodex)
+            Some(Layer::NewSession | Layer::RemoveBot | Layer::SharedCodex)
         )
 }
 

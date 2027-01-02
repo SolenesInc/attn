@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::BTreeMap;
 
 use attn_client::{REFRESH_PRS_ID, TileKey, pr_action_id};
 use attn_protocol::{
@@ -13,15 +13,14 @@ use attn_protocol::{
     SnoozeTurnMessage, UnregisterMessage, WaitSessionMessage, WakeTurnMessage,
 };
 use attn_tile::{Data, Outcome};
-use attn_ui::blocks::Actions;
-use attn_ui::system::{Button, Look, Spot};
-use attn_ui::{Dialog, Tokens};
-use rune::{El, Tx};
+use attn_ui::system::Spot;
+use rune::Tx;
 use rune_kit::Placement;
 use serde::Serialize;
 use serde_json::Value;
 
 use super::in_profile;
+use crate::dialog::{self, Dialog};
 use crate::files::place::{self, From, Thing};
 use crate::requests::Answer;
 use crate::sidebar::{actions, queue, rename, session_menu, snooze};
@@ -51,6 +50,7 @@ enum Target {
     File,
     WhatsNew,
     Screen,
+    Dialog,
 }
 
 /// What a command acts on, which says whether a screen that the person does not see may run it.
@@ -167,6 +167,9 @@ const COMMANDS: &[CommandSpec] = &[
     cmd("routine.run", Target::Routine, On::Attn),
     cmd("routine.revert", Target::Routine, On::Attn),
     cmd("module.showScreen", Target::Screen, On::Window),
+    cmd(dialog::OPEN, Target::Dialog, On::Window),
+    cmd(dialog::ANSWER, Target::Dialog, On::Window),
+    cmd(dialog::CANCEL, Target::Dialog, On::Window),
 ];
 
 /// What ends the turn of the agent it names, now or once that agent works.
@@ -186,20 +189,6 @@ const LINK_OPEN: &str = "link.open";
 const FILE_OPEN: &str = "file.open";
 const CANCELLED: &str = "Cancelled";
 const OUT_OF_VIEW: &str = "The person does not see this screen, so it cannot open or move anything in their window. Ask them to go to it.";
-
-struct Prompt {
-    title: String,
-    lead: String,
-    yes: &'static str,
-}
-
-pub(crate) struct Confirming {
-    tile: TileKey,
-    spec: &'static CommandSpec,
-    args: Data,
-    prompt: Prompt,
-    outcome: Outcome,
-}
 
 /// The actions without a target a screen runs as their keys would: those attn's built-in screens offer.
 const AS_KEYS: [(Action, On); 14] = [
@@ -281,7 +270,7 @@ pub(super) fn run(
             return outcome.refused(OUT_OF_VIEW);
         }
         return if confirms {
-            ask_confirm(state, tile, spec, args, outcome)
+            confirm_first(state, tile, spec, args, outcome, tx)
         } else {
             execute(state, &press, spec, args, outcome, tx)
         };
@@ -303,8 +292,9 @@ fn execute(
     tx: &mut Tx,
 ) {
     let command = spec.name;
-    let args = Args(args);
+    let (given, args) = (args, Args(args));
     match spec.target {
+        Target::Dialog => on_dialog(state, press, command, given, outcome, tx),
         Target::PullRequest => on_pull_request(state, press, command, &args, outcome, tx),
         Target::Desktop => {
             let Some(id) = args.text("id") else {
@@ -433,36 +423,38 @@ fn execute(
     }
 }
 
-fn ask_confirm(
+/// Runs `spec` for the screen `tile` once the person said yes to it in a dialog.
+fn confirm_first(
     state: &mut State,
     tile: &TileKey,
     spec: &'static CommandSpec,
     args: &Data,
     outcome: Outcome,
+    tx: &mut Tx,
 ) {
-    let prompt = match prompt_for(state, spec.name, &Args(args)) {
-        Ok(prompt) => prompt,
-        Err(why) => return outcome.refused(why),
-    };
-    if let Some(previous) = state.module_confirm.take() {
-        previous.outcome.refused(CANCELLED);
+    if let Err(why) = question(state, spec.name, &Args(args)) {
+        return outcome.refused(why);
     }
-    let ret = keyboard_of(tile).map_or(crate::focus::FocusReturn::None, |key| {
-        crate::focus::FocusReturn::Control { key, ring: true }
-    });
-    state
-        .window
-        .push_overlay(crate::focus::Overlay::ModuleConfirm, ret);
-    state.module_confirm = Some(Confirming {
-        tile: tile.clone(),
-        spec,
-        args: args.clone(),
-        prompt,
-        outcome,
-    });
+    let (place, asked, args) = (tile.clone(), args.clone(), args.clone());
+    dialog::open_for(
+        state,
+        tile,
+        move |state| question(state, spec.name, &Args(&asked)).ok(),
+        move |state, answer, tx| {
+            if answer.is_none() {
+                return outcome.refused(CANCELLED);
+            }
+            let press = Press {
+                tile: &place,
+                seen: true,
+            };
+            execute(state, &press, spec, &args, outcome, tx);
+        },
+        tx,
+    );
 }
 
-fn prompt_for(state: &State, command: &str, args: &Args) -> Result<Prompt, String> {
+fn question(state: &State, command: &str, args: &Args) -> Result<Dialog, String> {
     match command {
         "pr.approve" => {
             let Some(id) = args.text("id") else {
@@ -470,14 +462,13 @@ fn prompt_for(state: &State, command: &str, args: &Args) -> Result<Prompt, Strin
                     "attn.run(\"{command}\") needs id, the pull request's id"
                 ));
             };
-            let pr = find_pr(state, &id)?;
-            Ok(approve_pr_prompt(&pr))
+            Ok(approval(&find_pr(state, &id)?))
         }
         _ => Err(format!("a screen cannot confirm {command}")),
     }
 }
 
-fn approve_pr_prompt(pr: &PR) -> Prompt {
+fn approval(pr: &PR) -> Dialog {
     let title = pr.title.trim();
     let target = if title.is_empty() {
         format!("the pull request in {}", pr.repo)
@@ -490,16 +481,64 @@ fn approve_pr_prompt(pr: &PR) -> Prompt {
     } else {
         format!("GitHub ({})", host.to_lowercase())
     };
-    Prompt {
-        title: format!("Approve PR #{}?", pr.number),
-        lead: format!("This will approve {target}. Your approval will show on {where_shown}."),
-        yes: "Approve",
+    Dialog::confirm(format!("Approve PR #{}?", pr.number), "Approve").text(format!(
+        "This will approve {target}. Your approval will show on {where_shown}."
+    ))
+}
+
+fn on_dialog(
+    state: &mut State,
+    press: &Press,
+    command: &str,
+    args: &Data,
+    outcome: Outcome,
+    tx: &mut Tx,
+) {
+    let done = match command {
+        dialog::OPEN => return ask_the_person(state, press.tile, args, outcome, tx),
+        dialog::ANSWER => {
+            let button = Args(args).text("button");
+            dialog::answer(state, press.tile, button.as_deref(), tx)
+        }
+        _ => dialog::cancel_from(state, press.tile, tx),
+    };
+    match done {
+        Ok(()) => outcome.ok(),
+        Err(why) => outcome.refused(why),
     }
+}
+
+fn ask_the_person(
+    state: &mut State,
+    tile: &TileKey,
+    options: &Data,
+    outcome: Outcome,
+    tx: &mut Tx,
+) {
+    let asked = match Dialog::of(options) {
+        Ok(asked) => asked,
+        Err(why) => return outcome.refused(why),
+    };
+    dialog::open_for(
+        state,
+        tile,
+        move |_| Some(asked.clone()),
+        move |_, answer, _| match answer {
+            Some(button) => outcome.answered(Data::Map(BTreeMap::from([(
+                "button".to_owned(),
+                Data::from(button),
+            )]))),
+            None => outcome.ok(),
+        },
+        tx,
+    );
 }
 
 pub(super) fn drawing_name(tile: &TileKey) -> String {
     if tile.desktop == super::SIDEBAR {
         "sidebar".to_owned()
+    } else if tile.desktop == super::DIALOG {
+        super::DIALOG_DRAWING.to_owned()
     } else if tile.desktop == super::TITLE_BAR {
         format!("titlebar.{}", tile.tile)
     } else if tile.desktop == super::SHELF {
@@ -526,91 +565,10 @@ fn screen_part(tile: &TileKey) -> String {
     format!("tile.{}.render", drawing_name(tile))
 }
 
-fn keyboard_of(tile: &TileKey) -> Option<String> {
-    (tile.desktop != super::SIDEBAR && !super::in_title_bar(tile))
-        .then(|| format!("tile.{}.render", tile.tile))
-}
-
-fn confirm(state: &mut State, tx: &mut Tx) {
-    let Some(Confirming {
-        tile,
-        spec,
-        args,
-        outcome,
-        ..
-    }) = state.module_confirm.take()
-    else {
-        return;
-    };
-    state
-        .window
-        .pop_overlay(crate::focus::Overlay::ModuleConfirm, tx);
-    let press = Press {
-        tile: &tile,
-        seen: true,
-    };
-    execute(state, &press, spec, &args, outcome, tx);
-}
-
-fn cancel(state: &mut State, tx: &mut Tx) {
-    let Some(Confirming { outcome, .. }) = state.module_confirm.take() else {
-        return;
-    };
-    state
-        .window
-        .pop_overlay(crate::focus::Overlay::ModuleConfirm, tx);
-    outcome.refused(CANCELLED);
-}
-
-pub(crate) fn clear(state: &mut State) {
-    if let Some(confirming) = state.module_confirm.take() {
-        confirming.outcome.refused(CANCELLED);
-    }
-    state
-        .window
-        .leave_overlay(crate::focus::Overlay::ModuleConfirm);
-}
-
-pub(crate) fn keep_only(state: &mut State, kept: &HashSet<TileKey>) {
-    if state
-        .module_confirm
-        .as_ref()
-        .is_some_and(|c| !kept.contains(&c.tile))
-    {
-        clear(state);
-    }
-}
-
-pub(crate) fn confirmation(state: &State, t: &Tokens) -> Vec<El> {
-    let Some(Confirming { prompt, .. }) = &state.module_confirm else {
-        return Vec::new();
-    };
-    let mut layer = Vec::new();
-    Dialog::new("module.confirm", prompt.title.clone())
-        .lead(prompt.lead.clone())
-        .on_close_tx(cancel)
-        .actions(
-            Actions::new("module.confirm.actions")
-                .then_end()
-                .push(
-                    El::from(
-                        Button::new("Cancel")
-                            .on_press(cancel)
-                            .build(t)
-                            .key("module.confirm.cancel"),
-                    )
-                    .autofocus(),
-                )
-                .push(
-                    Button::new(prompt.yes)
-                        .look(Look::Primary)
-                        .on_press(confirm)
-                        .build(t)
-                        .key("module.confirm.confirm"),
-                ),
-        )
-        .build(t, &mut layer);
-    layer
+pub(crate) fn keyboard_of(tile: &TileKey) -> Option<String> {
+    (![super::SIDEBAR, super::DIALOG].contains(&tile.desktop.as_str())
+        && !super::in_title_bar(tile))
+    .then(|| format!("tile.{}.render", tile.tile))
 }
 
 /// Opens what `args.url` names: the seed, agent or bot of an `attn://` address, or an http or

@@ -98,10 +98,11 @@ using TypeSpec.JsonSchema;
 // the phone stops one call or moves it to the background.
 // Since api 70, a chat's background task also carries can, even when its call
 // row is folded or outside the loaded window.
+// Since api 71, the phone draws modules that need module API 6.
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 70;
+const HOME_GATEWAY_API_VERSION = 71;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;

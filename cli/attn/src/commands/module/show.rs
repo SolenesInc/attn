@@ -172,6 +172,7 @@ fn place(screen: &ModuleScreenShown) -> String {
         (attn_protocol::ModulePlace::TitleBar, _) => "title bar (right)",
         (attn_protocol::ModulePlace::Shelf, _) => "title bar shelf",
         (attn_protocol::ModulePlace::Chat, _) => "chat card",
+        (attn_protocol::ModulePlace::Dialog, _) => "dialogs",
         (place, _) => place.as_str(),
     }
     .to_owned()

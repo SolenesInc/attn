@@ -53,7 +53,6 @@ pub(crate) use actions::{
     remove_tile, reveal_leaf, run, show_here, show_leaf, show_or_dock, show_unseen,
     take_back_ahead,
 };
-pub(crate) use close::{Closing, view as close_confirmation};
 pub(crate) use drag::overlay as drag_overlay;
 pub(crate) use fit::Widths;
 pub(crate) use host::outpost_name;

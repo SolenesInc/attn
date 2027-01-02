@@ -385,11 +385,11 @@ fn bot_sessions_are_queued_and_closable_while_bots_enabled_is_off() {
     assert!(
         world
             .screen()
-            .find(Target::key("close_desktop.confirm"))
+            .find(Target::key("tile.dialog:yes"))
             .is_some(),
         "closing a desktop containing an existing bot chat proceeds while bots_enabled is off"
     );
-    world.gesture(|app| app.click(Target::key("close_desktop.cancel")));
+    world.gesture(|app| app.click(Target::key("tile.dialog:cancel")));
     world.settle();
 
     world.gesture(|app| app.click(Target::key("sidebar.session.s-ledger.actions")));

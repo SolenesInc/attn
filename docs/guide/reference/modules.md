@@ -43,6 +43,8 @@ Attn ships with these modules out of the box:
   requests** (`pull-requests`).
 - **Video (`video`).** On macOS, plays MP4, MOV, and M4V recordings inside a
   tile or beside an ask. On Linux, recordings open in your system app.
+- **Dialogs (`dialogs`).** Draws the questions that modules ask you, and some of
+  Attn's own, such as the one before a desktop closes.
 
 Built-in modules update with Attn automatically until you install your own
 version of one.
@@ -190,6 +192,7 @@ at any time.
 |---|---|
 | The sidebar in attention queue flow | Command palette: **Show \<Name\> in the sidebar**, or **Show attn's own sidebar** |
 | The [shelf](desktops.md#the-row-and-the-shelf), which is the list of tiles in the title bar | Command palette: **Show \<Name\> as the shelf**, or **Show attn's own shelf** |
+| The dialogs that modules ask, and some of Attn's own, such as the one before a desktop closes | Command palette: **Show dialogs with \<Name\>**, or **Show attn's own dialogs** |
 | What opens a type of file | **Settings → Files and locations**, under **Opening files** |
 
 For example, the built-in **Sessions** module can replace the sidebar, so the
@@ -234,7 +237,7 @@ Run `attn tile --help` in a terminal to see the commands (`ls`, `show`, `call`,
 <summary>Do modules belong to a profile?</summary>
 
 Yes. Each profile keeps its own installed modules, customizations to built-in
-modules, saved data, sidebar and shelf choices, file openers, and module
+modules, saved data, sidebar, shelf, and dialog choices, file openers, and module
 keyboard shortcuts. Changing a module in one profile never changes another. If
 you run `attn module` from a terminal outside Attn and have several profiles,
 pass `--profile <name|id>`.
