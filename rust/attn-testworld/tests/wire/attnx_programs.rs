@@ -1,7 +1,8 @@
 use std::time::Duration;
 
 use attn_protocol::{
-    ChatBackgroundMessage, ChatCallAct, ChatResultMessage, ChatStopMessage, Session, SessionID,
+    ChatBackgroundMessage, ChatCallAct, ChatResultMessage, ChatSendMessage, ChatStopMessage,
+    Session, SessionID,
 };
 use attn_testworld::{App, Reply, World, called, said};
 use serde::Serialize;
@@ -104,6 +105,40 @@ fn a_person_moves_one_program_to_the_background_and_stops_it_there() {
     assert_eq!(late.as_deref(), Some(OVER));
     w.advance(Duration::from_mins(1));
     rests(&app, &working);
+}
+
+#[test]
+fn words_sent_twice_while_a_program_runs_reach_the_model_once_after_it() {
+    let mut w = World::with_attnx_server();
+    let app = with_server(&mut w);
+    let replies = vec![endless("build"), Reply::Whole(said("And the tests."))];
+    w.model().answers("watch the build", replies);
+    let chat = idle_attnx_chat(&w, &app);
+    let mut screen = app.watch_chat(chat.id.as_str());
+    let working = says(&app, &chat, "watch the build");
+    let both = json!(["stop", "background"]);
+    let build = id(&screen.await_row(|row| can(row, &both)));
+
+    let words = ChatSendMessage {
+        request_id: "words".into(),
+        session_id: chat.id.clone(),
+        text: "and the tests".into(),
+        ..ChatSendMessage::new()
+    };
+    for _ in 0..2 {
+        assert_eq!(told(&app, &words.request_id, &words), None);
+    }
+    w.settle();
+    assert_eq!(w.model().times_asked("watch the build"), 1);
+    assert_eq!(stops(&app, &chat, &build, "stop"), None);
+
+    let asked = w.model().await_asked("and the tests", 1).body.to_string();
+    assert_eq!(asked.matches("and the tests").count(), 1, "{asked}");
+    let rows = screen.rows_once(|row| row["text"] == "And the tests.");
+    let said = rows.iter().filter(|row| row["text"] == "and the tests");
+    assert_eq!(said.count(), 1, "{rows:?}");
+    rests(&app, &working);
+    assert_eq!(w.model().times_asked("watch the build"), 2);
 }
 
 #[test]

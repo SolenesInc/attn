@@ -114,7 +114,8 @@ the release binary in attn against a loopback OpenAI stand-in.
   the chat shows once until it changes.
 - **Approvals:** attnx runs the tools in `freeTools` and asks about every
   other call. Accept edits frees the three file tools, `stop`, `codemode` and
-  attn's approved tools. A call that a program makes is asked about as any other
+  attn's approved tools, so starting an agent with `agent` is asked about. A call
+  that a program makes is asked about as any other
   `[283cc66]`, and the chat shows it under the program's row. YOLO frees `*`.
   attnx has no mode in which a model decides.
 - **Commands in the background:** a call of `bash` with `background` is done at

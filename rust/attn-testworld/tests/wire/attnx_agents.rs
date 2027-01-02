@@ -8,8 +8,9 @@ use std::process::Command;
 use std::time::Duration;
 
 use attn_protocol::{
-    CrewStartResult, Session, SessionClosedMessage, SessionID, SessionRegisteredMessage,
-    SessionReopen, SessionState,
+    ChatApprovalChoice, ChatApproveMessage, ChatPermissionMode, ChatPermissionModeMessage,
+    ChatResultMessage, CrewStartResult, Session, SessionClosedMessage, SessionID, SessionKind,
+    SessionRegisteredMessage, SessionReopen, SessionState,
 };
 use attn_testworld::{
     App, Asked, Held, HeldAnswer, Pause, Reply, World, called, said, settle_turn,
@@ -240,6 +241,131 @@ fn has_counted(w: &World, app: &App, counter: Vec<Reply>, main: Vec<Reply>) -> C
         id: spawned["id"].as_str().unwrap().into(),
         next: held_next,
     }
+}
+
+fn decides(
+    chat: &Session,
+    call: &Value,
+    choice: ChatApprovalChoice,
+    request_id: &str,
+) -> ChatApproveMessage {
+    ChatApproveMessage {
+        request_id: request_id.into(),
+        session_id: chat.id.clone(),
+        call: call["id"].as_str().unwrap().into(),
+        choice,
+        ..ChatApproveMessage::new()
+    }
+}
+
+#[test]
+fn a_call_that_changes_an_agent_by_its_id_shows_the_name_and_the_changes() {
+    let mut w = World::with_attnx_server();
+    let app = with_server(&mut w);
+    let main = vec![Reply::Whole(said("Changed."))];
+    let counted = has_counted(&w, &app, vec![], main);
+    let careful = ChatPermissionModeMessage {
+        request_id: "careful".into(),
+        session_id: counted.main.id.clone(),
+        mode: ChatPermissionMode::AcceptEdits,
+        ..ChatPermissionModeMessage::new()
+    };
+    app.request(&careful, "chat_result", |r: &ChatResultMessage| {
+        r.request_id == "careful"
+    });
+    says(&app, &counted.main, "let it do more");
+    let change = json!({
+        "action": "update",
+        "name": {"id": counted.id},
+        "model": null,
+        "tools": ["read", "bash"],
+    });
+    counted.next.finish(called("change", "agent", &change));
+    let mut screen = app.watch_chat(counted.main.id.as_str());
+    let asks = screen.await_row(|row| row["approval"]["state"] == "waiting");
+    assert_eq!(asks["summary"], "update Counter");
+    let changes = "model: inherited\ntools: read, bash";
+    assert_eq!(asks["approval"]["command"], changes);
+    app.send(&decides(
+        &counted.main,
+        &asks,
+        ChatApprovalChoice::Now,
+        "yes",
+    ));
+    screen.await_row(|row| row["text"] == "Changed.");
+}
+
+#[test]
+fn two_that_decide_a_late_call_of_one_agent_at_once_run_it_as_the_first_says() {
+    let mut w = World::with_attnx_server();
+    let app = with_server(&mut w);
+    let other = w.app();
+    let main = vec![
+        spawns("first", "Counter", "count the shelves"),
+        spawns("second", "Packer", "pack the boxes"),
+        Reply::Whole(said("Asked.")),
+        Reply::Whole(said("The shelves are counted.")),
+        Reply::Whole(said("That is all.")),
+    ];
+    w.model().answers("ask two helpers", main);
+    let (counts, counted) = Reply::held(vec![]);
+    w.model().answers("count the shelves", vec![counts]);
+    let packs = json!({"command": "echo packed >> packed"});
+    let packer = vec![
+        Reply::Whole(called("pack", "bash", &packs)),
+        Reply::Whole(said("I am done.")),
+    ];
+    w.model().answers("pack the boxes", packer);
+    let main = w.spawn(&app, "attnx", &w.path("shop"), |m| {
+        m.kind = Some(SessionKind::Chat);
+        m.model = Some("openai/gpt-6.1-terra".into());
+        m.yolo_mode = Some(false);
+    });
+    let main = app.await_session(&main, |s| s.state == SessionState::Idle);
+    let mut screen = app.watch_chat(main.id.as_str());
+    says(&app, &main, "ask two helpers");
+    let starts = [
+        ("Counter", "count the shelves"),
+        ("Packer", "pack the boxes"),
+    ];
+    for (name, task) in starts {
+        let start =
+            screen.await_row(|row| row["approval"]["state"] == "waiting" && row["summary"] == name);
+        assert_eq!(
+            (&start["kind"], &start["subject"]),
+            (&json!("agent"), &json!(task))
+        );
+        app.send(&decides(&main, &start, ChatApprovalChoice::Now, name));
+    }
+    let packer = await_agent(&app, &main, "Packer");
+    let asks = |s: &Session| s.state == SessionState::PendingApproval;
+    app.await_session(packer.id.as_str(), asks);
+    screen.await_row(|row| row["text"] == "Asked.");
+    counted.finish(said("Forty."));
+    screen.await_row(|row| row["text"] == "The shelves are counted.");
+
+    let mut asking = app.watch_chat(packer.id.as_str());
+    let call = asking.await_row(|row| row["approval"]["state"] == "waiting");
+    other.send(&decides(
+        &packer,
+        &call,
+        ChatApprovalChoice::Refuse,
+        "refuse",
+    ));
+    let allow = decides(&packer, &call, ChatApprovalChoice::Now, "allow");
+    let allowed: ChatResultMessage = app.request(&allow, "chat_result", |r: &ChatResultMessage| {
+        r.request_id == "allow"
+    });
+    let refused: ChatResultMessage = other.await_event("chat_result", |r: &ChatResultMessage| {
+        r.request_id == "refuse"
+    });
+    assert_ne!(allowed.success, refused.success, "{allowed:?} {refused:?}");
+
+    let rows = screen.rows_once(|row| row["text"] == "That is all.");
+    let last = rows.iter().filter(|row| row["text"] == "That is all.");
+    assert_eq!(last.count(), 1);
+    let packed = fs::read_to_string(w.path("shop").join("packed")).unwrap_or_default();
+    assert_eq!(packed, if allowed.success { "packed\n" } else { "" });
 }
 
 #[test]

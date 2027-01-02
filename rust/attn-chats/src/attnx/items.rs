@@ -10,15 +10,18 @@ use attn_protocol::{ChatFrom, ChatFromKind};
 use attn_rt::gojson::{self, from_json};
 use attn_rt::golang;
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
 use super::compaction::{COMPACTED, NOTHING_TO_COMPACT};
+use super::registry::Registry;
 use super::state::{Place, Said};
 use super::stream::StreamStep;
+use super::transport::profile_of;
 use super::wire::{ANSWERED, Command, Decided, Item, Mode};
 use crate::approval::{self, Decision, Port};
 use crate::chat::{
-    Step, Words, bound, call_id, command_label, description, diff, ended_in_background, passed_to,
-    patch, subject,
+    Step, Words, bound, call_id, command_label, description, diff, ended_in_background, first_text,
+    passed_to, patch, subject,
 };
 
 const BASH: &str = "bash";
@@ -27,6 +30,11 @@ const WRITE: &str = "write";
 const EDIT: &str = "edit";
 pub(super) const CODEMODE: &str = "codemode";
 pub(super) const STOP_TOOL: &str = "stop";
+const AGENT_TOOL: &str = "agent";
+const SPAWN: &str = "spawn";
+const UPDATE: &str = "update";
+/// What a call of the agent tool can change about an agent that runs.
+const AGENT_CHANGES: [&str; 4] = ["model", "effort", "tools", "archive"];
 
 pub(super) const EVERY_TOOL: &str = "*";
 pub(super) const FILE_TOOLS: [&str; 3] = [READ, WRITE, EDIT];
@@ -53,6 +61,33 @@ from_json! {
         path: String,
         content: String,
     }
+}
+
+#[derive(Default, Deserialize)]
+struct AgentTarget {
+    name: Option<ById>,
+    to: Option<ById>,
+}
+
+#[derive(Deserialize)]
+struct ById {
+    id: String,
+}
+
+/// What the call changes about the agent, one line for each.
+fn agent_changes(arguments: &str) -> String {
+    let asked: Map<String, Value> = serde_json::from_str(arguments).unwrap_or_default();
+    let said = |value: &Value| match value {
+        Value::Null => "inherited".into(),
+        Value::String(text) => text.clone(),
+        Value::Array(names) if names.is_empty() => "none".into(),
+        Value::Array(names) => Vec::from_iter(names.iter().filter_map(Value::as_str)).join(", "),
+        other => other.to_string(),
+    };
+    let changes = AGENT_CHANGES
+        .iter()
+        .filter_map(|key| Some(format!("{key}: {}", said(asked.get(*key)?))));
+    Vec::from_iter(changes).join("\n")
 }
 
 /// Who a message of another agent is from, and what it says without the lines that attnx puts above it for the model.
@@ -310,7 +345,10 @@ impl StreamStep<'_> {
         if self.is_in_server() && known.as_ref().is_some_and(has_ended) {
             return;
         }
-        let mut call = known.unwrap_or_else(|| self.new_call(&item));
+        let mut call = match known {
+            Some(call) => call,
+            None => self.new_call(&item).await,
+        };
         let was_running = call.status == CallStatus::RUNNING;
         if item.status == DONE {
             (call.status, call.ended) = (status_of(&item.end), self.at());
@@ -339,7 +377,7 @@ impl StreamStep<'_> {
         }
     }
 
-    fn new_call(&self, item: &Item) -> Call {
+    async fn new_call(&self, item: &Item) -> Call {
         let arguments = item.arguments.text();
         let mut call = Call {
             tool: tool_kind(&item.tool),
@@ -364,6 +402,21 @@ impl StreamStep<'_> {
         {
             call.subject = program.code;
         }
+        if item.tool == AGENT_TOOL {
+            let action = first_text(arguments, &["action"]);
+            let agent = self.agent_meant(arguments).await;
+            call.title = match action.is_empty() || action == SPAWN {
+                true => {
+                    call.tool = ToolKind::AGENT;
+                    agent
+                }
+                false => format!("{action} {agent}").trim_end().into(),
+            };
+            call.subject = match &action[..] {
+                UPDATE | STOP_TOOL => agent_changes(arguments),
+                _ => first_text(arguments, &["task", "message"]),
+            };
+        }
         if FILE_TOOLS.contains(&&item.tool[..])
             && let Some(file) = gojson::read::<FileInput>(arguments.as_bytes())
             && !file.path.is_empty()
@@ -374,6 +427,26 @@ impl StreamStep<'_> {
             }
         }
         call
+    }
+
+    /// The name of the agent that a call of the agent tool is about, or its id when attn does not know it.
+    async fn agent_meant(&self, arguments: &str) -> String {
+        let named = first_text(arguments, &["name", "to"]);
+        if !named.is_empty() {
+            return named;
+        }
+        let target: AgentTarget = serde_json::from_str(arguments).unwrap_or_default();
+        let Some(ById { id }) = target.name.or(target.to) else {
+            return String::new();
+        };
+        self.title_of(&id).await.unwrap_or(id)
+    }
+
+    async fn title_of(&self, id: &str) -> Option<String> {
+        let (conversation, servers) = (id.parse().ok()?, self.ctx.attnx.servers()?);
+        let profile = profile_of(&self.stream.chat).await.ok()?;
+        let title = |registry: &Registry| Some(registry.conversation(conversation)?.title.clone());
+        servers.server(&profile).state.registry(title)?
     }
 
     pub(super) async fn background(&mut self, calls: &[String]) {
