@@ -158,7 +158,8 @@ default) that use the most CPU, or memory with `--sort memory`.
 `--filter` keeps a process whose name, command line or owner's name holds the
 text, ignoring case, so `--filter fix-wire` lists everything that session
 started. CPU is busy cores averaged over the window shown on the last line.
-MEMORY is resident memory. For an agent with a
+MEMORY is resident memory on Linux, and the footprint on macOS, which also counts
+compressed memory. For an agent with a
 [memory limit](#limit-the-memory-of-agents), it also shows the limit, such as
 `3.1 GB of 48 GB`, and a `+` when the agent has a limit of its own.
 
@@ -198,8 +199,17 @@ program inside that agent, and the agent goes on. When all agents together reach
 their limit, Linux ends the largest program among all of them, which can belong to
 an agent within its own limit.
 
-The feature is experimental and off by default. The limits need Linux with cgroup
-v2 and a systemd user manager. On other machines, no agent has a limit.
+The feature is experimental and off by default.
+
+Linux enforces the limits at once where it has cgroup v2 and a systemd user
+manager. On other machines, such as most containers, attn enforces them itself:
+
+- Every 10 seconds, attn ends the largest programs of an agent over its limit until
+  the agent is within it. It never ends the agent itself. A program can use more
+  than the limit until then.
+- If a program fills the whole machine within those 10 seconds, Linux ends it
+  first, and the agent gets no message from attn.
+- In a container with a memory limit, the machine's memory is that limit.
 
 | Limit | Default | Setting |
 | --- | --- | --- |
@@ -216,7 +226,7 @@ attn settings set agent_memory_limit 12GB
 
 A change applies to running agents at once, and so does turning the feature off.
 
-After Linux ends a program, attn sends the agent a message with what ended and
+After Linux or attn ends a program, attn sends the agent a message with what ended and
 why, so that the agent can use less memory or ask you for more. Programs that end
 one soon after the other go into one message.
 
@@ -232,9 +242,10 @@ one soon after the other go into one message.
 - A shell terminal that you open has no limit, even when an agent types into it.
 - The agents of a profile that run on one shared server, such as the Codex
   app-server, share one limit.
-- An agent can also use up to 1 GB of swap.
-- Files in a memory disk such as `/dev/shm` count until they are deleted.
-- Memory that an agent held before it got its limit does not count.
+- Where Linux enforces the limits, an agent can also use up to 1 GB of swap, files
+  in a memory disk such as `/dev/shm` count until they are deleted, and memory that
+  an agent held before it got its limit does not count. Where attn does, it counts
+  only what the agent's programs hold in memory now.
 - While the feature is on, Linux also ends agents' programs before yours when the
   whole machine runs out of memory. This works on every Linux machine.
 
