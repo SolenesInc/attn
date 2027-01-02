@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: SDK replay error-result scenarios race stdin close against exit",
+  "at": "2027-01-02T10:17:48.844Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/53279437001",
+  "repairs": "63c14cf594"
+}
