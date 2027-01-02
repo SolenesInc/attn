@@ -8,6 +8,21 @@ held = []
 for _ in range(int(sys.argv[1])):
     held.append(bytearray(b"x") * 1_000_000)
 J
+cat > "$W/grow-slowly" <<'J'
+#!/usr/bin/env python3
+import sys, time
+held = []
+for _ in range(int(sys.argv[1])):
+    held.append(bytearray(b"x") * 1_000_000)
+    time.sleep(0.02)
+J
+cat > "$W/grow-and-hold" <<J
+#!/usr/bin/env python3
+import os, time
+held = bytearray(b"x") * 120_000_000
+while not os.path.exists("$W/enough"):
+    time.sleep(0.2)
+J
 cat > "$W/restart" <<J
 #!/usr/bin/env bash
 cd "$PWD"
@@ -24,7 +39,9 @@ cat > "$W/.attn-mock-agent.json" <<J
   {"includes": "restart-terminals-too", "actions": [{"type": "exec", "cmd": "bash", "args": ["-c", "setsid nohup $W/restart --terminals > $W/restart--terminals.out 2>&1 &"]}]},
   {"includes": "restart-attn", "actions": [{"type": "exec", "cmd": "bash", "args": ["-c", "setsid nohup $W/restart > $W/restart.out 2>&1 &"]}]},
   {"includes": "grow-past-it", "actions": [{"type": "exec", "cmd": "bash", "args": ["-c", "python3 $W/grow 1500; echo \$? > $W/ended"]}, {"type": "reply", "text": "the build ended"}]},
-  {"includes": "twenty-at-once", "actions": [{"type": "exec", "cmd": "bash", "args": ["-c", "for i in \$(seq 20); do python3 $W/grow 1500 & done; wait; touch $W/twenty"]}, {"type": "reply", "text": "the twenty ended"}]},
+  {"includes": "twenty-at-once", "actions": [{"type": "exec", "cmd": "bash", "args": ["-c", "for i in \$(seq 20); do python3 $W/grow-and-hold > /dev/null 2>&1 & done"]}, {"type": "reply", "text": "the twenty ended"}]},
+  {"includes": "grow-slowly-past-it", "actions": [{"type": "exec", "cmd": "bash", "args": ["-c", "python3 $W/grow-slowly 1500; echo \$? > $W/ended"]}, {"type": "reply", "text": "the slow build ended"}]},
+  {"includes": "grow-slowly-to-600", "actions": [{"type": "exec", "cmd": "bash", "args": ["-c", "python3 $W/grow-slowly 600; echo \$? > $W/ended"]}, {"type": "reply", "text": "the slow build ended"}]},
   {"includes": "unread items", "actions": [{"type": "attn", "args": ["agent", "inbox"]}]},
   {"includes": "are-you-there", "actions": [{"type": "reply", "text": "still here"}]}
 ]}
@@ -145,8 +162,10 @@ drive "After a hit the agent reads what ended and which limit it met, and twenty
   C=$(agent mem-twenty "$W")
   becomes 399998976 limit_of "$(root_of "$C")"
   say "$C" twenty-at-once
-  there "$W/twenty"
-  sees "$C" "Linux ended 20 programs"
+  sees "$C" "programs, the largest \`python3\`"
+  touch "$W/enough"
+  run grep -cE "the kernel ended [0-9]+ program\(s\) of agents \[\"$C\"\]" ~/.attn-"$ATTN_INSTANCE"/daemon.log
+  [ "$OUT" = 1 ] || _fail "the agent heard of them more than once" "$OUT"
 
 drive "One agent can be allowed more until it closes, and the other agents keep their limit"
   setting agent_memory_limit 400MB
@@ -304,3 +323,42 @@ drive "A terminal that the user opens has no limit, and neither has one that the
   attn session memory "$S" 2GB
   exits 1
   prints "attn does not limit this terminal"
+
+drive "Where the kernel limits no agent, attn ends the largest program of one that is over its limit, and tells it"
+  WITHIN=60
+  setting agent_memory_limit 400MB
+  setting agent_memory_limits_enabled true
+  run ./attn daemon stop
+  run env -u DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR="$W" ./attn daemon ensure
+  slow_build() {
+    rm -f "$W/ended"
+    local began=$SECONDS
+    say "$1" "$2"
+    there "$W/ended"
+    TOOK=$((SECONDS - began))
+  }
+  A=$(agent mem-watched "$W")
+  B=$(agent mem-beside "$W")
+  P=$(root_of "$A")
+  limits() { attn machine ps home --filter mem-watched; grep -E "^mem-watched" <<< "$OUT"; }
+  becomes "of 400 MB " limits
+  [[ $(cgroup_of "$P") != *"$SLICE"* ]] || _fail "the kernel limits the agent here" "$(cgroup_of "$P")"
+  slow_build "$A" grow-slowly-past-it
+  becomes 137 cat "$W/ended"
+  [ "$TOOK" -le 30 ] || _fail "it took longer than two readings and the growth" "$TOOK s"
+  sees "$A" "attn ended \`python3\` ("
+  sees "$A" "400 MB"
+  [ "$(root_of "$A")" = "$P" ] || _fail "the agent was started again"
+  say "$B" are-you-there
+  sees "$B" "still here"
+  run ./attn session memory "$A" 2GB
+  becomes "of 2.0 GB +" limits
+  slow_build "$A" grow-slowly-to-600
+  becomes 0 cat "$W/ended"
+  run ./attn session memory "$A" 500MB
+  becomes "of 500 MB +" limits
+  slow_build "$A" grow-slowly-past-it
+  becomes 137 cat "$W/ended"
+  sees "$A" "at most 500 MB"
+  run ./attn daemon stop
+  run ./attn daemon ensure

@@ -12,7 +12,7 @@ use inotify::{EventMask, EventOwned, Inotify, WatchDescriptor, WatchMask, Watche
 use tokio::io::Interest;
 use tokio::io::unix::AsyncFd;
 
-use super::super::{Ended, Hit, Met};
+use super::super::{Ended, EndedBy, Hit, Met};
 
 const BUFFER: usize = 16 << 10;
 
@@ -212,6 +212,7 @@ impl Hits {
                 count: seen.ended - told.ended,
                 largest: largest(&log, &watched.scope),
                 on_memory_disks,
+                by: EndedBy::Kernel,
             });
         }
         hits

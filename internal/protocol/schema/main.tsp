@@ -4972,11 +4972,12 @@ enum AgentMemoryMet {
   machine, // The memory of the machine
 }
 
-// Programs of one agent that the kernel ended within a few seconds.
+// Programs of one agent that were ended for their memory within a few seconds.
 model AgentMemoryHit {
   session_ids: SessionID[]; // The agents to tell: more than one where they share a server
   on_server: boolean; // Their programs run on a server that several agents share, with one limit
   terminal?: SessionID; // The terminal that the agent opened, where the programs ran; absent when the agent ran them itself
+  by_attn?: boolean; // attn ended them, on a machine whose kernel limits no agent; absent when the kernel did
   met: AgentMemoryMet;
   count: int32;
   limit?: safeint; // The agent's or the terminal's own; absent when it has none

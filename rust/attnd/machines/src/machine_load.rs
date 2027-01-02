@@ -90,6 +90,7 @@ impl Daemon {
         load.kept
             .lock()
             .add(unix_millis(self.clock.now()), &vitals, processes);
+        self.check_agent_limits(table);
     }
 
     async fn load_here(

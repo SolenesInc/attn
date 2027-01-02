@@ -28,6 +28,7 @@ use tokio::sync::{Semaphore, oneshot};
 pub(crate) use linux::{is_running, parents};
 pub use paths::{ProcessPaths, read_process_command, read_process_paths};
 pub use processes::{PROCESS_WINDOW_TIMER, Process, ProcessTable, Processes, signal, user_name};
+pub(crate) use system::unshared_memory;
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default, rename_all = "PascalCase")]

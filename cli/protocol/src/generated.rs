@@ -7,7 +7,7 @@ use crate::wire_types::{wire_enum, wire_scalar};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "cda2730cfd5d";
+pub const PROTOCOL_VERSION: &str = "5a6b43b43c33";
 pub const MODULE_API_OLDEST: i64 = 1;
 pub const MODULE_API_NEWEST: i64 = 5;
 
@@ -317,6 +317,8 @@ pub struct AgentListRow {
 read_object!(AgentListRow requires [0, 1, 2, 3, 4, 6, 7, 8, 9] reads [0 "agent" agent required, 1 "directory" directory required, 2 "id" id required, 3 "label" label required, 4 "member" member required, 5 "member_key" member_key plain, 6 "profile" profile required, 7 "state" state required, 8 "tended_seeds" tended_seeds many, 9 "turn_owed" turn_owed required]);
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct AgentMemoryHit {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub by_attn: Option<bool>,
     pub count: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limit: Option<i64>,
@@ -334,7 +336,7 @@ pub struct AgentMemoryHit {
     pub terminal: Option<SessionID>,
 }
 
-read_object!(AgentMemoryHit requires [0, 2, 3, 4, 7] reads [0 "count" count required, 1 "limit" limit plain, 2 "memory_disks" memory_disks required, 3 "met" met required, 4 "on_server" on_server required, 5 "program" program plain, 6 "program_memory" program_memory plain, 7 "session_ids" session_ids many, 8 "shared_limit" shared_limit plain, 9 "terminal" terminal plain]);
+read_object!(AgentMemoryHit requires [1, 3, 4, 5, 8] reads [0 "by_attn" by_attn plain, 1 "count" count required, 2 "limit" limit plain, 3 "memory_disks" memory_disks required, 4 "met" met required, 5 "on_server" on_server required, 6 "program" program plain, 7 "program_memory" program_memory plain, 8 "session_ids" session_ids many, 9 "shared_limit" shared_limit plain, 10 "terminal" terminal plain]);
 #[derive(Debug, Clone, Serialize)]
 pub struct AgentMemoryHitMessage {
     pub cmd: String,

@@ -1,11 +1,11 @@
-//! Tells an agent which of its programs the kernel ended for their memory. An outpost lets its home tell it.
+//! Tells an agent which of its programs were ended for their memory. An outpost lets its home tell it.
 
 use std::sync::Arc;
 
 use attn_foundation::sessionref;
 use attn_garden::inbox;
 use attn_garden::inbox::Item;
-use attn_machine::agent_limits::{Hit, Met, said};
+use attn_machine::agent_limits::{EndedBy, Hit, Met, said};
 use attn_protocol::{AgentMemoryHit, AgentMemoryHitMessage, AgentMemoryMet, SessionID};
 use attn_rt::CancelCtx;
 use attn_rt::receive::PartError;
@@ -38,8 +38,11 @@ impl Daemon {
         } = whose;
         let largest = hit.largest.as_ref();
         self.logf(&format!(
-            "agent limits: the kernel ended {} program(s) of agents {agents:?} (pid {}), the largest {largest:?}, met {:?}",
-            hit.count, hit.root, hit.met
+            "agent limits: {} ended {} program(s) of agents {agents:?} (pid {}), the largest {largest:?}, met {:?}",
+            if hit.by == EndedBy::Attn { "attn" } else { "the kernel" },
+            hit.count,
+            hit.root,
+            hit.met
         ));
         if agents.is_empty() {
             return;
@@ -51,6 +54,7 @@ impl Daemon {
                 session_ids: agents.into_iter().map(SessionID::new).collect(),
                 on_server,
                 terminal,
+                by_attn: (hit.by == EndedBy::Attn).then_some(true),
                 met: match hit.met {
                     Met::Agent => AgentMemoryMet::Agent,
                     Met::Shared => AgentMemoryMet::Shared,
@@ -119,6 +123,7 @@ impl Daemon {
             "memory",
             "hit",
             &[
+                ("by_attn", &(hit.by_attn == Some(true)).to_string()),
                 ("program", hit.program.as_deref().unwrap_or_default()),
                 ("size", &size(hit.program_memory)),
                 ("count", &hit.count.to_string()),

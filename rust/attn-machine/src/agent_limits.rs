@@ -4,6 +4,7 @@
 mod darwin;
 #[cfg(target_os = "linux")]
 mod linux;
+mod watcher;
 
 #[cfg(target_os = "macos")]
 use darwin as system;
@@ -12,7 +13,11 @@ use linux as system;
 
 use std::collections::HashSet;
 
-pub use system::{Limiter, end_as_before, leave_agent};
+pub use system::{end_as_before, leave_agent};
+pub use watcher::{Over, over_limit};
+
+use crate::machinevitals::Process;
+use watcher::Watcher;
 
 const DEFAULT_SHARE: f64 = 0.75;
 
@@ -34,6 +39,7 @@ pub struct Agent {
     pub limit: Option<u64>,
 }
 
+#[derive(Clone)]
 pub struct Asked {
     /// Whether the kernel ends programs of agents before the user's when the whole machine runs out of memory.
     pub ends_agents_first: bool,
@@ -43,6 +49,7 @@ pub struct Asked {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Failure {
+    /// The kernel limits no agent here.
     Unavailable(String),
     Agent {
         root: i32,
@@ -56,12 +63,12 @@ pub enum Failure {
 
 #[derive(Default)]
 pub struct Applied {
-    /// The root processes of the agents that have the limit they were asked to have.
+    /// The root processes of the agents that the kernel holds to the limit they were asked to have.
     pub limited: HashSet<i32>,
     pub failures: Vec<Failure>,
 }
 
-/// The kernel ended programs of an agent, all within a short time.
+/// Programs of an agent that were ended for their memory, all within a short time.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Hit {
     pub root: i32,
@@ -71,6 +78,13 @@ pub struct Hit {
     pub count: u64,
     pub largest: Option<Ended>,
     pub on_memory_disks: u64,
+    pub by: EndedBy,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EndedBy {
+    Kernel,
+    Attn,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -91,6 +105,51 @@ pub struct Limits {
     pub agent: u64,
     pub shared: u64,
     pub memory: u64,
+}
+
+/// Holds agents to their limits, through the kernel where it can, and else by ending programs at each reading.
+pub struct Limiter {
+    kernel: system::Limiter,
+    watcher: Watcher,
+}
+
+impl Limiter {
+    pub fn new(instance: &str) -> Limiter {
+        Limiter {
+            kernel: system::Limiter::new(instance),
+            watcher: Watcher::default(),
+        }
+    }
+
+    pub async fn apply(&mut self, asked: Asked) -> Applied {
+        let Asked { agents, shared, .. } = asked.clone();
+        let applied = self.kernel.apply(asked).await;
+        let others = agents
+            .into_iter()
+            .filter(|agent| agent.limit.is_some() && !applied.limited.contains(&agent.root));
+        self.watcher.watch(others.collect(), shared);
+        applied
+    }
+
+    /// Ends programs of the agents that the kernel does not limit, where these processes use more than they may.
+    pub async fn check(&mut self, processes: &[Process]) {
+        self.watcher.check(processes).await;
+    }
+
+    /// The root process of an agent, each time that programs of it were ended. Cancel safe.
+    pub async fn next_hit(&mut self) -> i32 {
+        tokio::select! {
+            root = self.watcher.next_hit() => root,
+            root = self.kernel.next_hit() => root,
+        }
+    }
+
+    /// What was ended of agents since the last call.
+    pub async fn take_hits(&mut self) -> Vec<Hit> {
+        let mut hits = self.kernel.take_hits().await;
+        hits.extend(self.watcher.take_hits());
+        hits
+    }
 }
 
 impl Limits {

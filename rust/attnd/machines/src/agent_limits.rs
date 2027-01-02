@@ -9,6 +9,7 @@ use attn_foundation::config;
 use attn_foundation::protocol::AGENT_SHELL;
 use attn_foundation::setting::{AGENT_MEMORY_LIMIT, AGENT_MEMORY_LIMITS_ENABLED, parse_bool};
 use attn_machine::agent_limits::{Agent, Applied, Asked, Failure, Limiter, Limits, check};
+use attn_machine::machinevitals::ProcessTable;
 use attn_protocol::{AgentMemoryLimits, AgentMemoryLimitsMessage, AgentMemoryLimitsSet, SessionID};
 use attn_rt::receive::PartError;
 use attn_rt::{CancelCtx, pausepoint};
@@ -75,6 +76,12 @@ impl Daemon {
                     biased;
                     () = self.life.done().cancelled() => return,
                     () = self.machines.agent_limits.changed.notified() => break,
+                    () = self.machines.agent_limits.read.notified() => {
+                        let reading = self.machines.agent_limits.reading.lock().take();
+                        if let Some(reading) = reading {
+                            limiter.check(&reading.processes).await;
+                        }
+                    }
                     _ = burst_ends => {
                         burst = None;
                         for hit_by in limiter.take_hits().await {
@@ -99,6 +106,14 @@ impl Daemon {
         }
     }
 
+    pub(super) fn check_agent_limits(&self, table: ProcessTable) {
+        let limits = &self.machines.agent_limits;
+        if !limits.limited.lock().is_empty() {
+            *limits.reading.lock() = Some(Arc::new(table));
+            limits.read.notify_one();
+        }
+    }
+
     async fn limit_agents(&self, limiter: &mut Limiter, told: &mut HashSet<String>, on: bool) {
         let limits = match on {
             true => match self.agent_limits().await {
@@ -108,27 +123,26 @@ impl Daemon {
             false => None,
         };
         let (agents, own) = self.agents_to_limit(limits).await;
-        let limit_of: HashMap<i32, Option<u64>> = agents
-            .iter()
-            .map(|agent| (agent.root, agent.limit))
-            .collect();
+        let limited = agents.iter().filter_map(|agent| {
+            let is_own = own.contains(&agent.root);
+            let limit = agent.limit?;
+            Some((agent.root, Limited { limit, is_own }))
+        });
+        let limited = limited.collect();
         let asked = Asked {
             ends_agents_first: on,
             agents,
             shared: limits.map(|limits| limits.shared),
         };
-        let Applied { limited, failures } = limiter.apply(asked).await;
-        let holds = limited.into_iter().filter_map(|root| {
-            let limit = (*limit_of.get(&root)?)?;
-            let is_own = own.contains(&root);
-            Some((root, Limited { limit, is_own }))
-        });
-        *self.machines.agent_limits.limited.lock() = holds.collect();
+        let Applied { failures, .. } = limiter.apply(asked).await;
+        *self.machines.agent_limits.limited.lock() = limited;
         for failure in failures {
             let (whose, line) = match failure {
                 Failure::Unavailable(why) => (
                     String::new(),
-                    format!("this machine cannot limit agents: {why}"),
+                    format!(
+                        "attn checks each agent every 10 seconds, because the kernel limits none here: {why}"
+                    ),
                 ),
                 Failure::Shared(why) => (
                     "shared".into(),
@@ -140,7 +154,9 @@ impl Daemon {
                 ),
                 Failure::Agent { id, root, why } => (
                     format!("{id} {root}"),
-                    format!("agent {id} (pid {root}) runs without its limit: {why}"),
+                    format!(
+                        "attn checks agent {id} (pid {root}) every 10 seconds, because the kernel does not limit it: {why}"
+                    ),
                 ),
             };
             if told.insert(whose) {

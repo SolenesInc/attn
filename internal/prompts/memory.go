@@ -2,7 +2,7 @@ package prompts
 
 func memoryRecipient() Recipient {
 	return Recipient{ID: "memory",
-		Description: "An agent whose programs Linux ended for their memory.",
+		Description: "An agent whose programs Linux or attn ended for their memory.",
 		Events:      []Event{memoryHitEvent()}}
 }
 
@@ -37,9 +37,11 @@ func memoryHitEvent() Event {
 					template("memory.why-server", "content/memory/why-server.md", limit),
 					template("memory.why-agent", "content/memory/why-agent.md", limit))),
 			Use("memory.why-machine", "content/memory/why-machine.md")))
-	return On("hit", "inbox_content", "A notice to an agent after Linux ended programs of it, from rust/attnd/machines/src/agent_memory_hits.rs.",
+	return On("hit", "inbox_content", "A notice to an agent after Linux or attn ended programs of it, from rust/attnd/machines/src/agent_memory_hits.rs.",
 		Join("\n\n",
-			Use("memory.hit", "content/memory/hit.md", Bind("what", what), Bind("why", why)),
+			Choose(Enabled(FlagField("by_attn", "attn ended them, on a machine whose kernel limits no agent.")),
+				Use("memory.hit-by-attn", "content/memory/hit-by-attn.md", Bind("what", what), Bind("why", why)),
+				Use("memory.hit", "content/memory/hit.md", Bind("what", what), Bind("why", why))),
 			When(Present(disks), Use("memory.disks", "content/memory/disks.md", Bind("size", Input(disks)))),
 			When(Present(most), toolsOr(
 				template("memory.more-tools", "content/memory/more-tools.md", most, session),

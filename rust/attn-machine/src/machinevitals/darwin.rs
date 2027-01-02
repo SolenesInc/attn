@@ -132,7 +132,7 @@ fn memory_level(level: u32) -> MemoryLevel {
     }
 }
 
-/// Every process of the kernel's list. macOS tells CPU time, resident memory, the long name and the command line only of
+/// Every process of the kernel's list. macOS tells CPU time, memory, the long name and the command line only of
 /// the daemon's own user's processes; another user's process shows its short name with no CPU or memory. A process that
 /// ended and waits for its parent to collect it still has its CPU time, and one that is gone since the list was read is
 /// left out.
@@ -157,8 +157,13 @@ pub fn processes(_: &Fs, users: &mut UserNames) -> Result<Vec<Sample>, String> {
             unreadable: true,
         };
         let (mut cpu, mut ended) = (Duration::ZERO, Duration::ZERO);
-        match ticks(pid) {
-            Ok((own, children)) => {
+        match usage(pid) {
+            Ok(Usage {
+                own,
+                children,
+                footprint,
+            }) => {
+                process.memory = footprint;
                 cpu = Duration::from_nanos(own * numer / denom);
                 ended = Duration::from_nanos(children * numer / denom);
                 process.unreadable = false;
@@ -174,7 +179,6 @@ pub fn processes(_: &Fs, users: &mut UserNames) -> Result<Vec<Sample>, String> {
             }
         }
         if let Some(all) = pid_info::<libc::proc_taskallinfo>(pid, libc::PROC_PIDTASKALLINFO) {
-            process.memory = all.ptinfo.pti_resident_size;
             let long = text(&all.pbsd.pbi_name.map(|c| c as u8));
             if !long.is_empty() {
                 process.name = long.clone();
@@ -194,14 +198,28 @@ pub fn processes(_: &Fs, users: &mut UserNames) -> Result<Vec<Sample>, String> {
     Ok(out)
 }
 
-fn ticks(pid: i32) -> Result<(u64, u64), Option<i32>> {
+struct Usage {
+    /// CPU time, in ticks.
+    own: u64,
+    children: u64,
+    /// With what macOS compressed, which resident memory leaves out.
+    footprint: u64,
+}
+
+/// The footprint already leaves out what other processes have too.
+pub fn unshared_memory(_: &Fs, process: &Process) -> u64 {
+    process.memory
+}
+
+fn usage(pid: i32) -> Result<Usage, Option<i32>> {
     let mut usage: libc::rusage_info_v1 = unsafe { std::mem::zeroed() };
     let into = (&raw mut usage).cast::<libc::rusage_info_t>();
     match unsafe { libc::proc_pid_rusage(pid, libc::RUSAGE_INFO_V1, into) } {
-        0 => Ok((
-            usage.ri_user_time + usage.ri_system_time,
-            usage.ri_child_user_time + usage.ri_child_system_time,
-        )),
+        0 => Ok(Usage {
+            own: usage.ri_user_time + usage.ri_system_time,
+            children: usage.ri_child_user_time + usage.ri_child_system_time,
+            footprint: usage.ri_phys_footprint,
+        }),
         _ => Err(std::io::Error::last_os_error().raw_os_error()),
     }
 }

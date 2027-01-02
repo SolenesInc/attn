@@ -46,7 +46,7 @@ pub fn cpu(fs: &Fs) -> Result<CpuTicks, String> {
 
 pub fn vitals(fs: &Fs) -> Result<Vitals, String> {
     let cores = count_cores(fs)?;
-    let (memory, memory_available) = memory(fs)?;
+    let (memory, memory_available) = within_container(fs, memory(fs)?);
     Ok(Vitals {
         capacity: Capacity {
             cores,
@@ -100,6 +100,33 @@ fn memory(fs: &Fs) -> Result<(u64, u64), String> {
         return Err("/proc/meminfo has no MemTotal".into());
     }
     Ok((total, available))
+}
+
+/// What the limit of this container leaves of the machine, when attn runs in one.
+fn within_container(fs: &Fs, (total, available): (u64, u64)) -> (u64, u64) {
+    let number = |file: &str| {
+        let text = read_text(fs, &format!("/sys/fs/cgroup/{file}")).ok()?;
+        text.trim().parse::<u64>().ok()
+    };
+    match number("memory.max").filter(|limit| *limit < total) {
+        Some(limit) => {
+            let used = number("memory.current").unwrap_or_default();
+            let left = limit.saturating_sub(used.saturating_sub(files_to_drop(fs)));
+            (limit, available.min(left))
+        }
+        None => (total, available),
+    }
+}
+
+/// Files that the kernel keeps in memory only while nothing else needs it.
+fn files_to_drop(fs: &Fs) -> u64 {
+    let stat = read_text(fs, "/sys/fs/cgroup/memory.stat").unwrap_or_default();
+    let found = stat
+        .lines()
+        .find_map(|line| line.strip_prefix("inactive_file "));
+    found
+        .and_then(|bytes| bytes.parse().ok())
+        .unwrap_or_default()
 }
 
 fn load1(fs: &Fs) -> Result<f64, String> {
@@ -168,6 +195,10 @@ fn stat(fs: &Fs, pid: i32) -> Result<ProcStat, String> {
     })
 }
 
+fn page_size() -> u64 {
+    unsafe { libc::sysconf(libc::_SC_PAGESIZE) as u64 }
+}
+
 fn boot_time(fs: &Fs) -> Result<SystemTime, String> {
     let stat = read_text(fs, "/proc/stat")?;
     let Some(seconds) = stat.lines().find_map(|line| line.strip_prefix("btime ")) else {
@@ -193,7 +224,7 @@ fn pids(fs: &Fs) -> Result<Vec<i32>, String> {
 
 pub fn processes(fs: &Fs, users: &mut UserNames) -> Result<Vec<Sample>, String> {
     let boot = boot_time(fs)?;
-    let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) } as u64;
+    let page = page_size();
     let mut out = Vec::new();
     for pid in pids(fs)? {
         let Ok(stat) = stat(fs, pid) else {
@@ -241,6 +272,20 @@ pub fn parents(fs: &Fs) -> Result<Vec<(i32, i32)>, String> {
             .map(|stat| (pid, stat.parent))
     };
     Ok(pids(fs)?.into_iter().filter_map(parent).collect())
+}
+
+/// The memory of the process that no other one has too, such as a library.
+pub fn unshared_memory(fs: &Fs, process: &Process) -> u64 {
+    let pages = read_text(fs, &format!("/proc/{}/statm", process.pid)).unwrap_or_default();
+    let mut pages = pages
+        .split(' ')
+        .skip(1)
+        .map(|pages| pages.parse::<u64>().unwrap_or_default());
+    let (resident, shared) = (
+        pages.next().unwrap_or_default(),
+        pages.next().unwrap_or_default(),
+    );
+    resident.saturating_sub(shared) * page_size()
 }
 
 pub fn is_running(fs: &Fs, pid: i32) -> bool {

@@ -291,6 +291,9 @@ type AgentListRow struct {
 }
 
 type AgentMemoryHit struct {
+	// ByAttn corresponds to the JSON schema field "by_attn".
+	ByAttn *bool `json:"by_attn,omitempty,omitzero"`
+
 	// Count corresponds to the JSON schema field "count".
 	Count int `json:"count"`
 
