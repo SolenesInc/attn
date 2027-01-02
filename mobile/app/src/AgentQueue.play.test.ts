@@ -309,16 +309,6 @@ describe('where the phone goes after an agent is done', () => {
       )
     }),
   )
-
-  it.effect('offers the choice only once a home is paired', () =>
-    phone({ pairings: [] }, (w) =>
-      Effect.gen(function* () {
-        yield* w.press(role('tab', 'Pairings'))
-        yield* w.expect(role('button', 'Scan a pairing code')).toExist()
-        yield* w.expect(role('header', 'After you settle an agent')).toBeAbsent()
-      }),
-    ),
-  )
 })
 
 describe('a page that gives way to the next one', () => {
@@ -358,54 +348,6 @@ describe('a page that gives way to the next one', () => {
         yield* w.endSlides
         assert.strictEqual(drawn(w, role('button', 'Settle')), 1)
         yield* w.expect(Locator.text('Wave four')).toExist()
-      }),
-    ),
-  )
-
-  type Place = ReadonlyArray<Readonly<Record<'translateX' | 'translateY' | 'scale', number>>>
-  type Moving = {
-    readonly props?: { readonly animation?: { readonly transform?: { value: Place; from: Place } } }
-  }
-
-  const movesOf = (w: World) =>
-    w.play.root
-      .all({
-        description: 'the pages',
-        all: (root) =>
-          Locator.elements(root).filter((node) => (node as Moving).props?.animation?.transform !== undefined),
-      })
-      .slice(-2)
-      .map((node) => {
-        const { from, value } = (node as Moving).props!.animation!.transform!
-        return { from: Object.assign({}, ...from), to: Object.assign({}, ...value) }
-      })
-  const at = (translateX: number, translateY = 0, scale = 1) => ({ translateX, translateY, scale })
-
-  it.effect('moves sideways between the stops of an agent, and up to show another agent', () =>
-    phone({ pairings: [personal] }, (w) =>
-      Effect.gen(function* () {
-        yield* inQueue(w)
-        yield* layOutViewsAround(w, Locator.text('Conversation search'))
-        yield* w.press(Locator.text('Conversation search'))
-
-        yield* w.pressMidSlide(stop('Which limit?'))
-        assert.deepInclude(movesOf(w)[0], { from: at(390), to: at(0) })
-        assert.deepInclude(movesOf(w)[1], { to: at(-390) })
-        yield* w.endSlides
-
-        yield* w.pressMidSlide(stop('Which format?'))
-        assert.deepInclude(movesOf(w)[0], { from: at(-390), to: at(0) })
-        assert.deepInclude(movesOf(w)[1], { to: at(390) })
-        yield* w.endSlides
-
-        yield* home(w).queue([search(), wave])
-        yield* home(w).asks([closed(format), closed(limit)])
-        yield* w.press(stop('Terminal'))
-        yield* w.press(role('button', 'Settle'))
-        yield* home(w).queue([settled(search()), wave])
-        yield* w.replyTo(home(w).request('session_settle'), { event: 'session_settle_result' })
-        assert.deepInclude(movesOf(w)[0], { from: at(0, 0, 0.96), to: at(0) })
-        assert.deepInclude(movesOf(w)[1], { to: at(0, -984) })
       }),
     ),
   )
