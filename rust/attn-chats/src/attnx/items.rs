@@ -146,6 +146,9 @@ impl StreamStep<'_> {
     /// Shows what another agent of the server said to this one.
     async fn hear(&mut self, id: &str, text: &str) {
         let entry = format!("agent/{}/{id}", self.ctx.session);
+        if self.st.adds(&entry) {
+            return;
+        }
         match self.stream.chat.log().entry(&entry).await {
             Ok(None) => {}
             Ok(Some(_)) => return,

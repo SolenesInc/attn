@@ -523,6 +523,12 @@ impl Step {
         });
     }
 
+    /// Whether this step adds the entry already, which the log does not have before the step is over.
+    pub fn adds(&self, id: &str) -> bool {
+        let mut changes = self.batch.entries.iter();
+        changes.any(|change| matches!(change, Change::Add(add) if add.id == id))
+    }
+
     pub fn change(&mut self, change: Change) {
         self.batch.entries.push(change);
     }

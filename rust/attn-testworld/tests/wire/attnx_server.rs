@@ -515,6 +515,38 @@ fn closing_a_chat_stops_its_run_and_leaves_the_others_on_the_server() {
 }
 
 #[test]
+fn a_message_from_another_agent_that_the_server_repeats_is_shown_once() {
+    let mut w = World::with_attnx_server();
+    let (app, attnx) = with_scripted_server(&mut w);
+    let (chat, other) = (idle_attnx_chat(&w, &app), idle_attnx_chat(&w, &app));
+    let [mut screen, mut others] = [&chat, &other].map(|chat| app.watch_chat(chat.id.as_str()));
+    w.settle();
+    let written = w.pause_at("chat-line-written");
+    says(&app, &chat, "count the rows");
+    let held = written.held();
+
+    let streams = |chat: &Session, id: &str, kind: &str, text: &str| {
+        let subject = json!({"conversation": attnx.conversation(chat.id.as_str())});
+        let frame = json!({"type": "item", "id": id, "item": {"kind": kind, "text": text}});
+        attnx.says(&json!({"type": "stream", "subject": subject, "frame": frame}));
+    };
+    let again = "[from agent: main]\ncount them again";
+    streams(&chat, "7", "user", again);
+    streams(&chat, "7", "user", again);
+    streams(&other, "7.0", "text", "I have read both.");
+    others.await_row(|row| row["text"] == "I have read both.");
+    held.release();
+    streams(&chat, "8.0", "text", "Forty-one.");
+
+    let rows = screen.await_rows(|rows| {
+        rows.iter()
+            .any(|row| row["text"] == "Forty-one." || row["_tag"] == "end")
+    });
+    let shown: Vec<_> = rows.iter().filter_map(|row| row["text"].as_str()).collect();
+    assert_eq!(shown, ["count the rows", "count them again", "Forty-one."]);
+}
+
+#[test]
 fn words_stay_with_a_chat_that_the_server_neither_shows_nor_stops() {
     let mut w = World::with_attnx_server();
     let (app, attnx) = with_scripted_server(&mut w);
