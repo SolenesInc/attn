@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: attn-module-check build misses attn-values input root",
+  "at": "2027-01-02T07:32:37.468Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/53261481240",
+  "repairs": "4b2ab63332"
+}
