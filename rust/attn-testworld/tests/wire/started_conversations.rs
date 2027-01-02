@@ -278,9 +278,11 @@ fn the_ledger_pages_through_started_agents_as_entries_of_their_own() {
     says(&app, &main, "ask a helper");
     let agent = await_agent(&app, &main, "Helper A");
     let below = await_agent(&app, &agent, "Helper B");
-    for id in [&main.id, &agent.id, &below.id] {
-        app.await_session(id.as_str(), is_idle);
+    for id in [&below.id, &agent.id, &main.id] {
+        let mut screen = app.watch_chat(id.as_str());
+        screen.await_row(|row| row["text"] == "Fine.");
     }
+    w.settle();
     closes(&app, agent.id.as_str());
     w.settle();
 
