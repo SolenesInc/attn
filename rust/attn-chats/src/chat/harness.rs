@@ -23,7 +23,7 @@ use attn_protocol::{
 };
 use attn_ptyhost::harnesshost::Hosts;
 use attn_rt::CancelCtx;
-use attn_rt::golang::json;
+use attn_rt::golang::{self, json};
 use attn_transcript::transcript::{EventPage, PageOptions};
 use futures_util::future::BoxFuture;
 use parking_lot::Mutex as ShortMutex;
@@ -32,8 +32,9 @@ use tokio::sync::{Mutex, Notify, oneshot, watch};
 use super::beside::{Beside, GOT_MESSAGE};
 use super::connections::Gate;
 use super::plan_limits::PlanLimits;
+use super::resume::last_end_before;
 use super::transport::AgentTransport;
-use super::{Chat, Connections, Mapper, Reported, attn_author, from_attn, rests};
+use super::{Chat, Connections, Mapper, Reported, attn_author, from_attn, millis_of, rests};
 
 const STAYS_THERE: CannotGoBack = CannotGoBack(
     "The chat is at this message already. A summary and the files go only with a message that goes on from another one.",
@@ -335,6 +336,13 @@ impl Harness {
         let store = (self.0.deps.log)().await?;
         let log = store.chat(session);
         let rested = log.last_end().await?;
+        let judged = match self.host().sessions().get(session).await {
+            Some(shown) if !rests(&shown.state) => match last_called(&shown) {
+                Some(at) => last_end_before(&log, at).await?,
+                None => 0,
+            },
+            _ => rested,
+        };
         Ok(Arc::new(Chat {
             h: self.clone(),
             id: attn_protocol::SessionID::new(session),
@@ -344,6 +352,7 @@ impl Harness {
             syncing: Mutex::default(),
             reported: Mutex::new(Reported {
                 rested,
+                judged,
                 ..Reported::default()
             }),
             draining: ShortMutex::default(),
@@ -629,6 +638,14 @@ impl Harness {
         chat.clear_start_refusal();
         Ok(())
     }
+}
+
+/// When the session's turn last opened or was put away.
+fn last_called(session: &attn_protocol::Session) -> Option<i64> {
+    let stamps = [&session.turn_opened_at, &session.turn_settled_at];
+    let times = stamps.into_iter().flatten();
+    let newest = times.filter_map(|at| golang::parse_rfc3339(at)).max();
+    newest.map(millis_of)
 }
 
 fn no_place(place: i64) -> String {

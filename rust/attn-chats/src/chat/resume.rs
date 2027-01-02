@@ -156,17 +156,31 @@ pub(super) async fn last_run(log: &Log, shown: bool) -> Result<LastRun, Error> {
     Ok(run)
 }
 
-/// Whether no person wrote what the newest run answers, and that run, if any, ended well. A run that no words started
-/// goes on with what the run before it left at work.
-pub(super) async fn ran_unprompted(log: &Log) -> Result<bool, Error> {
+/// The end of the newest run that ended before that time, 0 when none has.
+pub(super) async fn last_end_before(log: &Log, at: i64) -> Result<i64, Error> {
+    let mut last = 0;
+    backward(log, |entry| match &*entry.data {
+        Data::End(end) if end.at < at => {
+            last = entry.seq;
+            ControlFlow::Break(())
+        }
+        _ => ControlFlow::Continue(()),
+    })
+    .await?;
+    Ok(last)
+}
+
+/// Whether no person wrote what the newest run and every other that ended after that place answer, and those runs, if any,
+/// ended well. A run that no words started goes on with what the run before it left at work.
+pub(super) async fn ran_unprompted(log: &Log, after: i64) -> Result<bool, Error> {
     let (mut ended, mut told, mut unprompted) = (false, false, true);
     backward(log, |entry| {
         match &*entry.data {
-            Data::End(_) if ended && told => return ControlFlow::Break(()),
-            Data::End(end) if !ended => {
-                ended = true;
+            Data::End(end) if !ended || entry.seq > after => {
+                (ended, told) = (true, false);
                 unprompted = end.outcome.completed();
             }
+            Data::End(_) if told => return ControlFlow::Break(()),
             Data::User(_) => unprompted = entry.data.is_taken_back(),
             Data::Attn(_) => told |= !entry.data.is_taken_back(),
             _ => {}

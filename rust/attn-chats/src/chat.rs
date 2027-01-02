@@ -154,6 +154,8 @@ struct Reported {
     turn: u64,
     /// The end of the newest run when the chat last came to rest, or when this daemon loaded the chat.
     rested: i64,
+    /// The end of the newest run that was judged on whether it calls the user.
+    judged: i64,
     working: bool,
     waiting: bool,
     background: bool,
@@ -1375,8 +1377,12 @@ impl Chat {
             failure,
             ..TurnEvent::default()
         };
-        if at_rest && failure.is_none() {
-            event.unprompted = ran_unprompted(&self.log).await.unwrap_or_default();
+        if at_rest {
+            let judged = reported.judged;
+            reported.judged = self.log.last_end().await.unwrap_or(judged);
+            if failure.is_none() {
+                event.unprompted = ran_unprompted(&self.log, judged).await.unwrap_or_default();
+            }
         }
         if waiting {
             event.turn = api::Turn::Approval;

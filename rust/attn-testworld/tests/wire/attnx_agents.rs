@@ -674,6 +674,91 @@ fn an_agent_that_reports_above_opens_a_turn_only_once_the_user_wrote_to_it() {
     assert_eq!(rests(&app, &counting).turn_owed, None);
 }
 
+/// The user and then the agent above write to an agent, which begins on the words from above as soon as it has answered the
+/// user. Its chat reads of both only after that, and the agent still works when `meanwhile` and `then` are over.
+fn answers_the_user_and_then_the_one_above(
+    meanwhile: impl FnOnce(&mut World),
+    then: impl FnOnce(&mut World, &SessionID),
+) {
+    let mut w = World::with_attnx_server();
+    let app = with_server(&mut w);
+    let (looks, looked) = Reply::held(said("I looked"));
+    let (counts, recounted) = Reply::held(said("Forty"));
+    let above = vec![Reply::Whole(said("Sent."))];
+    let counted = has_counted(&w, &app, vec![looks, counts], above);
+    let agent = counted.agent.id.clone();
+
+    let written = w.pause_at("chat-line-written");
+    says(&app, &counted.agent, "are you sure?");
+    let held = written.held();
+    w.model().await_asked("count the shelves", 2);
+    says(&app, &counted.main, "ask again");
+    let again = json!({"action": "send", "to": {"id": counted.id}, "message": "count again"});
+    counted.next.finish(called("send", "agent", &again));
+    w.model().await_asked("ask a helper", 5);
+    meanwhile(&mut w);
+    looked.finish(said(" twice."));
+    w.model().await_asked("count the shelves", 3);
+    held.release();
+    then(&mut w, &agent);
+
+    let app = w.app();
+    let mut screen = app.watch_chat(agent.as_str());
+    screen.await_row(|row| row["text"] == "count again");
+    recounted.finish(said("-one."));
+    screen.await_rows(|rows| rows.iter().filter(|row| row["_tag"] == "turn").count() == 3);
+    app.await_session(agent.as_str(), |s| s.state == SessionState::Idle);
+    w.settle();
+    let now = w.client().query().into_iter().find(|s| s.id == agent);
+    assert_eq!(now.unwrap().turn_owed, Some(true));
+}
+
+#[test]
+fn an_answer_to_the_user_opens_a_turn_though_the_one_above_wrote_meanwhile() {
+    answers_the_user_and_then_the_one_above(|_| {}, |_, _| {});
+}
+
+#[test]
+fn an_answer_to_the_user_while_attn_was_away_opens_a_turn_though_the_one_above_wrote_meanwhile() {
+    answers_the_user_and_then_the_one_above(World::stop, |w, _| w.start());
+}
+
+#[test]
+fn an_answer_to_the_user_opens_a_turn_though_attn_restarts_while_the_next_run_goes_on() {
+    answers_the_user_and_then_the_one_above(
+        |_| {},
+        |w, agent| {
+            let mut screen = w.app().watch_chat(agent.as_str());
+            screen.await_row(|row| row["text"] == "count again");
+            w.settle();
+            w.restart();
+        },
+    );
+}
+
+#[test]
+fn an_answer_that_the_user_put_away_opens_no_turn_again_after_a_restart() {
+    let mut w = World::with_attnx_server();
+    let app = with_server(&mut w);
+    let (counts, recounted) = Reply::held(said("Forty"));
+    let counter = vec![Reply::Whole(said("I looked twice.")), counts];
+    let counted = has_counted(&w, &app, counter, vec![Reply::Whole(said("Sent."))]);
+    let agent = told(&app, &counted.agent, "are you sure?", "I looked twice.");
+    settle_turn(&app, agent.id.as_str());
+    app.await_session(agent.id.as_str(), |s| s.turn_owed.is_none());
+    says(&app, &counted.main, "ask again");
+    let again = json!({"action": "send", "to": {"id": counted.id}, "message": "count again"});
+    counted.next.finish(called("send", "agent", &again));
+    let mut screen = app.watch_chat(agent.id.as_str());
+    screen.await_row(|row| row["text"] == "count again");
+    w.restart();
+
+    let app = w.app();
+    let working = app.await_session(agent.id.as_str(), |s| s.state == SessionState::Working);
+    recounted.finish(said("-one."));
+    assert_eq!(rests(&app, &working).turn_owed, None);
+}
+
 /// A program in the background that runs until the test writes to the file `built` of the folder.
 fn builds(w: &World) -> Reply {
     let built = w.path("shop").join("built");
