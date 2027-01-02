@@ -79,6 +79,8 @@ const Header = (h: H, palette: Palette, heading: Exclude<Heading, { readonly top
       flexDirection: 'row',
       alignItems: 'baseline',
       justifyContent: 'space-between',
+      flexWrap: 'wrap',
+      columnGap: 12,
       paddingTop: 12,
       paddingHorizontal: 16,
       paddingBottom: 8,

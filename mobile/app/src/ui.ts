@@ -198,7 +198,7 @@ export const Row = (
           onPress,
           onLongPress: holdOf(unnamed),
           props: { pressedStyle: { backgroundColor: palette.line } },
-        })
+        }).prop('accessible', true)
   )
     .key(key)
     .prop('testID', testID)

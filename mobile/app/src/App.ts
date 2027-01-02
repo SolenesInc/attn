@@ -427,33 +427,44 @@ export const AppNoDeps = Native.component({
               .style({ flex: 1 })
               .on('layout', ({ layout }) => RootMessage.MeasuredWindow({ width: layout.width }))
               .children(
-                columns === null || beside.length > 0 ? null : NothingOpen(h, palette, columns),
-                columns === null ? tabBar : null,
-                PagesWindow(
-                  h,
-                  Stack(h, {
-                    entries: stack,
-                    screen: (s, entry) => ScreenOf(s, stack, beside, entry),
-                    transition: StackSlide.slide({
-                      swipeBack: StackSwipe.swipeBack({
-                        edge: top === 'Board' ? 0 : swipeEdge + (columns?.list ?? 0),
-                      }),
-                      ...(columns === null
-                        ? {
-                            pages: {
-                              bottom: (page) => (coversTabs(pageOf(page).route) ? 0 : tabs),
-                              move: (left, next) => moves(pageOf(left), pageOf(next)),
-                              below: (under, page, move) =>
-                                PageFoot(under, palette, coversTabs(pageOf(page).route), move === lift),
-                            },
-                          }
-                        : { beside: { count: lists, width: columns.list, bottom: tabs } }),
-                    }),
-                  }).key(rootOf(stack)),
-                ),
-                columns === null ? null : Divider(h, palette, columns),
-                columns === null ? null : tabBar,
-                DiagramRenderers(h, { key: 'diagrams' }),
+                h.view
+                  .key('under-sheet')
+                  .prop('testID', 'under-sheet')
+                  .prop('collapsable', false)
+                  .prop(
+                    'importantForAccessibility',
+                    agentSheetOpen || attachOpen ? 'no-hide-descendants' : 'auto',
+                  )
+                  .style({ flex: 1 })
+                  .children(
+                    columns === null || beside.length > 0 ? null : NothingOpen(h, palette, columns),
+                    columns === null ? tabBar : null,
+                    PagesWindow(
+                      h,
+                      Stack(h, {
+                        entries: stack,
+                        screen: (s, entry) => ScreenOf(s, stack, beside, entry),
+                        transition: StackSlide.slide({
+                          swipeBack: StackSwipe.swipeBack({
+                            edge: top === 'Board' ? 0 : swipeEdge + (columns?.list ?? 0),
+                          }),
+                          ...(columns === null
+                            ? {
+                                pages: {
+                                  bottom: (page) => (coversTabs(pageOf(page).route) ? 0 : tabs),
+                                  move: (left, next) => moves(pageOf(left), pageOf(next)),
+                                  below: (under, page, move) =>
+                                    PageFoot(under, palette, coversTabs(pageOf(page).route), move === lift),
+                                },
+                              }
+                            : { beside: { count: lists, width: columns.list, bottom: tabs } }),
+                        }),
+                      }).key(rootOf(stack)),
+                    ),
+                    columns === null ? null : Divider(h, palette, columns),
+                    columns === null ? null : tabBar,
+                    DiagramRenderers(h, { key: 'diagrams' }),
+                  ),
                 agentSheetOpen ? AgentSheet(h, { key: 'agent-sheet' }) : null,
                 attachOpen ? AttachSheet(h, { key: 'attach-sheet', props: { dark: isDark } }) : null,
               ),

@@ -3227,10 +3227,14 @@ describe('attaching photos and files in a chat', () => {
       yield* openedAt(homeAttachmentsApi, (w) =>
         Effect.gen(function* () {
           yield* w.expect(testId('chat-attach')).toExist()
+          const covered = () => w.prop(testId('under-sheet'), 'importantForAccessibility')
+          assert.strictEqual(yield* covered(), 'auto')
           yield* w.press(testId('chat-attach'))
           yield* w.expect(testId('attach-sheet')).toExist()
+          assert.strictEqual(yield* covered(), 'no-hide-descendants')
           yield* w.press(button('Cancel'))
           yield* w.expect(testId('attach-sheet')).toBeAbsent()
+          assert.strictEqual(yield* covered(), 'auto')
         }),
       )
       yield* openedAt(homeAttachmentsApi, (w) => w.expect(testId('chat-attach')).toExist(), {

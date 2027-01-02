@@ -67,6 +67,14 @@ const Heading = (h: H, palette: ChatPalette, text: string) =>
     })
     .children(text)
 
+/** Keeps the buttons under it on the screen when the words are taller than the sheet. */
+const Words = (h: H, ...children: ReadonlyArray<Native.NoTextInput<AppMessage, never> | null>) =>
+  h.scroll
+    .key('words')
+    .prop('testID', 'agent-sheet-words')
+    .style({ flexGrow: 0, flexShrink: 1 })
+    .children(...children)
+
 const pressOf = (home: Home, shown: TreeAgent) =>
   AppMessage.PressedSession({
     pairingId: home.pairing.id,
@@ -113,17 +121,20 @@ const Closing = (h: H, palette: ChatPalette, owner: OwnerModel, home: Home, open
   const ending = owner.ending[composerKey(open)]
   const sending = ending?.status === 'sending'
   return [
-    Heading(h, palette, `Close ${session === undefined ? 'this agent' : nameOf(session)}?`),
-    h.text
-      .key('says')
-      .style({ fontSize: 15, lineHeight: 21, color: palette.muted, paddingHorizontal: 18 })
-      .children('Only this agent closes, and you can resume it later. Any agents it started stay open.'),
-    ending?.status === 'failed'
-      ? h.view
-          .key('failed')
-          .style({ paddingHorizontal: 18, paddingTop: 8 })
-          .children(Alert(h, palette, ending.message))
-      : null,
+    Words(
+      h,
+      Heading(h, palette, `Close ${session === undefined ? 'this agent' : nameOf(session)}?`),
+      h.text
+        .key('says')
+        .style({ fontSize: 15, lineHeight: 21, color: palette.muted, paddingHorizontal: 18 })
+        .children('Only this agent closes, and you can resume it later. Any agents it started stay open.'),
+      ending?.status === 'failed'
+        ? h.view
+            .key('failed')
+            .style({ paddingHorizontal: 18, paddingTop: 8 })
+            .children(Alert(h, palette, ending.message))
+        : null,
+    ),
     Buttons(
       h,
       Button(h, palette, 'Keep open', AppMessage.PressedAgentChain(open)),
@@ -140,41 +151,46 @@ const Closing = (h: H, palette: ChatPalette, owner: OwnerModel, home: Home, open
 }
 
 const Folds = (h: H, palette: ChatPalette, owner: OwnerModel) => [
-  Heading(h, palette, 'Which queue?'),
-  ...foldingHomes(owner).map((home, index) => {
-    const { queueFolds, pairing } = home
-    const act = queueFolds ? 'Expand' : 'Fold'
-    const disabled = home.status !== 'online'
-    return Pressable(h, {
-      onPress: AppMessage.PressedFold({ pairingId: pairing.id, fold: !queueFolds }),
-      props: { disabled, pressedStyle },
-    })
-      .key(pairing.id)
-      .prop('testID', 'fold-choice')
-      .prop('accessible', true)
-      .prop('accessibilityRole', 'button')
-      .prop('accessibilityLabel', `${act} the queue for ${where(pairing)}`)
-      .prop('accessibilityState', { disabled })
-      .style({
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 12,
-        minHeight: 56,
-        paddingHorizontal: 18,
-        paddingVertical: 8,
-        opacity: disabled ? 0.5 : 1,
-        ...(index === 0 ? {} : { borderTopWidth: 1, borderTopColor: palette.line }),
+  Words(
+    h,
+    Heading(h, palette, 'Which queue?'),
+    ...foldingHomes(owner).map((home, index) => {
+      const { queueFolds, pairing } = home
+      const act = queueFolds ? 'Expand' : 'Fold'
+      const disabled = home.status !== 'online'
+      return Pressable(h, {
+        onPress: AppMessage.PressedFold({ pairingId: pairing.id, fold: !queueFolds }),
+        props: { disabled, pressedStyle },
       })
-      .children(
-        h.view
-          .style({ flex: 1, minWidth: 0 })
-          .children(
-            h.text.style({ fontSize: 16, color: palette.text }).children(where(pairing)),
-            h.text.style({ fontSize: 13, color: palette.muted }).children(queueFolds ? 'Folded' : 'Expanded'),
-          ),
-        h.text.style({ fontSize: 16, fontWeight: '600', color: palette.accent }).children(act),
-      )
-  }),
+        .key(pairing.id)
+        .prop('testID', 'fold-choice')
+        .prop('accessible', true)
+        .prop('accessibilityRole', 'button')
+        .prop('accessibilityLabel', `${act} the queue for ${where(pairing)}`)
+        .prop('accessibilityState', { disabled })
+        .style({
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 12,
+          minHeight: 56,
+          paddingHorizontal: 18,
+          paddingVertical: 8,
+          opacity: disabled ? 0.5 : 1,
+          ...(index === 0 ? {} : { borderTopWidth: 1, borderTopColor: palette.line }),
+        })
+        .children(
+          h.view
+            .style({ flex: 1, minWidth: 0 })
+            .children(
+              h.text.style({ fontSize: 16, color: palette.text }).children(where(pairing)),
+              h.text
+                .style({ fontSize: 13, color: palette.muted })
+                .children(queueFolds ? 'Folded' : 'Expanded'),
+            ),
+          h.text.style({ fontSize: 16, fontWeight: '600', color: palette.accent }).children(act),
+        )
+    }),
+  ),
   Buttons(h, Button(h, palette, 'Cancel', AppMessage.ClosedAgentSheet())),
 ]
 

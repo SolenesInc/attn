@@ -55,6 +55,7 @@ export const CallActions = (
             alignItems: 'center',
             gap: 6,
             minHeight: 34,
+            maxWidth: '100%',
             paddingHorizontal: 11,
             borderRadius: 10,
             borderWidth: 1,
@@ -63,7 +64,9 @@ export const CallActions = (
           })
           .children(
             ActIcon(h, palette, act),
-            h.text.style({ fontSize: 13, fontWeight: '600', color: palette.text }).children(label),
+            h.text
+              .style({ flexShrink: 1, fontSize: 13, fontWeight: '600', color: palette.text })
+              .children(label),
           )
       }),
     )

@@ -376,7 +376,7 @@ const AgentEntry = (
     stand,
     unnamed,
   )
-  return chained && unnamed === null ? chainAction(entry, home, session) : entry
+  return chained ? chainAction(entry, home, session, unnamed) : entry
 }
 
 const LoneAskEntry = (

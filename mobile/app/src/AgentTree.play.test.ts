@@ -496,6 +496,10 @@ describe.each(platforms)('the queue as a tree, on %s', (platform) => {
 })
 
 const chainRow = Locator.inside(testId('agent-sheet'), testId('tree-agent'))
+const nth = (locator: Locator.Locator, index: number): Locator.Locator => ({
+  description: `${locator.description}, number ${index + 1}`,
+  all: (root) => locator.all(root).slice(index, index + 1),
+})
 const chainOf = (title: string) => role('button', new RegExp(`Show agent chain for ${title}$`))
 
 describe.each(platforms)('the chain of an agent, on %s', (platform) => {
@@ -504,7 +508,10 @@ describe.each(platforms)('the chain of an agent, on %s', (platform) => {
       Effect.gen(function* () {
         yield* connected(w, personal)
         yield* w.home(personal).ordered(shop, shopOrder, true)
+        const covered = () => w.prop(testId('under-sheet'), 'importantForAccessibility')
+        assert.strictEqual(yield* covered(), 'auto')
         yield* w.press(chainOf('Import the price list'))
+        assert.strictEqual(yield* covered(), 'no-hide-descendants')
         yield* expectRows(
           w,
           chainRow,
@@ -516,6 +523,7 @@ describe.each(platforms)('the chain of an agent, on %s', (platform) => {
         assert.deepStrictEqual(yield* levels(w, chainRow), [0, 1, 2, 1])
         yield* w.press(Locator.inside(testId('agent-sheet'), Locator.text('Plan the spring release')))
         yield* w.expect(testId('agent-sheet')).toBeAbsent()
+        assert.strictEqual(yield* covered(), 'auto')
         yield* w.expect(inChat('Plan the spring release')).toExist()
         yield* w.press(role('button', 'Back'))
         yield* w.expect(role('header', 'Queue')).toExist()
@@ -538,6 +546,31 @@ describe.each(platforms)('the chain of an agent, on %s', (platform) => {
     ),
   )
 
+  it.effect(
+    'gives a screen reader each agent as one button, and a way to copy the id of an unnamed one',
+    () =>
+      phone({ pairings: [personal], platform }, (w) =>
+        Effect.gen(function* () {
+          yield* connected(w, personal)
+          const plan = waits(agent('3f2a91c4-0b7e-4d1a-9c55-2e8f6a7d1b30', ''), 5)
+          const check = { ...waits(agent('check', 'Check the prices'), 3), startedBy: plan.id }
+          yield* w.home(personal).ordered([plan, check], orderOf(1, plan.id, 'check'))
+          const unnamed = nth(testId('queue-place'), 0)
+          assert.isTrue(yield* w.prop(unnamed, 'accessible'))
+          assert.deepStrictEqual(yield* w.prop(unnamed, 'accessibilityActions'), [
+            { name: 'chain', label: 'Show agent chain' },
+            { name: 'copy', label: 'Copy ag-7wn93h' },
+          ])
+          yield* w.fire(unnamed, 'accessibilityAction', { actionName: 'copy' })
+          yield* w.expect(testId('agent-sheet')).toBeAbsent()
+          yield* w.fire(unnamed, 'accessibilityAction', { actionName: 'chain' })
+          const other = Locator.inside(chainRow, Locator.text('Check the prices'))
+          yield* w.expect(other).toExist()
+          assert.isTrue(yield* w.prop(nth(chainRow, 1), 'accessible'))
+        }),
+      ),
+  )
+
   it.effect('closes one agent after a question, and resumes it', () =>
     phone({ pairings: [personal], platform }, (w) =>
       Effect.gen(function* () {
@@ -548,6 +581,10 @@ describe.each(platforms)('the chain of an agent, on %s', (platform) => {
         yield* w.press(chainOf('Test the checkout'))
         yield* w.press(role('button', 'Close agent'))
         assert.deepStrictEqual(w.sent('session_close'), [])
+        const words = testId('agent-sheet-words')
+        yield* w.expect(Locator.inside(words, role('header', 'Close Test the checkout?'))).toExist()
+        yield* w.expect(Locator.inside(words, role('button', 'Close'))).toBeAbsent()
+        yield* w.expect(Locator.inside(words, role('button', 'Keep open'))).toBeAbsent()
         yield* w.press(role('button', 'Close'))
         const close = home.request('session_close')
         assert.strictEqual(close.command['session_id'], 'checkout')

@@ -173,12 +173,14 @@ export const AskEntry = (h: H, palette: Palette, row: AskRow, age: string, place
     row.botChat === null
       ? AppMessage.PressedAsk({ pairingId: row.pairing.id, askId: row.ask.id })
       : AppMessage.PressedSession({ pairingId: row.pairing.id, sessionId: row.botChat, ask: row.ask.id })
+  const from = `${row.from} · ${where(row.pairing)}`
   return Row(h, palette, row.key, press, 'ask-entry', opensBeside(press, place))
     .prop('accessibilityLabel', plainInline(row.ask.subject))
+    .prop('accessibilityValue', { text: `${from}, ${age}` })
     .children(
       Main(h).children(
         Title(h, palette, row.live ? palette.text : palette.offline, plainInline(row.ask.subject), false),
-        Line(h, palette.muted, `${row.from} · ${where(row.pairing)}`),
+        Line(h, palette.muted, from),
       ),
       Side(h).children(h.text.style({ fontSize: 12, color: palette.muted }).children(age)),
       Chevron(h, palette),

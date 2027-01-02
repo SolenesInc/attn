@@ -5,6 +5,7 @@ import type { DelegationRole, Home, QueueSession } from 'attn-phone-core/queue'
 import { AgentMark } from './AgentTrack'
 import { Icon } from './chat/Marks'
 import { AppMessage, type OwnerModel } from './model'
+import { copyActions, type Reference } from './Reference'
 import { roleMark, RoleMarkView } from './RoleMark'
 import { stateLabel } from './stateLabel'
 import { Main, Row, Title, type ChatPalette, type H } from './ui'
@@ -91,18 +92,22 @@ export const ChainMark = (h: H, palette: ChatPalette, home: Home, session: Queue
     )
 }
 
-/** Lets a screen reader open the chain from a row, which it reads as one button. */
+/** Lets a screen reader open the chain from a row, which it reads as one button, and copy the id of an unnamed one. */
 export const chainAction = <B extends Native.ViewElement<AppMessage, any, any, any>>(
   element: B,
   home: Home,
   session: QueueSession,
-): B =>
-  element
-    .prop('accessible', true)
-    .prop('accessibilityActions', [{ name: 'chain', label: 'Show agent chain' }])
-    .on('accessibilityAction', () =>
-      AppMessage.PressedAgentChain({ pairingId: home.pairing.id, sessionId: session.id }),
+  unnamed: Reference | null,
+): B => {
+  const copies = unnamed === null ? [] : copyActions(unnamed.target)
+  return element
+    .prop('accessibilityActions', [{ name: 'chain', label: 'Show agent chain' }, ...copies])
+    .on('accessibilityAction', ({ actionName }: Native.AccessibilityActionPayload) =>
+      unnamed !== null && actionName === 'copy'
+        ? AppMessage.PressedCopyReference({ target: unnamed.target, at: null })
+        : AppMessage.PressedAgentChain({ pairingId: home.pairing.id, sessionId: session.id }),
     ) as B
+}
 
 /** A session that only stopped is idle. It waits for the user while the queue holds it. */
 const stateOf = (session: QueueSession, live: boolean) => {

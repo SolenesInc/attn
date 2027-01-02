@@ -152,8 +152,10 @@ const SeedEntry = (
   place?: ListPlace,
 ) => {
   const press = AppMessage.PressedSeed({ pairingId, seedId: seed.id })
+  const checks = seed.checks ? `✓${seed.checks.confirmed}/${seed.checks.total}` : ''
   return Row(h, palette, key, press, 'seed-entry', opensBeside(press, place))
     .prop('accessibilityLabel', seed.title)
+    .prop('accessibilityValue', { text: [line, statusLabel[seed.status], checks].filter(Boolean).join(', ') })
     .children(
       Main(h).children(
         Title(h, palette, current ? palette.text : palette.offline, seed.title, false),
@@ -161,11 +163,7 @@ const SeedEntry = (
       ),
       Side(h).children(
         Badge(h, palette, statusLabel[seed.status], palette.muted, false),
-        seed.checks
-          ? h.text
-              .style({ fontSize: 12, color: palette.muted })
-              .children(`✓${seed.checks.confirmed}/${seed.checks.total}`)
-          : null,
+        checks ? h.text.style({ fontSize: 12, color: palette.muted }).children(checks) : null,
       ),
       Chevron(h, palette),
     )

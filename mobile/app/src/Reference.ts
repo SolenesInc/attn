@@ -40,16 +40,21 @@ type Words = Native.TextElement<AppMessage, never, Native.TextEvents>
 export const holdOf = (reference: Reference | null) =>
   reference === null || shortId(reference.target) === null ? undefined : held(reference)
 
+export const copyActions = (target: Target) => {
+  const copied = shortId(target)
+  return copied === null ? [] : [{ name: 'copy', label: `Copy ${copied}` }]
+}
+
 /** Lets a screen reader copy the id of an element that a tap opens. */
 export const copyAction = <B extends Native.ViewElement<AppMessage, any, any, any>>(
   element: B,
   target: Target,
 ): B => {
-  const copied = shortId(target)
-  return copied === null
+  const actions = copyActions(target)
+  return actions.length === 0
     ? element
     : (element
-        .prop('accessibilityActions', [{ name: 'copy', label: `Copy ${copied}` }])
+        .prop('accessibilityActions', actions)
         .on('accessibilityAction', () => AppMessage.PressedCopyReference({ target, at: null })) as B)
 }
 

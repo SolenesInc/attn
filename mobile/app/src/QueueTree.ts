@@ -182,7 +182,6 @@ export const ThinRow = (
       minHeight: place === null ? thinHeight : openedHeight,
       paddingVertical: 0,
     })
-    .prop('accessible', true)
     .children(
       ...ThroughLines(h, palette, stand),
       isFirst && stand.depth > 0

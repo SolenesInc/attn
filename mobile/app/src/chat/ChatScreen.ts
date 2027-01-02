@@ -104,7 +104,7 @@ import { PickFailureBar, PressFailureBar, StandingFailureBar } from './Failure'
 import { Icon, SessionMark, Spinner, chatWhere, logoUriOf, type ChatIcon } from './Marks'
 import { Limits, LimitsCard, limitsClock } from './Limits'
 import { actKey } from './CallActions'
-import { LiveCard } from './LiveCard'
+import { leastFeed, LiveCard } from './LiveCard'
 import {
   ModelButton,
   ModelReads,
@@ -2257,6 +2257,18 @@ export const ChatScreen = Native.component({
       lit: local.lit && { ...local.lit, still: local.reducesMotion },
       tree: sends && looksAround(draft) ? tree : undefined,
     }
+    const card =
+      view === null || brief
+        ? null
+        : LiveCard(h, palette, {
+            chat: view,
+            work: liveWork(view),
+            stopping,
+            opened: local.opened,
+            brief: local.keyboardUp,
+            now,
+            acting: { sent: local.actsSent, canAct: sends },
+          })
     return KeyboardAvoidingView(h, {
       view: (avoiding) =>
         avoiding
@@ -2281,7 +2293,7 @@ export const ChatScreen = Native.component({
               .children(
                 h.view
                   .key('feed')
-                  .style({ flex: 1 })
+                  .style({ flex: 1, minHeight: card === null || local.keyboardUp ? 0 : leastFeed })
                   .children(
                     Body(
                       h,
@@ -2320,17 +2332,7 @@ export const ChatScreen = Native.component({
                   controls: picksModels,
                 }),
                 Banner(h, palette, home, session, local.view),
-                view === null || brief
-                  ? null
-                  : LiveCard(h, palette, {
-                      chat: view,
-                      work: liveWork(view),
-                      stopping,
-                      opened: local.opened,
-                      brief: local.keyboardUp,
-                      now,
-                      acting: { sent: local.actsSent, canAct: sends },
-                    }),
+                card,
                 showStandingBar
                   ? StandingFailureBar(h, palette, standingChatFailure!, {
                       key: standingChatFailure!.row ?? standingChatFailure!.kind,

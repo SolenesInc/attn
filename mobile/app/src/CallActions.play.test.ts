@@ -159,7 +159,10 @@ describe.each(['android', 'ios'] as const)('a program in a chat, on %s', (platfo
 
         yield* w.showChat(behind({ ...tests, can: ['stop'] }, beside))
         yield* w.expect(actions).toBeAbsent()
-        yield* w.press(role('button', /Running in the background/))
+        const header = role('button', /Running in the background/)
+        assert.isTrue(yield* w.prop(header, 'accessible'))
+        yield* w.press(header)
+        yield* w.expect(Locator.inside(header, role('button', /^Stop: /))).toBeAbsent()
         yield* w.press(role('button', 'Stop: Watch the tests'))
         assert.strictEqual(acted(w).acted?.call, 'c/tests')
         assert.lengthOf(yield* w.all(actions), 1)

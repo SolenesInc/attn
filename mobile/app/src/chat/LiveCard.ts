@@ -33,6 +33,8 @@ type Live = {
 const headLine = { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 32 } as const
 const line = { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 26 } as const
 const listHeight = 220
+/** The room that the messages keep beside the card: a program's two buttons, 178 points tall at iOS's largest text. */
+export const leastFeed = 178
 
 const Words = (h: H, color: string) => h.text.prop('numberOfLines', 1).style({ fontSize: 13, color })
 
@@ -96,6 +98,7 @@ const Section = (
       })
         .key(key)
         .prop('testID', sectionId[key])
+        .prop('accessible', true)
         .prop('accessibilityRole', 'button')
         .prop('accessibilityState', { expanded: open })
         .style(look)
@@ -206,6 +209,7 @@ const Background = (
       ? h.scroll
           .key('background-list')
           .prop('testID', 'chat-background-list')
+          .prop('nestedScrollEnabled', true)
           .style({ maxHeight: listHeight, flexGrow: 0 })
           .prop('contentContainerStyle', { paddingLeft: 36, paddingRight: 12, paddingBottom: 6 })
           .children(...tasks.map((task) => Task(h, palette, task, since(task, now), acting)))
@@ -219,11 +223,12 @@ export const LiveCard = (h: H, palette: ChatPalette, live: Live) => {
   const tasks = live.chat.state?.background ?? []
   const showsTasks = tasks.length > 0 && !(live.brief && status !== undefined)
   if (status === undefined && !showsTasks) return null
-  return h.view
+  return h.scroll
     .key('live')
     .prop('testID', 'chat-live')
     .style({
-      flexShrink: 0,
+      flexGrow: 0,
+      flexShrink: 1,
       marginHorizontal: 12,
       marginBottom: 8,
       borderWidth: 1,
