@@ -4,7 +4,18 @@ import type { PhoneAsk, Question } from 'attn-phone-core/asks/ask'
 import { homeAskDismissApi } from 'attn-phone-core/link'
 import type { QueueSession } from 'attn-phone-core/queue'
 import { Effect } from 'effect'
-import { linux, minutesAgo, now, personal, phone, role, session, testId, type World } from './world'
+import {
+  layOutViewsAround,
+  linux,
+  minutesAgo,
+  now,
+  personal,
+  phone,
+  role,
+  session,
+  testId,
+  type World,
+} from './world'
 
 const question: Question = {
   key: 'q1',
@@ -225,6 +236,176 @@ describe('the queue of a home with Queue v2 on', () => {
         yield* w.refuse(home(w).request('session_settle'), 'Mac is not connected')
         yield* w.expect(Locator.text('Not settled: Mac is not connected')).toExist()
         yield* isHere(w, 'Terminal')
+      }),
+    ),
+  )
+})
+
+const inQueue = (w: World) =>
+  Effect.gen(function* () {
+    yield* w.online(personal)
+    yield* home(w).queue([search('a-format', 'a-limit'), kiln('a-ship'), wave])
+    yield* home(w).asks([format, limit, ship])
+  })
+
+const choice = (label: string) => role('radio', label)
+
+const isChosen = (w: World, label: string, checked: boolean) =>
+  Effect.map(w.prop(choice(label), 'accessibilityState'), (state) =>
+    assert.deepStrictEqual(state, { checked }, label),
+  )
+
+describe('where the phone goes after an agent is done', () => {
+  it.effect('goes back to the queue once the user chose so, and stays with an agent that has more', () =>
+    phone({ pairings: [personal], afterSettling: 'queue' }, (w) =>
+      Effect.gen(function* () {
+        yield* inQueue(w)
+        yield* w.press(Locator.text('Conversation search'))
+        yield* answers(w)
+        yield* isHere(w, 'Which limit?')
+        yield* home(w).queue([search('a-limit'), kiln('a-ship'), wave])
+        yield* home(w).asks([closed(format), limit, ship])
+        yield* w.press(stop('Terminal'))
+        yield* w.press(role('button', 'Settle'))
+        yield* isHere(w, 'Which limit?')
+        yield* answers(w)
+        yield* isHere(w, 'Terminal')
+        yield* home(w).queue([search(), kiln('a-ship'), wave])
+        yield* home(w).asks([closed(format), closed(limit), ship])
+        yield* settles(w)
+        yield* home(w).queue([settled(search()), kiln('a-ship'), wave])
+        yield* expectPlaces(w, 'Kiln release', 'Wave four')
+
+        yield* w.press(Locator.text('Kiln release'))
+        yield* answers(w)
+        yield* home(w).queue([settled(search()), settled(kiln()), wave])
+        yield* home(w).asks([closed(ship)])
+        yield* expectPlaces(w, 'Wave four')
+      }),
+    ),
+  )
+
+  it.effect('keeps the choice after the app closes', () =>
+    Effect.gen(function* () {
+      let kept: World['afterSettling'] extends () => infer Choice ? Choice : never = 'next'
+      yield* phone({ pairings: [personal] }, (w) =>
+        Effect.gen(function* () {
+          yield* w.press(role('tab', 'Pairings'))
+          yield* isChosen(w, 'Open the next agent', true)
+          yield* isChosen(w, 'Go back to the queue', false)
+          yield* w.press(choice('Go back to the queue'))
+          yield* isChosen(w, 'Open the next agent', false)
+          yield* isChosen(w, 'Go back to the queue', true)
+          kept = w.afterSettling()
+        }),
+      )
+      yield* phone({ pairings: [personal], afterSettling: kept }, (w) =>
+        Effect.gen(function* () {
+          yield* w.press(role('tab', 'Pairings'))
+          yield* isChosen(w, 'Go back to the queue', true)
+          yield* w.press(choice('Open the next agent'))
+          assert.strictEqual(w.afterSettling(), 'next')
+        }),
+      )
+    }),
+  )
+
+  it.effect('offers the choice only once a home is paired', () =>
+    phone({ pairings: [] }, (w) =>
+      Effect.gen(function* () {
+        yield* w.press(role('tab', 'Pairings'))
+        yield* w.expect(role('button', 'Scan a pairing code')).toExist()
+        yield* w.expect(role('header', 'After you settle an agent')).toBeAbsent()
+      }),
+    ),
+  )
+})
+
+describe('a page that gives way to the next one', () => {
+  const drawn = (w: World, locator: Locator.Locator) => w.play.root.all(locator).length
+
+  it.effect('keeps its sent form until the next question has come', () =>
+    phone({ pairings: [personal] }, (w) =>
+      Effect.gen(function* () {
+        yield* inQueue(w)
+        yield* layOutViewsAround(w, Locator.text('Conversation search'))
+        yield* w.press(Locator.text('Conversation search'))
+        yield* w.press(role('radio', /^Yes/))
+        yield* home(w).asks([closed(format), limit, ship])
+        yield* w.replyTo(home(w).request('ask_answer'), { event: 'ask_answer_result' })
+        const pages = () => w.play.root.all(testId('ask-screen')).map((page) => Locator.textOf(page as never))
+        assert.match(pages().at(-1) ?? '', /^Which format\?.*Yes.*Sending…/)
+        yield* w.endSlides
+        assert.match(pages().join(), /^Which limit\?/)
+        yield* isHere(w, 'Which limit?')
+      }),
+    ),
+  )
+
+  it.effect('keeps its Settle button and its stops until the next agent has come', () =>
+    phone({ pairings: [personal] }, (w) =>
+      Effect.gen(function* () {
+        yield* w.online(personal)
+        yield* home(w).queue([search(), wave])
+        yield* home(w).asks([closed(format)])
+        yield* layOutViewsAround(w, Locator.text('Conversation search'))
+        yield* w.press(Locator.text('Conversation search'))
+        yield* w.press(role('button', 'Settle'))
+        yield* home(w).queue([settled(search()), wave])
+        yield* w.replyTo(home(w).request('session_settle'), { event: 'session_settle_result' })
+        assert.strictEqual(drawn(w, role('button', 'Settle')), 2)
+        assert.strictEqual(drawn(w, testId('track')), 1)
+        yield* w.endSlides
+        assert.strictEqual(drawn(w, role('button', 'Settle')), 1)
+        yield* w.expect(Locator.text('Wave four')).toExist()
+      }),
+    ),
+  )
+
+  type Place = ReadonlyArray<Readonly<Record<'translateX' | 'translateY' | 'scale', number>>>
+  type Moving = {
+    readonly props?: { readonly animation?: { readonly transform?: { value: Place; from: Place } } }
+  }
+
+  const movesOf = (w: World) =>
+    w.play.root
+      .all({
+        description: 'the pages',
+        all: (root) =>
+          Locator.elements(root).filter((node) => (node as Moving).props?.animation?.transform !== undefined),
+      })
+      .slice(-2)
+      .map((node) => {
+        const { from, value } = (node as Moving).props!.animation!.transform!
+        return { from: Object.assign({}, ...from), to: Object.assign({}, ...value) }
+      })
+  const at = (translateX: number, translateY = 0, scale = 1) => ({ translateX, translateY, scale })
+
+  it.effect('moves sideways between the stops of an agent, and up to show another agent', () =>
+    phone({ pairings: [personal] }, (w) =>
+      Effect.gen(function* () {
+        yield* inQueue(w)
+        yield* layOutViewsAround(w, Locator.text('Conversation search'))
+        yield* w.press(Locator.text('Conversation search'))
+
+        yield* w.pressMidSlide(stop('Which limit?'))
+        assert.deepInclude(movesOf(w)[0], { from: at(390), to: at(0) })
+        assert.deepInclude(movesOf(w)[1], { to: at(-390) })
+        yield* w.endSlides
+
+        yield* w.pressMidSlide(stop('Which format?'))
+        assert.deepInclude(movesOf(w)[0], { from: at(-390), to: at(0) })
+        assert.deepInclude(movesOf(w)[1], { to: at(390) })
+        yield* w.endSlides
+
+        yield* home(w).queue([search(), wave])
+        yield* home(w).asks([closed(format), closed(limit)])
+        yield* w.press(stop('Terminal'))
+        yield* w.press(role('button', 'Settle'))
+        yield* home(w).queue([settled(search()), wave])
+        yield* w.replyTo(home(w).request('session_settle'), { event: 'session_settle_result' })
+        assert.deepInclude(movesOf(w)[0], { from: at(0, 0, 0.96), to: at(0) })
+        assert.deepInclude(movesOf(w)[1], { to: at(0, -984) })
       }),
     ),
   )

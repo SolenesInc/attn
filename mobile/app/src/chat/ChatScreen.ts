@@ -2151,7 +2151,7 @@ export const ChatScreen = Native.component({
     }
   },
   subscriptions: ({ props: { pairingId, sessionId }, model }) => [
-    Keyboard.onChange((keyboard) => AppMessage.ChangedKeyboard({ height: keyboard?.height ?? 0 })),
+    Keyboard.onChangeAtRest((keyboard) => AppMessage.ChangedKeyboard({ height: keyboard?.height ?? 0 })),
     model.tree === 'open' && BackHandler.onPress(AppMessage.PressedTree()),
     model.limitsOpen && BackHandler.onPress(AppMessage.PressedLimits()),
     limitsClock(model.view?.state, { open: model.limitsOpen, readAloud: model.readsAloud }),
@@ -2269,7 +2269,7 @@ export const ChatScreen = Native.component({
                   open: local.limitsOpen,
                 })
               : BotHeader(h, palette, owner, home, session, live),
-            UnderHeader(h, owner, home, session),
+            UnderHeader(h, { key: 'under-header', props: open }),
             local.bellOpen
               ? BellPanel(h, palette, open, home, activePushBell(session.pushBell, owner.now), local, owner)
               : null,

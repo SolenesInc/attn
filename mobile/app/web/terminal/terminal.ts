@@ -178,7 +178,7 @@ export const mountTerminal = (
       cursorColor: colorNumber(theme.cursor),
       palette: getTerminalAnsiPalette('dark'),
     }
-    onStatus('opening…')
+    onStatus('')
     open = openTerminal(requested, {
       screen: (screen, ansi) => {
         textLayer.clear()

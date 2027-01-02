@@ -14,6 +14,7 @@ type Followed = {
 }
 
 const seeksAsk = (route: AppRoute) => route._tag === 'Session' && route.search.ask !== undefined
+const seeksCall = (route: AppRoute) => route._tag === 'Session' && route.search.call !== undefined
 
 const followScreens = (
   stack: NativeRouter.Stack<AppRoute>,
@@ -27,7 +28,7 @@ const followScreens = (
   const stays =
     replaced !== undefined &&
     isSameScreen(replaced.route, navigation.route) &&
-    (returns || !seeksAsk(navigation.route))
+    (returns || !(seeksAsk(navigation.route) || seeksCall(navigation.route)))
   return NativeRouter.follow(AppRoute, stays ? stack : stack.slice(0, navigation.index), navigation)
 }
 

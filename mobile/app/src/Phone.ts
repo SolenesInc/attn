@@ -55,7 +55,7 @@ import type {
 import type { WriteOutcome } from 'attn-phone-core/keptWrites'
 import { holdsKept, keepsModule, keptOnPhone, type Notice } from './keptOnPhone'
 import { isRemembered, rememberedModules } from './rememberedModules'
-import { KeptComment, KeptReview, type DiscardOutcome } from './model'
+import { KeptComment, KeptReview, type AfterSettling, type DiscardOutcome } from './model'
 import * as native from './native'
 import { tileCards, type CardAction, type CardAnswer } from './tileCards'
 import {
@@ -221,6 +221,7 @@ const keysKey = 'device-keys'
 const pushKeysKey = 'push-keys'
 const sharePairingsKey = 'share-pairings'
 const shareRecentKey = 'share-recent'
+const afterSettlingKey = 'after-settling'
 type StoredPushKeys = Record<string, { readonly key: string; readonly pairing: string }>
 
 export const inlineReplyTaskKey = 'AttnInlineReply'
@@ -451,6 +452,8 @@ export class Phone extends Context.Service<
     /** Whether the phone can show a module of a home without a connection. */
     readonly remembers: (pairingId: string, module: string) => Effect.Effect<boolean>
     readonly savePairings: (pairings: ReadonlyArray<Pairing>) => Effect.Effect<void, PhoneError>
+    readonly keptAfterSettling: Effect.Effect<AfterSettling>
+    readonly keepAfterSettling: (choice: AfterSettling) => Effect.Effect<void>
     readonly scan: Effect.Effect<string | null, PhoneError>
     readonly pair: (code: string) => Effect.Effect<Pairing, PhoneError>
     readonly link: (target: LinkTarget) => Stream.Stream<LinkEvent>
@@ -830,6 +833,24 @@ export class Phone extends Context.Service<
           return pairings
         }),
         savePairings,
+        keptAfterSettling: Effect.tryPromise({
+          try: () => keychain.get(afterSettlingKey),
+          catch: phoneError,
+        }).pipe(
+          Effect.map((kept) => (kept === 'queue' ? 'queue' : 'next')),
+          Effect.catch((error) =>
+            Effect.as(
+              Effect.logError('attn could not read where this phone goes after settling', error),
+              'next' as const,
+            ),
+          ),
+        ),
+        keepAfterSettling: (choice) =>
+          Effect.tryPromise({ try: () => keychain.set(afterSettlingKey, choice), catch: phoneError }).pipe(
+            Effect.catch((error) =>
+              Effect.logError('attn could not keep where this phone goes after settling', error),
+            ),
+          ),
         remembers: (pairingId, module) => Effect.sync(() => isRemembered(native.files(), pairingId, module)),
         scan: Effect.tryPromise({
           try: async () => (await native.scanner().scan()) ?? null,

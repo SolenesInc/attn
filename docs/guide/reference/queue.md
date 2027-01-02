@@ -163,6 +163,12 @@ stands at the top of an ask, a chat and a terminal. The ✓ at the top right of 
 chat or a terminal settles the agent. The asks of a snoozed agent are on its own
 track, and not in the list.
 
+Once you settle an agent on the phone, or your last answer finishes it, the phone
+opens the next agent that waits. To go back to the queue instead, open the app's
+**Pairings** tab and pick **Go back to the queue** under **After you settle an
+agent**. The choice covers every pairing on that phone. An agent that still has
+something for you keeps you with it either way.
+
 The phone's tree has the same thin lines. Tap a line that ends in a state to open
 that agent. Tap one that ends in a count, such as "+3", to open it in place, and
 tap any of its lines to close it. An open line stays open until the app restarts.

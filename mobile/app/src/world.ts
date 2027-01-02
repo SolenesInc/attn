@@ -65,7 +65,7 @@ import { TestClock } from 'effect/testing'
 import { AppNoDeps, appLayers } from './App'
 import type { DraftCopy } from 'attn-phone-core/chat/draft'
 import { composerKey } from './chatDrafts'
-import type { DiscardOutcome, KeptComment, KeptReview } from './model'
+import type { AfterSettling, DiscardOutcome, KeptComment, KeptReview } from './model'
 import { OnScreen } from './onScreen'
 import { AppRoute } from './routes'
 import { islandName } from './terminal/Island'
@@ -621,6 +621,8 @@ type Options = {
   /** The files that an earlier run of the app saved, by their path. */
   readonly saved?: ReadonlyArray<readonly [string, Uint8Array]>
   readonly storageFails?: boolean
+  /** Where an earlier run of the app was told to go after settling. */
+  readonly afterSettling?: AfterSettling
 }
 
 const sendingFailure = (message: string) => new PhoneError({ message })
@@ -630,6 +632,7 @@ const makeWorld = (options: Options) =>
     let stored: ReadonlyArray<Pairing> = options.pairings ?? []
     const saves: Array<ReadonlyArray<Pairing>> = []
     let saveFailure: string | null = null
+    let afterSettling = options.afterSettling ?? 'next'
     const comments = new Map((options.comments ?? []).map((comment) => [comment.id, comment]))
     const reviews = new Map(options.reviews ?? [])
     const drafts = new Map((options.drafts ?? []).map((copy) => [composerKey(copy), copy]))
@@ -817,6 +820,11 @@ const makeWorld = (options: Options) =>
           if (saveFailure !== null) return Effect.fail(new PhoneError({ message: saveFailure }))
           stored = pairings
           return Effect.void
+        }),
+      keptAfterSettling: Effect.sync(() => afterSettling),
+      keepAfterSettling: (choice) =>
+        Effect.sync(() => {
+          afterSettling = choice
         }),
       scan: pending((answer) => ({ kind: 'scan', ...answer })),
       pair: (code) => pending((answer) => ({ kind: 'pair', code, ...answer })),
@@ -1442,6 +1450,7 @@ const makeWorld = (options: Options) =>
       sent: (cmd?: string) => sent.filter((entry) => cmd === undefined || entry.command.cmd === cmd),
       reconciled: () => reconciled,
       saves: () => saves,
+      afterSettling: () => afterSettling,
       failSaves: (message: string | null) => {
         saveFailure = message
       },

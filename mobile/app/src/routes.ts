@@ -108,16 +108,20 @@ export class ShowRoot extends Command.Service<ShowRoot>()('attn/ShowRoot', {
   success: Schema.Void,
 }) {
   static readonly layer = this.toLayer(
-    Effect.map(
-      Router.Router,
-      (router) =>
-        ({ root, top }) =>
-          Effect.gen(function* () {
-            for (let index = router.location().index; index > 0; index--) yield* router.back
-            yield* router.replace(root)
-            if (top !== null) yield* router.push(top)
-          }),
-    ),
+    Effect.gen(function* () {
+      const router = yield* Router.Router
+      let shown: AppRoute['_tag'] = 'Queue'
+      return ({ root, top }) =>
+        Effect.gen(function* () {
+          const keepsRoot = top !== null && root._tag === shown && router.location().index > 0
+          const stays = keepsRoot ? 1 : 0
+          for (let index = router.location().index; index > stays; index--) yield* router.back
+          if (keepsRoot) return yield* router.replace(top)
+          yield* router.replace(root)
+          shown = root._tag
+          if (top !== null) yield* router.push(top)
+        })
+    }),
   )
 }
 

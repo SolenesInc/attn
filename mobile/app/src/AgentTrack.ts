@@ -2,9 +2,11 @@ import { Pressable } from '@effect/ui-native/kit'
 import * as Native from '@effect/ui-native/Native'
 import {
   firstOpenAsk,
+  isFinished,
   leavingAgent,
   placeAfter,
   trackOf,
+  type Leaving,
   type Stop,
   type StopMark,
 } from 'attn-phone-core/agentQueue'
@@ -14,24 +16,19 @@ import { Schema } from 'effect'
 import { HeaderButton } from './Bots'
 import { composerKey } from './chatDrafts'
 import { Icon, SessionMark, Spinner, logoUriOf } from './chat/Marks'
-import { AppMessage, LeavingPlace, OpenSession, type OwnerModel } from './model'
-import { Owner, askRowOf } from './Owner'
+import { AppMessage, LeavingPlace, OpenSession, OwnerModel } from './model'
+import { Owner, shownAt } from './Owner'
 import { SessionTitle } from './Reference'
-import { AppRoute, askInChat, replacedBy, showRoot, stopRoute } from './routes'
+import { AppRoute, navigationOf, replacedBy, showRoot, stopRoute } from './routes'
 import { Alert, Title, chatDark, chatLight, type ChatPalette, type H, type Palette } from './ui'
 
 const answerFirst = 'Answer open questions before settling'
 
-/** Opens the stop over the Queue list, and the list alone without one. */
-export const goTo = (owner: OwnerModel, stop: Stop | null) => {
-  if (stop === null) return showRoot(AppRoute.Queue())
-  const { pairingId, askId } = stop
-  const botChat = askId === null ? null : (askRowOf(owner, pairingId, askId)?.botChat ?? null)
-  return showRoot(
-    AppRoute.Queue(),
-    askId !== null && botChat !== null ? askInChat(pairingId, botChat, askId) : stopRoute(stop),
-  )
-}
+/** The way on from a page whose ask or turn is done: within its agent, or away from it for the app to finish. */
+export const goOn = (owner: OwnerModel, leaving: Leaving | null, next: Stop | null) =>
+  next !== null && !isFinished(leaving, next)
+    ? { go: showRoot(AppRoute.Queue(), shownAt(owner, next)) }
+    : { finished: AppMessage.FinishedPlace({ next: owner.afterSettling === 'queue' ? null : next }) }
 
 export const colorOf = (palette: ChatPalette, mark: StopMark) =>
   mark === 'question' ? palette.working : mark === 'notice' ? palette.way : palette.added
@@ -99,6 +96,7 @@ export const Track = (
     .prop('testID', 'track')
     .prop('horizontal', true)
     .prop('showsHorizontalScrollIndicator', false)
+    .prop('keyboardShouldPersistTaps', 'handled')
     .style({ flexGrow: 0, flexShrink: 1 })
     .children(
       h.view.style({ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 2 }).children(
@@ -137,25 +135,58 @@ export const Track = (
     )
 }
 
-/** What stands under the header of a chat or a terminal. */
-export const UnderHeader = (h: H, owner: OwnerModel, home: Home, session: QueueSession) => {
-  const palette = owner.dark ? chatDark : chatLight
-  const track = Track(h, palette, home, session, null)
-  const settling = owner.settling[composerKey({ pairingId: home.pairing.id, sessionId: session.id })]
-  const failure =
-    settling?.status === 'failed' && session.needsYou?.settles === true ? settling.message : null
-  if (track === null && failure === null) return null
-  return h.view
-    .key('under-header')
-    .style({
-      paddingHorizontal: 10,
-      paddingVertical: 4,
-      gap: 4,
-      borderBottomWidth: 1,
-      borderBottomColor: palette.line,
-    })
-    .children(track, failure === null ? null : Alert(h, palette, failure))
+const statusOf = (owner: OwnerModel, open: OpenSession) => owner.settling[composerKey(open)]?.status
+
+const sessionIn = (owner: OwnerModel, { pairingId, sessionId }: OpenSession) => {
+  const home = owner.homes.find(({ pairing }) => pairing.id === pairingId)
+  const session = home?.sessions.find(({ id }) => id === sessionId)
+  return home === undefined || session === undefined ? null : { home, session }
 }
+
+/** What the page shows from the moment it settles until it has left: what it showed then. */
+const Settling = Schema.NullOr(OwnerModel)
+
+const settlingAfter = (owner: OwnerModel, open: OpenSession, held: OwnerModel | null): OwnerModel | null => {
+  const status = statusOf(owner, open)
+  return status === 'failed' ? null : (held ?? (status === 'sending' ? owner : null))
+}
+
+/** What stands under the header of a chat or a terminal. */
+export const UnderHeader = Native.component({
+  name: 'UnderHeader',
+  props: OpenSession,
+  model: Schema.Struct({ settling: Settling }),
+  message: AppMessage,
+  reads: { owner: { owner: Owner, onChange: () => AppMessage.ChangedOwner() } },
+}).make({
+  init: () => ({ settling: null }),
+  update: ($, message) => {
+    if (message._tag === 'ChangedOwner')
+      return $.evolve({ settling: (held) => settlingAfter($.reads.owner, $.props, held) })
+    const go = navigationOf(message)
+    return go ? $.run(go) : $.model
+  },
+  view: (h, { settling }) => {
+    const owner = settling ?? h.reads.owner
+    const shown = sessionIn(owner, h.props)
+    if (shown === null) return h.view
+    const { home, session } = shown
+    const palette = owner.dark ? chatDark : chatLight
+    const track = Track(h, palette, home, session, null)
+    const settle = owner.settling[composerKey(h.props)]
+    const failure = settle?.status === 'failed' && session.needsYou?.settles === true ? settle.message : null
+    if (track === null && failure === null) return h.view
+    return h.view
+      .style({
+        paddingHorizontal: 10,
+        paddingVertical: 4,
+        gap: 4,
+        borderBottomWidth: 1,
+        borderBottomColor: palette.line,
+      })
+      .children(track, failure === null ? null : Alert(h, palette, failure))
+  },
+})
 
 /** The top of an ask's page where an agent holds the ask. */
 export const AskTop = (h: H, owner: OwnerModel, home: Home, session: QueueSession, askId: string) => {
@@ -214,17 +245,16 @@ export const AgentMark = (
 export const Settle = Native.component({
   name: 'Settle',
   props: OpenSession,
-  model: Schema.Struct({ leaving: Schema.NullOr(LeavingPlace) }),
+  model: Schema.Struct({ leaving: Schema.NullOr(LeavingPlace), settling: Settling }),
   message: AppMessage,
   reads: { owner: { owner: Owner, onChange: () => AppMessage.ChangedOwner() } },
 }).make({
-  init: () => ({ leaving: null }),
+  init: () => ({ leaving: null, settling: null }),
   update: ($, message) => {
     const owner = $.reads.owner
-    const home = owner.homes.find(({ pairing }) => pairing.id === $.props.pairingId)
-    const session = home?.sessions.find(({ id }) => id === $.props.sessionId)
-    const status = owner.settling[composerKey($.props)]?.status
-    if (home === undefined || session === undefined) return $.model
+    const shown = sessionIn(owner, $.props)
+    if (shown === null) return $.model
+    const { home, session } = shown
     switch (message._tag) {
       case 'PressedSettle': {
         const ask = firstOpenAsk(home, session)
@@ -234,25 +264,27 @@ export const Settle = Native.component({
       }
       case 'ChangedOwner': {
         const { leaving } = $.model
-        if (leaving === null)
-          return status === 'sending'
-            ? $.evolve({ leaving: leavingAgent(owner.homes, home, session.id) })
-            : $.model
-        if (status === 'sending') return $.model
-        const left = $.evolve({ leaving: null })
-        return status === 'failed' ? left : left.run(goTo(owner, placeAfter(owner.homes, leaving)))
+        const status = statusOf(owner, $.props)
+        const settling = settlingAfter(owner, $.props, $.model.settling)
+        if (status === 'sending')
+          return $.evolve({ settling, leaving: leaving ?? leavingAgent(owner.homes, home, session.id) })
+        if (leaving === null) return $.model
+        const left = $.evolve({ settling, leaving: null })
+        if (status === 'failed') return left
+        const on = goOn(owner, leaving, placeAfter(owner.homes, leaving))
+        return on.finished === undefined ? left.run(on.go) : left.send(Owner, on.finished)
       }
       default:
         return $.model
     }
   },
-  view: (h) => {
-    const owner = h.reads.owner
+  view: (h, { settling }) => {
+    const owner = settling ?? h.reads.owner
     const palette = owner.dark ? chatDark : chatLight
-    const home = owner.homes.find(({ pairing }) => pairing.id === h.props.pairingId)
-    const session = home?.sessions.find(({ id }) => id === h.props.sessionId)
-    const isSending = owner.settling[composerKey(h.props)]?.status === 'sending'
-    if (home === undefined || session === undefined) return h.view
+    const shown = sessionIn(owner, h.props)
+    if (shown === null) return h.view
+    const { home, session } = shown
+    const isSending = statusOf(owner, h.props) === 'sending'
     if (!isSending && session.needsYou?.settles !== true) return h.view
     const disabled = isSending || home.status !== 'online'
     return Pressable(h, {

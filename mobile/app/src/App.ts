@@ -1,4 +1,12 @@
-import { Pressable, SafeArea, Stack, StackSlide, StackSwipe } from '@effect/ui-native/kit'
+import {
+  AccessibilityInfo,
+  Css,
+  Pressable,
+  SafeArea,
+  Stack,
+  StackSlide,
+  StackSwipe,
+} from '@effect/ui-native/kit'
 import * as Native from '@effect/ui-native/Native'
 import * as NativeRouter from '@effect/ui-native/NativeRouter'
 import * as Component from '@effect/ui/Component'
@@ -63,6 +71,7 @@ import {
   RegisterPush,
   RevokePairing,
   RunSurfaceAction,
+  KeepAfterSettling,
   SavePairings,
   ScanCode,
   SendAnswer,
@@ -92,7 +101,17 @@ import { Board } from './BoardScreen'
 import { BotDetails } from './BotDetailsScreen'
 import { SessionFiles } from './SessionFilesScreen'
 import { columnsIn, followKept, type Columns } from './columns'
-import { AppRoute, ShowFrom, ShowRoot, isList, navigationOf, type ListPlace, type TabRoot } from './routes'
+import {
+  AppRoute,
+  ShowFrom,
+  ShowRoot,
+  isList,
+  navigationOf,
+  showRoot,
+  type ListPlace,
+  type TabRoot,
+} from './routes'
+import { lift, moveBetween } from './motion'
 import { Notifications } from './NotificationsScreen'
 import { RunTiming, Timing } from './TimingScreen'
 import { SendKey, Session } from './SessionScreen'
@@ -199,6 +218,8 @@ const RootMessage = UiSchema.TaggedEnum({
   Navigated: { navigation: NativeRouter.Navigation(AppRoute) },
   MeasuredWindow: { width: Schema.Finite },
   MeasuredTabs: { height: Schema.Finite },
+  FinishedPlace: { top: Schema.NullOr(AppRoute) },
+  LearnedReduceMotion: { reduced: Schema.Boolean },
 })
 
 type Entry = NativeRouter.Stack<AppRoute>[number]
@@ -242,6 +263,65 @@ const rootOf = (stack: NativeRouter.Stack<AppRoute>): TabRoot['_tag'] => {
 }
 
 const topOf = (stack: NativeRouter.Stack<AppRoute>) => stack.at(-1)?.route._tag
+
+const pageOf = (entry: { readonly id: number; readonly route: unknown }) => entry as Entry
+
+const coversTabs = ({ _tag }: AppRoute) =>
+  _tag === 'Session' ||
+  _tag === 'BotDetails' ||
+  _tag === 'Board' ||
+  _tag === 'AskCommand' ||
+  _tag === 'Artifact'
+
+// The 34 pt home indicator and 2 pt to spare.
+const liftedFoot = 36
+
+/** What a page shows past its bottom edge: its own ground, and the edge that tells it from the next page as it lifts. */
+const PageFoot = (h: Native.H<any>, palette: Palette, covers: boolean, lifts: boolean) =>
+  h.view
+    .key('foot')
+    .prop('pointerEvents', 'none')
+    .style({
+      position: 'absolute',
+      top: '100%',
+      left: 0,
+      right: 0,
+      height: !covers ? 0 : lifts ? liftedFoot : bottomInsetReach,
+      backgroundColor: palette.page,
+    })
+    .children(
+      lifts
+        ? h.view.style({
+            position: 'absolute',
+            top: '100%',
+            left: 0,
+            right: 0,
+            height: 1,
+            backgroundColor: palette.line,
+            boxShadow: [{ offsetX: 0, offsetY: 4, blurRadius: 24, color: Css.color('rgba(0, 0, 0, 0.3)') }],
+          })
+        : null,
+    )
+
+/** Cuts the pages off at the status bar, and not at the bottom edge of the screen, which they reach past. */
+const PagesWindow = (h: Native.H<any>, pages: Native.ViewElement<any, any, Native.ViewEvents, 'view'>) =>
+  h.view
+    .key('pages')
+    .prop('pointerEvents', 'box-none')
+    .style({
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: -bottomInsetReach,
+      overflow: 'hidden',
+    })
+    .children(
+      h.view
+        .prop('pointerEvents', 'box-none')
+        .style({ flex: 1, marginBottom: bottomInsetReach })
+        .children(pages),
+    )
 
 const listsIn = (stack: NativeRouter.Stack<AppRoute>) => {
   const first = stack.findIndex(({ route }) => !isList(route))
@@ -289,10 +369,13 @@ export const AppNoDeps = Native.component({
     left: NativeRouter.Stack(AppRoute),
     width: Schema.Finite,
     tabs: Schema.Finite,
+    /** The top page when the user finished with an agent. */
+    finished: Schema.Int,
+    reduced: Schema.Boolean,
   }),
   message: RootMessage,
 }).make({
-  init: ($) => ({ stack: $.props.stack, left: [], width: 0, tabs: 0 }),
+  init: ($) => ({ stack: $.props.stack, left: [], width: 0, tabs: 0, finished: -1, reduced: false }),
   update: {
     Navigated: ($, { navigation }) => {
       const { model } = $
@@ -303,25 +386,37 @@ export const AppNoDeps = Native.component({
     },
     MeasuredWindow: ($, { width }) => $.evolve({ width: () => width }),
     MeasuredTabs: ($, { height }) => $.evolve({ tabs: () => height }),
+    FinishedPlace: ($, { top }) =>
+      $.evolve({ finished: () => $.model.stack.at(-1)!.id }).run(showRoot(AppRoute.Queue(), top)),
+    LearnedReduceMotion: ($, { reduced }) => $.evolve({ reduced: () => reduced }),
   },
   subscriptions: ({ model }) => [
     NativeRouter.subscription(AppRoute, model.stack, (navigation) => RootMessage.Navigated({ navigation })),
+    AccessibilityInfo.onChange('reduceMotion', (reduced) => RootMessage.LearnedReduceMotion({ reduced })),
   ],
-  view: (h, { stack, width, tabs }) =>
+  view: (h, { stack, width, tabs, finished, reduced }) =>
     Owner(h, {
-      view: ({ dark: isDark, attachOpen, agentSheetOpen, menuOpen }) => {
+      onEmit: { FinishedPlace: ({ top }) => RootMessage.FinishedPlace({ top }) },
+      view: ({ homes, dark: isDark, attachOpen, agentSheetOpen, menuOpen }) => {
         const palette = isDark ? dark : light
         const top = topOf(stack)
         const columns = top === 'Board' ? null : columnsIn(width)
         const lists = listsIn(stack)
         const beside = columns === null ? [] : stack.slice(lists).map(({ route }) => route)
-        const fullscreen =
-          columns === null &&
-          (top === 'Session' ||
-            top === 'BotDetails' ||
-            top === 'Board' ||
-            top === 'AskCommand' ||
-            top === 'Artifact')
+        const tabsCovered = columns === null && coversTabs(stack.at(-1)!.route)
+        const moves = moveBetween(homes, finished, reduced)
+        const tabBar = h.view
+          .key('tabs')
+          .prop('accessibilityElementsHidden', tabsCovered)
+          .prop('importantForAccessibility', tabsCovered ? 'no-hide-descendants' : 'auto')
+          .style({
+            position: 'absolute',
+            left: 0,
+            bottom: 0,
+            ...(columns === null ? { right: 0 } : { width: columns.list - 1 }),
+          })
+          .on('layout', ({ layout }) => RootMessage.MeasuredTabs({ height: layout.height }))
+          .children(TabBar(h, { props: { tab: rootOf(stack) } }))
         return SafeArea(h)
           .style({ flex: 1, backgroundColor: palette.page })
           .children(
@@ -333,29 +428,31 @@ export const AppNoDeps = Native.component({
               .on('layout', ({ layout }) => RootMessage.MeasuredWindow({ width: layout.width }))
               .children(
                 columns === null || beside.length > 0 ? null : NothingOpen(h, palette, columns),
-                Stack(h, {
-                  entries: stack,
-                  screen: (s, entry) => ScreenOf(s, stack, beside, entry),
-                  transition: StackSlide.slide({
-                    swipeBack: StackSwipe.swipeBack({
-                      edge: top === 'Board' ? 0 : swipeEdge + (columns?.list ?? 0),
+                columns === null ? tabBar : null,
+                PagesWindow(
+                  h,
+                  Stack(h, {
+                    entries: stack,
+                    screen: (s, entry) => ScreenOf(s, stack, beside, entry),
+                    transition: StackSlide.slide({
+                      swipeBack: StackSwipe.swipeBack({
+                        edge: top === 'Board' ? 0 : swipeEdge + (columns?.list ?? 0),
+                      }),
+                      ...(columns === null
+                        ? {
+                            pages: {
+                              bottom: (page) => (coversTabs(pageOf(page).route) ? 0 : tabs),
+                              move: (left, next) => moves(pageOf(left), pageOf(next)),
+                              below: (under, page, move) =>
+                                PageFoot(under, palette, coversTabs(pageOf(page).route), move === lift),
+                            },
+                          }
+                        : { beside: { count: lists, width: columns.list, bottom: tabs } }),
                     }),
-                    beside:
-                      columns === null ? undefined : { count: lists, width: columns.list, bottom: tabs },
-                  }),
-                }).key(rootOf(stack)),
+                  }).key(rootOf(stack)),
+                ),
                 columns === null ? null : Divider(h, palette, columns),
-                fullscreen
-                  ? null
-                  : h.view
-                      .key('tabs')
-                      .style(
-                        columns === null
-                          ? {}
-                          : { position: 'absolute', left: 0, bottom: 0, width: columns.list - 1 },
-                      )
-                      .on('layout', ({ layout }) => RootMessage.MeasuredTabs({ height: layout.height }))
-                      .children(TabBar(h, { props: { tab: rootOf(stack) } })),
+                columns === null ? null : tabBar,
                 DiagramRenderers(h, { key: 'diagrams' }),
                 agentSheetOpen ? AgentSheet(h, { key: 'agent-sheet' }) : null,
                 attachOpen ? AttachSheet(h, { key: 'attach-sheet', props: { dark: isDark } }) : null,
@@ -371,6 +468,7 @@ export const appLayers = Layer.mergeAll(
   ShowFrom.layer,
   LoadPairings.layer,
   SavePairings.layer,
+  KeepAfterSettling.layer,
   ForgetOldFiles.layer,
   ScanCode.layer,
   PairWithCode.layer,

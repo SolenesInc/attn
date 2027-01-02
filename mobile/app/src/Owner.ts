@@ -2,6 +2,7 @@ import { AccessibilityInfo, AppState, Appearance, Keyboard, Linking, StatusBar }
 import * as Native from '@effect/ui-native/Native'
 import * as Command from '@effect/ui/Command'
 import * as Subscription from '@effect/ui/Subscription'
+import * as UiSchema from '@effect/ui/UiSchema'
 import { DeleteBoard, RenameBoard } from './boardChanges'
 import {
   answersInOneTap,
@@ -140,8 +141,10 @@ import {
   markExpiredAskAttachments,
   removeUploadCommand,
 } from './attachments'
-import { AppRoute, askInChat, showRoot } from './routes'
+import { AppRoute, askInChat, showRoot, stopRoute } from './routes'
+import type { Stop } from 'attn-phone-core/agentQueue'
 import {
+  AfterSettling,
   Anchor,
   CopyTarget,
   OwnerMessage,
@@ -225,6 +228,7 @@ export class LoadPairings extends Command.Service<LoadPairings>()('attn/LoadPair
                 pairings.map(({ id }) => id),
                 (id) => phone.remembers(id, boardModule),
               ),
+              afterSettling: phone.keptAfterSettling,
             }),
           ),
           Effect.match({
@@ -233,6 +237,20 @@ export class LoadPairings extends Command.Service<LoadPairings>()('attn/LoadPair
           }),
         )
     }),
+  )
+}
+
+export class KeepAfterSettling extends Command.Service<KeepAfterSettling>()('attn/KeepAfterSettling', {
+  args: { choice: AfterSettling },
+  mode: 'queue',
+}) {
+  static readonly layer = this.toLayer(
+    Effect.map(
+      Phone,
+      (phone) =>
+        ({ choice }) =>
+          phone.keepAfterSettling(choice),
+    ),
   )
 }
 
@@ -2230,6 +2248,7 @@ const detectPlatform = Command.make('attn/DetectPlatform', {}, () =>
 ).make({})
 
 export const initialModel: OwnerModel = {
+  afterSettling: 'next',
   composers: {},
   chatDrafts: {},
   dark: false,
@@ -2413,10 +2432,20 @@ const newStagedUpload = (picked: {
 const progressOf = (sent: number, total: number): number =>
   total > 0 ? Math.min(1, Math.max(0, sent / total)) : 1
 
+/** The page that shows the stop: an ask of a bot is a card in the bot's chat. */
+export const shownAt = (owner: OwnerModel, stop: Stop): AppRoute => {
+  const { pairingId, askId } = stop
+  const botChat = askId === null ? null : (askRowOf(owner, pairingId, askId)?.botChat ?? null)
+  return askId !== null && botChat !== null ? askInChat(pairingId, botChat, askId) : stopRoute(stop)
+}
+
+const OwnerEvents = UiSchema.TaggedEnum({ FinishedPlace: { top: Schema.NullOr(AppRoute) } })
+
 export const Owner = Native.component({
   name: 'Owner',
   model: OwnerModel,
   message: OwnerMessage,
+  events: OwnerEvents,
   shares: {
     value: ({ model }) => model,
     receives: ownerTags,
@@ -2428,9 +2457,10 @@ export const Owner = Native.component({
 }).make({
   init: ($) => $.set(initialModel).run(LoadPairings.make(), detectPlatform),
   update: {
-    SucceededLoadPairings: ($, { pairings, drafts, comments, reviews, boards }) =>
+    SucceededLoadPairings: ($, { pairings, drafts, comments, reviews, boards, afterSettling }) =>
       $.evolve({
         loaded: true,
+        afterSettling,
         homes: pairings.map((pairing) => ({ ...newHome(pairing), board: boards.includes(pairing.id) })),
         chatDrafts: restoredDrafts(drafts),
         comments,
@@ -2438,6 +2468,10 @@ export const Owner = Native.component({
       }),
     FailedLoadPairings: ($, { message }) =>
       $.evolve({ loaded: true, unreadablePairings: `attn could not read this phone’s pairings: ${message}` }),
+    PressedAfterSettling: ($, { choice }) =>
+      $.evolve({ afterSettling: choice }).run(KeepAfterSettling.make({ choice })),
+    FinishedPlace: ($, { next }) =>
+      $.emit(OwnerEvents.FinishedPlace({ top: next && shownAt($.model, next) })),
     SucceededSavePairings: ($) => $.model,
     FailedSavePairings: ($, { message }) =>
       $.evolve({ pairingFlow: 'failed', pairingMessage: `Could not save this phone’s pairings: ${message}` }),
@@ -4251,6 +4285,7 @@ export const Owner = Native.component({
     notificationTaps,
   ],
   parts: (_, model) => ({
+    homes: model.homes,
     dark: model.dark,
     attachOpen: model.attachSheet !== null,
     agentSheetOpen: model.agentSheet !== null,

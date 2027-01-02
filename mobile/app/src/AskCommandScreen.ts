@@ -116,7 +116,7 @@ export const AskCommand = Native.component({
     }
   },
   subscriptions: () => [
-    Keyboard.onChange((keyboard) => AppMessage.ChangedKeyboard({ height: keyboard?.height ?? 0 })),
+    Keyboard.onChangeAtRest((keyboard) => AppMessage.ChangedKeyboard({ height: keyboard?.height ?? 0 })),
   ],
   view: (h, model) => {
     const owner = h.reads.owner

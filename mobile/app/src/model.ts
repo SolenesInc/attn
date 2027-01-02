@@ -278,6 +278,13 @@ export type OpenSession = typeof OpenSession.Type
 /** Where the user stood in the queue when an answer or a settle went out. */
 export const LeavingPlace = Schema.Struct({ place: Schema.String, after: Schema.Array(Schema.String) })
 
+/** An ask, or an agent's own view where `askId` is null. */
+export const StopPlace = Schema.Struct({
+  pairingId: Schema.String,
+  sessionId: Schema.String,
+  askId: Schema.NullOr(Schema.String),
+})
+
 /** The chain of an agent, the question before one closes, or the queues of several profiles to fold. */
 export const AgentSheetShown = Schema.Union([
   Schema.Struct({ shows: Schema.Literals(['chain', 'close']), ...OpenSession.fields }),
@@ -564,7 +571,12 @@ export const FileComments = Schema.Struct({
 })
 export type FileComments = typeof FileComments.Type
 
+/** Where the user goes once an agent is done: to the next one that waits, or to the queue. */
+export const AfterSettling = Schema.Literals(['next', 'queue'])
+export type AfterSettling = typeof AfterSettling.Type
+
 export const OwnerModel = Schema.Struct({
+  afterSettling: AfterSettling,
   /** What the person typed about a file and did not send, by the file. */
   commentDrafts: Schema.Record(Schema.String, CommentDraft),
   /** The comments that no home has confirmed, in the order in which the person sent them. */
@@ -697,8 +709,12 @@ const ownerCases = {
     reviews: Schema.Array(KeptReview),
     /** The pairings whose Board this phone can show without a connection. */
     boards: Schema.Array(Schema.String),
+    afterSettling: AfterSettling,
   },
   FailedLoadPairings: { message: Schema.String },
+  PressedAfterSettling: { choice: AfterSettling },
+  /** The user is done with the agent, or the ask without one, that the top page shows, and goes to `next`. */
+  FinishedPlace: { next: Schema.NullOr(StopPlace) },
   SucceededSavePairings: {},
   FailedSavePairings: { message: Schema.String },
   ChangedAppState: { state: Schema.String },

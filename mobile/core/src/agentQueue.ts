@@ -47,7 +47,8 @@ const oldestFirst = (a: PhoneAsk, b: PhoneAsk) => a.createdAt - b.createdAt || a
 
 const isOpen = (ask: PhoneAsk) => ask.reply === null
 
-export const agentKey = (home: Home, sessionId: string) => `${home.pairing.id}/agent/${sessionId}`
+const agentPlaceKey = (pairingId: string, sessionId: string) => `${pairingId}/agent/${sessionId}`
+export const agentKey = (home: Home, sessionId: string) => agentPlaceKey(home.pairing.id, sessionId)
 const askPlaceKey = (home: Home, askId: string) => `${home.pairing.id}/ask/${askId}`
 
 /** Why the home's queue holds the session. A bot is in it for the asks that it brought. */
@@ -202,6 +203,26 @@ export const leavingAsk = (homes: ReadonlyArray<Home>, home: Home, askId: string
 
 export const leavingAgent = (homes: ReadonlyArray<Home>, home: Home, sessionId: string): Leaving =>
   leaving(homes, home, agentKey(home, sessionId))
+
+type ShownStop =
+  | { readonly pairingId: string; readonly askId: string; readonly sessionId: null }
+  | { readonly pairingId: string; readonly askId: null; readonly sessionId: string }
+
+/** Whether `to` stands before `from` among the stops of one agent. */
+export const comesBefore = (homes: ReadonlyArray<Home>, to: ShownStop, from: ShownStop): boolean => {
+  const home = homes.find(({ pairing }) => pairing.id === to.pairingId)
+  if (home === undefined || from.pairingId !== to.pairingId || to.askId === null) return false
+  const agentOf = (stop: ShownStop) => stop.sessionId ?? holderOf(home, stop.askId)?.id
+  const agent = agentOf(to)
+  if (agent === undefined || agent !== agentOf(from)) return false
+  if (from.askId === null) return true
+  const order = home.asks.toSorted(oldestFirst).map(({ id }) => id)
+  return order.indexOf(to.askId) < order.indexOf(from.askId)
+}
+
+/** Whether the user is done with the place that they left, now that `next` is where they go. */
+export const isFinished = (leaving: Leaving | null, next: Stop | null): boolean =>
+  leaving === null || next === null || leaving.place !== agentPlaceKey(next.pairingId, next.sessionId)
 
 /** What opening the place shows: an agent's oldest open ask, or else the agent. */
 export const stopAt = (place: QueuePlace): Stop =>

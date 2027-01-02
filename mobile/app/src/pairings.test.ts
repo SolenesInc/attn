@@ -19,14 +19,17 @@ const iPhoneStorage = (stored: { defaults?: ReadonlyArray<Pairing>; keychain?: R
     defaults: stored.defaults === undefined ? null : JSON.stringify(stored.defaults),
     keychain: stored.keychain === undefined ? null : JSON.stringify(stored.keychain),
     shareSheet: null as string | null,
+    afterSettling: null as string | null,
   }
   vi.stubGlobal('expo', {
     modules: {
       AttnCrypto: {},
       AttnKeychain: {
-        get: async (key: string) => (key === 'pairings' ? storage.keychain : null),
+        get: async (key: string) =>
+          key === 'pairings' ? storage.keychain : key === 'after-settling' ? storage.afterSettling : null,
         set: async (key: string, value: string) => {
           if (key === 'share-pairings') storage.shareSheet = value
+          if (key === 'after-settling') storage.afterSettling = value
         },
         getPairings: async () => [storage.defaults, storage.keychain].filter((list) => list !== null),
         setPairings: async (value: string) => {
@@ -93,5 +96,22 @@ describe('an iPhone keeps its pairings across every TestFlight build installed o
       )
       assert.deepStrictEqual(JSON.parse(storage.shareSheet ?? 'null'), [pairing('b', 'Default')])
     }),
+  )
+})
+
+describe('the phone remembers where to go after an agent is settled', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it.effect(
+    'opens the next agent until the user chooses the queue, which the next start of the app reads',
+    () =>
+      Effect.gen(function* () {
+        iPhoneStorage({})
+        assert.strictEqual(yield* withPhone((phone) => phone.keptAfterSettling), 'next')
+        yield* withPhone((phone) => phone.keepAfterSettling('queue'))
+        assert.strictEqual(yield* withPhone((phone) => phone.keptAfterSettling), 'queue')
+      }),
   )
 })

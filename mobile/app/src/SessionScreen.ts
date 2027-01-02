@@ -239,7 +239,7 @@ const SessionBody = (h: H, owner: OwnerModel, open: OpenSession, local: SessionL
           bellButton,
           SettleButton(h, home, session),
         ),
-        UnderHeader(h, owner, home, session),
+        UnderHeader(h, { key: 'under-header', props: open }),
         supportsBell && local.bellOpen ? BellPanel(h, palette, open, home, bell, local, owner) : null,
         terminal,
         live || connecting
@@ -373,7 +373,7 @@ export const Session = Native.component({
     }
   },
   subscriptions: () => [
-    Keyboard.onChange((keyboard) => AppMessage.ChangedKeyboard({ height: keyboard?.height ?? 0 })),
+    Keyboard.onChangeAtRest((keyboard) => AppMessage.ChangedKeyboard({ height: keyboard?.height ?? 0 })),
   ],
   view: (h, model) => {
     const owner = h.reads.owner

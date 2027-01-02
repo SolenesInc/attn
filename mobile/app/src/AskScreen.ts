@@ -43,16 +43,16 @@ import {
   type MarkdownContext,
   type NumberCommand,
 } from './Markdown'
-import { AskTop, MoreWaiting, goTo } from './AgentTrack'
+import { AskTop, MoreWaiting, goOn } from './AgentTrack'
 import { mentionsShown, wordsShown } from './mentions'
 import {
   AppMessage,
   Copied,
   LeavingPlace,
   Zoom,
+  OwnerModel,
   isOwnerMessage,
   type GalleryPicture,
-  type OwnerModel,
 } from './model'
 import { PlainId } from './Reference'
 import { Owner, answeringOf, askMarkdowns, askRowOf, draftOf, imageKey, unsentIn } from './Owner'
@@ -69,14 +69,12 @@ import {
 } from './Page'
 import { keepsPlace } from './readingPlace'
 import {
-  AppRoute,
   askInChat,
   mounted,
   navigationOf,
   openArtifact,
   opensBeside,
   replacedBy,
-  showRoot,
   type ListPlace,
 } from './routes'
 import { artifactLink } from './artifactPage'
@@ -1185,6 +1183,8 @@ export const Ask = Native.component({
     zoomWidth: Schema.NullOr(Schema.Finite),
     sending: Schema.Boolean,
     leaving: Schema.NullOr(LeavingPlace),
+    /** What a page shows from the moment it sends until it has left: what it showed then. */
+    sent: Schema.NullOr(OwnerModel),
   }),
   message: AppMessage,
   reads: {
@@ -1211,6 +1211,7 @@ export const Ask = Native.component({
       zoomWidth: null,
       sending: false,
       leaving: null,
+      sent: null,
     }).run(mounted),
   update: ($, message) => {
     const zoom = zoomAfter(message)
@@ -1227,6 +1228,7 @@ export const Ask = Native.component({
       return {
         sending,
         leaving: sending && home?.queueHoldsAsks ? leavingAsk(owner.homes, home, asked.askId) : null,
+        sent: sending && asked.place === 'page' ? owner : null,
       }
     }
     if (botChat !== null && (message._tag === 'Mounted' || message._tag === 'ChangedOwner'))
@@ -1244,14 +1246,12 @@ export const Ask = Native.component({
         const status = answeringOf(owner, key)?.status
         const answered = $.model.sending && status === undefined
         if ($.model.sending === (status === 'sending') && !answered) return $.model
+        if (!answered || asked.place !== 'page') return $.evolve(sendingNow())
         const { leaving } = $.model
-        return $.evolve(sendingNow()).run(
-          ...(!answered || asked.place !== 'page'
-            ? []
-            : leaving === null
-              ? [showRoot(AppRoute.Queue())]
-              : [goTo(owner, afterAsk(owner.homes, asked.askId, leaving))]),
-        )
+        const next = leaving && afterAsk(owner.homes, asked.askId, leaving)
+        const on = goOn(owner, leaving, next)
+        const left = $.evolve({ sending: false, leaving: null })
+        return on.finished === undefined ? left.run(on.go) : left.send(Owner, on.finished)
       }
       case 'PressedImage': {
         const gallery = galleryOf(owner, asked, message.src)
@@ -1289,7 +1289,7 @@ export const Ask = Native.component({
   },
   subscriptions: ({ model }) => [model.zoom !== null && zoomWidths],
   view: (h, model) => {
-    const owner = h.reads.owner
+    const owner = model.sent ?? h.reads.owner
     const palette = paletteOf(owner)
     const { pairingId, askId, place } = h.props
     const row = askRowOf(owner, pairingId, askId)

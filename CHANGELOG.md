@@ -6,6 +6,20 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
 
 ---
 
+## [2027-01-02]
+
+### Added
+
+- **Choose where the phone goes after you settle an agent.** With Queue v2, the
+  phone opens the next agent that waits, or goes back to the queue. Choose in the
+  app's **Pairings** tab.
+
+### Changed
+
+- **The phone moves through the queue in two clear ways.** The questions, terminal
+  and chat of one agent slide sideways. The next agent, or the queue, appears
+  under the page as it lifts away. With Reduce Motion on, pages fade.
+
 ## [2027-01-01]
 
 ### Added

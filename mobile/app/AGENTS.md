@@ -97,6 +97,13 @@ appropriate for ASCII-8BIT` unless `LANG=en_US.UTF-8`.
   waits a frame. The fifth is a page of the stack that is replaced before its
   slide begins: nothing moves, `animationEnd` never fires, and every covered
   page stays drawn. It now goes at once, which `Bots.play.test.ts` covers.
+  It also adds `pages` to `StackSlide.slide`, which stands pages over the tab bar
+  and lets `src/motion.ts` choose how one gives way to the next, and
+  `Keyboard.onChangeAtRest`, which holds a keyboard change until the pages have
+  stopped, so that a leaving page keeps its layout.
+- A render that React Native has not drawn yet is replaced by the next one. So a
+  page's motion must stay the same in every render until it ends, or the page
+  starts from elsewhere.
 - On Android, a button that starts disabled and draws no background has no native
   view, and loses its name and role when it is enabled. Give it
   `accessible`, as `src/chat/Composer.ts` does.

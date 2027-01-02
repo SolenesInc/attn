@@ -87,11 +87,109 @@ index 1799e2d44ed0d8830d661b76895cc36340f57a36..cfb9c8b34dc4ea72eb505026ac0d7501
  /**
   * Whether `x, y` is inside `rect` grown by the given points on each side,
   * 20 by default as React Native's `Pressable` allows. A node native hasn't
+diff --git a/dist/kit/Keyboard.d.ts b/dist/kit/Keyboard.d.ts
+index 05b4666f17579113b591852ad991ab7136426ad3..ca2ca75dce805ebec99f8e89e98ebaf6ad3ef131 100644
+--- a/dist/kit/Keyboard.d.ts
++++ b/dist/kit/Keyboard.d.ts
+@@ -84,6 +84,16 @@ export declare const get: Effect.Effect<Keyboard | undefined>;
+  * @since 0.1.0
+  */
+ export declare const onChange: <Msg>(handler: View.Handler<Msg, Keyboard | undefined>) => Subscription.Subscription<Msg>;
++/**
++ * As `onChange`, and quiet while a stack around the component moves a
++ * screen: the keyboard of the page that leaves closes meanwhile, and no page
++ * may jump for it. It says what the keyboard came to once the stack rests.
++ *
++ * @stability experimental
++ * @category subscriptions
++ * @since 0.1.0
++ */
++export declare const onChangeAtRest: <Msg>(handler: View.Handler<Msg, Keyboard | undefined>) => Subscription.Subscription<Msg>;
+ /**
+  * The keyboard each time it changes, `undefined` when it hides.
+  *
+diff --git a/dist/kit/Keyboard.js b/dist/kit/Keyboard.js
+index c3ed6ba13f4e7c23848bc6e977fcaf930ea82376..8a244a0c5d2640e64ebcc2dd5185e9de7e55c890 100644
+--- a/dist/kit/Keyboard.js
++++ b/dist/kit/Keyboard.js
+@@ -44,6 +44,7 @@ import * as Command from "@effect/ui/Command";
+ import * as Native from "../Native.js";
+ import * as device from "./internal/device.js";
+ import { dimensions } from "./internal/dimensions.js";
++import { moving, onRest } from "./internal/screen.js";
+ const events = ["keyboardWillShow", "keyboardDidShow", "keyboardWillChangeFrame", "keyboardDidChangeFrame", "keyboardWillHide", "keyboardDidHide"];
+ const sameFrame = (a, b) => a === b || a !== undefined && b !== undefined && a.screenX === b.screenX && a.screenY === b.screenY && a.width === b.width && a.height === b.height;
+ // iOS reports a keyboard dismissed interactively, or moved off the screen,
+@@ -86,6 +87,22 @@ export const get = /*#__PURE__*/device.get(keyboard);
+  * @since 0.1.0
+  */
+ export const onChange = handler => device.onSource("@effect/ui-native/kit/Keyboard", keyboard, handler);
++/**
++ * As `onChange`, and quiet while a stack around the component moves a
++ * screen: the keyboard of the page that leaves closes meanwhile, and no page
++ * may jump for it. It says what the keyboard came to once the stack rests.
++ *
++ * @stability experimental
++ * @category subscriptions
++ * @since 0.1.0
++ */
++export const onChangeAtRest = handler => device.subscription("@effect/ui-native/kit/Keyboard.atRest", handler, (d, send, context) => {
++  const source = keyboard(d);
++  const offs = [source.subscribe(value => {
++    if (!moving(context)) send(value);
++  }), onRest(context, () => send(source.get()))];
++  return () => offs.forEach(off => off());
++}, (d, context) => moving(context) ? undefined : keyboard(d).get());
+ /**
+  * The keyboard each time it changes, `undefined` when it hides.
+  *
+diff --git a/dist/kit/KeyboardAvoidingView.js b/dist/kit/KeyboardAvoidingView.js
+index a3fd782cdc2d5b1a02331c8b5f471f4e318df910..14b334be793cfef0f6c1d824076cc2fac8f9f496 100644
+--- a/dist/kit/KeyboardAvoidingView.js
++++ b/dist/kit/KeyboardAvoidingView.js
+@@ -2,7 +2,7 @@
+  * A view that moves out of the software keyboard's way.
+  *
+  * `KeyboardAvoidingView` is a headless component: it follows the keyboard
+- * with `Keyboard.onChange`, measures the view the consumer gives its `root`
++ * with `Keyboard.onChangeAtRest`, measures the view the consumer gives its `root`
+  * part, and adjusts that view by how far it reaches below the keyboard's top.
+  *
+  * **Anatomy**
+@@ -240,7 +240,7 @@ export const KeyboardAvoidingView = /*#__PURE__*/Native.component({
+   },
+   subscriptions: ({
+     props
+-  }) => [props.enabled !== false && Keyboard.onChange(keyboard => Message.ChangedKeyboard({
++  }) => [props.enabled !== false && Keyboard.onChangeAtRest(keyboard => Message.ChangedKeyboard({
+     top: keyboard?.screenY ?? null
+   }))],
+   parts: (p, model) => {
+diff --git a/dist/kit/Stack.js b/dist/kit/Stack.js
+index 990e440f2dd2c820a08fb595de5fdec4576880aa..c08e07cc18fd265f9e11b267987da932720c43eb 100644
+--- a/dist/kit/Stack.js
++++ b/dist/kit/Stack.js
+@@ -24,6 +24,7 @@ export const Stack = (h, options) => {
+       entry,
+       index,
+       covered: index < top,
++      moving: false,
+       fade: true,
+       depth: 1,
+       draw: screen
 diff --git a/dist/kit/StackSlide.d.ts b/dist/kit/StackSlide.d.ts
-index 334d62524c7d3b1b8526deef68a9b5bc227e8581..adc43783457455be4393324f4671d9faa766c9ff 100644
+index 334d62524c7d3b1b8526deef68a9b5bc227e8581..4142c995eadda2dbc81b510847d534cb327f74a4 100644
 --- a/dist/kit/StackSlide.d.ts
 +++ b/dist/kit/StackSlide.d.ts
-@@ -38,6 +38,25 @@ export interface SwipeBack<R = never> {
+@@ -1,6 +1,6 @@
+ import * as Native from "../Native.ts";
+ import * as Animation from "./Animation.ts";
+-import type { StackTransition } from "./Stack.ts";
++import type { StackEntry, StackTransition } from "./Stack.ts";
+ /**
+  * What a swipe-back is given to drag the top screen.
+  *
+@@ -38,6 +38,94 @@ export interface SwipeBack<R = never> {
      readonly attach: (h: Native.H<any>, element: Native.ViewElement<any, any, Native.ViewEvents, "view">, swipe: Swipe) => Native.ViewElement<any, any, Native.ViewEvents, "view">;
      readonly "~requirements"?: ((_: never) => R) | undefined;
  }
@@ -114,23 +212,104 @@ index 334d62524c7d3b1b8526deef68a9b5bc227e8581..adc43783457455be4393324f4671d9fa
 +    readonly width: number
 +    readonly bottom: number
 +}
++/**
++ * Where a page stands, in points from its place at rest: `x` to the right
++ * and `y` down.
++ *
++ * @stability experimental
++ * @category models
++ * @since 0.1.0
++ */
++export interface Place {
++  readonly x?: number | undefined
++  readonly y?: number | undefined
++  readonly scale?: number | undefined
++  readonly opacity?: number | undefined
++}
++
++/**
++ * One page giving way to another. The page that leaves lies on top and goes
++ * to `leave`. A page that is new to the stack comes from `enter`; one that
++ * was covered is in its place from the start.
++ *
++ * @stability experimental
++ * @category models
++ * @since 0.1.0
++ */
++export interface Move {
++  readonly leave: (size: Size) => Place
++  readonly enter: (size: Size) => Place
++  readonly transition: Animation.Transition
++}
++
++/**
++ * The size of the stack.
++ *
++ * @stability experimental
++ * @category models
++ * @since 0.1.0
++ */
++export interface Size {
++  readonly width: number
++  readonly height: number
++}
++
++/**
++ * Pages over a bar that stands still under the stack.
++ *
++ * **Details**
++ *
++ * - `bottom`: how far a page ends above the stack's bottom edge, which
++ *   leaves the bar free and lets it take touches. 0 covers the bar.
++ * - `move`: how `left` gives way to `top`, asked once as `left` goes.
++ *   Without an answer, `left` slides out as a popped page does.
++ * - `below`: what a page carries under its bottom edge, with the move it
++ *   leaves by, if it leaves by one.
++ *
++ * The stack doesn't clip its pages, so put it in a view that does.
++ *
++ * @stability experimental
++ * @category models
++ * @since 0.1.0
++ */
++export interface Pages {
++  readonly bottom: (entry: StackEntry<unknown>) => number
++  readonly move: (left: StackEntry<unknown>, top: StackEntry<unknown>) => Move | undefined
++  readonly below: (
++    h: Native.H<any>,
++    entry: StackEntry<unknown>,
++    move: Move | undefined
++  ) => Native.ViewElement<any, any, Native.ViewEvents, "view"> | null
++}
  /**
   * Slides screens on and off the top with `transition`, a spring like
   * UIKit's by default. `swipeBack` adds a swipe that drags the top screen
-@@ -50,5 +69,7 @@ export interface SwipeBack<R = never> {
+@@ -50,5 +138,9 @@ export interface SwipeBack<R = never> {
  export declare const slide: <R = never>(options?: {
      readonly transition?: Animation.Transition | undefined;
      readonly swipeBack?: SwipeBack<R> | undefined;
 +    /** Keeps the lists in view at the left. */
 +    readonly beside?: Beside | undefined;
++    /** Stands pages over a bar and moves them in ways of their own. */
++    readonly pages?: Pages | undefined;
  }) => StackTransition<R>;
  //# sourceMappingURL=StackSlide.d.ts.map
 \ No newline at end of file
 diff --git a/dist/kit/StackSlide.js b/dist/kit/StackSlide.js
-index b98038ee96983c1f5f1befc2b5ed5df2162e6db2..e4bdc96fcb7fdba5f3639cbf524ae91a66118888 100644
+index b98038ee96983c1f5f1befc2b5ed5df2162e6db2..54006ad4e2c63d8627066817b070d6e62cb1f168 100644
 --- a/dist/kit/StackSlide.js
 +++ b/dist/kit/StackSlide.js
-@@ -59,13 +59,19 @@ let scopes = 0;
+@@ -39,7 +39,8 @@ import * as Animation from "./Animation.js";
+ import { DrawSchema, EntrySchema, fill, Screen } from "./internal/stack.js";
+ const Message = /*#__PURE__*/UiSchema.TaggedEnum({
+   Measured: {
+-    width: Schema.Number
++    width: Schema.Number,
++    height: Schema.Number
+   },
+   Drew: {},
+   Ended: {
+@@ -59,16 +60,81 @@ let scopes = 0;
  const under = -0.3;
  // The popped screens still shown: in `shown`, and not in `entries`.
  const leavingOf = (entries, shown) => shown.filter(e => !entries.some(entry => entry.id === e.id));
@@ -139,6 +318,59 @@ index b98038ee96983c1f5f1befc2b5ed5df2162e6db2..e4bdc96fcb7fdba5f3639cbf524ae91a
 +const slidingOut = (entries, shown, beside) => beside !== undefined && (entries.length <= beside.count || isFresh(entries, shown)) ? [] : leavingOf(entries, shown);
 +const isFresh = (entries, shown) => !shown.some(e => e.id === entries[entries.length - 1]?.id);
 +const slidesIn = (index, beside) => beside === undefined || index > beside.count;
++// Past the edge, so that a page that leaves before it moved has somewhere to
++// go: a view that has nowhere to go never fires `animationEnd`.
++const past = 1;
++// The pages on their way out, and the move that starts with this render. A
++// page keeps the move it left by. Of several that go at once, only the top
++// one was in view, and only it is seen to leave.
++const stepOf = (entries, model, beside, pages) => {
++  const gone = model.width === 0 ? [] : slidingOut(entries, model.shown, beside);
++  if (pages === undefined) {
++    return {
++      leaving: gone.map(entry => ({
++        entry,
++        move: undefined
++      })),
++      starts: undefined
++    };
++  }
++  const left = gone.filter(e => !model.moves.has(e.id)).at(-1);
++  const starts = left && pages.move(left, entries[entries.length - 1]);
++  return {
++    leaving: gone.flatMap(entry => entry === left ? [{
++      entry,
++      move: starts
++    }] : model.moves.has(entry.id) ? [{
++      entry,
++      move: model.moves.get(entry.id)
++    }] : []),
++    starts
++  };
++};
++// The page that a move brings. A later render of the same step must ask for
++// the same animation, or the page starts from elsewhere.
++const arrivalOf = (entries, model, starts) => {
++  const {
++    id
++  } = entries[entries.length - 1];
++  return starts !== undefined ? {
++    id,
++    move: starts,
++    fresh: isFresh(entries, model.shown)
++  } : model.arrival?.id === id ? model.arrival : undefined;
++};
++const transformOf = ({
++  scale = 1,
++  x = 0,
++  y = 0
++}) => [{
++  translateX: x
++}, {
++  translateY: y
++}, {
++  scale
++}];
  const Slide = /*#__PURE__*/Native.component({
    name: "StackSlide",
    props: Schema.Struct({
@@ -147,48 +379,118 @@ index b98038ee96983c1f5f1befc2b5ed5df2162e6db2..e4bdc96fcb7fdba5f3639cbf524ae91a
      transition: Schema.Any,
 -    swipe: Schema.Any
 +    swipe: Schema.Any,
-+    beside: Schema.Any
++    beside: Schema.Any,
++    pages: Schema.Any
    }),
    model: Schema.Struct({
      width: Schema.Number,
-@@ -93,14 +99,16 @@ const Slide = /*#__PURE__*/Native.component({
++    height: Schema.Number,
++    // The moves of the pages that leave, by their ids.
++    moves: Schema.Any,
++    // The page that the last move brings, until it has arrived.
++    arrival: Schema.Any,
+     // The entries drawn at the last render, popped ones included.
+     shown: Schema.Array(EntrySchema),
+     // The top screen has arrived.
+@@ -81,26 +147,42 @@ const Slide = /*#__PURE__*/Native.component({
+ }).make({
+   init: $ => ({
+     width: 0,
++    height: 0,
++    moves: new Map(),
++    arrival: undefined,
+     shown: $.props.entries,
+     settled: true,
+     scope: scopes += 1
+   }),
+   update: {
+     Measured: ($, {
++      height,
+       width
+     }) => $.evolve({
+-      width: () => width
++      width: () => width,
++      height: () => height
      }),
      Drew: $ => {
        const {
+-        entries
 +        beside,
-         entries
++        entries,
++        pages
        } = $.props;
 -      const top = entries[entries.length - 1];
 -      const fresh = !$.model.shown.some(e => e.id === top?.id);
 +      const arrives = isFresh(entries, $.model.shown) && slidesIn(entries.length - 1, beside);
        // With no width, a popped screen isn't drawn, so it has no slide to end.
-+      // Nor has one that was replaced before it arrived: it may not have moved
-+      // yet, and a view that has nowhere to go never fires `animationEnd`.
++      // Nor has one that was replaced before it arrived, unless a move takes
++      // it: it may not have moved yet.
++      const step = stepOf(entries, $.model, beside, pages);
++      const leaving = step.leaving.filter(({
++        move
++      }) => move !== undefined || !arrives || $.model.settled);
        return $.evolve({
 -        shown: () => $.model.width === 0 ? entries : [...entries, ...leavingOf(entries, $.model.shown)],
 -        settled: settled => $.model.width === 0 || settled && !fresh
-+        shown: () => $.model.width === 0 || arrives && !$.model.settled ? entries : [...entries, ...slidingOut(entries, $.model.shown, beside)],
++        shown: () => [...entries, ...leaving.map(({
++          entry
++        }) => entry)],
++        moves: () => new Map(leaving.map(l => [l.entry.id, l.move])),
++        arrival: () => arrivalOf(entries, $.model, step.starts),
 +        settled: settled => $.model.width === 0 || settled && !arrives
        });
      },
      Ended: ($, {
-@@ -129,16 +137,28 @@ const Slide = /*#__PURE__*/Native.component({
+@@ -110,12 +192,18 @@ const Slide = /*#__PURE__*/Native.component({
+         entries
+       } = $.props;
+       if (leavingOf(entries, $.model.shown).some(e => e.id === id)) {
++        // A page that is in its place from the start of a move doesn't
++        // animate, so the move's end is its arrival.
++        const moved = $.model.moves.get(id) !== undefined;
+         return $.evolve({
+-          shown: shown => shown.filter(e => e.id !== id)
++          shown: shown => shown.filter(e => e.id !== id),
++          settled: settled => settled || moved,
++          arrival: arrival => moved ? undefined : arrival
+         });
+       }
+       return id === entries[entries.length - 1]?.id ? $.evolve({
+-        settled: () => true
++        settled: () => true,
++        arrival: () => undefined
+       }) : $.model;
+     },
+     Started: $ => $.evolve({
+@@ -129,41 +217,77 @@ const Slide = /*#__PURE__*/Native.component({
      } = h.props;
      const transition = h.props.transition;
      const swipe = h.props.swipe;
 -    const width = model.width;
 +    const beside = h.props.beside;
++    const pages = h.props.pages;
 +    const lists = beside?.count ?? 0;
 +    const width = model.width - (beside?.width ?? 0);
-+    const shift = beside === undefined ? under : 0;
++    // A page that covers the bar leaves it whole to one that doesn't.
++    const shiftOf = index => beside !== undefined ? 0 : pages !== undefined && index < top && pages.bottom(entries[index]) < pages.bottom(entries[index + 1]) ? -1 : under;
      const top = entries.length - 1;
 -    const leaving = width === 0 ? [] : leavingOf(entries, model.shown);
 -    const fresh = !model.shown.some(e => e.id === entries[top]?.id);
 -    const moving = !model.settled || fresh || leaving.length > 0;
-+    const leaving = model.width === 0 ? [] : slidingOut(entries, model.shown, beside);
++    const {
++      leaving,
++      starts
++    } = stepOf(entries, model, beside, pages);
++    const arrival = arrivalOf(entries, model, starts);
 +    const arrives = isFresh(entries, model.shown) && slidesIn(top, beside);
++    const replaces = leaving.some(({
++      move
++    }) => move !== undefined);
 +    const moving = !model.settled || arrives || leaving.length > 0;
-+    const place = index => beside === undefined ? fill : index < lists ? {
++    const place = (entry, index) => pages !== undefined ? {
++      ...fill,
++      bottom: pages.bottom(entry)
++    } : beside === undefined ? fill : index < lists ? {
 +      ...fill,
 +      right: Math.max(0, model.width - beside.width),
 +      bottom: beside.bottom
@@ -197,58 +499,125 @@ index b98038ee96983c1f5f1befc2b5ed5df2162e6db2..e4bdc96fcb7fdba5f3639cbf524ae91a
 +      left: beside.width
 +    };
      const name = entry => h.id(String(model.scope), entry?.id ?? "none");
-     const screen = (entry, index, gone) => {
+-    const screen = (entry, index, gone) => {
 -      const x = gone ? width : index === top ? 0 : under * width;
 -      const shown = gone || index === top || index === top - 1 && moving;
 -      const element = pipe(h.view.key(String(entry.id)).style(fill), Animation.named(name(entry)),
++    const size = {
++      width,
++      height: model.height
++    };
++    const screen = (entry, index, gone, move) => {
 +      const open = index === top || index === lists - 1;
-+      const x = gone ? width : open ? 0 : shift * width;
-+      const shown = gone || open || index === top - 1 && index >= lists && moving;
-+      const element = pipe(h.view.key(String(entry.id)).style(place(index)), Animation.named(name(entry)),
++      const shown = gone || open || index === top - 1 && index >= lists && moving && !replaces;
++      const at = move !== undefined ? move.leave(size) : {
++        x: gone ? width + past : open ? 0 : shiftOf(index) * width
++      };
++      const comes = index === top && !gone ? arrival?.move : undefined;
++      const fresh = arrival?.fresh === true;
++      const from = comes !== undefined ? comes.enter(size) : slidesIn(index, beside) ? {
++        x: width
++      } : at;
++      const by = move ?? comes;
++      const travel = comes !== undefined && !fresh ? Animation.immediate : by?.transition ?? transition;
++      const element = pipe(h.view.key(String(entry.id)).style(place(entry, index)), Animation.named(name(entry)),
        // A top screen that mounts after the stack is measured was pushed.
        Animation.style({
-         transform: [{
-@@ -146,7 +166,7 @@ const Slide = /*#__PURE__*/Native.component({
-         }]
-       }, transition, {
-         transform: [{
+-        transform: [{
+-          translateX: x
+-        }]
+-      }, transition, {
+-        transform: [{
 -          translateX: width
-+          translateX: slidesIn(index, beside) ? width : x
-         }]
+-        }]
++        transform: transformOf(at)
++      }, travel, {
++        transform: transformOf(from)
        }), Animation.style({
-         opacity: shown ? 1 : 0
-@@ -157,13 +177,13 @@ const Slide = /*#__PURE__*/Native.component({
+-        opacity: shown ? 1 : 0
+-      }, Animation.immediate)).on("animationEnd", Message.Ended({
++        opacity: shown ? at.opacity ?? 1 : 0
++      }, move !== undefined || comes !== undefined && fresh ? by.transition : Animation.immediate, {
++        opacity: shown ? from.opacity ?? 1 : 0
++      })).on("animationEnd", Message.Ended({
+         id: entry.id
+       })).children(Screen(h, {
+         key: String(entry.id),
          props: {
            entry,
            index,
 -          covered: gone || index !== top,
 +          covered: gone || !open,
++          moving,
            fade: false,
            depth: 2,
            draw
          }
-       }));
+-      }));
 -      if (swipe === undefined || gone || index !== top || top === 0) {
++      }), pages === undefined ? null : pages.below(h, entry, move));
 +      if (swipe === undefined || gone || index !== top || top <= lists) {
          return element;
        }
        const below = name(entries[top - 1]);
-@@ -182,7 +202,7 @@ const Slide = /*#__PURE__*/Native.component({
+@@ -182,22 +306,32 @@ const Slide = /*#__PURE__*/Native.component({
            }, then);
            Animation.set(below, {
              transform: [{
 -              translateX: under * (width - x)
-+              translateX: shift * (width - x)
++              translateX: shiftOf(top - 1) * (width - x)
              }]
            }, then);
          }
-@@ -227,7 +247,8 @@ export const slide = options => {
+       });
+     };
+-    const drawn = [...entries.map((entry, index) => screen(entry, index, false)), ...leaving.map(entry => screen(entry, top + 1, true))];
+-    return h.view.style({
++    const drawn = [...entries.map((entry, index) => screen(entry, index, false)), ...leaving.map(({
++      entry,
++      move
++    }) => screen(entry, top + 1, true, move))];
++    return h.view.style(pages === undefined ? {
+       flex: 1,
+       overflow: "hidden"
++    } : {
++      flex: 1,
++      overflow: "visible",
++      pointerEvents: "box-none"
+     }).on("layout", ({
+       layout
+     }) => Message.Measured({
+-      width: layout.width
++      width: layout.width,
++      height: layout.height
+     })).onMount(Drawn({
+-      ids: [...entries, ...leaving].map(e => e.id).join()
++      ids: [...entries, ...leaving.map(({
++        entry
++      }) => entry)].map(e => e.id).join()
+     })).children(drawn);
+   }
+ });
+@@ -219,15 +353,20 @@ export const slide = options => {
+   });
+   const swipe = options?.swipeBack;
+   return {
+-    draw: (h, entries, draw) => h.view.style({
++    draw: (h, entries, draw) => h.view.style(options?.pages === undefined ? {
+       flex: 1
++    } : {
++      flex: 1,
++      pointerEvents: "box-none"
+     }).children(Slide(h, {
+       key: "stack",
+       props: {
          entries,
          draw,
          transition,
 -        swipe
 +        swipe,
-+        beside: options?.beside
++        beside: options?.beside,
++        pages: options?.pages
        }
      }))
    };
@@ -390,6 +759,129 @@ index 1947dd9b2e059c98ab91c47b501c3ea7111eb932..cf83bf2ae7dd175b578b82c936449b4c
          scrollOffset: offset,
          viewport,
          content
+diff --git a/dist/kit/internal/device.js b/dist/kit/internal/device.js
+index 0603782723784ffe3411ccfcc30a418eeaa6dfb2..b0099e081be6213979233b618722dd6b5e31ae7b 100644
+--- a/dist/kit/internal/device.js
++++ b/dist/kit/internal/device.js
+@@ -87,7 +87,7 @@ export const subscription = (name, handler, listen, initial) => Subscription.dir
+     close: listen(device, value => started && send(value), context),
+     start: () => {
+       started = true;
+-      send(initial(device));
++      send(initial(device, context));
+     }
+   };
+ });
+diff --git a/dist/kit/internal/screen.js b/dist/kit/internal/screen.js
+index 0f0dc7309176bce9028950aa3752cb2bc05c9548..08dfe6f46257c26eea46fcabcc0ce1057fcaad1c 100644
+--- a/dist/kit/internal/screen.js
++++ b/dist/kit/internal/screen.js
+@@ -19,4 +19,28 @@ export const covered = context => {
+   }
+   return false;
+ };
++const screensOf = context => {
++  const screens = [];
++  let screen = Context.getOrUndefined(context, ScreenState);
++  for (; screen !== undefined; screen = screen.parent) screens.push(screen);
++  return screens;
++};
++/**
++ * Whether a stack around the component with this context moves a screen.
++ *
++ * @internal
++ */
++export const moving = context => screensOf(context).some(screen => screen.moving);
++/**
++ * Calls `listener` when a stack around the component comes to rest.
++ *
++ * @internal
++ */
++export const onRest = (context, listener) => {
++  const screens = screensOf(context);
++  for (const { rests } of screens) rests.add(listener);
++  return () => {
++    for (const { rests } of screens) rests.delete(listener);
++  };
++};
+ //# sourceMappingURL=screen.js.map
+\ No newline at end of file
+diff --git a/dist/kit/internal/stack.js b/dist/kit/internal/stack.js
+index 1ce1fee3b137eac4542fccc8d941136f313f93f7..99e12f8f644ff62d75c304f86a86ab8dfe176b22 100644
+--- a/dist/kit/internal/stack.js
++++ b/dist/kit/internal/stack.js
+@@ -32,6 +32,7 @@ const started = /*#__PURE__*/new WeakSet();
+ const Track = /*#__PURE__*/Mount.makeStream("Screen", {
+   args: {
+     covered: Schema.Boolean,
++    moving: Schema.Boolean,
+     index: Schema.Number,
+     depth: Schema.Number
+   }
+@@ -44,14 +45,26 @@ const Track = /*#__PURE__*/Mount.makeStream("Screen", {
+     if (screen.covered && !covered) host.accessibilityEvent(node, "focus");
+     screen.covered = covered;
+   };
++  const move = moving => {
++    const rests = screen.moving && !moving;
++    screen.moving = moving;
++    if (rests) {
++      for (const rest of screen.rests) rest();
++    }
++  };
+   let stack = node;
+   for (let i = 0; i < args.depth; i++) stack = stack.parent ?? stack;
+   screen.covered = args.index > 0 || started.has(stack);
+   started.add(stack);
+   show(args.covered);
++  move(args.moving);
+   yield* Effect.forkScoped(Stream.runForEach(changes, ({
+-    covered
+-  }) => Effect.sync(() => show(covered))));
++    covered,
++    moving
++  }) => Effect.sync(() => {
++    show(covered);
++    move(moving);
++  })));
+ })));
+ const hidden = [/*#__PURE__*/Head.reduce(() => ({
+   title: undefined
+@@ -70,6 +83,7 @@ export const Screen = /*#__PURE__*/Component.provide(/*#__PURE__*/Native.compone
+     entry: EntrySchema,
+     index: Schema.Number,
+     covered: Schema.Boolean,
++    moving: Schema.Boolean,
+     fade: Schema.Boolean,
+     depth: Schema.Number,
+     draw: DrawSchema
+@@ -89,7 +103,8 @@ export const Screen = /*#__PURE__*/Component.provide(/*#__PURE__*/Native.compone
+       draw,
+       entry,
+       fade,
+-      index
++      index,
++      moving
+     } = s.props;
+     return s.view.style({
+       ...fill,
+@@ -97,12 +112,15 @@ export const Screen = /*#__PURE__*/Component.provide(/*#__PURE__*/Native.compone
+       pointerEvents: covered ? "none" : "auto"
+     }).prop("collapsable", false).prop("importantForAccessibility", covered ? "no-hide-descendants" : "auto").prop("accessibilityElementsHidden", covered).onMount(Track({
+       covered,
++      moving,
+       index,
+       depth
+     })).children(draw(s, entry));
+   }
+ }), () => Layer.effect(ScreenState, Effect.map(Effect.serviceOption(ScreenState), parent => ({
+   covered: true,
++  moving: true,
++  rests: new Set(),
+   parent: Option.getOrUndefined(parent)
+ }))));
+ //# sourceMappingURL=stack.js.map
+\ No newline at end of file
 diff --git a/src/NativeHost.ts b/src/NativeHost.ts
 index 14b0722e93557135a6614e3a388b1550937a1731..e75fa6079644c6546f7c6ce653e4716609c0da90 100644
 --- a/src/NativeHost.ts
@@ -485,11 +977,92 @@ index 1946d78ef6ec8efe62266c913c6422d2b73c0952..9cb690c24b7bc5bd620c77f2f6feaf8d
  
  /**
   * Whether `x, y` is inside `rect` grown by the given points on each side,
+diff --git a/src/kit/Keyboard.ts b/src/kit/Keyboard.ts
+index d0017c7dc3a2a37771d385a74bdfbd690c40824b..8e8dac833aa6dbd975f44e037c18e07b7abd1fb1 100644
+--- a/src/kit/Keyboard.ts
++++ b/src/kit/Keyboard.ts
+@@ -48,6 +48,7 @@ import type * as Stream from "effect/Stream"
+ import * as Native from "../Native.ts"
+ import * as device from "./internal/device.ts"
+ import { dimensions } from "./internal/dimensions.ts"
++import { moving, onRest } from "./internal/screen.ts"
+ 
+ /**
+  * The keyboard while it shows: its frame on the screen in points, and the
+@@ -141,6 +142,34 @@ export const onChange = <Msg>(
+ ): Subscription.Subscription<Msg> =>
+   device.onSource("@effect/ui-native/kit/Keyboard", keyboard, handler)
+ 
++/**
++ * As `onChange`, and quiet while a stack around the component moves a
++ * screen: the keyboard of the page that leaves closes meanwhile, and no page
++ * may jump for it. It says what the keyboard came to once the stack rests.
++ *
++ * @stability experimental
++ * @category subscriptions
++ * @since 0.1.0
++ */
++export const onChangeAtRest = <Msg>(
++  handler: View.Handler<Msg, Keyboard | undefined>
++): Subscription.Subscription<Msg> =>
++  device.subscription(
++    "@effect/ui-native/kit/Keyboard.atRest",
++    handler,
++    (d, send, context) => {
++      const source = keyboard(d)
++      const offs = [
++        source.subscribe((value) => {
++          if (!moving(context)) send(value)
++        }),
++        onRest(context, () => send(source.get()))
++      ]
++      return () => offs.forEach((off) => off())
++    },
++    (d, context) => moving(context) ? undefined : keyboard(d).get()
++  )
++
+ /**
+  * The keyboard each time it changes, `undefined` when it hides.
+  *
+diff --git a/src/kit/KeyboardAvoidingView.ts b/src/kit/KeyboardAvoidingView.ts
+index c3e9be34026bc932db5399fbe1a17b604babd5c3..cd8ccf754a581734ebd8279c1e178e4a5e48115e 100644
+--- a/src/kit/KeyboardAvoidingView.ts
++++ b/src/kit/KeyboardAvoidingView.ts
+@@ -2,7 +2,7 @@
+  * A view that moves out of the software keyboard's way.
+  *
+  * `KeyboardAvoidingView` is a headless component: it follows the keyboard
+- * with `Keyboard.onChange`, measures the view the consumer gives its `root`
++ * with `Keyboard.onChangeAtRest`, measures the view the consumer gives its `root`
+  * part, and adjusts that view by how far it reaches below the keyboard's top.
+  *
+  * **Anatomy**
+@@ -263,7 +263,7 @@ export const KeyboardAvoidingView = Native.component({
+   },
+   subscriptions: ({ props }) => [
+     props.enabled !== false &&
+-    Keyboard.onChange((keyboard) =>
++    Keyboard.onChangeAtRest((keyboard) =>
+       Message.ChangedKeyboard({ top: keyboard?.screenY ?? null })
+     )
+   ],
+diff --git a/src/kit/Stack.ts b/src/kit/Stack.ts
+index f9766591a91b0c46b6da10495b978303c569298d..5b861d6cc095210190ae0722919b9d75f9212ce1 100644
+--- a/src/kit/Stack.ts
++++ b/src/kit/Stack.ts
+@@ -122,6 +122,7 @@ export const Stack = <Msg, A, R = never, T = never>(
+           entry,
+           index,
+           covered: index < top,
++          moving: false,
+           fade: true,
+           depth: 1,
+           draw: screen
 diff --git a/src/kit/StackSlide.ts b/src/kit/StackSlide.ts
-index c796fc213cbbc90bf506afb4f995169fbe720991..8e212305e4553fe5e4242325ef83f8eb7097d613 100644
+index c796fc213cbbc90bf506afb4f995169fbe720991..0a496d464c6ddc38b26a2cf75533b1353a2b0bdb 100644
 --- a/src/kit/StackSlide.ts
 +++ b/src/kit/StackSlide.ts
-@@ -88,6 +88,26 @@ export interface SwipeBack<R = never> {
+@@ -88,8 +88,98 @@ export interface SwipeBack<R = never> {
    readonly "~requirements"?: ((_: never) => R) | undefined
  }
  
@@ -513,10 +1086,83 @@ index c796fc213cbbc90bf506afb4f995169fbe720991..8e212305e4553fe5e4242325ef83f8eb
 +  readonly bottom: number
 +}
 +
++/**
++ * Where a page stands, in points from its place at rest: `x` to the right
++ * and `y` down.
++ *
++ * @stability experimental
++ * @category models
++ * @since 0.1.0
++ */
++export interface Place {
++  readonly x?: number | undefined
++  readonly y?: number | undefined
++  readonly scale?: number | undefined
++  readonly opacity?: number | undefined
++}
++
++/**
++ * One page giving way to another. The page that leaves lies on top and goes
++ * to `leave`. A page that is new to the stack comes from `enter`; one that
++ * was covered is in its place from the start.
++ *
++ * @stability experimental
++ * @category models
++ * @since 0.1.0
++ */
++export interface Move {
++  readonly leave: (size: Size) => Place
++  readonly enter: (size: Size) => Place
++  readonly transition: Animation.Transition
++}
++
++/**
++ * The size of the stack.
++ *
++ * @stability experimental
++ * @category models
++ * @since 0.1.0
++ */
++export interface Size {
++  readonly width: number
++  readonly height: number
++}
++
++/**
++ * Pages over a bar that stands still under the stack.
++ *
++ * **Details**
++ *
++ * - `bottom`: how far a page ends above the stack's bottom edge, which
++ *   leaves the bar free and lets it take touches. 0 covers the bar.
++ * - `move`: how `left` gives way to `top`, asked once as `left` goes.
++ *   Without an answer, `left` slides out as a popped page does.
++ * - `below`: what a page carries under its bottom edge, with the move it
++ *   leaves by, if it leaves by one.
++ *
++ * The stack doesn't clip its pages, so put it in a view that does.
++ *
++ * @stability experimental
++ * @category models
++ * @since 0.1.0
++ */
++export interface Pages {
++  readonly bottom: (entry: Entry) => number
++  readonly move: (left: Entry, top: Entry) => Move | undefined
++  readonly below: (
++    h: Native.H<any>,
++    entry: Entry,
++    move: Move | undefined
++  ) => Native.ViewElement<any, any, Native.ViewEvents, "view"> | null
++}
++
  const Message = UiSchema.TaggedEnum({
-   Measured: { width: Schema.Number },
+-  Measured: { width: Schema.Number },
++  Measured: { width: Schema.Number, height: Schema.Number },
    Drew: {},
-@@ -115,13 +135,34 @@ const leavingOf = (
+   Ended: { id: Schema.Number },
+   Started: {}
+@@ -115,16 +205,121 @@ const leavingOf = (
  ): ReadonlyArray<Entry> =>
    shown.filter((e) => !entries.some((entry) => entry.id === e.id))
  
@@ -540,6 +1186,84 @@ index c796fc213cbbc90bf506afb4f995169fbe720991..8e212305e4553fe5e4242325ef83f8eb
 +const slidesIn = (index: number, beside: Beside | undefined): boolean =>
 +  beside === undefined || index > beside.count
 +
++// Past the edge, so that a page that leaves before it moved has somewhere to
++// go: a view that has nowhere to go never fires `animationEnd`.
++const past = 1
++
++interface Arrival {
++  readonly id: number
++  readonly move: Move
++  readonly fresh: boolean
++}
++
++interface Leaving {
++  readonly entry: Entry
++  readonly move: Move | undefined
++}
++
++// The pages on their way out, and the move that starts with this render. A
++// page keeps the move it left by. Of several that go at once, only the top
++// one was in view, and only it is seen to leave.
++const stepOf = (
++  entries: ReadonlyArray<Entry>,
++  model: {
++    readonly width: number
++    readonly shown: ReadonlyArray<Entry>
++    readonly moves: ReadonlyMap<number, Move | undefined>
++  },
++  beside: Beside | undefined,
++  pages: Pages | undefined
++): {
++  readonly leaving: ReadonlyArray<Leaving>
++  readonly starts: Move | undefined
++} => {
++  const gone = model.width === 0
++    ? []
++    : slidingOut(entries, model.shown, beside)
++  if (pages === undefined) {
++    return {
++      leaving: gone.map((entry) => ({ entry, move: undefined })),
++      starts: undefined
++    }
++  }
++  const left = gone.filter((e) => !model.moves.has(e.id)).at(-1)
++  const starts = left && pages.move(left, entries[entries.length - 1]!)
++  return {
++    leaving: gone.flatMap((entry) =>
++      entry === left
++        ? [{ entry, move: starts }]
++        : model.moves.has(entry.id)
++        ? [{ entry, move: model.moves.get(entry.id) }]
++        : []
++    ),
++    starts
++  }
++}
++
++// The page that a move brings. A later render of the same step must ask for
++// the same animation, or the page starts from elsewhere.
++const arrivalOf = (
++  entries: ReadonlyArray<Entry>,
++  model: {
++    readonly shown: ReadonlyArray<Entry>
++    readonly arrival: Arrival | undefined
++  },
++  starts: Move | undefined
++): Arrival | undefined => {
++  const { id } = entries[entries.length - 1]!
++  return starts !== undefined
++    ? { id, move: starts, fresh: isFresh(entries, model.shown) }
++    : model.arrival?.id === id
++    ? model.arrival
++    : undefined
++}
++
++const transformOf = ({ scale = 1, x = 0, y = 0 }: Place) => [
++  { translateX: x },
++  { translateY: y },
++  { scale }
++]
++
  const Slide = Native.component({
    name: "StackSlide",
    props: Schema.Struct({
@@ -548,12 +1272,34 @@ index c796fc213cbbc90bf506afb4f995169fbe720991..8e212305e4553fe5e4242325ef83f8eb
      transition: Schema.Any,
 -    swipe: Schema.Any
 +    swipe: Schema.Any,
-+    beside: Schema.Any
++    beside: Schema.Any,
++    pages: Schema.Any
    }),
    model: Schema.Struct({
      width: Schema.Number,
-@@ -145,15 +186,18 @@ const Slide = Native.component({
-     Measured: ($, { width }) => $.evolve({ width: () => width }),
++    height: Schema.Number,
++    // The moves of the pages that leave, by their ids.
++    moves: Schema.Any,
++    // The page that the last move brings, until it has arrived.
++    arrival: Schema.Any,
+     // The entries drawn at the last render, popped ones included.
+     shown: Schema.Array(EntrySchema),
+     // The top screen has arrived.
+@@ -137,32 +332,49 @@ const Slide = Native.component({
+ }).make({
+   init: ($) => ({
+     width: 0,
++    height: 0,
++    moves: new Map(),
++    arrival: undefined,
+     shown: $.props.entries,
+     settled: true,
+     scope: scopes += 1
+   }),
+   update: {
+-    Measured: ($, { width }) => $.evolve({ width: () => width }),
++    Measured: ($, { height, width }) =>
++      $.evolve({ width: () => width, height: () => height }),
      Drew: ($) => {
        const { entries } = $.props
 -      const top = entries[entries.length - 1]
@@ -562,40 +1308,73 @@ index c796fc213cbbc90bf506afb4f995169fbe720991..8e212305e4553fe5e4242325ef83f8eb
 +      const arrives = isFresh(entries, $.model.shown) &&
 +        slidesIn(entries.length - 1, beside)
        // With no width, a popped screen isn't drawn, so it has no slide to end.
-+      // Nor has one that was replaced before it arrived: it may not have moved
-+      // yet, and a view that has nowhere to go never fires `animationEnd`.
++      // Nor has one that was replaced before it arrived, unless a move takes
++      // it: it may not have moved yet.
++      const step = stepOf(entries, $.model, beside, $.props.pages)
++      const leaving = step.leaving.filter(({ move }) =>
++        move !== undefined || !arrives || $.model.settled
++      )
        return $.evolve({
-         shown: () =>
+-        shown: () =>
 -          $.model.width === 0
-+          $.model.width === 0 || (arrives && !$.model.settled)
-             ? entries
+-            ? entries
 -            : [...entries, ...leavingOf(entries, $.model.shown)],
 -        settled: (settled) => $.model.width === 0 || (settled && !fresh)
-+            : [...entries, ...slidingOut(entries, $.model.shown, beside)],
++        shown: () => [...entries, ...leaving.map(({ entry }) => entry)],
++        moves: () => new Map(leaving.map((l) => [l.entry.id, l.move])),
++        arrival: () => arrivalOf(entries, $.model, step.starts),
 +        settled: (settled) => $.model.width === 0 || (settled && !arrives)
        })
      },
      Ended: ($, { id }) => {
-@@ -171,22 +215,39 @@ const Slide = Native.component({
+       const { entries } = $.props
+       if (leavingOf(entries, $.model.shown).some((e) => e.id === id)) {
+-        return $.evolve({ shown: (shown) => shown.filter((e) => e.id !== id) })
++        // A page that is in its place from the start of a move doesn't
++        // animate, so the move's end is its arrival.
++        const moved = $.model.moves.get(id) !== undefined
++        return $.evolve({
++          shown: (shown) => shown.filter((e) => e.id !== id),
++          settled: (settled) => settled || moved,
++          arrival: (arrival) => moved ? undefined : arrival
++        })
+       }
+       return id === entries[entries.length - 1]?.id
+-        ? $.evolve({ settled: () => true })
++        ? $.evolve({ settled: () => true, arrival: () => undefined })
+         : $.model
+     },
+     Started: ($) => $.evolve({ settled: () => false })
+@@ -171,24 +383,76 @@ const Slide = Native.component({
      const { draw, entries } = h.props
      const transition = h.props.transition as Animation.Transition
      const swipe = h.props.swipe as SwipeBack | undefined
 -    const width = model.width
 +    const beside = h.props.beside as Beside | undefined
++    const pages = h.props.pages as Pages | undefined
 +    const lists = beside?.count ?? 0
 +    const width = model.width - (beside?.width ?? 0)
-+    const shift = beside === undefined ? under : 0
++    // A page that covers the bar leaves it whole to one that doesn't.
++    const shiftOf = (index: number) =>
++      beside !== undefined
++        ? 0
++        : pages !== undefined && index < top &&
++            pages.bottom(entries[index]!) < pages.bottom(entries[index + 1]!)
++        ? -1
++        : under
      const top = entries.length - 1
 -    const leaving = width === 0 ? [] : leavingOf(entries, model.shown)
 -    const fresh = !model.shown.some((e) => e.id === entries[top]?.id)
 -    const moving = !model.settled || fresh || leaving.length > 0
-+    const leaving = model.width === 0
-+      ? []
-+      : slidingOut(entries, model.shown, beside)
++    const { leaving, starts } = stepOf(entries, model, beside, pages)
++    const arrival = arrivalOf(entries, model, starts)
 +    const arrives = isFresh(entries, model.shown) && slidesIn(top, beside)
++    const replaces = leaving.some(({ move }) => move !== undefined)
 +    const moving = !model.settled || arrives || leaving.length > 0
-+    const place = (index: number) =>
-+      beside === undefined
++    const place = (entry: Entry, index: number) =>
++      pages !== undefined
++        ? { ...fill, bottom: pages.bottom(entry) }
++        : beside === undefined
 +        ? fill
 +        : index < lists
 +        ? {
@@ -606,65 +1385,300 @@ index c796fc213cbbc90bf506afb4f995169fbe720991..8e212305e4553fe5e4242325ef83f8eb
 +        : { ...fill, left: beside.width }
      const name = (entry: Entry | undefined) =>
        h.id(String(model.scope), entry?.id ?? "none")
-     const screen = (entry: Entry, index: number, gone: boolean) => {
+-    const screen = (entry: Entry, index: number, gone: boolean) => {
 -      const x = gone ? width : index === top ? 0 : under * width
 -      const shown = gone || index === top || (index === top - 1 && moving)
++    const size = { width, height: model.height }
++    const screen = (
++      entry: Entry,
++      index: number,
++      gone: boolean,
++      move?: Move
++    ) => {
 +      const open = index === top || index === lists - 1
-+      const x = gone ? width : open ? 0 : shift * width
 +      const shown = gone || open ||
-+        (index === top - 1 && index >= lists && moving)
++        (index === top - 1 && index >= lists && moving && !replaces)
++      const at: Place = move !== undefined
++        ? move.leave(size)
++        : { x: gone ? width + past : open ? 0 : shiftOf(index) * width }
++      const comes = index === top && !gone ? arrival?.move : undefined
++      const fresh = arrival?.fresh === true
++      const from: Place = comes !== undefined
++        ? comes.enter(size)
++        : slidesIn(index, beside)
++        ? { x: width }
++        : at
++      const by = move ?? comes
++      const travel = comes !== undefined && !fresh
++        ? Animation.immediate
++        : by?.transition ?? transition
        const element = pipe(
 -        h.view.key(String(entry.id)).style(fill),
-+        h.view.key(String(entry.id)).style(place(index)),
++        h.view.key(String(entry.id)).style(place(entry, index)),
          Animation.named(name(entry)),
          // A top screen that mounts after the stack is measured was pushed.
-         Animation.style({ transform: [{ translateX: x }] }, transition, {
+-        Animation.style({ transform: [{ translateX: x }] }, transition, {
 -          transform: [{ translateX: width }]
-+          transform: [{ translateX: slidesIn(index, beside) ? width : x }]
++        Animation.style({ transform: transformOf(at) }, travel, {
++          transform: transformOf(from)
          }),
-         Animation.style({ opacity: shown ? 1 : 0 }, Animation.immediate)
+-        Animation.style({ opacity: shown ? 1 : 0 }, Animation.immediate)
++        Animation.style(
++          { opacity: shown ? at.opacity ?? 1 : 0 },
++          move !== undefined || (comes !== undefined && fresh)
++            ? by!.transition
++            : Animation.immediate,
++          { opacity: shown ? from.opacity ?? 1 : 0 }
++        )
        )
-@@ -197,14 +258,14 @@ const Slide = Native.component({
+         .on("animationEnd", Message.Ended({ id: entry.id }))
+         .children(
+@@ -197,14 +461,16 @@ const Slide = Native.component({
              props: {
                entry,
                index,
 -              covered: gone || index !== top,
 +              covered: gone || !open,
++              moving,
                fade: false,
                depth: 2,
                draw
              }
-           })
+-          })
++          }),
++          pages === undefined ? null : pages.below(h, entry, move)
          )
 -      if (swipe === undefined || gone || index !== top || top === 0) {
 +      if (swipe === undefined || gone || index !== top || top <= lists) {
          return element
        }
        const below = name(entries[top - 1])
-@@ -219,7 +280,7 @@ const Slide = Native.component({
+@@ -219,7 +485,7 @@ const Slide = Native.component({
            Animation.set(self, { transform: [{ translateX: x }] }, then)
            Animation.set(
              below,
 -            { transform: [{ translateX: under * (width - x) }] },
-+            { transform: [{ translateX: shift * (width - x) }] },
++            { transform: [{ translateX: shiftOf(top - 1) * (width - x) }] },
              then
            )
          }
-@@ -251,6 +312,8 @@ const Slide = Native.component({
+@@ -227,13 +493,22 @@ const Slide = Native.component({
+     }
+     const drawn = [
+       ...entries.map((entry, index) => screen(entry, index, false)),
+-      ...leaving.map((entry) => screen(entry, top + 1, true))
++      ...leaving.map(({ entry, move }) => screen(entry, top + 1, true, move))
+     ]
+     return h.view
+-      .style({ flex: 1, overflow: "hidden" })
+-      .on("layout", ({ layout }) => Message.Measured({ width: layout.width }))
++      .style(
++        pages === undefined
++          ? { flex: 1, overflow: "hidden" }
++          : { flex: 1, overflow: "visible", pointerEvents: "box-none" }
++      )
++      .on("layout", ({ layout }) =>
++        Message.Measured({ width: layout.width, height: layout.height }))
+       .onMount(
+-        Drawn({ ids: [...entries, ...leaving].map((e) => e.id).join() })
++        Drawn({
++          ids: [...entries, ...leaving.map(({ entry }) => entry)].map((e) =>
++            e.id
++          ).join()
++        })
+       )
+       .children(drawn)
+   }
+@@ -251,6 +526,10 @@ const Slide = Native.component({
  export const slide = <R = never>(options?: {
    readonly transition?: Animation.Transition | undefined
    readonly swipeBack?: SwipeBack<R> | undefined
 +  /** Keeps the lists in view at the left. */
 +  readonly beside?: Beside | undefined
++  /** Stands pages over a bar and moves them in ways of their own. */
++  readonly pages?: Pages | undefined
  }): StackTransition<R> => {
    const transition = options?.transition ?? Animation.spring({
      stiffness: 1000,
-@@ -264,7 +327,7 @@ export const slide = <R = never>(options?: {
-       h.view.style({ flex: 1 }).children(
+@@ -261,10 +540,21 @@ export const slide = <R = never>(options?: {
+   const swipe = options?.swipeBack
+   return {
+     draw: (h, entries, draw) =>
+-      h.view.style({ flex: 1 }).children(
++      h.view.style(
++        options?.pages === undefined
++          ? { flex: 1 }
++          : { flex: 1, pointerEvents: "box-none" }
++      ).children(
          Slide(h, {
            key: "stack",
 -          props: { entries, draw, transition, swipe }
-+          props: { entries, draw, transition, swipe, beside: options?.beside }
++          props: {
++            entries,
++            draw,
++            transition,
++            swipe,
++            beside: options?.beside,
++            pages: options?.pages
++          }
          })
        )
    }
+diff --git a/src/kit/internal/device.ts b/src/kit/internal/device.ts
+index f18d5c9be1697d21bfd2ec802de70d8f8e039ea1..b469cbcc6a997c216ae5764b565dabe14c157900 100644
+--- a/src/kit/internal/device.ts
++++ b/src/kit/internal/device.ts
+@@ -115,7 +115,9 @@ export const subscription = <A, Msg>(
+     listener: (value: A) => boolean,
+     context: Context.Context<never>
+   ) => () => void,
+-  initial?: ((device: Native.Device) => A) | undefined
++  initial?:
++    | ((device: Native.Device, context: Context.Context<never>) => A)
++    | undefined
+ ): Subscription.Subscription<Msg> =>
+   Subscription.direct<View.Handler<Msg, A>, Msg>(
+     name,
+@@ -143,7 +145,7 @@ export const subscription = <A, Msg>(
+         close: listen(device, (value) => started && send(value), context),
+         start: () => {
+           started = true
+-          send(initial(device))
++          send(initial(device, context))
+         }
+       }
+     }
+diff --git a/src/kit/internal/screen.ts b/src/kit/internal/screen.ts
+index bd97a6676326cf28002d3227bb0318bc3ed5dba6..50f3f07faa37b0762b98c55f22477ad33488bc43 100644
+--- a/src/kit/internal/screen.ts
++++ b/src/kit/internal/screen.ts
+@@ -1,12 +1,16 @@
+ import * as Context from "effect/Context"
+ 
+ /**
+- * A stack screen, and the screen of the stack around it. The stack sets `covered` while another screen is over it.
++ * A stack screen, and the screen of the stack around it. The stack sets `covered` while another screen is over it,
++ * and `moving` while a screen comes or goes.
+  *
+  * @internal
+  */
+ export interface Screen {
+   covered: boolean
++  moving: boolean
++  /** Called when the stack comes to rest. */
++  readonly rests: Set<() => void>
+   readonly parent: Screen | undefined
+ }
+ 
+@@ -36,3 +40,37 @@ export const covered = (context: Context.Context<never>): boolean => {
+   }
+   return false
+ }
++
++const screensOf = (context: Context.Context<never>): ReadonlyArray<Screen> => {
++  const screens: Array<Screen> = []
++  let screen = Context.getOrUndefined(
++    context as Context.Context<ScreenState>,
++    ScreenState
++  )
++  for (; screen !== undefined; screen = screen.parent) screens.push(screen)
++  return screens
++}
++
++/**
++ * Whether a stack around the component with this context moves a screen.
++ *
++ * @internal
++ */
++export const moving = (context: Context.Context<never>): boolean =>
++  screensOf(context).some((screen) => screen.moving)
++
++/**
++ * Calls `listener` when a stack around the component comes to rest.
++ *
++ * @internal
++ */
++export const onRest = (
++  context: Context.Context<never>,
++  listener: () => void
++): () => void => {
++  const screens = screensOf(context)
++  for (const { rests } of screens) rests.add(listener)
++  return () => {
++    for (const { rests } of screens) rests.delete(listener)
++  }
++}
+diff --git a/src/kit/internal/stack.ts b/src/kit/internal/stack.ts
+index 1f9744436a4906495cca0b24d4b643ffa6584d85..7e277258c49273822be330cf59130eb224a451de 100644
+--- a/src/kit/internal/stack.ts
++++ b/src/kit/internal/stack.ts
+@@ -57,6 +57,7 @@ const Track = Mount.makeStream(
+   {
+     args: {
+       covered: Schema.Boolean,
++      moving: Schema.Boolean,
+       index: Schema.Number,
+       depth: Schema.Number
+     }
+@@ -72,15 +73,25 @@ const Track = Mount.makeStream(
+           if (screen.covered && !covered) host.accessibilityEvent(node, "focus")
+           screen.covered = covered
+         }
++        const move = (moving: boolean) => {
++          const rests = screen.moving && !moving
++          screen.moving = moving
++          if (rests) { for (const rest of screen.rests) rest() }
++        }
+         let stack = node
+         for (let i = 0; i < args.depth; i++) stack = stack.parent ?? stack
+         screen.covered = args.index > 0 || started.has(stack)
+         started.add(stack)
+         show(args.covered)
++        move(args.moving)
+         yield* Effect.forkScoped(
+           Stream.runForEach(
+             changes,
+-            ({ covered }) => Effect.sync(() => show(covered))
++            ({ covered, moving }) =>
++              Effect.sync(() => {
++                show(covered)
++                move(moving)
++              })
+           )
+         )
+       })
+@@ -104,6 +115,7 @@ export const Screen = Component.provide(
+       entry: EntrySchema,
+       index: Schema.Number,
+       covered: Schema.Boolean,
++      moving: Schema.Boolean,
+       fade: Schema.Boolean,
+       depth: Schema.Number,
+       draw: DrawSchema
+@@ -117,7 +129,7 @@ export const Screen = Component.provide(
+     // Only the top screen's title reaches the head.
+     head: ($) => $.props.covered ? hidden : none,
+     view: (s) => {
+-      const { covered, depth, draw, entry, fade, index } = s.props
++      const { covered, depth, draw, entry, fade, index, moving } = s.props
+       return s.view
+         .style({
+           ...fill,
+@@ -130,7 +142,7 @@ export const Screen = Component.provide(
+           covered ? "no-hide-descendants" : "auto"
+         )
+         .prop("accessibilityElementsHidden", covered)
+-        .onMount(Track({ covered, index, depth }))
++        .onMount(Track({ covered, moving, index, depth }))
+         .children(draw(s as Native.H<never>, entry))
+     }
+   }),
+@@ -139,6 +151,8 @@ export const Screen = Component.provide(
+       ScreenState,
+       Effect.map(Effect.serviceOption(ScreenState), (parent) => ({
+         covered: true,
++        moving: true,
++        rests: new Set<() => void>(),
+         parent: Option.getOrUndefined(parent)
+       }))
+     )

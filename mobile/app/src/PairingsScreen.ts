@@ -3,7 +3,7 @@ import * as Native from '@effect/ui-native/Native'
 import { homeChatApi, homePushBellApi, homePushRulesApi } from 'attn-phone-core/link'
 import { isPushPaused, type Home, type KnownPushLevel } from 'attn-phone-core/queue'
 import { Schema } from 'effect'
-import { AppMessage, isOwnerMessage, type Forget, type OwnerModel } from './model'
+import { AppMessage, isOwnerMessage, type AfterSettling, type Forget, type OwnerModel } from './model'
 import { Owner } from './Owner'
 import { ListPlace, listNavigationOf } from './routes'
 import { Page, PushNotes, Unreadable, pageScroll, paletteOf } from './Page'
@@ -126,6 +126,75 @@ const PairingPushControls = (h: H, owner: OwnerModel, home: Home, palette: Palet
     )
 }
 
+const afterSettlingChoices: ReadonlyArray<{ readonly value: AfterSettling; readonly label: string }> = [
+  { value: 'next', label: 'Open the next agent' },
+  { value: 'queue', label: 'Go back to the queue' },
+]
+
+const RadioMark = (h: H, palette: Palette, checked: boolean) =>
+  h.view
+    .style({
+      width: 22,
+      height: 22,
+      borderRadius: 11,
+      borderWidth: 2,
+      borderColor: checked ? palette.accent : palette.muted,
+      alignItems: 'center',
+      justifyContent: 'center',
+    })
+    .children(
+      checked
+        ? h.view.style({ width: 12, height: 12, borderRadius: 6, backgroundColor: palette.accent })
+        : null,
+    )
+
+const AfterSettlingChoice = (h: H, owner: OwnerModel, palette: Palette) =>
+  h.view
+    .key('after-settling')
+    .style({ gap: 8 })
+    .children(
+      h.text
+        .prop('accessibilityRole', 'header')
+        .style({ fontSize: 17, fontWeight: '600', color: palette.text, marginHorizontal: 4 })
+        .children('After you settle an agent'),
+      h.view
+        .prop('accessibilityRole', 'radiogroup')
+        .prop('accessibilityLabel', 'After you settle an agent')
+        .style({ backgroundColor: palette.surface, borderRadius: 12, overflow: 'hidden' })
+        .children(
+          ...afterSettlingChoices.map(({ value, label }, index) =>
+            Pressable(h, {
+              onPress: AppMessage.PressedAfterSettling({ choice: value }),
+              props: { pressedStyle: { opacity: 0.6 } },
+            })
+              .key(value)
+              .prop('accessible', true)
+              .prop('accessibilityRole', 'radio')
+              .prop('accessibilityLabel', label)
+              .prop('accessibilityState', { checked: owner.afterSettling === value })
+              .style({
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 12,
+                minHeight: 48,
+                paddingHorizontal: 14,
+                paddingVertical: 10,
+                borderTopWidth: index === 0 ? 0 : 1,
+                borderTopColor: palette.line,
+              })
+              .children(
+                h.text.style({ flex: 1, fontSize: 16, color: palette.text }).children(label),
+                RadioMark(h, palette, owner.afterSettling === value),
+              ),
+          ),
+        ),
+      h.text
+        .style({ fontSize: 13, color: palette.muted, marginHorizontal: 4 })
+        .children(
+          'Also when your last answer finishes an agent. When no other agent waits, you go back to the queue.',
+        ),
+    )
+
 const PairingsBody = (h: H, owner: OwnerModel, palette: Palette) => {
   const pairing = owner.pairingFlow === 'pairing'
   return h.view.style({ gap: 16, paddingTop: 12 }).children(
@@ -165,6 +234,7 @@ const PairingsBody = (h: H, owner: OwnerModel, palette: Palette) => {
           .children(
             'Forget revokes this phone on its home, which stops the home’s notifications, then removes the pairing from this phone.',
           ),
+    owner.homes.length === 0 ? null : AfterSettlingChoice(h, owner, palette),
     PrimaryButton(
       h,
       palette,
