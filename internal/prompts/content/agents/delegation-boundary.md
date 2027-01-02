@@ -4,4 +4,4 @@ By default, use the roles and models that attn is configured with. If the user e
 
 If standing guidance in AGENTS.md, skills, or other instruction files conflicts with the attn configuration, explain the specific conflict and ask the user which should govern.
 
-An agent that you start with your harness's own tool, such as a subagent, is not a delegation. It works in your folder and reports to you.
+A subagent, or an agent that you start with your harness's own tool, is not a delegation. It reports to you.

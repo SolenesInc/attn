@@ -27,9 +27,9 @@ the release binary in attn against a loopback OpenAI stand-in.
   for another latest release when the daemon starts and every six hours, and
   puts it in place. An open chat starts it with the next message that finds no
   run and no background command going. attn follows the latest release down too,
-  so marking a bad release as a pre-release on GitHub takes it back. It takes
-  releases that speak protocol 1, and those that speak protocol 2 only while
-  `attnx_server_enabled` is on. It passes over any other.
+  so marking a bad release as a pre-release on GitHub takes it back. attn
+  accepts protocol 1 releases, and accepts protocol 2 releases only while
+  `attnx_server_enabled` is on. It skips any other protocol.
   `ATTN_ATTNX_LATEST_RELEASE` names another address for `attnx.json`.
 - **The session file:** `chats/<session>/<agent session>.db` in the data
   folder, a SQLite database that attnx locks while it runs. attnx commits each
@@ -113,11 +113,11 @@ the release binary in attn against a loopback OpenAI stand-in.
   delays each start by up to 30 seconds and is a `problem` `[4009147]`, which
   the chat shows once until it changes.
 - **Approvals:** attnx runs the tools in `freeTools` and asks about every
-  other call. Accept edits frees the three file tools, `stop`, `codemode` and
-  attn's approved tools, so starting an agent with `agent` is asked about. A call
-  that a program makes is asked about as any other
-  `[283cc66]`, and the chat shows it under the program's row. YOLO frees `*`.
-  attnx has no mode in which a model decides.
+  other call. Accept edits frees the three file tools, `stop`, `codemode`, and
+  attn's approved tools, so `agent` calls ask for approval. A call that a
+  program makes is asked about as any other `[283cc66]`, and the chat shows it
+  under the program's row. YOLO frees `*`. attnx has no mode in which a model
+  decides.
 - **Commands in the background:** a call of `bash` with `background` is done at
   once, and its command goes on. When it ends the model hears of it, in the run
   that goes on or in one that attnx starts by itself. When the run that goes on
@@ -206,12 +206,13 @@ claims in this section come from `[108b34d]`, which is not in any release yet.
 Tests build that revision with `scripts/lib/pinned-attnx.sh`. Live turn
 measured: no. Settings does not offer `attnx_server_enabled`.
 
-- **Which attnx has a server:** attn reads `attnx serve --help` once for each
-  program and looks for `--socket`. A chat of an attnx without it, such as
-  0.1.13 `[d078fe0]`, keeps a process of its own while the setting is on. When
-  a newer attnx takes over, the chat continues from attn's own chat log. If the
-  program cannot print its help, the chat fails and attn asks again with the
-  next message.
+- **Which attnx has a server:** attn runs `attnx serve --help` once per
+  binary and checks for `--socket`. With an attnx that lacks `--socket`,
+  such as 0.1.13 `[d078fe0]`, each chat runs its own process even while
+  `attnx_server_enabled` is on. When an attnx with `--socket` takes over,
+  each chat continues from attn's own chat log. If `serve --help` fails or
+  lists neither `--socket` nor `--stdio`, the chat fails and attn checks
+  again on the next message.
 - **What it serves:** the server handles all of the profile's attnx chats over
   one connection, including bot chats and routine chats. The server shows attn's
   bot tools only to the chats of bots and routines that may use them, and attn

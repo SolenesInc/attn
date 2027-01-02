@@ -107,19 +107,20 @@ the card or line with **×** or Esc.
 
 ### When Attnx cannot open its saved chats
 
-This applies while `attnx_server_enabled` is on, when the Attnx chats of a
-profile share one Attnx process and one saved file on each machine. Attn keeps
-its own copy of each chat, so what you can read in a chat stays there.
+While `attnx_server_enabled` is on and your Attnx can run a server, a profile's
+Attnx chats share one Attnx process and one saved file on each machine. Attn
+keeps its own copy of each chat, so your chat history stays safe even when Attnx
+cannot open that file. What happens next depends on the error:
 
-- **The saved file is damaged.** Attn sets it aside and starts a new one, and
-  each chat continues from Attn's copy with your next message.
-- **The card says that a newer version of Attnx saved the chats.** Attn leaves
-  the file as it is. Update Attnx in **Settings → Chat**, then send your
-  message again.
-- **The card says that Attnx stopped before it responded, or did not respond in
-  time.** Send your message again, which starts Attnx again. If it still does
-  not start, update Attnx in **Settings → Chat**, and check the path under
-  **Advanced** there.
+- **The saved file is damaged.** Attn moves the damaged file aside and starts a
+  new one automatically, and each chat continues from Attn's copy.
+- **The card says a newer version of Attnx saved this profile's chats.** Attn
+  leaves the file untouched. Update Attnx in **Settings → Chat**, then send
+  your message again.
+- **The card says Attnx stopped before it responded, or did not respond in
+  time.** Send your message again to restart Attnx. If it still fails to start,
+  update Attnx in **Settings → Chat** and check the executable path under
+  **Advanced**.
 
 ### When OpenCode Go reaches a limit
 

@@ -76,7 +76,7 @@ var (
 		Since:   "2026-12-22",
 		Search:  "attnx coding agent openai chatgpt anthropic claude opencode sign in api key own chat harness",
 	})
-	AttnxServerEnabled      = add(&Setting{Key: "attnx_server_enabled", Class: Home, Kind: Bool, Description: "Run a profile's Attnx chats on one shared Attnx server per machine instead of a separate process for each chat: true or false. In progress and off by default. Needs attnx_chat_enabled. An Attnx version without a server keeps a process for each chat. While this is off, attn downloads no Attnx release that only works with the shared server."})
+	AttnxServerEnabled      = add(&Setting{Key: "attnx_server_enabled", Class: Home, Kind: Bool, Description: "Run a profile's Attnx chats on one shared Attnx server per machine instead of one process per chat: true or false. Needs attnx_chat_enabled. An Attnx version without a server still runs one process per chat. While off, attn skips Attnx releases that add the shared server. In progress and off by default."})
 	OpenCodeTerminalEnabled = feature("opencode_terminal_enabled", "Offer OpenCode for new terminal sessions, each profile on a private OpenCode server: true or false. On by default; turning it off keeps the OpenCode terminals already running.", Info{
 		Name:    "OpenCode terminals",
 		Summary: "Offer OpenCode for new terminal sessions.",

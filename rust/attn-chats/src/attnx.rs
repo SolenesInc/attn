@@ -85,13 +85,16 @@ impl Attnx {
         if let Some(known) = known.as_ref().filter(|known| known.program == program) {
             return Ok(known.answer);
         }
-        let unknown = "find out whether this Attnx can run a profile's chats on one server";
+        let unknown = "check whether this Attnx can run a profile's chats on one server";
         let said = self.run(ctx, &["serve", "--help"]).await;
         let (_, said) = said.map_err(|err| doing(unknown, err))?;
         let said = String::from_utf8_lossy(&said);
         let answer = said.contains("--socket");
         if !answer && !said.contains("--stdio") {
-            return Err(doing(unknown, "its help names neither way to serve a chat"));
+            return Err(doing(
+                unknown,
+                "serve --help lists neither --socket nor --stdio",
+            ));
         }
         *known = Some(HasServer { program, answer });
         Ok(answer)

@@ -1,6 +1,6 @@
 # Delegation
 
-Use Attn delegation only when the user or the assigned task authorizes it. Read the requested object this way: "dispatch an agent" means Attn, and "use a subagent" means an agent that you start with your harness's own tool.
+Use Attn delegation only when the user or the assigned task authorizes it. "Dispatch an agent" means Attn delegation, and "use a subagent" means your harness's own tool.
 
 The seed holds the work: its outcome, plan, constraints, and verification. Delegation assigns an agent to that work and selects the agent's role, model, effort, and checkout at launch. The agent reads the seed and keeps the plan and progress current. A later handover can assign a different agent to the same seed, with a note that explains the next step. Attn stores the user's authorization for the task on the seed and delivers it in each opening. The agent does not receive your conversation automatically.
 
