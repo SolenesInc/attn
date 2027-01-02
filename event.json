@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Linux / App build refused: attn-module-check reads attn-values outside its input roots",
+  "at": "2027-01-02T07:32:41.790Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/53261481240",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "4b2ab63332f13f63bb63247414ff5dfa4c43dba8"
+}
