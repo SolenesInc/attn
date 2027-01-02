@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "After a swipe back on a wide iPad, the keyboard covers the reply field",
+  "at": "2027-01-02T04:15:59.153Z",
+  "detail": "P1. Commit cde4156bb2 (s-ej9qws).\nLocation: mobile/app/src/chat/ChatScreen.ts:2154 (also SessionScreen.ts:376; cause in mobile/app/patches/@effect__ui-native@0.0.0.patch, src/kit/StackSlide.ts \"Ended\").\nTrigger: iPad, window at least 700 pt wide. Open a chat or terminal from the list, open a page over it (Files, a seed), swipe back from the edge, tap the reply field.\nEffect: the keyboard covers the reply field and the terminal's Hide key does not appear. It lasts when another session is opened from the list, until another page is opened over the session and has slid in, the tab changes, or the app restarts.\nCause: the swipe sets the stack's settled to false. With columns the page below does not move, so no animationEnd fires for it, and the end of the page that left does not set settled. Keyboard.onChangeAtRest then drops every keyboard change.\nFix needs: the stack must settle when the swiped-off page has ended and the page below had nowhere to move. world.ts fires animationEnd on every view, so a regression test must fire it only on views whose target changed.\nVerified by a scratch play at 1210 pt and a fresh subagent from the code. Not run on a real iPad or simulator.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "mobile/app/src/chat/ChatScreen.ts",
+    "line": 2154
+  },
+  "culprit": "cde4156bb28e08c8b2abe1c5eeaf85e3bc37bcad"
+}
