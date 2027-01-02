@@ -5,6 +5,7 @@ import { HomeGatewayFileKind } from 'attn-phone-core/homeGateway/generated'
 import { homeCommentsApi } from 'attn-phone-core/link'
 import { Effect } from 'effect'
 import {
+  layOutViewsAround,
   minutesAgo,
   nth,
   now,
@@ -74,6 +75,44 @@ const takesSwipe = (w: World, on: Locator.Locator) =>
     for (let view = node as Swiped | undefined; view; view = view.parent)
       if (view.handlers?.['panStart']) return true
     return false
+  })
+
+type Animated = Locator.Firable & {
+  readonly handlers?: Record<string, unknown>
+  readonly props: { readonly animation?: Record<string, { readonly value: unknown }> }
+}
+
+const isAnimated = (node: object): node is Animated =>
+  (node as Partial<Animated>).handlers?.['animationEnd'] !== undefined
+
+const animationTargets = (w: World) =>
+  new Map(
+    w.play.root
+      .all({ description: 'animated views', all: (root) => Locator.elements(root) })
+      .filter(isAnimated)
+      .map((view) => [
+        view,
+        JSON.stringify(Object.values(view.props?.animation ?? {}).map(({ value }) => value)),
+      ]),
+  )
+
+const endMovedOnly = (w: World, before: ReturnType<typeof animationTargets>) =>
+  Effect.gen(function* () {
+    const moved = [...animationTargets(w)].filter(([view, target]) => before.get(view) !== target)
+    assert.isNotEmpty(moved)
+    for (const [view] of moved) Locator.fire(view, 'animationEnd', {})
+    yield* w.settle
+  })
+
+const swipesBack = (w: World, on: Locator.Locator) =>
+  Effect.gen(function* () {
+    const gesture = { x0: 385, y0: 400, moveY: 400, dy: 0, vx: 0, vy: 0, numberActiveTouches: 1 }
+    yield* w.play.fire(on, 'panStart', { ...gesture, moveX: 397, dx: 12 })
+    yield* w.settle
+    const before = animationTargets(w)
+    yield* w.play.fire(on, 'panEnd', { ...gesture, moveX: 1085, dx: 700 })
+    yield* w.expectIgnored()
+    yield* endMovedOnly(w, before)
   })
 
 const listed = (w: World, cmd: string, asked: string, entries: ReadonlyArray<object>) =>
@@ -271,6 +310,20 @@ describe('the columns of a wide window', () => {
         yield* w.press(entry('plans'))
         yield* listed(w, 'notebook_folder', 'plans', [{ path: 'plans/boat.md', is_folder: false }])
         assert.isFalse(yield* takesSwipe(w, entry('boat')))
+      }),
+    ),
+  )
+
+  it.effect('hear the keyboard in a session after a swipe back to it', () =>
+    onIPad((w) =>
+      Effect.gen(function* () {
+        yield* layOutViewsAround(w, entry('North pier'), 1210)
+        yield* w.press(entry('North pier'))
+        yield* w.press(role('button', 'Files'))
+        yield* swipesBack(w, role('button', '‹ Back'))
+        yield* w.expect(role('button', '‹ Back')).toBeAbsent()
+        w.device.showKeyboard(300)
+        yield* w.expect(role('button', 'Hide')).toExist()
       }),
     ),
   )

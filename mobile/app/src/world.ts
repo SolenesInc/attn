@@ -1631,7 +1631,7 @@ const wholeWindow = { x: 0, y: 0, width: 390, height: 844 }
 type TreeNode = { readonly handlers?: Record<string, unknown>; readonly parent?: TreeNode }
 
 /** Tells the views around `on` their size, without which a screen comes and goes with no slide. */
-export const layOutViewsAround = (w: World, on: Locator.Locator) =>
+export const layOutViewsAround = (w: World, on: Locator.Locator, width = wholeWindow.width) =>
   Effect.gen(function* () {
     const [node] = yield* w.all(on)
     const listening: Array<TreeNode> = []
@@ -1639,7 +1639,7 @@ export const layOutViewsAround = (w: World, on: Locator.Locator) =>
       if (view.handlers?.['layout']) listening.push(view)
     for (const view of listening)
       yield* w.fire({ description: 'a view around it', all: () => [view as never] }, 'layout', {
-        layout: wholeWindow,
+        layout: { ...wholeWindow, width },
       })
   })
 

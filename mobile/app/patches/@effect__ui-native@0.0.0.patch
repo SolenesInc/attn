@@ -296,7 +296,7 @@ index 334d62524c7d3b1b8526deef68a9b5bc227e8581..4142c995eadda2dbc81b510847d534cb
  //# sourceMappingURL=StackSlide.d.ts.map
 \ No newline at end of file
 diff --git a/dist/kit/StackSlide.js b/dist/kit/StackSlide.js
-index b98038ee96983c1f5f1befc2b5ed5df2162e6db2..54006ad4e2c63d8627066817b070d6e62cb1f168 100644
+index b98038ee96983c1f5f1befc2b5ed5df2162e6db2..87dc5cae3df991cdd196f0f9d5104263520415b6 100644
 --- a/dist/kit/StackSlide.js
 +++ b/dist/kit/StackSlide.js
 @@ -39,7 +39,8 @@ import * as Animation from "./Animation.js";
@@ -392,7 +392,7 @@ index b98038ee96983c1f5f1befc2b5ed5df2162e6db2..54006ad4e2c63d8627066817b070d6e6
      // The entries drawn at the last render, popped ones included.
      shown: Schema.Array(EntrySchema),
      // The top screen has arrived.
-@@ -81,26 +147,42 @@ const Slide = /*#__PURE__*/Native.component({
+@@ -81,26 +147,43 @@ const Slide = /*#__PURE__*/Native.component({
  }).make({
    init: $ => ({
      width: 0,
@@ -429,6 +429,7 @@ index b98038ee96983c1f5f1befc2b5ed5df2162e6db2..54006ad4e2c63d8627066817b070d6e6
 +      const leaving = step.leaving.filter(({
 +        move
 +      }) => move !== undefined || !arrives || $.model.settled);
++      const appears = isFresh(entries, $.model.shown) && !arrives;
        return $.evolve({
 -        shown: () => $.model.width === 0 ? entries : [...entries, ...leavingOf(entries, $.model.shown)],
 -        settled: settled => $.model.width === 0 || settled && !fresh
@@ -437,21 +438,22 @@ index b98038ee96983c1f5f1befc2b5ed5df2162e6db2..54006ad4e2c63d8627066817b070d6e6
 +        }) => entry)],
 +        moves: () => new Map(leaving.map(l => [l.entry.id, l.move])),
 +        arrival: () => arrivalOf(entries, $.model, step.starts),
-+        settled: settled => $.model.width === 0 || settled && !arrives
++        settled: settled => $.model.width === 0 || appears || settled && !arrives
        });
      },
      Ended: ($, {
-@@ -110,12 +192,18 @@ const Slide = /*#__PURE__*/Native.component({
+@@ -110,12 +193,19 @@ const Slide = /*#__PURE__*/Native.component({
          entries
        } = $.props;
        if (leavingOf(entries, $.model.shown).some(e => e.id === id)) {
 +        // A page that is in its place from the start of a move doesn't
 +        // animate, so the move's end is its arrival.
 +        const moved = $.model.moves.get(id) !== undefined;
++        const uncovers = $.props.beside !== undefined && !$.model.moves.has(id);
          return $.evolve({
 -          shown: shown => shown.filter(e => e.id !== id)
 +          shown: shown => shown.filter(e => e.id !== id),
-+          settled: settled => settled || moved,
++          settled: settled => settled || moved || uncovers,
 +          arrival: arrival => moved ? undefined : arrival
          });
        }
@@ -462,7 +464,7 @@ index b98038ee96983c1f5f1befc2b5ed5df2162e6db2..54006ad4e2c63d8627066817b070d6e6
        }) : $.model;
      },
      Started: $ => $.evolve({
-@@ -129,41 +217,77 @@ const Slide = /*#__PURE__*/Native.component({
+@@ -129,41 +219,77 @@ const Slide = /*#__PURE__*/Native.component({
      } = h.props;
      const transition = h.props.transition;
      const swipe = h.props.swipe;
@@ -560,7 +562,7 @@ index b98038ee96983c1f5f1befc2b5ed5df2162e6db2..54006ad4e2c63d8627066817b070d6e6
          return element;
        }
        const below = name(entries[top - 1]);
-@@ -182,22 +306,32 @@ const Slide = /*#__PURE__*/Native.component({
+@@ -182,22 +308,32 @@ const Slide = /*#__PURE__*/Native.component({
            }, then);
            Animation.set(below, {
              transform: [{
@@ -598,7 +600,7 @@ index b98038ee96983c1f5f1befc2b5ed5df2162e6db2..54006ad4e2c63d8627066817b070d6e6
      })).children(drawn);
    }
  });
-@@ -219,15 +353,20 @@ export const slide = options => {
+@@ -219,15 +355,20 @@ export const slide = options => {
    });
    const swipe = options?.swipeBack;
    return {
@@ -1059,7 +1061,7 @@ index f9766591a91b0c46b6da10495b978303c569298d..5b861d6cc095210190ae0722919b9d75
            depth: 1,
            draw: screen
 diff --git a/src/kit/StackSlide.ts b/src/kit/StackSlide.ts
-index c796fc213cbbc90bf506afb4f995169fbe720991..0a496d464c6ddc38b26a2cf75533b1353a2b0bdb 100644
+index c796fc213cbbc90bf506afb4f995169fbe720991..a6cb2b0dddb3fc840b841c8ff906b987f4a637ac 100644
 --- a/src/kit/StackSlide.ts
 +++ b/src/kit/StackSlide.ts
 @@ -88,8 +88,98 @@ export interface SwipeBack<R = never> {
@@ -1285,7 +1287,7 @@ index c796fc213cbbc90bf506afb4f995169fbe720991..0a496d464c6ddc38b26a2cf75533b135
      // The entries drawn at the last render, popped ones included.
      shown: Schema.Array(EntrySchema),
      // The top screen has arrived.
-@@ -137,32 +332,49 @@ const Slide = Native.component({
+@@ -137,32 +332,53 @@ const Slide = Native.component({
  }).make({
    init: ($) => ({
      width: 0,
@@ -1314,6 +1316,7 @@ index c796fc213cbbc90bf506afb4f995169fbe720991..0a496d464c6ddc38b26a2cf75533b135
 +      const leaving = step.leaving.filter(({ move }) =>
 +        move !== undefined || !arrives || $.model.settled
 +      )
++      const appears = isFresh(entries, $.model.shown) && !arrives
        return $.evolve({
 -        shown: () =>
 -          $.model.width === 0
@@ -1323,7 +1326,8 @@ index c796fc213cbbc90bf506afb4f995169fbe720991..0a496d464c6ddc38b26a2cf75533b135
 +        shown: () => [...entries, ...leaving.map(({ entry }) => entry)],
 +        moves: () => new Map(leaving.map((l) => [l.entry.id, l.move])),
 +        arrival: () => arrivalOf(entries, $.model, step.starts),
-+        settled: (settled) => $.model.width === 0 || (settled && !arrives)
++        settled: (settled) =>
++          $.model.width === 0 || appears || (settled && !arrives)
        })
      },
      Ended: ($, { id }) => {
@@ -1333,9 +1337,11 @@ index c796fc213cbbc90bf506afb4f995169fbe720991..0a496d464c6ddc38b26a2cf75533b135
 +        // A page that is in its place from the start of a move doesn't
 +        // animate, so the move's end is its arrival.
 +        const moved = $.model.moves.get(id) !== undefined
++        const uncovers = $.props.beside !== undefined &&
++          !$.model.moves.has(id)
 +        return $.evolve({
 +          shown: (shown) => shown.filter((e) => e.id !== id),
-+          settled: (settled) => settled || moved,
++          settled: (settled) => settled || moved || uncovers,
 +          arrival: (arrival) => moved ? undefined : arrival
 +        })
        }
@@ -1345,7 +1351,7 @@ index c796fc213cbbc90bf506afb4f995169fbe720991..0a496d464c6ddc38b26a2cf75533b135
          : $.model
      },
      Started: ($) => $.evolve({ settled: () => false })
-@@ -171,24 +383,76 @@ const Slide = Native.component({
+@@ -171,24 +387,76 @@ const Slide = Native.component({
      const { draw, entries } = h.props
      const transition = h.props.transition as Animation.Transition
      const swipe = h.props.swipe as SwipeBack | undefined
@@ -1433,7 +1439,7 @@ index c796fc213cbbc90bf506afb4f995169fbe720991..0a496d464c6ddc38b26a2cf75533b135
        )
          .on("animationEnd", Message.Ended({ id: entry.id }))
          .children(
-@@ -197,14 +461,16 @@ const Slide = Native.component({
+@@ -197,14 +465,16 @@ const Slide = Native.component({
              props: {
                entry,
                index,
@@ -1453,7 +1459,7 @@ index c796fc213cbbc90bf506afb4f995169fbe720991..0a496d464c6ddc38b26a2cf75533b135
          return element
        }
        const below = name(entries[top - 1])
-@@ -219,7 +485,7 @@ const Slide = Native.component({
+@@ -219,7 +489,7 @@ const Slide = Native.component({
            Animation.set(self, { transform: [{ translateX: x }] }, then)
            Animation.set(
              below,
@@ -1462,7 +1468,7 @@ index c796fc213cbbc90bf506afb4f995169fbe720991..0a496d464c6ddc38b26a2cf75533b135
              then
            )
          }
-@@ -227,13 +493,22 @@ const Slide = Native.component({
+@@ -227,13 +497,22 @@ const Slide = Native.component({
      }
      const drawn = [
        ...entries.map((entry, index) => screen(entry, index, false)),
@@ -1489,7 +1495,7 @@ index c796fc213cbbc90bf506afb4f995169fbe720991..0a496d464c6ddc38b26a2cf75533b135
        )
        .children(drawn)
    }
-@@ -251,6 +526,10 @@ const Slide = Native.component({
+@@ -251,6 +530,10 @@ const Slide = Native.component({
  export const slide = <R = never>(options?: {
    readonly transition?: Animation.Transition | undefined
    readonly swipeBack?: SwipeBack<R> | undefined
@@ -1500,7 +1506,7 @@ index c796fc213cbbc90bf506afb4f995169fbe720991..0a496d464c6ddc38b26a2cf75533b135
  }): StackTransition<R> => {
    const transition = options?.transition ?? Animation.spring({
      stiffness: 1000,
-@@ -261,10 +540,21 @@ export const slide = <R = never>(options?: {
+@@ -261,10 +544,21 @@ export const slide = <R = never>(options?: {
    const swipe = options?.swipeBack
    return {
      draw: (h, entries, draw) =>
