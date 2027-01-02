@@ -35,7 +35,7 @@ impl Harness {
     /// Has the chat go on in the conversation, unless it has begun already.
     pub(crate) async fn seed(&self, session: &str, seed: Seed) -> Result<(), Error> {
         let chat = self.chat(session).await?;
-        if chat.log().head().await?.position > 0 {
+        if !chat.log().head().await?.agent_session.is_empty() {
             return Ok(());
         }
         let above = self.kept_head(&seed.parent).await?;

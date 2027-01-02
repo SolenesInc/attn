@@ -22,6 +22,7 @@ pub const CHAT_SWITCH_LEAVING: &str = "chat-switch-leaving";
 pub const CHAT_SWITCH_PARKED: &str = "chat-switch-parked";
 pub const CHAT_SWITCH_HELD: &str = "chat-switch-held";
 pub const CHAT_PICK_FAILURE_REPORT: &str = "chat-pick-failure-report";
+pub const ATTNX_AGENT_NAMED: &str = "attnx-agent-named";
 pub const ATTNX_SERVER_LINKED: &str = "attnx-server-linked";
 pub const ATTNX_PROFILE_FORGETTING: &str = "attnx-profile-forgetting";
 pub const CHAT_MODE_PICK_COMMITTING: &str = "chat-mode-pick-committing";

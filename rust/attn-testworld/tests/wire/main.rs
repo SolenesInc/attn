@@ -6,6 +6,7 @@ mod analytics_mirror;
 mod arranged_desktops;
 mod attnx_agents;
 mod attnx_chat;
+mod attnx_crashes;
 mod attnx_keys;
 mod attnx_programs;
 mod attnx_server;

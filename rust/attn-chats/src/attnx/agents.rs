@@ -4,7 +4,7 @@ use attn_harness::Error;
 use attn_harness::chatlog::Head;
 use attn_harness::harness::{StartedConversation, chat_anchor};
 use attn_protocol::{SessionID, SessionKind};
-use attn_rt::{CancelCtx, random};
+use attn_rt::{CancelCtx, pausepoint, random};
 use serde_json::{Map, Value};
 
 use super::registry::Registry;
@@ -12,6 +12,7 @@ use super::server::{ProfileServers, Restored, Running};
 use super::state::{Config, IN_SERVER, Saved, is_in_server};
 use super::wire_v2::{Phase, ServerCommand, Subject, Work};
 use crate::chat::Seed;
+use crate::points;
 
 /// Who has the session that a conversation belongs to.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -194,6 +195,7 @@ impl ProfileServers {
                 return Ok(());
             }
         };
+        pausepoint::at(points::ATTNX_AGENT_NAMED).await;
         let saved = Saved {
             session: server.state.name_of(id),
             ..Saved::default()
