@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.16.0",
+  "base": "be36826fe9e954d275c21bd72270bf8d16474c51",
+  "head": "8a3042da9a52f4fb7461e0cc28cc499e3c0aab27",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 236.863,
+    "ranOn": "8a3042da9a52f4fb7461e0cc28cc499e3c0aab27"
+  },
+  "fixesBugs": [
+    "1b68ac9"
+  ],
+  "noMediaReason": "Daemon only: which runs open a turn. The note shows the order in a diagram.",
+  "recordings": []
+}
