@@ -115,7 +115,7 @@ load_recipe() {
     attn-module-check)
       workspace=native binary=attn-module-check
       load_app_profile -p attn-tile --bin attn-module-check
-      roots=("${app_manifest[@]}" native/crates/{attn-features,attn-tile,attn-ui,rune-luau} native/vendor/luau0-src native/cli/protocol internal/modules/builtin internal/colors/schemes)
+      roots=("${app_manifest[@]}" native/crates/{attn-features,attn-tile,attn-ui,rune-luau} native/vendor/luau0-src native/cli/protocol native/rust/Cargo.toml native/rust/attn-values/{Cargo.toml,src} internal/modules/builtin internal/colors/schemes)
       ;;
     attnd-linked)
       workspace=rust/attnd-linked binary=libattnd_linked.a depinfo=libattnd_linked.d profile=release

@@ -389,6 +389,10 @@ printf '// luau edit\n' >> "$work/repo/native/vendor/luau0-src/src/lib.rs"
 [[ "$(bash "$work/repo/scripts/lib/rust-build-store.sh" key attn-module-check)" != "$check_key_before" ]] || { echo 'luau0-src edit did not change attn-module-check key' >&2; exit 1; }
 [[ "$(bash "$work/repo/scripts/lib/rust-build-store.sh" key attn-cef-helper)" == "$helper_key_before" ]] || { echo 'luau0-src edit invalidated attn-cef-helper key' >&2; exit 1; }
 
+check_key_before="$(bash "$work/repo/scripts/lib/rust-build-store.sh" key attn-module-check)"
+printf '// values edit\n' >> "$work/repo/rust/attn-values/src/lib.rs"
+[[ "$(bash "$work/repo/scripts/lib/rust-build-store.sh" key attn-module-check)" != "$check_key_before" ]] || { echo 'attn-values edit did not change attn-module-check key' >&2; exit 1; }
+
 # AppleDouble ._* files do not change recipe keys.
 app_key_clean="$(bash "$work/repo/scripts/lib/rust-build-store.sh" key attn-app)"
 printf 'appledouble\n' > "$work/repo/third_party/ghostty-vt/$vt_platform/lib/._libghostty-vt.a"
