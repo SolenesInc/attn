@@ -163,7 +163,7 @@ take, such as doc tests, runs in the local `cargo`, and under mbx that would mov
 `target/` while tests run from it. Pass `KILN=local`, or run without `kiln`
 configured, to compile locally with plain `cargo` in the worktree.
 
-CI's `Rust crates` job runs every crate's tests on Linux after each landing (`Crates and CLI` on macOS
+CI's `Rust crates` job runs every crate's tests on Linux after each landing (`Crates, CLI and PTY upgrade` on macOS
 each night and in a release that tests on CI's Macs). Those of `rust/attn-testworld` run in
 `Daemon (4)` on Linux and `Daemon (3)` on macOS, which have the built programs. CI's
 `Native` jobs run every test of the app nightly on Linux and macOS. No agent starts these lists by hand, as `AGENTS.md` says.
